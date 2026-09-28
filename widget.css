@@ -1,0 +1,8 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Root Combined Stylesheet
+   Imports modular stylesheets for widget frame, cards, and modal
+   ────────────────────────────────────────────────────────────── */
+
+@import "./styles/widget.css";
+@import "./styles/cards.css";
+@import "./styles/modal.css";

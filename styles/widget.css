@@ -1,0 +1,296 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Widget Frame & Base Styles
+   Host container, header, controls, status indicators,
+   loading spinner, and empty states
+   ────────────────────────────────────────────────────────────── */
+
+#metagent-widget {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+
+#metagent-widget *,
+#metagent-widget *::before,
+#metagent-widget *::after {
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+#metagent-widget {
+  position: fixed;
+  bottom: 14px;
+  right: 14px;
+  z-index: 2147483647;
+  width: 312px;
+  max-height: min(520px, calc(100vh - 30px));
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0E0A1E;
+  background-image: radial-gradient(ellipse at 50% -15%, #251648 0%, #130D29 55%, #0A0617 100%);
+  border: 1px solid rgba(139, 92, 246, 0.32);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.7),
+    0 14px 38px -6px rgba(0, 0, 0, 0.9),
+    0 3px 10px rgba(0, 0, 0, 0.45),
+    0 0 28px rgba(139, 92, 246, 0.12);
+  font-size: 10.5px;
+  color: #F1EFF8;
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+  animation: metagent-slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+#metagent-widget::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 5%, #8B5CF6 30%, #D946EF 60%, #FF5A1F 95%, transparent);
+  pointer-events: none;
+  z-index: 30;
+}
+
+#metagent-widget:hover {
+  border-color: rgba(139, 92, 246, 0.45);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.7),
+    0 16px 42px -6px rgba(0, 0, 0, 0.95),
+    0 3px 10px rgba(0, 0, 0, 0.45),
+    0 0 35px rgba(139, 92, 246, 0.18);
+}
+
+@keyframes metagent-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ── Header ──────────────────────────────────────────────────── */
+
+.metagent-header {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: rgba(139, 92, 246, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: default;
+  user-select: none;
+}
+
+.metagent-brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.metagent-logo-img {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 5px rgba(255, 90, 31, 0.35));
+}
+
+.metagent-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  background: linear-gradient(95deg, #8B5CF6 0%, #D946EF 45%, #FF5A1F 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.metagent-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.metagent-status {
+  font-size: 7.5px;
+  font-weight: 600;
+  letter-spacing: 0.25px;
+  text-transform: uppercase;
+  padding: 1.5px 5px;
+  border-radius: 3.5px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #8E8BA4;
+  transition: all 0.2s ease;
+}
+
+.metagent-status-active {
+  color: #FFA066;
+  background: rgba(255, 90, 31, 0.12);
+  border: 1px solid rgba(255, 90, 31, 0.25);
+  animation: metagent-pulse 1.3s ease infinite;
+}
+
+.metagent-status-success {
+  color: #10B981;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.2);
+}
+
+.metagent-status-error {
+  color: #F43F5E;
+  background: rgba(244, 63, 94, 0.1);
+  border: 1px solid rgba(244, 63, 94, 0.2);
+}
+
+.metagent-status-idle {
+  color: #8E8BA4;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+@keyframes metagent-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.metagent-btn-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #8E8BA4;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+}
+
+.metagent-btn-icon:hover {
+  background: rgba(139, 92, 246, 0.15);
+  border-color: rgba(139, 92, 246, 0.3);
+  color: #F1EFF8;
+}
+
+.metagent-btn-close:hover {
+  background: rgba(244, 63, 94, 0.15);
+  border-color: rgba(244, 63, 94, 0.35);
+  color: #F43F5E;
+}
+
+.metagent-filter-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #FF5A1F;
+  box-shadow: 0 0 5px #FF5A1F;
+}
+
+.metagent-btn-icon svg {
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+#metagent-toggle.metagent-collapsed svg {
+  transform: rotate(180deg);
+}
+
+/* ── Body ────────────────────────────────────────────────────── */
+
+.metagent-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+/* ── Loading ─────────────────────────────────────────────────── */
+
+.metagent-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 14px;
+  color: #8E8BA4;
+  font-size: 10px;
+}
+
+.metagent-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(139, 92, 246, 0.15);
+  border-top-color: #FF5A1F;
+  border-right-color: #8B5CF6;
+  border-radius: 50%;
+  animation: metagent-spin 0.75s linear infinite;
+}
+
+@keyframes metagent-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Empty & Error States ────────────────────────────────────── */
+
+.metagent-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 22px 14px;
+  text-align: center;
+  gap: 5px;
+}
+
+.metagent-empty-icon {
+  margin-bottom: 4px;
+  opacity: 0.7;
+}
+
+.metagent-empty-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.metagent-empty-sub {
+  font-size: 9.5px;
+  color: #8E8BA4;
+  margin-bottom: 6px;
+}
+
+.metagent-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4.5px 11px;
+  background: rgba(139, 92, 246, 0.15);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  border-radius: 6px;
+  color: #FFA066;
+  font-size: 10px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.metagent-action-btn:hover {
+  background: rgba(139, 92, 246, 0.25);
+  border-color: rgba(255, 90, 31, 0.5);
+  color: #FFFFFF;
+}

@@ -1,0 +1,88 @@
+# MetAgent — Meteora Pool Scanner
+
+> **Version**: `v0.1.0-alpha` (In Development)
+
+A lightweight browser extension that automatically detects Solana token addresses across popular trading terminals and screeners, instantly surfacing the best Meteora liquidity pools for that token.
+
+---
+
+## ⚡ What It Does
+
+- **Instant Auto-Detection**: Automatically detects Solana contract addresses from active URLs on DexScreener, Birdeye, GMGN, BullX, Photon, pump.fun, Solscan, Raydium, Jupiter, and Axiom.
+- **Top Meteora Pools**: Displays top DLMM and DAMM v2 pools with live 24h Yield (Fees/TVL), 24h Fees, Volume, TVL, Base Fee, Bin Step, and direct 1-click **Trade** links.
+- **Dynamic Filter & Sort**: Filter pools by pool type (DLMM / DAMM v2), multi-select bin steps, fee tiers, minimum volume, and fee yield thresholds.
+- **Price Dislocation Alerts**: Automatically flags pools whose token price deviates from the market benchmark, preventing trading on displaced or out-of-range liquidity.
+- **Ultra-Compact Overlay**: Unobtrusive floating widget designed for DEX chart screens with quick copy actions and collapsible frame.
+
+---
+
+## 🚀 Installation
+
+### Chrome / Brave / Edge
+1. Open `chrome://extensions/`
+2. Enable **Developer mode** (toggle in the top-right)
+3. Click **Load unpacked** and select the `MetAgent` directory
+
+### Firefox
+1. Open `about:debugging#/runtime/this-firefox`
+2. Click **Load Temporary Add-on…**
+3. Select the `manifest.json` file inside the `MetAgent` directory
+
+---
+
+## 🌐 Supported Sites
+
+MetAgent automatically detects tokens and mounts on:
+
+- **DexScreener** (`dexscreener.com/solana/*`)
+- **Birdeye** (`birdeye.so/token/*`)
+- **GMGN** (`gmgn.ai/sol/token/*`)
+- **BullX** (`bullx.io/*`)
+- **Photon** (`photon-sol.tinyastro.io/*`)
+- **pump.fun** (`pump.fun/*`)
+- **Axiom** (`axiom.trade/t/*`)
+- **Jupiter** (`jup.ag/*`)
+- **Raydium** (`raydium.io/*`)
+- **Solscan** (`solscan.io/token/*`)
+
+*For unlisted sites, click the extension toolbar icon to manually trigger a scan.*
+
+---
+
+## 🏗️ Architecture
+
+> 📖 **Developer Guide**: For detailed file breakdown, state schemas, and function index, see [CODEMAP.md](file:///Users/peer/MetAgent/CODEMAP.md).
+
+```
+MetAgent/
+├── manifest.json       # Manifest V3 (Chromium + Firefox)
+├── background.js       # Background proxy fetcher & API enrichment
+├── content.js          # Widget mount & single-flight scan lifecycle
+├── widget.css          # Master stylesheet (imports modular CSS)
+├── CODEMAP.md          # Fast developer reference & architecture index
+├── src/                # Modular JavaScript
+│   ├── api.js          # URL extraction, pair normalization & filters
+│   ├── cards.js        # Pool cards, bento metrics & warning banners
+│   ├── formatters.js   # USD, fee rate, and price formatters
+│   ├── modal.js        # Filter modal & interactive controls
+│   ├── state.js        # Reactive filter and widget state
+│   └── config.js       # Constants and brand assets
+└── styles/             # Modular Stylesheets
+    ├── widget.css      # Floating frame, header & base styles
+    ├── cards.css       # Token bar, card layout & metric grid
+    └── modal.css       # Filter & sort modal dialog
+```
+
+---
+
+## 🛡️ Privacy & Permissions
+
+- **100% Local**: No telemetry, analytics, or remote tracking.
+- **Read-Only**: Fetches public pool data from DexScreener and Meteora Data APIs.
+- **Minimal Permissions**: Requires only standard `activeTab` and `storage` permissions.
+
+---
+
+## 📜 License
+
+MIT
