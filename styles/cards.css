@@ -107,7 +107,7 @@
   overflow-y: auto !important;
   height: 352px !important;
   min-height: 352px !important;
-  max-height: min(460px, calc(100vh - 90px)) !important;
+  max-height: 352px !important;
   padding: 6px 7px 7px 7px !important;
   margin: 0 !important;
   scrollbar-width: thin;
@@ -232,7 +232,6 @@
   background: rgba(56, 189, 248, 0.16) !important;
   border: 1px solid rgba(56, 189, 248, 0.28) !important;
 }
-
 
 #metagent-widget .metagent-top-badge {
   font-size: 6px !important;

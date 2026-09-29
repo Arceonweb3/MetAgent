@@ -18,17 +18,34 @@ const defaultFilterState = {
   topN: 3,              // 3 | 5 | 10 | 999 ("all")
 };
 
+// Default hotkeys configuration
+const defaultHotkeys = {
+  toggleWidget: { id: "toggleWidget", code: "KeyM", keyChar: "M", alt: true, ctrl: false, shift: false, label: "Alt + M", name: "Toggle Widget", desc: "Expand or collapse the MetAgent window" },
+  toggleFilter: { id: "toggleFilter", code: "KeyF", keyChar: "F", alt: true, ctrl: false, shift: false, label: "Alt + F", name: "Open Filters", desc: "Configure pool filters and sort rules" },
+  refreshPools: { id: "refreshPools", code: "KeyR", keyChar: "R", alt: true, ctrl: false, shift: false, label: "Alt + R", name: "Refresh Pools", desc: "Fetch live pool metrics from Meteora" },
+  toggleRecents: { id: "toggleRecents", code: "KeyH", keyChar: "H", alt: true, ctrl: false, shift: false, label: "Alt + H", name: "Recent History", desc: "Open the quick-access recent tokens drawer" },
+  copyTopPool:  { id: "copyTopPool", code: "KeyC", keyChar: "C", alt: true, ctrl: false, shift: false, label: "Alt + C", name: "Copy Top Pool CA", desc: "Copy the address of the #1 ranked Meteora pool" }
+};
+
+MetAgent.defaultHotkeys = defaultHotkeys;
+
 MetAgent.state = {
   currentMint: null,
+  currentTokenMint: null,
   cachedAllPools: [],
   cachedBenchmarkPrice: null,
   cachedMarketCap: null,
   widgetEl: null,
   modalOverlayEl: null,
+  settingsOverlayEl: null,
   isCollapsed: false,
   isFilterMenuOpen: false,
+  isRecentsOpen: false,
+  isSettingsOpen: false,
+  isRecordingHotkey: null,
   isScanning: false,
   scanInterval: null,
+  autoPollTimer: null,
   expandedCards: new Set(),
   filterState: { ...defaultFilterState },
   draftFilterState: {
@@ -36,6 +53,8 @@ MetAgent.state = {
     binSteps: [...defaultFilterState.binSteps],
     baseFees: [...defaultFilterState.baseFees],
   },
+  hotkeys: JSON.parse(JSON.stringify(defaultHotkeys)),
+  draftHotkeys: JSON.parse(JSON.stringify(defaultHotkeys)),
 };
 
 MetAgent.isFilterActive = function() {

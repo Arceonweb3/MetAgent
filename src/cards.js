@@ -159,7 +159,7 @@ MetAgent.renderPoolsView = function() {
             </div>
           ` : ""}
 
-          <!-- Bento Metric Tiles: 4 Columns x 2 Rows (Harmonized with Filter Window) -->
+          <!-- Bento Metric Tiles: 4 Columns x 2 Rows -->
           <div class="metagent-bento-grid">
             <!-- Row 1: Core Yield & Volume Performance -->
             <div class="metagent-tile metagent-tile-yield" title="24h Fee to TVL ratio (Daily yield %)">

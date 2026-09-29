@@ -1,6 +1,6 @@
 # MetAgent — Meteora Pool Scanner
 
-> **Version**: `v0.2.0-alpha` (In Development)  
+> **Version**: `v0.3.0-alpha` (In Development)  
 > ⚠️ **Disclaimer**: MetAgent is an independent community project. It is **in no way an official product of Meteora and is not affiliated with, endorsed by, or connected to the Meteora team**.
 
 A lightweight browser extension that automatically detects Solana token addresses across popular trading terminals and screeners, instantly surfacing the best Meteora liquidity pools for that token.
@@ -11,6 +11,16 @@ A lightweight browser extension that automatically detects Solana token addresse
 
 - **Instant Auto-Detection**: Automatically detects Solana contract addresses from active URLs on DexScreener, Birdeye, GMGN, BullX, Photon, pump.fun, Solscan, Raydium, Jupiter, and Axiom.
 - **Top Meteora Pools**: Displays top DLMM and DAMM v2 pools with live 24h Yield (Fees/TVL), 24h Fees, Volume, TVL, Base Fee, Bin Step, and direct 1-click **Trade** links.
+- **Draggable & Dockable Window**: Drag the header to position the widget anywhere on your chart; coordinates persist across reloads and stay clamped within viewport bounds.
+- **Customizable Terminal Hotkeys**: High-speed shortcuts for power users:
+  - `Alt + M`: Expand / Collapse widget
+  - `Alt + F`: Toggle Filter & Sort modal
+  - `Alt + R`: Live refresh pool metrics
+  - `Alt + H`: Toggle Recent Tokens drawer
+  - `Alt + C`: Quick-copy top pool contract address
+- **Interactive Settings & Shortcut Editor**: Click the keyboard hotkey button in the widget header to record any key combination with live conflict detection and 1-click reset to defaults.
+- **Live Refresh & 30s Auto-Polling**: Header refresh trigger with smooth animation plus automatic 30-second silent updates while actively monitoring a token.
+- **Recent Tokens Drawer**: Quick-access drawer displaying up to 3 previously scanned tokens (excluding the active token on screen) with clean zero side-scrolling for rapid switching across pairs.
 - **Dynamic Filter & Sort**: Filter pools by pool type (DLMM / DAMM v2), multi-select bin steps, fee tiers, minimum volume, and fee yield thresholds.
 - **Price Dislocation Alerts**: Automatically flags pools whose token price deviates from the market benchmark, preventing trading on displaced or out-of-range liquidity.
 - **Ultra-Compact Overlay**: Unobtrusive floating widget designed for DEX chart screens with quick copy actions and collapsible frame.

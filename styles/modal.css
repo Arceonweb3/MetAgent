@@ -929,3 +929,125 @@
 .metagent-btn-fapply:active {
   transform: translateY(0) !important;
 }
+
+/* ── Settings / Hotkeys Modal Styles ─────────────────────────── */
+
+.metagent-settings-card {
+  width: 440px !important;
+  max-width: min(440px, 94vw) !important;
+}
+
+.metagent-hotkeys-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6.5px !important;
+  padding: 2px 0 !important;
+}
+
+.metagent-hotkey-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 7px 10px !important;
+  border-radius: 7px !important;
+  background: rgba(255, 255, 255, 0.025) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  transition: all 0.15s ease !important;
+}
+
+.metagent-hotkey-row:hover {
+  background: rgba(139, 92, 246, 0.06) !important;
+  border-color: rgba(139, 92, 246, 0.28) !important;
+}
+
+.metagent-hotkey-row.has-conflict {
+  border-color: rgba(244, 63, 94, 0.45) !important;
+  background: rgba(244, 63, 94, 0.06) !important;
+}
+
+.metagent-hotkey-meta {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  padding-right: 8px !important;
+}
+
+.metagent-hotkey-title {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  color: #FFFFFF !important;
+}
+
+.metagent-hotkey-desc {
+  font-size: 8px !important;
+  color: #8E8BA4 !important;
+  line-height: 1.2 !important;
+}
+
+.metagent-hotkey-action {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-hotkey-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  padding: 4px 10px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(139, 92, 246, 0.3) !important;
+  border-radius: 6px !important;
+  font-family: inherit !important;
+  font-size: 9.5px !important;
+  color: #E2E8F0 !important;
+  cursor: pointer !important;
+  min-width: 86px !important;
+  transition: all 0.15s ease !important;
+  user-select: none !important;
+}
+
+.metagent-hotkey-btn:hover {
+  background: rgba(139, 92, 246, 0.16) !important;
+  border-color: rgba(139, 92, 246, 0.5) !important;
+  color: #FFFFFF !important;
+}
+
+.metagent-hotkey-btn.is-recording {
+  background: rgba(56, 189, 248, 0.16) !important;
+  border-color: #38BDF8 !important;
+  color: #38BDF8 !important;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35) !important;
+  animation: metagent-pulse 1s infinite alternate !important;
+}
+
+.metagent-kbd {
+  display: inline-block !important;
+  padding: 1.5px 5px !important;
+  font-family: "SF Mono", "Fira Code", monospace !important;
+  font-size: 8.5px !important;
+  font-weight: 700 !important;
+  color: #C4B5FD !important;
+  background: rgba(139, 92, 246, 0.14) !important;
+  border: 1px solid rgba(139, 92, 246, 0.3) !important;
+  border-radius: 3.5px !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4) !important;
+}
+
+.metagent-hotkey-conflict-msg {
+  font-size: 7px !important;
+  font-weight: 600 !important;
+  color: #FDA4AF !important;
+  background: rgba(244, 63, 94, 0.15) !important;
+  border: 1px solid rgba(244, 63, 94, 0.3) !important;
+  padding: 1px 4px !important;
+  border-radius: 3px !important;
+}
+

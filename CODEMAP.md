@@ -8,22 +8,27 @@
 
 | If You Want To Edit / Fix... | Primary File | Key Functions / Selectors | Lines (Approx.) |
 | :--- | :--- | :--- | :--- |
+| **Draggable Window & Boundary Clamping** | [content.js](file:///Users/peer/MetAgent/content.js)<br>[styles/widget.css](file:///Users/peer/MetAgent/styles/widget.css) | `MetAgent.setupDraggable`<br>`MetAgent.restoreWidgetPosition` | `content.js`: L80–L160<br>`widget.css`: L80–L105 |
+| **Live Refresh & 30s Auto-Polling** | [content.js](file:///Users/peer/MetAgent/content.js) | `MetAgent.refreshLive`<br>`MetAgent.startAutoPoll` | `content.js`: L280–L350 |
+| **Recent Tokens Drawer & Watchlist** | [content.js](file:///Users/peer/MetAgent/content.js)<br>[styles/widget.css](file:///Users/peer/MetAgent/styles/widget.css) | `MetAgent.saveRecentToken`<br>`MetAgent.toggleRecentsDrawer` | `content.js`: L160–L250<br>`widget.css`: L220–L350 |
+| **Hotkey Settings Modal & Shortcut Recorder** | [src/settings.js](file:///Users/peer/MetAgent/src/settings.js)<br>[styles/modal.css](file:///Users/peer/MetAgent/styles/modal.css) | `MetAgent.createSettingsModal`<br>`MetAgent.updateSettingsModalUI` | `settings.js`: L1–L280<br>`modal.css`: L930–L1050 |
+| **Configurable Terminal Hotkeys Dispatcher** | [content.js](file:///Users/peer/MetAgent/content.js)<br>[src/state.js](file:///Users/peer/MetAgent/src/state.js) | `MetAgent.eventMatchesHotkey`<br>`defaultHotkeys`, `metagent_hotkeys` | `content.js`: L720–L790<br>`state.js`: L20–L45 |
 | **Filter Modal Popup (Markup & Controls)** | [src/modal.js](file:///Users/peer/MetAgent/src/modal.js) | `MetAgent.createFilterModal` | L10–L180 |
 | **Base Fee Tiers (Grid & Meteora Presets)** | [src/modal.js](file:///Users/peer/MetAgent/src/modal.js) | `standardBaseFees`, `#metagent-chips-basefee` | L480–L540 |
 | **Min 24h Fees/TVL Slider & Match Badge** | [src/modal.js](file:///Users/peer/MetAgent/src/modal.js) | `#metagent-slider-ratio`, `ratioMatchBadge` | L545–L615 |
 | **Filter Modal Sync & Live Indicators** | [src/modal.js](file:///Users/peer/MetAgent/src/modal.js) | `MetAgent.updateFilterModalUI` | L410–L660 |
 | **Filter State Defaults & Reset Logic** | [src/state.js](file:///Users/peer/MetAgent/src/state.js) | `defaultFilterState`, `isFilterActive` | L9–L62 |
-| **Pool Filtering & Sorting Algorithm** | [src/api.js](file:///Users/peer/MetAgent/src/api.js) | `MetAgent.getFilteredAndSortedPools` | L254–L309 |
+| **Pool Filtering & Sorting Algorithm** | [src/api.js](file:///Users/peer/MetAgent/src/api.js) | `MetAgent.getFilteredAndSortedPools` | L290–L348 |
 | **Meteora Data Enrichment (API Fetch)** | [background.js](file:///Users/peer/MetAgent/background.js) | `enrichMeteoraPools`, `resolveAndFetchPools` | L35–L170 |
 | **URL Token Mint Extraction (Regex)** | [src/api.js](file:///Users/peer/MetAgent/src/api.js) | `MetAgent.extractAddressesFromURL` | L10–L80 |
-| **Pool Pair Metric Normalization** | [src/api.js](file:///Users/peer/MetAgent/src/api.js) | `MetAgent.normalizePair` | L157–L226 |
+| **Pool Pair Metric Normalization** | [src/api.js](file:///Users/peer/MetAgent/src/api.js) | `MetAgent.normalizePair` | L183–L275 |
 | **Pool Cards Rendering (4x2 Bento Grid)** | [src/cards.js](file:///Users/peer/MetAgent/src/cards.js) | `MetAgent.renderPoolsView` | L80–L200 |
-| **Price Divergence Warnings (Gap Check)** | [src/api.js](file:///Users/peer/MetAgent/src/api.js)<br>[src/cards.js](file:///Users/peer/MetAgent/src/cards.js) | `priceGapPct`, `priceWarning`<br>`metagent-warning-banner` | `api.js`: L185–L200<br>`cards.js`: L135–L150 |
+| **Price Divergence Warnings (Gap Check)** | [src/api.js](file:///Users/peer/MetAgent/src/api.js)<br>[src/cards.js](file:///Users/peer/MetAgent/src/cards.js) | `priceGapPct`, `priceWarning`<br>`metagent-warning-banner` | `api.js`: L215–L230<br>`cards.js`: L145–L165 |
 | **Widget Frame & Lifecycle (Scan, SPA)** | [content.js](file:///Users/peer/MetAgent/content.js) | `MetAgent.createWidget`, `MetAgent.scan` | L21–L200 |
-| **Number & Price Formatters** | [src/formatters.js](file:///Users/peer/MetAgent/src/formatters.js) | `formatUSD`, `formatPrice`, `formatFeeRate` | L9–L70 |
+| **Number & Price Formatters** | [src/formatters.js](file:///Users/peer/MetAgent/src/formatters.js) | `formatUSD`, `formatPrice`, `formatTimeAgo` | L9–L90 |
 | **Modal Stylesheet (Width, Slider, Grid)** | [styles/modal.css](file:///Users/peer/MetAgent/styles/modal.css) | `.metagent-modal-card`, `.metagent-fee-grid` | L38–L897 |
-| **Card & Metric Grid Stylesheet** | [styles/cards.css](file:///Users/peer/MetAgent/styles/cards.css) | `.metagent-pool-card`, `.metagent-bento-grid` | L50–L530 |
-| **Widget Sidebar Stylesheet** | [styles/widget.css](file:///Users/peer/MetAgent/styles/widget.css) | `#metagent-widget`, `.metagent-header` | L10–L295 |
+| **Card & Metric Grid Stylesheet** | [styles/cards.css](file:///Users/peer/MetAgent/styles/cards.css) | `.metagent-pool-card`, `.metagent-bento-grid` | L50–L550 |
+| **Widget Sidebar Stylesheet** | [styles/widget.css](file:///Users/peer/MetAgent/styles/widget.css) | `#metagent-widget`, `.metagent-header` | L10–L350 |
 | **Extension Permissions & Script Lists** | [manifest.json](file:///Users/peer/MetAgent/manifest.json) | `content_scripts`, `host_permissions` | L12–L80 |
 
 ---
@@ -212,7 +217,7 @@ graph TD
   fee24hPct: number | null, // 24h Fees / TVL ratio percentage (e.g. 0.45%)
   feeTierPct: number | null,// Base fee percentage (e.g. 0.25%)
   apr: number | null,       // Annualized APR (fee24hPct * 365)
-  meteoraUrl: string,       // Direct Meteora dApp URL
+  meteoraUrl: string,       // Direct Meteora dApp URL (/dlmm/... or /dammv2/...)
   url: string               // DexScreener URL
 }
 ```

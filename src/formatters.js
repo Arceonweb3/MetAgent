@@ -68,3 +68,14 @@ MetAgent.truncateAddr = function(addr) {
   if (!addr) return "";
   return `${addr.slice(0, 4)}...${addr.slice(-4)}`;
 };
+
+MetAgent.formatTimeAgo = function(timestamp) {
+  if (!timestamp) return "";
+  const sec = Math.floor((Date.now() - timestamp) / 1000);
+  if (sec < 60) return "just now";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+};
