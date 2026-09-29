@@ -19,7 +19,7 @@ MetAgent.renderNoPools = function(mint) {
       </div>
       <p class="metagent-empty-title">${mint ? "No Meteora Pools Found" : "No Token Detected"}</p>
       <p class="metagent-empty-sub">${mint ? MetAgent.truncateAddr(mint) : "Navigate to a token or screener page"}</p>
-      ${mint ? `<a class="metagent-action-btn" href="https://app.meteora.ag/pools?search=${encodeURIComponent(mint)}" target="_blank" rel="noopener noreferrer">
+      ${mint ? `<a class="metagent-action-btn" href="https://app.meteora.ag/?search=${encodeURIComponent(mint)}" target="_blank" rel="noopener noreferrer">
         Search on Meteora ↗
       </a>` : `
       <a class="metagent-action-btn" href="https://app.meteora.ag" target="_blank" rel="noopener noreferrer">

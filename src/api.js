@@ -176,7 +176,8 @@ MetAgent.buildMeteoraUrl = function(pair) {
   if (type === "DLMM") {
     return `https://app.meteora.ag/dlmm/${poolAddr}`;
   }
-  return `https://app.meteora.ag/pools/${poolAddr}`;
+  // DAMM v2 (CP-AMM) pools use the /dammv2/ route on Meteora dApp
+  return `https://app.meteora.ag/dammv2/${poolAddr}`;
 };
 
 MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
