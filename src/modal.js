@@ -242,6 +242,45 @@ MetAgent.createFilterModal = function() {
           s.draftFilterState.poolType = val;
           if (val === "damm_v2") {
             s.draftFilterState.binSteps = ["all"];
+            // If baseFees contains fee tiers that don't have an active DAMM v2 pool, sanitize
+            if (Array.isArray(s.draftFilterState.baseFees) && !s.draftFilterState.baseFees.includes("all")) {
+              const dammPools = (s.cachedAllPools || []).filter((p) => p.type === "DAMM v2");
+              const activeDammFees = new Set(
+                dammPools
+                  .filter((p) => p.feeTierPct != null && !isNaN(p.feeTierPct))
+                  .map((p) => String(Number(parseFloat(p.feeTierPct).toFixed(4))))
+              );
+              s.draftFilterState.baseFees = s.draftFilterState.baseFees.filter((f) => activeDammFees.has(String(f)));
+              if (s.draftFilterState.baseFees.length === 0) {
+                s.draftFilterState.baseFees = ["all"];
+              }
+            }
+          } else if (val === "dlmm") {
+            const dlmmPools = (s.cachedAllPools || []).filter((p) => p.type === "DLMM");
+            // If baseFees contains fee tiers that don't have an active DLMM pool, sanitize
+            if (Array.isArray(s.draftFilterState.baseFees) && !s.draftFilterState.baseFees.includes("all")) {
+              const activeDlmmFees = new Set(
+                dlmmPools
+                  .filter((p) => p.feeTierPct != null && !isNaN(p.feeTierPct))
+                  .map((p) => String(Number(parseFloat(p.feeTierPct).toFixed(4))))
+              );
+              s.draftFilterState.baseFees = s.draftFilterState.baseFees.filter((f) => activeDlmmFees.has(String(f)));
+              if (s.draftFilterState.baseFees.length === 0) {
+                s.draftFilterState.baseFees = ["all"];
+              }
+            }
+            // If binSteps contains bin steps that don't have an active DLMM pool, sanitize
+            if (Array.isArray(s.draftFilterState.binSteps) && !s.draftFilterState.binSteps.includes("all")) {
+              const activeDlmmBins = new Set(
+                dlmmPools
+                  .filter((p) => p.binStep != null && !isNaN(p.binStep))
+                  .map((p) => String(Number(p.binStep)))
+              );
+              s.draftFilterState.binSteps = s.draftFilterState.binSteps.filter((b) => activeDlmmBins.has(String(b)));
+              if (s.draftFilterState.binSteps.length === 0) {
+                s.draftFilterState.binSteps = ["all"];
+              }
+            }
           }
         } else {
           s.draftFilterState[groupName] = val;
@@ -256,7 +295,7 @@ MetAgent.createFilterModal = function() {
     const s = MetAgent.state;
     if (s.draftFilterState.poolType === "damm_v2") return;
     const chip = e.target.closest(".metagent-chip");
-    if (!chip) return;
+    if (!chip || chip.classList.contains("is-disabled") || chip.disabled) return;
     const val = chip.getAttribute("data-binstep");
     if (!val) return;
 
@@ -285,7 +324,7 @@ MetAgent.createFilterModal = function() {
   // Base fee chips (multi-select toggle via event delegation)
   modalEl.querySelector("#metagent-chips-basefee")?.addEventListener("click", (e) => {
     const chip = e.target.closest(".metagent-chip");
-    if (!chip) return;
+    if (!chip || chip.classList.contains("is-disabled") || chip.disabled) return;
     const val = chip.getAttribute("data-basefee");
     if (!val) return;
     const s = MetAgent.state;
@@ -406,15 +445,36 @@ MetAgent.updateFilterModalUI = function() {
 
   // Update active bin step label (supports multi-select & DLMM-only check)
   const isDammV2 = draftFilterState.poolType === "damm_v2";
+  const isDlmm = draftFilterState.poolType === "dlmm";
   const binStepCard = document.getElementById("metagent-binstep-card");
   if (binStepCard) {
     binStepCard.classList.toggle("is-disabled", isDammV2);
+  }
+
+  const binStepHint = document.querySelector("#metagent-binstep-card .metagent-flabel-hint");
+  if (binStepHint) {
+    binStepHint.textContent = isDammV2 ? "DLMM Only" : (isDlmm ? "Active DLMM" : "Multi-select");
   }
 
   const binStepTxt = document.getElementById("metagent-binstep-active-txt");
   if (binStepTxt) {
     if (isDammV2) {
       binStepTxt.innerHTML = '<span class="metagent-disabled-tag">N/A (DLMM Only)</span>';
+    } else if (isDlmm) {
+      const dlmmPools = cachedAllPools.filter((p) => p.type === "DLMM");
+      if (dlmmPools.length === 0) {
+        binStepTxt.innerHTML = '<span class="metagent-disabled-tag">0 DLMM Pools</span>';
+      } else {
+        const curBins = draftFilterState.binSteps || ["all"];
+        if (curBins.includes("all") || curBins.length === 0) {
+          binStepTxt.textContent = "All Steps";
+        } else if (curBins.length === 1) {
+          binStepTxt.textContent = `Bin ${curBins[0]}`;
+        } else {
+          const sorted = [...curBins].map(Number).sort((a, b) => a - b);
+          binStepTxt.textContent = `Bins (${sorted.length}): ${sorted.join(", ")}`;
+        }
+      }
     } else {
       const curBins = draftFilterState.binSteps || ["all"];
       if (curBins.includes("all") || curBins.length === 0) {
@@ -435,13 +495,27 @@ MetAgent.updateFilterModalUI = function() {
     const poolBins = new Set(standardBins);
     const liveBinCounts = new Map();
 
-    cachedAllPools.forEach((p) => {
+    const binPools = isDammV2
+      ? []
+      : (isDlmm
+        ? cachedAllPools.filter((p) => p.type === "DLMM")
+        : cachedAllPools);
+
+    binPools.forEach((p) => {
       if (p.binStep != null && !isNaN(p.binStep)) {
         const num = Number(p.binStep);
         poolBins.add(num);
         liveBinCounts.set(num, (liveBinCounts.get(num) || 0) + 1);
       }
     });
+
+    // Auto-prune draft bin steps if any selected bin step is now invalid under DLMM
+    if (isDlmm && Array.isArray(draftFilterState.binSteps) && !draftFilterState.binSteps.includes("all")) {
+      const validBins = draftFilterState.binSteps.filter((b) => (liveBinCounts.get(Number(b)) || 0) > 0);
+      if (validBins.length !== draftFilterState.binSteps.length) {
+        draftFilterState.binSteps = validBins.length > 0 ? validBins : ["all"];
+      }
+    }
 
     const curBins = draftFilterState.binSteps || ["all"];
     curBins.forEach((b) => {
@@ -462,8 +536,13 @@ MetAgent.updateFilterModalUI = function() {
     sortedBins.forEach((b) => {
       const isActive = !isAllActive && curBins.includes(String(b));
       const poolCount = liveBinCounts.get(b) || 0;
+      const isDisabled = isDlmm && poolCount === 0;
+      const title = isDisabled
+        ? `Bin Step ${b} (No DLMM pools)`
+        : `Bin Step ${b}${poolCount > 0 ? ` (${poolCount} active pool${poolCount === 1 ? '' : 's'})` : ''}`;
+
       html += `
-        <button class="metagent-binstep-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''}" data-binstep="${b}" title="Bin Step ${b}${poolCount > 0 ? ` (${poolCount} active pool${poolCount === 1 ? '' : 's'})` : ''}">
+        <button class="metagent-binstep-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" data-binstep="${b}" title="${title}" ${isDisabled ? 'disabled' : ''}>
           <span class="metagent-checkbox-box ${isActive ? 'checked' : ''}">
             ${isActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" stroke="#FFA066" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
           </span>
@@ -488,13 +567,27 @@ MetAgent.updateFilterModalUI = function() {
     const poolBaseFees = new Set(standardBaseFees);
     const liveFeeCounts = new Map();
 
-    cachedAllPools.forEach((p) => {
+    const feePools = isDammV2
+      ? cachedAllPools.filter((p) => p.type === "DAMM v2")
+      : (isDlmm
+        ? cachedAllPools.filter((p) => p.type === "DLMM")
+        : cachedAllPools);
+
+    feePools.forEach((p) => {
       if (p.feeTierPct != null && !isNaN(p.feeTierPct)) {
         const num = Number(parseFloat(p.feeTierPct).toFixed(4));
         poolBaseFees.add(num);
         liveFeeCounts.set(num, (liveFeeCounts.get(num) || 0) + 1);
       }
     });
+
+    // Auto-prune draft base fees if any selected fee is now invalid under DAMM v2 or DLMM
+    if ((isDammV2 || isDlmm) && Array.isArray(draftFilterState.baseFees) && !draftFilterState.baseFees.includes("all")) {
+      const validFees = draftFilterState.baseFees.filter((f) => (liveFeeCounts.get(Number(f)) || 0) > 0);
+      if (validFees.length !== draftFilterState.baseFees.length) {
+        draftFilterState.baseFees = validFees.length > 0 ? validFees : ["all"];
+      }
+    }
 
     const curBaseFees = draftFilterState.baseFees || ["all"];
     curBaseFees.forEach((f) => {
@@ -515,8 +608,13 @@ MetAgent.updateFilterModalUI = function() {
     sortedBaseFees.forEach((fee) => {
       const isActive = !isAllBaseFee && curBaseFees.includes(String(fee));
       const poolCount = liveFeeCounts.get(fee) || 0;
+      const isDisabled = (isDammV2 || isDlmm) && poolCount === 0;
+      const title = isDisabled
+        ? `Base Fee ${fee}% (No ${isDammV2 ? 'DAMM v2' : 'DLMM'} pools)`
+        : `Base Fee ${fee}%${poolCount > 0 ? ` (${poolCount} active pool${poolCount === 1 ? '' : 's'})` : ''}`;
+
       feeHtml += `
-        <button class="metagent-fee-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''}" data-basefee="${fee}" title="Base Fee ${fee}%${poolCount > 0 ? ` (${poolCount} active pool${poolCount === 1 ? '' : 's'})` : ''}">
+        <button class="metagent-fee-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" data-basefee="${fee}" title="${title}" ${isDisabled ? 'disabled' : ''}>
           <span class="metagent-checkbox-box ${isActive ? 'checked' : ''}">
             ${isActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" stroke="#FFA066" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
           </span>
@@ -529,19 +627,50 @@ MetAgent.updateFilterModalUI = function() {
     baseFeeContainer.innerHTML = feeHtml;
   }
 
-  // Base Fee active label
+  // Base Fee card header hint & active label
+  const baseFeeHint = document.querySelector("#metagent-basefee-card .metagent-flabel-hint");
+  if (baseFeeHint) {
+    baseFeeHint.textContent = isDammV2 ? "Active DAMM v2" : (isDlmm ? "Active DLMM" : "Multi-select");
+  }
+
   const baseFeeActiveTxt = document.getElementById("metagent-basefee-active-txt");
   const curBaseFees = draftFilterState.baseFees || ["all"];
   const isAllBaseFee = curBaseFees.includes("all") || curBaseFees.length === 0;
 
   if (baseFeeActiveTxt) {
-    if (isAllBaseFee) {
-      baseFeeActiveTxt.textContent = "All Fees";
-    } else if (curBaseFees.length === 1) {
-      baseFeeActiveTxt.textContent = `${curBaseFees[0]}% Base Fee`;
+    if (isDammV2) {
+      const dammPools = cachedAllPools.filter((p) => p.type === "DAMM v2");
+      if (dammPools.length === 0) {
+        baseFeeActiveTxt.innerHTML = '<span class="metagent-disabled-tag">0 DAMM v2 Pools</span>';
+      } else if (isAllBaseFee) {
+        baseFeeActiveTxt.textContent = "All Fees";
+      } else if (curBaseFees.length === 1) {
+        baseFeeActiveTxt.textContent = `${curBaseFees[0]}% Base Fee`;
+      } else {
+        const sorted = [...curBaseFees].map(Number).sort((a, b) => a - b);
+        baseFeeActiveTxt.textContent = `${sorted.map((f) => `${f}%`).join(", ")}`;
+      }
+    } else if (isDlmm) {
+      const dlmmPools = cachedAllPools.filter((p) => p.type === "DLMM");
+      if (dlmmPools.length === 0) {
+        baseFeeActiveTxt.innerHTML = '<span class="metagent-disabled-tag">0 DLMM Pools</span>';
+      } else if (isAllBaseFee) {
+        baseFeeActiveTxt.textContent = "All Fees";
+      } else if (curBaseFees.length === 1) {
+        baseFeeActiveTxt.textContent = `${curBaseFees[0]}% Base Fee`;
+      } else {
+        const sorted = [...curBaseFees].map(Number).sort((a, b) => a - b);
+        baseFeeActiveTxt.textContent = `${sorted.map((f) => `${f}%`).join(", ")}`;
+      }
     } else {
-      const sorted = [...curBaseFees].map(Number).sort((a, b) => a - b);
-      baseFeeActiveTxt.textContent = `${sorted.map((f) => `${f}%`).join(", ")}`;
+      if (isAllBaseFee) {
+        baseFeeActiveTxt.textContent = "All Fees";
+      } else if (curBaseFees.length === 1) {
+        baseFeeActiveTxt.textContent = `${curBaseFees[0]}% Base Fee`;
+      } else {
+        const sorted = [...curBaseFees].map(Number).sort((a, b) => a - b);
+        baseFeeActiveTxt.textContent = `${sorted.map((f) => `${f}%`).join(", ")}`;
+      }
     }
   }
 
@@ -566,14 +695,20 @@ MetAgent.updateFilterModalUI = function() {
   }
 
   // Real-time pool match feedback
-  if (cachedAllPools.length > 0) {
-    const matchingCount = cachedAllPools.filter((p) => (p.fee24hPct || 0) >= ratioVal).length;
+  const matchPools = draftFilterState.poolType === "damm_v2"
+    ? cachedAllPools.filter((p) => p.type === "DAMM v2")
+    : (draftFilterState.poolType === "dlmm"
+      ? cachedAllPools.filter((p) => p.type === "DLMM")
+      : cachedAllPools);
+
+  if (matchPools.length > 0) {
+    const matchingCount = matchPools.filter((p) => (p.fee24hPct || 0) >= ratioVal).length;
     if (ratioMatchBadge) {
       if (ratioVal === 0) {
-        ratioMatchBadge.textContent = `All ${cachedAllPools.length} pools match`;
+        ratioMatchBadge.textContent = `All ${matchPools.length} pools match`;
         ratioMatchBadge.className = "metagent-ratio-match-badge metagent-badge-neutral";
       } else if (matchingCount > 0) {
-        ratioMatchBadge.textContent = `${matchingCount} of ${cachedAllPools.length} qualify`;
+        ratioMatchBadge.textContent = `${matchingCount} of ${matchPools.length} qualify`;
         ratioMatchBadge.className = "metagent-ratio-match-badge metagent-badge-match";
       } else {
         ratioMatchBadge.textContent = "0 qualify (too high)";
@@ -582,7 +717,7 @@ MetAgent.updateFilterModalUI = function() {
     }
   } else {
     if (ratioMatchBadge) {
-      ratioMatchBadge.textContent = "No pools";
+      ratioMatchBadge.textContent = draftFilterState.poolType !== "all" ? `0 ${draftFilterState.poolType === 'damm_v2' ? 'DAMM v2' : 'DLMM'} pools` : "No pools";
       ratioMatchBadge.className = "metagent-ratio-match-badge metagent-badge-neutral";
     }
   }

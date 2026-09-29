@@ -102,8 +102,8 @@ graph TD
     }
     ```
   - `MetAgent.state`: Contains `currentMint`, `cachedAllPools`, `cachedBenchmarkPrice`, `filterState`, and `draftFilterState`.
-  - `MetAgent.isFilterActive()` (L40–L53): Returns `true` if any setting differs from defaults (activates header dot).
-  - `MetAgent.resetFilterState()` (L55–L62): Restores state to default filter parameters.
+  - `MetAgent.isFilterActive()` (L41–L54): Returns `true` if any setting differs from defaults (activates header dot).
+  - `MetAgent.resetFilterState()` (L56–L71): Restores `filterState` and `draftFilterState` to default parameters, clears the `#metagent-filter-dot`, and synchronizes `#metagent-modal-overlay` if present.
 
 ### 5. `src/formatters.js` (Display Formatters)
 - **Role**: Numeric and currency display functions.
@@ -133,10 +133,10 @@ graph TD
 - **Role**: Renders and synchronizes the popup filter dialog (`#metagent-modal-overlay`).
 - **Functions**:
   - `MetAgent.createFilterModal()` (L9–L359): Builds DOM for header, segmented controls, 5-col bin step grid, 6-col base fee grid, range slider, volume presets, and footer actions.
-  - `MetAgent.openFilterModal()` (L361–L374): Copies active filters into `draftFilterState` and displays the modal.
-  - `MetAgent.closeFilterModal()` (L376–L385): Dismisses the modal without applying changes.
-  - `MetAgent.toggleFilterModal()` (L387–L393): Toggles modal visibility.
-  - `MetAgent.updateFilterModalUI()` (L395–L662):
+  - `MetAgent.openFilterModal()` (L404–L416): Copies active filters into `draftFilterState` and displays the modal.
+  - `MetAgent.closeFilterModal()` (L418–L431): Dismisses the modal without applying changes.
+  - `MetAgent.toggleFilterModal()` (L433–L439): Toggles modal visibility.
+  - `MetAgent.updateFilterModalUI()` (L441–L780):
     - Populates bin step tiles with active pool cyan dots and handles DAMM v2 disabling.
     - Populates Meteora DLMM official base fee tiles (`0.01%` to `5%` + dynamic pool additions).
     - Updates interactive range slider track fill and real-time pool match badge (`X of Y qualify`).
@@ -144,20 +144,20 @@ graph TD
 ### 8. `src/cards.js` (Pool Card List View)
 - **Role**: Renders the floating widget's inner content.
 - **Functions**:
-  - `MetAgent.renderPoolsView()` (L30–L215): Renders token summary bar, active filter strip notification, pool card stack with 4x2 bento metric tiles, or empty state.
+  - `MetAgent.renderPoolsView()` (L36–L224): Renders token summary bar, active filter strip notification, pool card stack with 4x2 bento metric tiles, or empty state.
     - Card Header: pool name, type badge, TOP badge, copyable contract address chip, live pool price, and elevated Trade CTA button.
     - Dislocation Alert Banner: highlighted price gap alert if divergence >= 3% from benchmark.
     - 4x2 Bento Metric Grid: 8 dedicated micro-tiles (`24H FEES/TVL`, `24H FEES`, `VOLUME`, `TVL`, `BASE FEE`, `BIN STEP`, `24H CHANGE`, `PRICE DIFF`).
-  - `MetAgent.renderNoPools(tokenMint)` (L9–L28): Empty state when no pools exist.
+  - `MetAgent.renderNoPools(tokenMint)` (L9–L34): Empty state when no pools exist.
 
 ### 9. `content.js` (Widget Frame & Lifecycle Controller)
-- **Role**: Injects host container `#metagent-widget`, manages header controls, monitors URL transitions, and runs single-flight scans.
+- **Role**: Injects host container `#metagent-widget`, manages header controls, monitors URL transitions, scopes filters strictly per-token, and runs single-flight scans.
 - **Functions**:
   - `MetAgent.createWidget()` (L21–L85): Inserts floating widget HTML into page `<body>`.
   - `MetAgent.toggleCollapse()` (L87–L105): Expands or minimizes widget body.
   - `MetAgent.closeWidget()` (L107–L124): Removes widget DOM and stops background intervals.
-  - `MetAgent.scan()` (L145–L200): Checks URL, triggers fetch, prevents duplicate concurrent requests, and updates status pill.
-  - `init()` (L204–L262): Hooks `popstate`, monkey-patches `history.pushState` and `history.replaceState`, and starts a 1s URL change fallback polling timer.
+  - `MetAgent.scan()` (L145–L213): Checks URL, detects token transitions (`mint !== s.currentMint`) to reset filters, triggers fetch, prevents duplicate concurrent requests, and updates status pill.
+  - `init()` (L217–L277): Scopes token transitions with `handleTokenNavigation()`, hooks `popstate`, monkey-patches `history.pushState` and `history.replaceState`, and runs a 1s URL change fallback polling timer.
 
 ---
 

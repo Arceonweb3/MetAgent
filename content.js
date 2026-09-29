@@ -135,7 +135,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const content = document.getElementById("metagent-content");
     if (loading) loading.style.display = show ? "flex" : "none";
     if (content) {
-      if (!show && content.innerHTML) content.style.display = "block";
+      if (!show && content.innerHTML) content.style.display = "flex";
       else if (show) content.style.display = "none";
     }
   };
@@ -148,14 +148,37 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     const addrs = MetAgent.extractAddressesFromURL();
     if (addrs.length === 0) {
-      if (s.widgetEl) MetAgent.setStatus("No token", "idle");
+      s.currentMint = null;
+      s.cachedAllPools = [];
+      s.cachedBenchmarkPrice = null;
+      s.cachedMarketCap = null;
+      s.expandedCards.clear();
+      MetAgent.resetFilterState();
+      if (s.isFilterMenuOpen) {
+        MetAgent.closeFilterModal();
+      }
+      if (s.widgetEl) {
+        MetAgent.setStatus("No token", "idle");
+        MetAgent.showLoading(false);
+        MetAgent.renderNoPools(null);
+      }
       return;
     }
 
     const mint = addrs[0];
 
-    // If already rendered for this exact mint and we have cached pools, don't re-scan
-    if (mint === s.currentMint && s.cachedAllPools.length > 0 && s.widgetEl && document.getElementById("metagent-content")?.innerHTML) {
+    // If navigating to a different token, reset filter state to default
+    if (mint !== s.currentMint) {
+      MetAgent.resetFilterState();
+      if (s.isFilterMenuOpen) {
+        MetAgent.closeFilterModal();
+      }
+      s.cachedAllPools = [];
+      s.cachedBenchmarkPrice = null;
+      s.cachedMarketCap = null;
+      s.expandedCards.clear();
+    } else if (s.cachedAllPools.length > 0 && s.widgetEl && document.getElementById("metagent-content")?.innerHTML) {
+      // If already rendered for this exact mint and we have cached pools, don't re-scan
       return;
     }
 
@@ -206,14 +229,29 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     MetAgent.createWidget();
     MetAgent.scan();
 
+    function handleTokenNavigation() {
+      const s = MetAgent.state;
+      const addrs = MetAgent.extractAddressesFromURL();
+      const newMint = addrs[0] || null;
+
+      // When switching to a different token (or navigating away from a token),
+      // reset filters to default and clear cached pool data
+      if (newMint !== s.currentMint) {
+        s.currentMint = null;
+        s.cachedAllPools = [];
+        s.cachedBenchmarkPrice = null;
+        s.cachedMarketCap = null;
+        s.expandedCards.clear();
+        MetAgent.resetFilterState();
+        if (s.isFilterMenuOpen) {
+          MetAgent.closeFilterModal();
+        }
+      }
+    }
+
     // Instant SPA navigation hooks: popstate + pushState / replaceState
     window.addEventListener("popstate", () => {
-      const s = MetAgent.state;
-      s.currentMint = null;
-      s.cachedAllPools = [];
-      s.cachedBenchmarkPrice = null;
-      s.cachedMarketCap = null;
-      s.expandedCards.clear();
+      handleTokenNavigation();
       MetAgent.scan();
     });
 
@@ -222,12 +260,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       if (origPush) {
         history.pushState = function (...args) {
           origPush.apply(this, args);
-          const s = MetAgent.state;
-          s.currentMint = null;
-          s.cachedAllPools = [];
-          s.cachedBenchmarkPrice = null;
-          s.cachedMarketCap = null;
-          s.expandedCards.clear();
+          handleTokenNavigation();
           setTimeout(MetAgent.scan, 120);
         };
       }
@@ -235,12 +268,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       if (origReplace) {
         history.replaceState = function (...args) {
           origReplace.apply(this, args);
-          const s = MetAgent.state;
-          s.currentMint = null;
-          s.cachedAllPools = [];
-          s.cachedBenchmarkPrice = null;
-          s.cachedMarketCap = null;
-          s.expandedCards.clear();
+          handleTokenNavigation();
           setTimeout(MetAgent.scan, 120);
         };
       }
@@ -253,11 +281,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     MetAgent.state.scanInterval = setInterval(() => {
       if (window.location.href !== lastUrl) {
         lastUrl = window.location.href;
-        const s = MetAgent.state;
-        s.currentMint = null;
-        s.cachedAllPools = [];
-        s.cachedBenchmarkPrice = null;
-        s.expandedCards.clear();
+        handleTokenNavigation();
         MetAgent.scan();
       }
     }, 1000);

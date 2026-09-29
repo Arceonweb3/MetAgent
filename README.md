@@ -1,6 +1,7 @@
 # MetAgent — Meteora Pool Scanner
 
-> **Version**: `v0.1.0-alpha` (In Development)
+> **Version**: `v0.2.0-alpha` (In Development)  
+> ⚠️ **Disclaimer**: MetAgent is an independent community project. It is **in no way an official product of Meteora and is not affiliated with, endorsed by, or connected to the Meteora team**.
 
 A lightweight browser extension that automatically detects Solana token addresses across popular trading terminals and screeners, instantly surfacing the best Meteora liquidity pools for that token.
 
@@ -80,6 +81,14 @@ MetAgent/
 - **100% Local**: No telemetry, analytics, or remote tracking.
 - **Read-Only**: Fetches public pool data from DexScreener and Meteora Data APIs.
 - **Minimal Permissions**: Requires only standard `activeTab` and `storage` permissions.
+
+---
+
+## ⚠️ Disclaimer
+
+MetAgent is an independent community-developed open-source tool. It is **in no way an official product of Meteora and is not affiliated with, endorsed by, sponsored by, or connected to the Meteora team or any of its subsidiaries**. The official Meteora website and documentation are accessible at [meteora.ag](https://meteora.ag).
+
+Trading cryptocurrency and interacting with liquidity pools involves financial risk. Always do your own research (DYOR) and independently verify pool contract addresses, price ratios, and liquidity parameters before making transactions.
 
 ---
 

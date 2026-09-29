@@ -17,14 +17,20 @@ MetAgent.renderNoPools = function(mint) {
           <path d="M12 20L20 12M12 12L20 20" stroke="#5c5c5c" stroke-width="1.5" stroke-linecap="round"/>
         </svg>
       </div>
-      <p class="metagent-empty-title">No Meteora Pools Found</p>
-      <p class="metagent-empty-sub">${MetAgent.truncateAddr(mint)}</p>
-      <a class="metagent-action-btn" href="https://app.meteora.ag/pools?search=${encodeURIComponent(mint)}" target="_blank" rel="noopener noreferrer">
+      <p class="metagent-empty-title">${mint ? "No Meteora Pools Found" : "No Token Detected"}</p>
+      <p class="metagent-empty-sub">${mint ? MetAgent.truncateAddr(mint) : "Navigate to a token or screener page"}</p>
+      ${mint ? `<a class="metagent-action-btn" href="https://app.meteora.ag/pools?search=${encodeURIComponent(mint)}" target="_blank" rel="noopener noreferrer">
         Search on Meteora ↗
+      </a>` : `
+      <a class="metagent-action-btn" href="https://app.meteora.ag" target="_blank" rel="noopener noreferrer">
+        Explore Meteora ↗
       </a>
+      `}
     </div>
   `;
   MetAgent.showLoading(false);
+  const filterDot = document.getElementById("metagent-filter-dot");
+  if (filterDot) filterDot.style.display = MetAgent.isFilterActive() ? "inline-block" : "none";
 };
 
 MetAgent.renderPoolsView = function() {

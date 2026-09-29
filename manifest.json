@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "MetAgent — Meteora Pool Scanner",
-  "version": "0.1.0",
-  "version_name": "0.1.0-alpha (Development)",
+  "version": "0.2.0",
+  "version_name": "0.2.0-alpha (Development)",
   "description": "Instantly detect Solana tokens on any page and surface their top Meteora pools (DLMM, DAMM v2, DAMM v1).",
   "browser_specific_settings": {
     "gecko": {

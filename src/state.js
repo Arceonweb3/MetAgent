@@ -60,4 +60,12 @@ MetAgent.resetFilterState = function() {
     binSteps: [...defaultFilterState.binSteps],
     baseFees: [...defaultFilterState.baseFees],
   };
+  const filterDot = document.getElementById("metagent-filter-dot");
+  if (filterDot) {
+    filterDot.style.display = "none";
+  }
+  if (typeof MetAgent.updateFilterModalUI === "function" && document.getElementById("metagent-modal-overlay")) {
+    MetAgent.updateFilterModalUI();
+  }
 };
+

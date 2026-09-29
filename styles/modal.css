@@ -366,6 +366,27 @@
   border-color: rgba(139, 92, 246, 0.25);
 }
 
+.metagent-binstep-chip.is-disabled {
+  opacity: 0.22 !important;
+  pointer-events: none !important;
+  cursor: not-allowed !important;
+  border-color: rgba(255, 255, 255, 0.03) !important;
+  background: rgba(255, 255, 255, 0.015) !important;
+  color: #555268 !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.metagent-binstep-chip.is-disabled .metagent-checkbox-box {
+  opacity: 0.25 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.metagent-binstep-chip:disabled {
+  pointer-events: none !important;
+  cursor: not-allowed !important;
+}
+
 .metagent-checkbox-box {
   display: inline-flex;
   align-items: center;
@@ -458,6 +479,27 @@
 
 .metagent-fee-chip.has-pools {
   border-color: rgba(139, 92, 246, 0.25);
+}
+
+.metagent-fee-chip.is-disabled {
+  opacity: 0.22 !important;
+  pointer-events: none !important;
+  cursor: not-allowed !important;
+  border-color: rgba(255, 255, 255, 0.03) !important;
+  background: rgba(255, 255, 255, 0.015) !important;
+  color: #555268 !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.metagent-fee-chip.is-disabled .metagent-checkbox-box {
+  opacity: 0.25 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.metagent-fee-chip:disabled {
+  pointer-events: none !important;
+  cursor: not-allowed !important;
 }
 
 .metagent-fee-val {
