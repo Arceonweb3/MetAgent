@@ -128,20 +128,45 @@ MetAgent.fetchPoolsViaBackground = function(addr) {
   });
 };
 
+/**
+ * Detects legacy DAMM v1 pools that must be completely excluded from the agent.
+ * DexScreener uses "DYN" for DAMM v1 (Dynamic AMM), whereas DAMM v2 is "DYN2".
+ */
+MetAgent.isDammV1 = function(pair) {
+  const labels = pair.labels || [];
+  if (labels.includes("DYN") && !labels.includes("DYN2")) return true;
+  if (labels.includes("DAMM") && !labels.includes("DAMM v2") && !labels.includes("DYN2")) return true;
+  if (labels.includes("Dynamic AMM") || labels.includes("DAMM v1") || labels.includes("DYN1")) return true;
+  return false;
+};
+
+/**
+ * Classifies a Meteora pair strictly as "DLMM" or "DAMM v2".
+ * Returns null if the pool is DAMM v1 or cannot be verified.
+ */
 MetAgent.classifyPoolType = function(pair) {
+  if (MetAgent.isDammV1(pair)) return null;
+
   const labels = pair.labels || [];
   const dexId = (pair.dexId || "").toLowerCase();
 
-  if (labels.includes("DLMM") || dexId === "dlmm" || dexId === "meteora_dlmm") {
+  if (labels.includes("DLMM") || dexId === "dlmm" || dexId === "meteora_dlmm" || labels.includes("concentrated")) {
     return "DLMM";
   }
-  if (labels.includes("DYN2") || labels.includes("DAMM v2")) {
+  if (labels.includes("DYN2") || labels.includes("DAMM v2") || labels.includes("CP-AMM")) {
     return "DAMM v2";
   }
-  if (pair.pairAddress && labels.includes("concentrated")) {
+
+  // Check background verification
+  if (pair._meteoraData?.verifiedType === "DLMM" || pair._meteoraData?.isDlmm) {
     return "DLMM";
   }
-  return "DAMM";
+  if (pair._meteoraData?.verifiedType === "DAMM v2" || pair._meteoraData?.isDammV2) {
+    return "DAMM v2";
+  }
+
+  // Never fall back to DAMM v2 or DAMM without confirmation
+  return null;
 };
 
 MetAgent.buildMeteoraUrl = function(pair) {
@@ -155,7 +180,8 @@ MetAgent.buildMeteoraUrl = function(pair) {
 };
 
 MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
-  const isDlmm = (p.labels || []).includes("DLMM") || (p.dexId || "").includes("dlmm");
+  const poolType = MetAgent.classifyPoolType(p) || "DLMM";
+  const isDlmm = poolType === "DLMM";
   const meteoraData = p._meteoraData || {};
   const baseFeePct = meteoraData.baseFeePct ?? (isDlmm ? 1.0 : 0.25);
   const fee24hUsd = meteoraData.fee24h != null
@@ -202,7 +228,7 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
   return {
     address: p.pairAddress,
     name: `${p.baseToken?.symbol || "?"} / ${p.quoteToken?.symbol || "?"}`,
-    type: MetAgent.classifyPoolType(p),
+    type: poolType,
     price: price,
     priceGapPct: priceGapPct,
     priceWarning: priceWarning,
@@ -234,11 +260,16 @@ MetAgent.fetchAllMeteoraPools = async function(addr) {
 
   if (!allPairs || allPairs.length === 0) return { tokenMint, pools: [], benchmarkPrice: null, marketCap: null };
 
-  const meteoraPairs = allPairs.filter(
-    (p) =>
-      p.chainId === "solana" &&
-      (p.dexId === "meteora" || p.dexId === "dlmm" || p.dexId === "meteora_dlmm")
-  );
+  // STRICTLY FILTER: Only include valid Solana pairs that classify as DLMM or DAMM v2.
+  // Exclude all DAMM v1 pairs and unverified pools.
+  const meteoraPairs = allPairs.filter((p) => {
+    if (p.chainId !== "solana") return false;
+    const dexId = (p.dexId || "").toLowerCase();
+    if (dexId !== "meteora" && dexId !== "dlmm" && dexId !== "meteora_dlmm") return false;
+    if (MetAgent.isDammV1(p)) return false;
+    const type = MetAgent.classifyPoolType(p);
+    return type === "DLMM" || type === "DAMM v2";
+  });
 
   // Fallback benchmark and market cap calculation if not already provided
   if ((!benchmarkPrice || !marketCap) && allPairs.length > 0) {

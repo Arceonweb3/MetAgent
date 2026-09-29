@@ -29,39 +29,62 @@ async function fetchWithTimeout(url, ms = 8000) {
 }
 
 /**
+ * Identifies legacy DAMM v1 pools that must be excluded.
+ * DexScreener uses "DYN" for DAMM v1 (Dynamic AMM), whereas DAMM v2 is "DYN2".
+ */
+function isDammV1(p) {
+  const labels = p.labels || [];
+  if (labels.includes("DYN") && !labels.includes("DYN2")) return true;
+  if (labels.includes("DAMM") && !labels.includes("DAMM v2") && !labels.includes("DYN2")) return true;
+  if (labels.includes("Dynamic AMM") || labels.includes("DAMM v1") || labels.includes("DYN1")) return true;
+  return false;
+}
+
+/**
  * Enrich Meteora pairs with exact 24h fee and APR data directly from
  * Meteora Data API (DLMM and DAMM v2 endpoints) in parallel.
+ * Strictly excludes legacy DAMM v1 pools.
  */
 async function enrichMeteoraPools(pairs) {
   if (!pairs || pairs.length === 0) return;
 
-  const meteoraPairs = pairs.filter(
-    (p) =>
-      p.chainId === "solana" &&
-      (p.dexId === "meteora" || p.dexId === "dlmm" || p.dexId === "meteora_dlmm")
-  );
+  const meteoraPairs = pairs.filter((p) => {
+    if (p.chainId !== "solana") return false;
+    const dexId = (p.dexId || "").toLowerCase();
+    if (dexId !== "meteora" && dexId !== "dlmm" && dexId !== "meteora_dlmm") return false;
+    if (isDammV1(p)) return false;
+    return true;
+  });
 
   // Fetch pool details for up to 15 Meteora pools concurrently
   await Promise.allSettled(
     meteoraPairs.slice(0, 15).map(async (p) => {
       const labels = p.labels || [];
       const dexId = (p.dexId || "").toLowerCase();
-      const isDlmm = labels.includes("DLMM") || dexId.includes("dlmm");
+      const isDlmm = labels.includes("DLMM") || dexId.includes("dlmm") || labels.includes("concentrated");
+      const isDammV2 = labels.includes("DYN2") || labels.includes("DAMM v2") || labels.includes("CP-AMM");
 
-      const primaryUrl = isDlmm
-        ? `https://dlmm.datapi.meteora.ag/pools/${p.pairAddress}`
-        : `https://damm-v2.datapi.meteora.ag/pools/${p.pairAddress}`;
+      let info = null;
+      let verifiedType = null;
 
-      let info = await fetchWithTimeout(primaryUrl, 3000);
-      if (!info && !isDlmm) {
-        // Fallback: some pools might be DLMM even without label
-        info = await fetchWithTimeout(
-          `https://dlmm.datapi.meteora.ag/pools/${p.pairAddress}`,
-          2000
-        );
+      if (isDlmm) {
+        info = await fetchWithTimeout(`https://dlmm.datapi.meteora.ag/pools/${p.pairAddress}`, 3000);
+        if (info) verifiedType = "DLMM";
+      } else if (isDammV2) {
+        info = await fetchWithTimeout(`https://damm-v2.datapi.meteora.ag/pools/${p.pairAddress}`, 3000);
+        if (info) verifiedType = "DAMM v2";
+      } else {
+        // Pool has no explicit labels: verify against DAMM v2 first, then DLMM
+        info = await fetchWithTimeout(`https://damm-v2.datapi.meteora.ag/pools/${p.pairAddress}`, 2500);
+        if (info) {
+          verifiedType = "DAMM v2";
+        } else {
+          info = await fetchWithTimeout(`https://dlmm.datapi.meteora.ag/pools/${p.pairAddress}`, 2000);
+          if (info) verifiedType = "DLMM";
+        }
       }
 
-      if (info) {
+      if (info && verifiedType) {
         const fee24h = info.fees?.["24h"] != null ? parseFloat(info.fees["24h"]) : null;
         const baseFeePct = info.pool_config?.base_fee_pct != null ? parseFloat(info.pool_config.base_fee_pct) : null;
         const binStep = info.pool_config?.bin_step ?? info.bin_step ?? null;
@@ -77,18 +100,19 @@ async function enrichMeteoraPools(pairs) {
           baseFeePct: baseFeePct,
           binStep: binStep,
           apr: apr,
+          verifiedType: verifiedType,
+          isDlmm: verifiedType === "DLMM",
+          isDammV2: verifiedType === "DAMM v2",
           isExact: true,
         };
-      }
-
-      // If exact 24h fee could not be fetched, calculate a reliable estimate
-      if (!p._meteoraData || p._meteoraData.fee24h == null) {
+      } else if (isDlmm || isDammV2) {
+        // Explicitly labeled as DLMM or DYN2 on DexScreener but datapi timed out
+        const poolType = isDlmm ? "DLMM" : "DAMM v2";
         const baseFeePct = p._meteoraData?.baseFeePct ?? (isDlmm ? 1.0 : 0.25);
         const vol = p.volume?.h24 || 0;
         const estFee = (vol * baseFeePct) / 100;
         const rawTvl = p._meteoraData?.tvl ?? p.liquidity?.usd ?? 0;
         const tvl = !isNaN(parseFloat(rawTvl)) ? Math.max(0, parseFloat(rawTvl)) : 0;
-        // Only calculate fee/TVL ratio if TVL is at least $1 to avoid fake astronomical percentages on micro-dust
         const estFeeTvlRatio24h = tvl >= 1.0 ? (estFee / tvl) * 100 : null;
 
         p._meteoraData = {
@@ -98,8 +122,14 @@ async function enrichMeteoraPools(pairs) {
           baseFeePct: baseFeePct,
           binStep: p._meteoraData?.binStep ?? (isDlmm ? 80 : null),
           apr: estFeeTvlRatio24h,
+          verifiedType: poolType,
+          isDlmm: isDlmm,
+          isDammV2: !isDlmm,
           isExact: false,
         };
+      } else {
+        // Unlabeled pool not confirmed by either DLMM or DAMM v2 API -> mark as rejected
+        p._meteoraData = { isRejected: true };
       }
     })
   );
@@ -178,6 +208,14 @@ async function resolveAndFetchPools(addr) {
       console.warn("[MetAgent Background] Error enriching Meteora pools:", e.message);
     }
   }
+
+  // Filter out DAMM v1 and rejected pools from allPairs before returning to content script
+  allPairs = allPairs.filter((p) => {
+    if (p.chainId === "solana" && (p.dexId === "meteora" || p.dexId === "dlmm" || p.dexId === "meteora_dlmm")) {
+      if (isDammV1(p) || p._meteoraData?.isRejected) return false;
+    }
+    return true;
+  });
 
   return { tokenMint, allPairs, benchmarkPrice, marketCap };
 }

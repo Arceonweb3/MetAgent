@@ -233,11 +233,6 @@
   border: 1px solid rgba(56, 189, 248, 0.28) !important;
 }
 
-#metagent-widget .metagent-badge-damm {
-  color: #93C5FD !important;
-  background: rgba(59, 130, 246, 0.14) !important;
-  border: 1px solid rgba(59, 130, 246, 0.24) !important;
-}
 
 #metagent-widget .metagent-top-badge {
   font-size: 6px !important;

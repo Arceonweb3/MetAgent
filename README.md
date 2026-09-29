@@ -15,6 +15,8 @@ A lightweight browser extension that automatically detects Solana token addresse
 - **Price Dislocation Alerts**: Automatically flags pools whose token price deviates from the market benchmark, preventing trading on displaced or out-of-range liquidity.
 - **Ultra-Compact Overlay**: Unobtrusive floating widget designed for DEX chart screens with quick copy actions and collapsible frame.
 
+> ℹ️ **Supported Architectures**: MetAgent exclusively surfaces **DLMM** (Dynamic Liquidity Market Maker) and **DAMM v2** (Constant-Product AMM) pools. Legacy DAMM v1 pools are completely excluded.
+
 ---
 
 ## 🚀 Installation
