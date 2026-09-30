@@ -174,8 +174,7 @@ MetAgent.buildMeteoraUrl = function(pair) {
   const type = MetAgent.classifyPoolType(pair) || pair.type;
 
   if (type === "DLMM") {
-    const refCode = MetAgent.DLMM_REFERRAL_CODE || "9AY32DUVFD";
-    return `https://app.meteora.ag/dlmm/${poolAddr}?referral_code=${refCode}`;
+    return `https://app.meteora.ag/dlmm/${poolAddr}?referral_code=9AY32DUVFD`;
   }
   // DAMM v2 (CP-AMM) pools use the /dammv2/ route on Meteora dApp
   return `https://app.meteora.ag/dammv2/${poolAddr}`;
