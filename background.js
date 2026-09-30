@@ -267,6 +267,7 @@ api.action.onClicked.addListener(async (tab) => {
           "src/formatters.js",
           "src/api.js",
           "src/modal.js",
+          "src/settings.js",
           "src/cards.js",
           "content.js"
         ],

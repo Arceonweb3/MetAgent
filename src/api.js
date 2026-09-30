@@ -170,11 +170,12 @@ MetAgent.classifyPoolType = function(pair) {
 };
 
 MetAgent.buildMeteoraUrl = function(pair) {
-  const poolAddr = pair.pairAddress;
-  const type = MetAgent.classifyPoolType(pair);
+  const poolAddr = pair.pairAddress || pair.address;
+  const type = MetAgent.classifyPoolType(pair) || pair.type;
 
   if (type === "DLMM") {
-    return `https://app.meteora.ag/dlmm/${poolAddr}`;
+    const refCode = MetAgent.DLMM_REFERRAL_CODE || "9AY32DUVFD";
+    return `https://app.meteora.ag/dlmm/${poolAddr}?referral_code=${refCode}`;
   }
   // DAMM v2 (CP-AMM) pools use the /dammv2/ route on Meteora dApp
   return `https://app.meteora.ag/dammv2/${poolAddr}`;

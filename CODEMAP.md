@@ -125,7 +125,7 @@ graph TD
   - `MetAgent.extractAddressesFromURL()` (L10–L82): Extracts token mints across DexScreener, Birdeye, GMGN, Axiom, Photon, Solscan, Pump.fun, Raydium, and Jupiter.
   - `MetAgent.isDammV1(pair)`: Identifies legacy DAMM v1 pools (`DYN`, `DAMM`, `Dynamic AMM`) to strictly exclude them.
   - `MetAgent.classifyPoolType(pair)`: Classifies pairs strictly as `"DLMM"` or `"DAMM v2"` (returns `null` for DAMM v1).
-  - `MetAgent.buildMeteoraUrl(pair)`: Generates `https://app.meteora.ag/dlmm/${poolAddr}` for DLMM and `https://app.meteora.ag/dammv2/${poolAddr}` for DAMM v2.
+  - `MetAgent.buildMeteoraUrl(pair)`: Generates `https://app.meteora.ag/dlmm/${poolAddr}?referral_code=9AY32DUVFD` for DLMM and `https://app.meteora.ag/dammv2/${poolAddr}` for DAMM v2.
   - `MetAgent.normalizePair(p, tokenMint, benchmarkPrice)` (L180–L249): Computes exact 24h fee/TVL ratios, annual APRs, price gap percentages vs benchmark, and warnings (`mild` vs `severe`).
   - `MetAgent.fetchAllMeteoraPools(addr)` (L251–L285): Calls background service worker and returns normalized DLMM and DAMM v2 pools, completely excluding DAMM v1.
   - `MetAgent.getFilteredAndSortedPools()` (L254–L309):
@@ -217,7 +217,7 @@ graph TD
   fee24hPct: number | null, // 24h Fees / TVL ratio percentage (e.g. 0.45%)
   feeTierPct: number | null,// Base fee percentage (e.g. 0.25%)
   apr: number | null,       // Annualized APR (fee24hPct * 365)
-  meteoraUrl: string,       // Direct Meteora dApp URL (/dlmm/... or /dammv2/...)
+  meteoraUrl: string,       // Direct Meteora dApp URL (/dlmm/... with referral_code or /dammv2/...)
   url: string               // DexScreener URL
 }
 ```
