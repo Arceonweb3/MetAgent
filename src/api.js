@@ -180,6 +180,56 @@ MetAgent.buildMeteoraUrl = function(pair) {
   return `https://app.meteora.ag/dammv2/${poolAddr}`;
 };
 
+/**
+ * Evaluates whether a pool's counter-asset (quote token) is an authentic,
+ * trusted asset (SOL, USDC, USDT, or verified majors/stables) rather than
+ * a scam or exotic/unusual token.
+ */
+MetAgent.isTrustedQuotePool = function(p, tokenMint) {
+  if (!p) return false;
+  const target = (tokenMint || p._tokenMint || "").toLowerCase();
+
+  const baseToken = p.baseToken || {};
+  const quoteToken = p.quoteToken || {};
+  const baseAddr = baseToken.address || "";
+  const quoteAddr = quoteToken.address || "";
+
+  // Determine the counter-token in the pair (the non-target asset)
+  let counterToken = null;
+  if (target) {
+    if (baseAddr.toLowerCase() === target) {
+      counterToken = quoteToken;
+    } else if (quoteAddr.toLowerCase() === target) {
+      counterToken = baseToken;
+    }
+  }
+
+  // Fallback if targetMint did not directly match either side
+  if (!counterToken || !counterToken.address) {
+    counterToken = quoteToken.address ? quoteToken : baseToken;
+  }
+
+  const isTrustedAddr = (addr) => {
+    if (!addr) return false;
+    if (MetAgent.TRUSTED_QUOTE_MINTS && MetAgent.TRUSTED_QUOTE_MINTS.has(addr)) return true;
+    if (MetAgent.TRUSTED_QUOTE_MINTS_LOWER && MetAgent.TRUSTED_QUOTE_MINTS_LOWER.has(addr.toLowerCase())) return true;
+    return false;
+  };
+
+  // Check counter-token address against authentic trusted quote mints
+  if (counterToken?.address && isTrustedAddr(counterToken.address)) {
+    return true;
+  }
+
+  // Also check if other token is trusted (e.g. SOL/USDC pairs where target is SOL)
+  const otherToken = counterToken === quoteToken ? baseToken : quoteToken;
+  if (otherToken?.address && isTrustedAddr(otherToken.address)) {
+    return true;
+  }
+
+  return false;
+};
+
 MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
   const poolType = MetAgent.classifyPoolType(p) || "DLMM";
   const isDlmm = poolType === "DLMM";
@@ -226,6 +276,8 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
     }
   }
 
+  const isTrustedQuote = MetAgent.isTrustedQuotePool(p, tokenMint);
+
   return {
     address: p.pairAddress,
     name: `${p.baseToken?.symbol || "?"} / ${p.quoteToken?.symbol || "?"}`,
@@ -246,6 +298,7 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
     meteoraUrl: MetAgent.buildMeteoraUrl(p),
     baseToken: p.baseToken,
     quoteToken: p.quoteToken,
+    isTrustedQuote: isTrustedQuote,
     marketCap: p.marketCap || p.fdv || null,
     fdv: p.fdv || p.marketCap || null,
     txns24h: p.txns?.h24 || null,
@@ -256,10 +309,12 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
 MetAgent.fetchAllMeteoraPools = async function(addr) {
   const res = await MetAgent.fetchPoolsViaBackground(addr);
   const { tokenMint, allPairs } = res;
+  let tokenSymbol = res.tokenSymbol || allPairs?.[0]?.baseToken?.symbol || null;
+  let tokenName = res.tokenName || allPairs?.[0]?.baseToken?.name || null;
   let benchmarkPrice = res.benchmarkPrice || null;
   let marketCap = res.marketCap || null;
 
-  if (!allPairs || allPairs.length === 0) return { tokenMint, pools: [], benchmarkPrice: null, marketCap: null };
+  if (!allPairs || allPairs.length === 0) return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: null };
 
   // STRICTLY FILTER: Only include valid Solana pairs that classify as DLMM or DAMM v2.
   // Exclude all DAMM v1 pairs and unverified pools.
@@ -287,7 +342,7 @@ MetAgent.fetchAllMeteoraPools = async function(addr) {
   }
 
   const pools = meteoraPairs.map((p) => MetAgent.normalizePair(p, tokenMint, benchmarkPrice));
-  return { tokenMint, pools, benchmarkPrice, marketCap };
+  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap };
 };
 
 MetAgent.getFilteredAndSortedPools = function() {
@@ -331,6 +386,11 @@ MetAgent.getFilteredAndSortedPools = function() {
   // Filter out gapped pools if enabled
   if (filterState.hideGapped) {
     list = list.filter((p) => p.priceWarning === "none");
+  }
+
+  // Filter for verified quote tokens (SOL, USDC, USDT, etc.) to filter out scam/unusual quote tokens
+  if (filterState.onlyTrustedQuotes) {
+    list = list.filter((p) => (p.isTrustedQuote != null ? p.isTrustedQuote : MetAgent.isTrustedQuotePool(p, MetAgent.state.currentMint)));
   }
 
   // Sort

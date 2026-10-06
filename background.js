@@ -182,6 +182,68 @@ async function resolveAndFetchPools(addr) {
     }
   }
 
+  // Strategy 3: Directly query Meteora DLMM & DAMM v2 Data APIs
+  // This guarantees newly created Meteora pools are detected immediately, even before DexScreener indexes them!
+  if (tokenMint) {
+    try {
+      const [dlmmRes, dammV2Res] = await Promise.allSettled([
+        fetchWithTimeout(`https://dlmm.datapi.meteora.ag/pools?query=${tokenMint}&page_size=10`, 3000),
+        fetchWithTimeout(`https://damm-v2.datapi.meteora.ag/pools?query=${tokenMint}&page_size=10`, 3000)
+      ]);
+
+      const addDirectPools = (resData, isDlmm) => {
+        if (!resData || !Array.isArray(resData.data)) return;
+        for (const mPool of resData.data) {
+          const matchX = mPool.token_x?.address?.toLowerCase() === tokenMint.toLowerCase();
+          const matchY = mPool.token_y?.address?.toLowerCase() === tokenMint.toLowerCase();
+          if ((matchX || matchY) && !allPairs.some(p => p.pairAddress === mPool.address)) {
+            const isTargetY = matchY;
+            const base = isTargetY ? mPool.token_y : mPool.token_x;
+            const quote = isTargetY ? mPool.token_x : mPool.token_y;
+            const fee24h = mPool.fees?.["24h"] != null ? parseFloat(mPool.fees["24h"]) : 0;
+            const feeTvlRatio24h = mPool.fee_tvl_ratio?.["24h"] != null ? parseFloat(mPool.fee_tvl_ratio["24h"]) : null;
+            const rawTvl = mPool.tvl != null ? parseFloat(mPool.tvl) : 0;
+            const baseFeePct = mPool.pool_config?.base_fee_pct != null ? parseFloat(mPool.pool_config.base_fee_pct) : (isDlmm ? 1.0 : 0.25);
+            const binStep = mPool.pool_config?.bin_step ?? (isDlmm ? 80 : null);
+            const apr = mPool.apr != null ? parseFloat(mPool.apr) : null;
+            const poolType = isDlmm ? "DLMM" : "DAMM v2";
+
+            allPairs.push({
+              chainId: "solana",
+              dexId: isDlmm ? "dlmm" : "meteora",
+              pairAddress: mPool.address,
+              labels: isDlmm ? ["DLMM"] : ["DAMM v2", "DYN2"],
+              baseToken: { address: base?.address, name: base?.name, symbol: base?.symbol },
+              quoteToken: { address: quote?.address, name: quote?.name, symbol: quote?.symbol },
+              priceUsd: base?.price != null ? String(base.price) : null,
+              volume: { h24: mPool.volume?.["24h"] || 0 },
+              liquidity: { usd: rawTvl },
+              marketCap: base?.market_cap || null,
+              _tokenMint: tokenMint,
+              _meteoraData: {
+                fee24h: fee24h,
+                feeTvlRatio24h: feeTvlRatio24h,
+                tvl: rawTvl,
+                baseFeePct: baseFeePct,
+                binStep: binStep,
+                apr: apr,
+                verifiedType: poolType,
+                isDlmm: isDlmm,
+                isDammV2: !isDlmm,
+                isExact: true,
+              }
+            });
+          }
+        }
+      };
+
+      if (dlmmRes.status === "fulfilled") addDirectPools(dlmmRes.value, true);
+      if (dammV2Res.status === "fulfilled") addDirectPools(dammV2Res.value, false);
+    } catch (e) {
+      console.warn("[MetAgent Background] Direct Meteora query failed:", e.message);
+    }
+  }
+
   // Calculate benchmark market price and market cap across all Solana pairs (highest 24h volume pool)
   let benchmarkPrice = null;
   let marketCap = null;
@@ -209,6 +271,26 @@ async function resolveAndFetchPools(addr) {
     }
   }
 
+  // Extract token symbol and name from pairs if available
+  let tokenSymbol = null;
+  let tokenName = null;
+  if (allPairs.length > 0) {
+    for (const p of allPairs) {
+      if (p.baseToken?.address?.toLowerCase() === tokenMint?.toLowerCase()) {
+        tokenSymbol = p.baseToken.symbol || tokenSymbol;
+        tokenName = p.baseToken.name || tokenName;
+      } else if (p.quoteToken?.address?.toLowerCase() === tokenMint?.toLowerCase()) {
+        tokenSymbol = p.quoteToken.symbol || tokenSymbol;
+        tokenName = p.quoteToken.name || tokenName;
+      }
+      if (tokenSymbol && tokenName) break;
+    }
+    if (!tokenSymbol && allPairs[0]?.baseToken?.symbol) {
+      tokenSymbol = allPairs[0].baseToken.symbol;
+      tokenName = allPairs[0].baseToken.name || tokenName;
+    }
+  }
+
   // Filter out DAMM v1 and rejected pools from allPairs before returning to content script
   allPairs = allPairs.filter((p) => {
     if (p.chainId === "solana" && (p.dexId === "meteora" || p.dexId === "dlmm" || p.dexId === "meteora_dlmm")) {
@@ -217,18 +299,30 @@ async function resolveAndFetchPools(addr) {
     return true;
   });
 
-  return { tokenMint, allPairs, benchmarkPrice, marketCap };
+  return { tokenMint, tokenSymbol, tokenName, allPairs, benchmarkPrice, marketCap };
 }
 
-// Listen for messages from content scripts
-api.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.type === "METAGENT_PING") {
+// Unified runtime message listener for content script requests
+api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  const action = msg.type || msg.action;
+
+  if (action === "METAGENT_PING") {
     sendResponse({ alive: true });
     return false;
   }
 
-  if (message.type === "METAGENT_FETCH_POOLS") {
-    resolveAndFetchPools(message.address)
+  if (action === "get_tab_id") {
+    sendResponse({ tabId: sender.tab?.id });
+    return false;
+  }
+
+  if (action === "check_now") {
+    checkNotifications();
+    return false;
+  }
+
+  if (action === "METAGENT_FETCH_POOLS") {
+    resolveAndFetchPools(msg.address)
       .then((data) => {
         sendResponse({ success: true, data });
       })
@@ -237,6 +331,67 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ success: false, error: err.message || "Failed to fetch pools" });
       });
     return true; // Keep message channel open for async sendResponse
+  }
+
+  if (action === "test_telegram_notification") {
+    const tgToken = msg.tgToken;
+    const tgChat = msg.tgChat;
+
+    if (tgToken && tgChat) {
+      // Auto-persist valid tested credentials so user never loses them
+      if (api && api.storage) {
+        if (api.storage.sync) {
+          try {
+            api.storage.sync.set({ metagent_tg_token: tgToken, metagent_tg_chat_id: tgChat, metagent_tg_enabled: true });
+          } catch (e) {}
+        }
+        if (api.storage.local) {
+          api.storage.local.set({ metagent_tg_token: tgToken, metagent_tg_chat_id: tgChat, metagent_tg_enabled: true });
+        }
+      }
+
+      const tgMsg = `🚨 *MetAgent Test Notification* 🚨\n\nYour Telegram alerts are connected and working properly!\nYou will receive instant alerts here whenever a watched token gets a Meteora pool.\n\n[Open Meteora](https://app.meteora.ag)`;
+      fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: tgChat, text: tgMsg, parse_mode: "Markdown" })
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (!data.ok && api.tabs) {
+            api.tabs.query({}, (tabs) => {
+              for (const t of tabs) {
+                api.tabs
+                  .sendMessage(t.id, {
+                    action: "metagent_tg_error",
+                    error: data.description || "Unknown Telegram Error"
+                  })
+                  .catch(() => {});
+              }
+            });
+          } else if (data.ok && api.tabs) {
+            api.tabs.query({}, (tabs) => {
+              for (const t of tabs) {
+                api.tabs
+                  .sendMessage(t.id, { action: "metagent_tg_success" })
+                  .catch(() => {});
+              }
+            });
+          }
+        })
+        .catch((e) => {
+          if (api.tabs) {
+            api.tabs.query({}, (tabs) => {
+              for (const t of tabs) {
+                api.tabs
+                  .sendMessage(t.id, { action: "metagent_tg_error", error: e.message })
+                  .catch(() => {});
+              }
+            });
+          }
+        });
+    }
+    return false;
   }
 });
 
@@ -256,7 +411,9 @@ api.action.onClicked.addListener(async (tab) => {
         files: [
           "styles/widget.css",
           "styles/cards.css",
-          "styles/modal.css"
+          "styles/modal.css",
+          "styles/settings.css",
+          "styles/notifications.css"
         ],
       });
       await api.scripting.executeScript({
@@ -268,6 +425,12 @@ api.action.onClicked.addListener(async (tab) => {
           "src/api.js",
           "src/modal.js",
           "src/settings.js",
+          "src/notifications/storage.js",
+          "src/notifications/watchlist.js",
+          "src/notifications/modal.js",
+          "src/widget/draggable.js",
+          "src/widget/recents.js",
+          "src/widget/hotkeys.js",
           "src/cards.js",
           "content.js"
         ],
@@ -277,3 +440,203 @@ api.action.onClicked.addListener(async (tab) => {
     }
   }
 });
+
+// Background Pool Notification Checker
+api.alarms?.create("pool_notifier", { periodInMinutes: 1 });
+api.alarms?.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === "pool_notifier" || alarm.name === "telegram_notifier") {
+    checkNotifications();
+  }
+});
+
+async function checkNotifications() {
+  const keys = [
+    "metagent_pending_notifs",
+    "metagent_tg_token",
+    "metagent_tg_chat_id",
+    "metagent_tg_enabled"
+  ];
+  const data = await new Promise((r) => {
+    if (api && api.storage && api.storage.sync) {
+      api.storage.sync.get(keys, (syncData) => {
+        if (api.storage.local) {
+          api.storage.local.get(keys, (localData) => {
+            r({ ...(syncData || {}), ...(localData || {}) });
+          });
+        } else {
+          r(syncData || {});
+        }
+      });
+    } else if (api && api.storage && api.storage.local) {
+      api.storage.local.get(keys, r);
+    } else {
+      r({});
+    }
+  });
+  const {
+    metagent_pending_notifs,
+    metagent_tg_token,
+    metagent_tg_chat_id,
+    metagent_tg_enabled
+  } = data;
+
+  if (!metagent_pending_notifs || metagent_pending_notifs.length === 0) return;
+
+  const isTgEnabled = metagent_tg_enabled !== false;
+  const hasTg = !!(metagent_tg_token && metagent_tg_chat_id) && isTgEnabled;
+
+  if (!hasTg) return;
+
+  const remainingNotifs = [];
+
+  for (const notif of metagent_pending_notifs) {
+    try {
+      const mint = notif.mint;
+      const targetType = (notif.poolType || "all").toLowerCase();
+      let foundPool = null;
+
+      // 1. Direct Meteora Data API query (Fastest & most immediate - no DexScreener lag!)
+      try {
+        const checkDlmm = (targetType === "all" || targetType === "dlmm");
+        const checkDamm = (targetType === "all" || targetType === "damm");
+
+        const [dlmmRes, dammV2Res] = await Promise.allSettled([
+          checkDlmm ? fetchWithTimeout(`https://dlmm.datapi.meteora.ag/pools?query=${mint}&page_size=5`, 3500) : Promise.resolve(null),
+          checkDamm ? fetchWithTimeout(`https://damm-v2.datapi.meteora.ag/pools?query=${mint}&page_size=5`, 3500) : Promise.resolve(null)
+        ]);
+
+        if (checkDlmm && dlmmRes.status === "fulfilled" && Array.isArray(dlmmRes.value?.data)) {
+          const match = dlmmRes.value.data.find(
+            (p) =>
+              p.token_x?.address?.toLowerCase() === mint.toLowerCase() ||
+              p.token_y?.address?.toLowerCase() === mint.toLowerCase()
+          );
+          if (match) {
+            foundPool = {
+              address: match.address,
+              name: match.name,
+              type: "DLMM",
+              url: `https://app.meteora.ag/dlmm/${match.address}?referral_code=9AY32DUVFD`
+            };
+          }
+        }
+
+        if (!foundPool && checkDamm && dammV2Res.status === "fulfilled" && Array.isArray(dammV2Res.value?.data)) {
+          const match = dammV2Res.value.data.find(
+            (p) =>
+              p.token_x?.address?.toLowerCase() === mint.toLowerCase() ||
+              p.token_y?.address?.toLowerCase() === mint.toLowerCase()
+          );
+          if (match) {
+            foundPool = {
+              address: match.address,
+              name: match.name,
+              type: "DAMM v2",
+              url: `https://app.meteora.ag/dammv2/${match.address}`
+            };
+          }
+        }
+      } catch (err) {
+        console.warn("[MetAgent Background] Direct Meteora check failed:", err);
+      }
+
+      // 2. Fallback to DexScreener if Meteora Data API was slow to index
+      if (!foundPool) {
+        const res = await resolveAndFetchPools(mint);
+        const pools = (res.allPairs || []).filter(
+          (p) =>
+            p.chainId === "solana" &&
+            (p.dexId === "meteora" || p.dexId === "dlmm" || p.dexId === "meteora_dlmm") &&
+            !p._meteoraData?.isRejected
+        );
+        if (pools.length > 0) {
+          for (const p of pools) {
+            const isDlmm = p._meteoraData?.isDlmm || p.dexId === "dlmm" || (p.labels || []).includes("DLMM");
+            const poolTypeStr = isDlmm ? "dlmm" : "damm";
+            if (targetType === "all" || targetType === poolTypeStr) {
+              foundPool = {
+                address: p.pairAddress,
+                name: `${p.baseToken?.symbol || "Token"} / ${p.quoteToken?.symbol || "SOL"}`,
+                type: isDlmm ? "DLMM" : "DAMM v2",
+                url: isDlmm
+                  ? `https://app.meteora.ag/dlmm/${p.pairAddress}?referral_code=9AY32DUVFD`
+                  : `https://app.meteora.ag/dammv2/${p.pairAddress}`
+              };
+              break;
+            }
+          }
+        }
+      }
+
+      if (foundPool) {
+        // Pool created! Trigger Telegram notification
+        const poolName = foundPool.name || "Meteora Pool";
+        const poolType = foundPool.type || "DLMM";
+        const meteoraUrl = foundPool.url;
+        const tokenLabel = notif.symbol
+          ? `*$${notif.symbol.toUpperCase()}*${notif.name ? ` (${notif.name})` : ""}`
+          : `\`${mint}\``;
+
+        const msg = `🚨 *MetAgent Alert* 🚨\nA Meteora ${poolType} pool has been created!\n\nToken: ${tokenLabel}\nAddress: \`${mint}\`\nPool: *${poolName}* (${poolType})\n\n[Trade on Meteora ↗](${meteoraUrl})\n[Search on Meteora](https://app.meteora.ag/?search=${mint})`;
+        const tgUrl = `https://api.telegram.org/bot${metagent_tg_token}/sendMessage`;
+        fetch(tgUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: metagent_tg_chat_id, text: msg, parse_mode: "Markdown" })
+        })
+          .then((r) => r.json())
+          .then((data) => {
+            if (!data.ok && api.tabs) {
+              api.tabs.query({}, (tabs) => {
+                for (const t of tabs) {
+                  api.tabs
+                    .sendMessage(t.id, {
+                      action: "metagent_tg_error",
+                      error: data.description || "Unknown Telegram Error"
+                    })
+                    .catch(() => {});
+                }
+              });
+            }
+          })
+          .catch((e) => {
+            if (api.tabs) {
+              api.tabs.query({}, (tabs) => {
+                for (const t of tabs) {
+                  api.tabs
+                    .sendMessage(t.id, { action: "metagent_tg_error", error: e.message })
+                    .catch(() => {});
+                }
+              });
+            }
+          });
+
+        // Notify open tabs to update status
+        if (api.tabs) {
+          api.tabs.query({}, (tabs) => {
+            for (const t of tabs) {
+              api.tabs
+                .sendMessage(t.id, {
+                  action: "metagent_pool_created",
+                  mint: mint,
+                  tabId: notif.tabId,
+                  poolType: foundPool.type,
+                  poolUrl: meteoraUrl
+                })
+                .catch(() => {});
+            }
+          });
+        }
+      } else {
+        remainingNotifs.push(notif);
+      }
+    } catch (e) {
+      console.warn("Error checking pending pool for", notif.mint, e);
+      remainingNotifs.push(notif);
+    }
+  }
+
+  if (remainingNotifs.length !== metagent_pending_notifs.length) {
+    api.storage.local.set({ metagent_pending_notifs: remainingNotifs });
+  }
+}

@@ -1,0 +1,815 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Telegram Notifications & Watchlist Modal Stylesheet
+   Glassmorphic double-bezel cards, machined input containers,
+   status chips, stable non-jumping layout, and watchlist items.
+   ────────────────────────────────────────────────────────────── */
+
+.metagent-notifications-card {
+  width: 456px !important;
+  max-width: min(456px, 94vw) !important;
+  height: 388px !important;
+  min-height: 388px !important;
+  max-height: 388px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  background: #0B0718 !important;
+  background-image: radial-gradient(ellipse at 50% -15%, #291854 0%, #120B28 55%, #070412 100%) !important;
+  border: 1px solid rgba(139, 92, 246, 0.32) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 0 0 1px rgba(139, 92, 246, 0.22),
+    0 24px 64px -8px rgba(0, 0, 0, 0.95),
+    0 0 35px rgba(139, 92, 246, 0.16) !important;
+  box-sizing: border-box !important;
+}
+
+/* Header Badge Specific to Telegram Hub */
+.metagent-notifications-card .metagent-modal-icon-badge {
+  background: linear-gradient(135deg, rgba(0, 136, 204, 0.22) 0%, rgba(139, 92, 246, 0.28) 100%) !important;
+  border: 1px solid rgba(56, 189, 248, 0.4) !important;
+  color: #38BDF8 !important;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.2) !important;
+}
+
+/* Segmented Pill Navigation */
+.metagent-notif-nav {
+  display: flex !important;
+  padding: 2.5px !important;
+  margin: 7px 16px 7px 16px !important;
+  background: rgba(0, 0, 0, 0.45) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 9px !important;
+  gap: 4px !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.metagent-notif-tab {
+  flex: 1 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  padding: 5px 8px !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: #94A3B8 !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+  cursor: pointer !important;
+  transition: all 0.16s ease !important;
+  outline: none !important;
+  user-select: none !important;
+  white-space: nowrap !important;
+}
+
+.metagent-notif-tab:hover {
+  color: #FFFFFF !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+.metagent-notif-tab.active {
+  color: #FFFFFF !important;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.35) 0%, rgba(56, 189, 248, 0.18) 100%) !important;
+  border-color: rgba(139, 92, 246, 0.48) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+}
+
+.metagent-notif-count-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 16px !important;
+  height: 16px !important;
+  padding: 0 4px !important;
+  font-size: 9px !important;
+  font-weight: 700 !important;
+  border-radius: 10px !important;
+  background: rgba(255, 90, 31, 0.2) !important;
+  border: 1px solid rgba(255, 90, 31, 0.4) !important;
+  color: #FF8F6B !important;
+  line-height: 1 !important;
+}
+
+.metagent-notif-tab.active .metagent-notif-count-badge {
+  background: rgba(255, 90, 31, 0.3) !important;
+  border-color: #FF5A1F !important;
+  color: #FFFFFF !important;
+}
+
+/* Modal Content Container (Locked Stable Height, Zero Outer Scroll) */
+.metagent-notif-body {
+  flex: 1 1 auto !important;
+  height: 227px !important;
+  min-height: 227px !important;
+  max-height: 227px !important;
+  overflow: hidden !important;
+  padding: 0 16px !important;
+  margin-bottom: 8px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+}
+
+.metagent-notif-pane {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  height: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.metagent-notif-pane.is-hidden {
+  display: none !important;
+}
+
+/* Telegram Setup & Guide Panes — Zero Scrolling, 100% Dimension Match */
+#metagent-notif-pane-channels,
+#metagent-notif-pane-guide {
+  overflow: hidden !important;
+  height: 100% !important;
+  width: 100% !important;
+}
+
+/* Watchlist Pane — Scrollable When Content Overflows */
+#metagent-notif-pane-watchlist {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  height: 100% !important;
+  width: 100% !important;
+  padding-right: 2px !important;
+  gap: 8px !important;
+}
+
+#metagent-notif-pane-watchlist::-webkit-scrollbar {
+  width: 4px !important;
+}
+
+#metagent-notif-pane-watchlist::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+#metagent-notif-pane-watchlist::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.28) !important;
+  border-radius: 4px !important;
+}
+
+#metagent-notif-pane-watchlist::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 92, 246, 0.5) !important;
+}
+
+/* Bento Channel Hero Card (Locked Stable Height & Constant 12px Spacing) */
+.metagent-channel-card {
+  background: rgba(18, 11, 40, 0.72) !important;
+  border: 1px solid rgba(139, 92, 246, 0.26) !important;
+  border-radius: 13px !important;
+  padding: 13px 15px !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  max-height: 100% !important;
+  box-sizing: border-box !important;
+  position: relative !important;
+  transition: border-color 0.2s ease !important;
+}
+
+.metagent-channel-card:hover {
+  border-color: rgba(139, 92, 246, 0.4) !important;
+}
+
+.metagent-channel-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-channel-info {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+
+.metagent-channel-icon.is-telegram {
+  width: 27px !important;
+  height: 27px !important;
+  border-radius: 7px !important;
+  background: linear-gradient(135deg, rgba(0, 136, 204, 0.22) 0%, rgba(56, 189, 248, 0.16) 100%) !important;
+  border: 1px solid rgba(56, 189, 248, 0.42) !important;
+  color: #38BDF8 !important;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.25) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-channel-title {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: #FFFFFF !important;
+  line-height: 1.2 !important;
+}
+
+.metagent-channel-subtitle {
+  font-size: 9px !important;
+  color: #94A3B8 !important;
+  margin-top: 1px !important;
+}
+
+.metagent-channel-header-right {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+/* iOS-Style Toggle Switch */
+.metagent-switch {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  cursor: pointer !important;
+  user-select: none !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-switch-input {
+  position: absolute !important;
+  opacity: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  pointer-events: none !important;
+}
+
+.metagent-switch-track {
+  width: 36px !important;
+  height: 20px !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 20px !important;
+  position: relative !important;
+  transition: background 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s, box-shadow 0.22s !important;
+}
+
+.metagent-switch-thumb {
+  position: absolute !important;
+  top: 1.5px !important;
+  left: 2px !important;
+  width: 15px !important;
+  height: 15px !important;
+  border-radius: 50% !important;
+  background: #FFFFFF !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4) !important;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.metagent-switch-input:checked + .metagent-switch-track {
+  background: #8B5CF6 !important;
+  border-color: #A78BFA !important;
+  box-shadow: 0 0 10px rgba(139, 92, 246, 0.45) !important;
+}
+
+.metagent-switch-input:checked + .metagent-switch-track .metagent-switch-thumb {
+  transform: translateX(16px) !important;
+}
+
+/* Status Chips */
+.metagent-permission-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4.5px !important;
+  padding: 2px 7.5px !important;
+  border-radius: 12px !important;
+  font-size: 9.5px !important;
+  font-weight: 600 !important;
+  user-select: none !important;
+  transition: all 0.2s ease !important;
+}
+
+.metagent-chip-dot {
+  width: 5px !important;
+  height: 5px !important;
+  border-radius: 50% !important;
+  display: inline-block !important;
+}
+
+.metagent-permission-chip.is-active {
+  background: rgba(16, 185, 129, 0.12) !important;
+  border: 1px solid rgba(16, 185, 129, 0.38) !important;
+  color: #34D399 !important;
+}
+
+.metagent-permission-chip.is-active .metagent-chip-dot {
+  background: #10B981 !important;
+  box-shadow: 0 0 6px #10B981 !important;
+}
+
+.metagent-permission-chip.is-setup {
+  background: rgba(245, 158, 11, 0.1) !important;
+  border: 1px solid rgba(245, 158, 11, 0.3) !important;
+  color: #FBBF24 !important;
+}
+
+.metagent-permission-chip.is-setup .metagent-chip-dot {
+  background: #F59E0B !important;
+}
+
+.metagent-permission-chip.is-disabled {
+  background: rgba(239, 68, 68, 0.1) !important;
+  border: 1px solid rgba(239, 68, 68, 0.3) !important;
+  color: #F87171 !important;
+}
+
+.metagent-permission-chip.is-disabled .metagent-chip-dot {
+  background: #EF4444 !important;
+}
+
+/* Double-Bezel Form Inputs */
+.metagent-inputs-container {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 9px !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-input-group {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+}
+
+.metagent-input-label-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  line-height: 1 !important;
+}
+
+.metagent-input-label {
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  color: #E2E8F0 !important;
+  letter-spacing: 0.1px !important;
+}
+
+.metagent-guide-link-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  font-size: 9px !important;
+  font-weight: 500 !important;
+  color: #38BDF8 !important;
+  background: transparent !important;
+  border: none !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+  text-decoration: none !important;
+  transition: all 0.15s ease !important;
+}
+
+.metagent-guide-link-btn:hover {
+  color: #7DD3FC !important;
+  text-decoration: underline !important;
+}
+
+.metagent-input-wrap {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  width: 100% !important;
+  height: 33px !important;
+}
+
+.metagent-input-icon {
+  position: absolute !important;
+  left: 9px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  color: #71717A !important;
+  display: flex !important;
+  align-items: center !important;
+  pointer-events: none !important;
+  z-index: 2 !important;
+}
+
+.metagent-input-field {
+  width: 100% !important;
+  height: 33px !important;
+  box-sizing: border-box !important;
+  background: rgba(0, 0, 0, 0.42) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 7.5px !important;
+  padding: 0 34px 0 30px !important;
+  color: #F8FAFC !important;
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace !important;
+  font-size: 11px !important;
+  line-height: 33px !important;
+  outline: none !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease !important;
+}
+
+.metagent-input-field:focus {
+  border-color: #38BDF8 !important;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25) !important;
+  background: rgba(0, 0, 0, 0.6) !important;
+}
+
+.metagent-input-eye-btn {
+  position: absolute !important;
+  right: 7px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  background: transparent !important;
+  border: none !important;
+  color: #71717A !important;
+  cursor: pointer !important;
+  padding: 2.5px !important;
+  border-radius: 4px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: color 0.15s ease !important;
+  z-index: 2 !important;
+}
+
+.metagent-input-eye-btn:hover {
+  color: #FFFFFF !important;
+}
+
+/* Actions Row */
+.metagent-channel-actions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding-top: 11px !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  margin-top: 0 !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-sync-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  font-size: 9px !important;
+  color: #71717A !important;
+}
+
+.metagent-channel-test-btn.is-telegram {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  padding: 4px 11px !important;
+  height: 25px !important;
+  box-sizing: border-box !important;
+  border-radius: 6px !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  background: linear-gradient(135deg, rgba(0, 136, 204, 0.25) 0%, rgba(56, 189, 248, 0.2) 100%) !important;
+  border: 1px solid rgba(56, 189, 248, 0.45) !important;
+  color: #38BDF8 !important;
+  cursor: pointer !important;
+  box-shadow: 0 2px 8px rgba(0, 136, 204, 0.25) !important;
+  transition: all 0.18s ease !important;
+}
+
+.metagent-channel-test-btn.is-telegram:hover {
+  background: linear-gradient(135deg, #0284C7 0%, #2563EB 100%) !important;
+  border-color: #38BDF8 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(56, 189, 248, 0.45) !important;
+  transform: translateY(-1px) !important;
+}
+
+.metagent-channel-test-btn.is-telegram:active {
+  transform: scale(0.97) !important;
+}
+
+/* Setup Guide Pane */
+.metagent-guide-card {
+  background: rgba(18, 11, 40, 0.72) !important;
+  border: 1px solid rgba(139, 92, 246, 0.26) !important;
+  border-radius: 13px !important;
+  padding: 13px 15px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  box-sizing: border-box !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  max-height: 100% !important;
+  position: relative !important;
+  transition: border-color 0.2s ease !important;
+}
+
+.metagent-guide-card:hover {
+  border-color: rgba(139, 92, 246, 0.4) !important;
+}
+
+.metagent-guide-card-header {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-guide-card-title {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: #FFFFFF !important;
+}
+
+.metagent-guide-card-subtitle {
+  font-size: 9px !important;
+  color: #94A3B8 !important;
+  margin-top: 1px !important;
+}
+
+.metagent-guide-steps {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-guide-step-row {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+  font-size: 9.5px !important;
+  color: #CBD5E1 !important;
+  line-height: 1.34 !important;
+}
+
+.metagent-guide-num {
+  width: 15px !important;
+  height: 15px !important;
+  border-radius: 50% !important;
+  background: rgba(139, 92, 246, 0.25) !important;
+  border: 1px solid rgba(139, 92, 246, 0.45) !important;
+  color: #DDD6FE !important;
+  font-size: 8.5px !important;
+  font-weight: 700 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+  margin-top: 1px !important;
+}
+
+.metagent-guide-step-row code {
+  background: rgba(139, 92, 246, 0.18) !important;
+  border: 1px solid rgba(139, 92, 246, 0.35) !important;
+  color: #DDD6FE !important;
+  padding: 1px 4px !important;
+  border-radius: 4px !important;
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace !important;
+  font-size: 9px !important;
+}
+
+/* Watchlist UI */
+.metagent-watchlist-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 2px !important;
+  padding: 0 2px !important;
+}
+
+.metagent-watchlist-title {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  color: #E4E4E7 !important;
+}
+
+.metagent-watchlist-clear-btn {
+  background: transparent !important;
+  border: none !important;
+  color: #71717A !important;
+  font-size: 9.5px !important;
+  cursor: pointer !important;
+  padding: 2px 6px !important;
+  border-radius: 4px !important;
+  transition: all 0.15s ease !important;
+}
+
+.metagent-watchlist-clear-btn:hover {
+  color: #EF4444 !important;
+  background: rgba(239, 68, 68, 0.1) !important;
+}
+
+.metagent-watchlist-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  background: rgba(18, 11, 40, 0.72) !important;
+  border: 1px solid rgba(139, 92, 246, 0.22) !important;
+  padding: 8px 11px !important;
+  border-radius: 9px !important;
+  gap: 9px !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+  transition: all 0.18s ease !important;
+  box-sizing: border-box !important;
+}
+
+.metagent-watchlist-item:hover {
+  border-color: rgba(139, 92, 246, 0.45) !important;
+  background: rgba(24, 15, 52, 0.85) !important;
+  transform: translateY(-1px) !important;
+}
+
+.metagent-watchlist-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 1.5px 6px !important;
+  border-radius: 4px !important;
+  background: rgba(139, 92, 246, 0.22) !important;
+  border: 1px solid rgba(139, 92, 246, 0.4) !important;
+  color: #DDD6FE !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.3px !important;
+}
+
+.metagent-watchlist-del-btn {
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 5px !important;
+  background: rgba(239, 68, 68, 0.1) !important;
+  border: 1px solid rgba(239, 68, 68, 0.25) !important;
+  color: #F87171 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  font-size: 10.5px !important;
+  font-weight: bold !important;
+  line-height: 1 !important;
+  transition: all 0.15s ease !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-watchlist-del-btn:hover {
+  background: rgba(239, 68, 68, 0.25) !important;
+  border-color: #EF4444 !important;
+  color: #FFFFFF !important;
+  transform: scale(1.05) !important;
+}
+
+.metagent-watchlist-type-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 8.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.3px !important;
+  padding: 2.5px 7px !important;
+  border-radius: 4px !important;
+  cursor: pointer !important;
+  border: 1px solid transparent !important;
+  transition: all 0.15s ease !important;
+  user-select: none !important;
+  line-height: 1 !important;
+}
+
+.metagent-watchlist-type-chip.is-dlmm {
+  background: rgba(56, 189, 248, 0.15) !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
+  color: #38BDF8 !important;
+}
+
+.metagent-watchlist-type-chip.is-dlmm:hover {
+  background: rgba(56, 189, 248, 0.25) !important;
+  border-color: rgba(56, 189, 248, 0.6) !important;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.25) !important;
+}
+
+.metagent-watchlist-type-chip.is-damm {
+  background: rgba(251, 146, 60, 0.15) !important;
+  border-color: rgba(251, 146, 60, 0.35) !important;
+  color: #FB923C !important;
+}
+
+.metagent-watchlist-type-chip.is-damm:hover {
+  background: rgba(251, 146, 60, 0.25) !important;
+  border-color: rgba(251, 146, 60, 0.6) !important;
+  box-shadow: 0 0 8px rgba(251, 146, 60, 0.25) !important;
+}
+
+.metagent-watchlist-type-chip.is-all {
+  background: rgba(139, 92, 246, 0.15) !important;
+  border-color: rgba(139, 92, 246, 0.35) !important;
+  color: #C4B5FD !important;
+}
+
+.metagent-watchlist-type-chip.is-all:hover {
+  background: rgba(139, 92, 246, 0.25) !important;
+  border-color: rgba(139, 92, 246, 0.6) !important;
+  box-shadow: 0 0 8px rgba(139, 92, 246, 0.25) !important;
+}
+
+.metagent-watchlist-empty {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 28px 16px !important;
+  text-align: center !important;
+  gap: 7px !important;
+}
+
+.metagent-watchlist-empty-icon {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 10px !important;
+  background: rgba(139, 92, 246, 0.14) !important;
+  border: 1px solid rgba(139, 92, 246, 0.28) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: #A78BFA !important;
+  margin-bottom: 2px !important;
+}
+
+.metagent-watchlist-empty-title {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: #E4E4E7 !important;
+}
+
+.metagent-watchlist-empty-desc {
+  font-size: 10px !important;
+  color: #71717A !important;
+  max-width: 250px !important;
+  line-height: 1.4 !important;
+}
+
+/* Modal Bottom Sticky Footer (Fixed Height, Distinct Subtle Border) */
+.metagent-modal-footer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  height: 52px !important;
+  padding: 10px 18px 12px 18px !important;
+  border-top: 1px solid rgba(139, 92, 246, 0.24) !important;
+  background: #090614 !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.metagent-autosave-tag {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  color: #34D399 !important;
+}
+
+.metagent-autosave-dot {
+  width: 5px !important;
+  height: 5px !important;
+  border-radius: 50% !important;
+  background: #10B981 !important;
+  box-shadow: 0 0 6px #10B981 !important;
+  display: inline-block !important;
+}
+
+.metagent-btn-done {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 28px !important;
+  padding: 0 18px !important;
+  font-family: inherit !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  background: linear-gradient(135deg, #8B5CF6 0%, #7C3AED 100%) !important;
+  border: 1px solid rgba(167, 139, 250, 0.45) !important;
+  border-radius: 7px !important;
+  color: #FFFFFF !important;
+  cursor: pointer !important;
+  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.35) !important;
+  transition: all 0.18s ease !important;
+}
+
+.metagent-btn-done:hover {
+  background: linear-gradient(135deg, #9333EA 0%, #6D28D9 100%) !important;
+  box-shadow: 0 3px 12px rgba(139, 92, 246, 0.5) !important;
+  transform: translateY(-1px) !important;
+}
+
+.metagent-btn-done:active {
+  transform: scale(0.97) !important;
+}

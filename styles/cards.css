@@ -534,3 +534,125 @@
   border-color: rgba(255, 90, 31, 0.5) !important;
   color: #FFFFFF !important;
 }
+
+#metagent-widget .metagent-empty-actions {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  max-width: 250px !important;
+}
+
+#metagent-widget .metagent-search-meteora-btn {
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+#metagent-widget .metagent-notify-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 7px !important;
+  width: 100% !important;
+  padding: 8px 10px !important;
+  background: rgba(139, 92, 246, 0.07) !important;
+  border: 1px solid rgba(139, 92, 246, 0.22) !important;
+  border-radius: 8px !important;
+  box-sizing: border-box !important;
+}
+
+#metagent-widget .metagent-notify-choice-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  gap: 6px !important;
+}
+
+#metagent-widget .metagent-notify-label {
+  font-size: 8.5px !important;
+  font-weight: 700 !important;
+  color: #94A3B8 !important;
+  letter-spacing: 0.3px !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+}
+
+#metagent-widget .metagent-notify-pills {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  background: rgba(0, 0, 0, 0.42) !important;
+  padding: 2px !important;
+  border-radius: 5px !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+#metagent-widget .metagent-type-pill {
+  border: none !important;
+  background: transparent !important;
+  color: #94A3B8 !important;
+  font-size: 8.5px !important;
+  font-weight: 600 !important;
+  padding: 3px 6.5px !important;
+  border-radius: 3.5px !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  user-select: none !important;
+}
+
+#metagent-widget .metagent-type-pill:hover {
+  color: #FFFFFF !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+#metagent-widget .metagent-type-pill[data-type="dlmm"]:hover:not(.active) {
+  color: #38BDF8 !important;
+}
+
+#metagent-widget .metagent-type-pill[data-type="damm"]:hover:not(.active) {
+  color: #FB923C !important;
+}
+
+#metagent-widget .metagent-type-pill.active {
+  background: #8B5CF6 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 1px 5px rgba(139, 92, 246, 0.45) !important;
+}
+
+#metagent-widget .metagent-type-pill.active[data-type="dlmm"] {
+  background: #0284C7 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 1px 5px rgba(56, 189, 248, 0.45) !important;
+}
+
+#metagent-widget .metagent-type-pill.active[data-type="damm"] {
+  background: #EA580C !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 1px 5px rgba(251, 146, 60, 0.45) !important;
+}
+
+#metagent-widget .metagent-notify-btn {
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+#metagent-widget .metagent-remove-notif-link {
+  background: transparent !important;
+  border: none !important;
+  color: #71717A !important;
+  font-size: 8.5px !important;
+  cursor: pointer !important;
+  padding: 1px 4px !important;
+  border-radius: 3px !important;
+  transition: all 0.15s ease !important;
+  text-decoration: underline !important;
+  text-underline-offset: 2px !important;
+}
+
+#metagent-widget .metagent-remove-notif-link:hover {
+  color: #EF4444 !important;
+}

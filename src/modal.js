@@ -187,6 +187,14 @@ MetAgent.createFilterModal = function() {
                 <span>Filter &gt;3% price diff</span>
               </span>
             </label>
+            <label class="metagent-condition-card metagent-condition-card-wide" id="metagent-card-quotes" title="Allow only pools paired with authentic SOL/WSOL, USDC, USDT or verified majors">
+              <input type="checkbox" id="metagent-chk-quotes" />
+              <span class="metagent-check-custom"></span>
+              <span class="metagent-condition-text">
+                <strong>Verified Quotes Only (SOL, USDC, USDT)</strong>
+                <span>Filter out scam tokens &amp; unusual quote assets</span>
+              </span>
+            </label>
           </div>
         </div>
       </div>
@@ -218,6 +226,7 @@ MetAgent.createFilterModal = function() {
     s.filterState.minFeeTvlRatio = s.draftFilterState.minFeeTvlRatio;
     s.filterState.onlyWithTvl = s.draftFilterState.onlyWithTvl;
     s.filterState.hideGapped = s.draftFilterState.hideGapped;
+    s.filterState.onlyTrustedQuotes = s.draftFilterState.onlyTrustedQuotes;
     s.filterState.sortBy = s.draftFilterState.sortBy;
     s.filterState.topN = s.draftFilterState.topN;
     MetAgent.closeFilterModal();
@@ -389,6 +398,10 @@ MetAgent.createFilterModal = function() {
 
   modalEl.querySelector("#metagent-chk-gapped")?.addEventListener("change", (e) => {
     MetAgent.state.draftFilterState.hideGapped = e.target.checked;
+  });
+
+  modalEl.querySelector("#metagent-chk-quotes")?.addEventListener("change", (e) => {
+    MetAgent.state.draftFilterState.onlyTrustedQuotes = e.target.checked;
   });
 
   // Close on Escape key
@@ -771,6 +784,9 @@ MetAgent.updateFilterModalUI = function() {
 
   const chkGapped = document.getElementById("metagent-chk-gapped");
   if (chkGapped) chkGapped.checked = draftFilterState.hideGapped;
+
+  const chkQuotes = document.getElementById("metagent-chk-quotes");
+  if (chkQuotes) chkQuotes.checked = !!draftFilterState.onlyTrustedQuotes;
 
   // Filter indicator dot in header (reflects applied filters)
   const filterDot = document.getElementById("metagent-filter-dot");

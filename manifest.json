@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "MetAgent — Meteora Pool Scanner",
-  "version": "1.0.0",
-  "version_name": "1.0.0-beta",
+  "version": "1.1.0",
+  "version_name": "1.1.0-beta",
   "description": "Instantly detect Solana tokens on any page and surface their top Meteora pools (DLMM and DAMM v2).",
   "browser_specific_settings": {
     "gecko": {
@@ -10,12 +10,13 @@
       "strict_min_version": "109.0"
     }
   },
-  "permissions": ["activeTab", "storage", "scripting"],
+  "permissions": ["activeTab", "storage", "scripting", "alarms"],
   "host_permissions": [
     "https://api.dexscreener.com/*",
     "https://*.meteora.ag/*",
     "https://dlmm.datapi.meteora.ag/*",
-    "https://damm-v2.datapi.meteora.ag/*"
+    "https://damm-v2.datapi.meteora.ag/*",
+    "https://api.telegram.org/*"
   ],
   "icons": {
     "16": "icons/icon16.png",
@@ -68,13 +69,21 @@
         "src/api.js",
         "src/modal.js",
         "src/settings.js",
+        "src/notifications/storage.js",
+        "src/notifications/watchlist.js",
+        "src/notifications/modal.js",
+        "src/widget/draggable.js",
+        "src/widget/recents.js",
+        "src/widget/hotkeys.js",
         "src/cards.js",
         "content.js"
       ],
       "css": [
         "styles/widget.css",
         "styles/cards.css",
-        "styles/modal.css"
+        "styles/modal.css",
+        "styles/settings.css",
+        "styles/notifications.css"
       ],
       "run_at": "document_idle"
     }

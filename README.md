@@ -1,6 +1,8 @@
 # MetAgent — Meteora Pool Scanner
 
-> **Version**: `v1.0.0-beta` (Beta)  
+[![Discord](https://img.shields.io/badge/Discord-Join%20Support-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/FH5gyR6m7)
+
+> **Version**: `v1.1.0-beta` (Beta)  
 > ⚠️ **Disclaimer**: MetAgent is an independent community project. It is **in no way an official product of Meteora and is not affiliated with, endorsed by, or connected to the Meteora team**.
 
 A lightweight browser extension that automatically detects Solana token addresses across popular trading terminals and screeners, instantly surfacing the best Meteora liquidity pools for that token.
@@ -11,6 +13,10 @@ A lightweight browser extension that automatically detects Solana token addresse
 
 - **Instant Auto-Detection**: Automatically detects Solana contract addresses from active URLs on DexScreener, Birdeye, GMGN, BullX, Photon, pump.fun, Solscan, Raydium, Jupiter, and Axiom.
 - **Top Meteora Pools**: Displays top DLMM and DAMM v2 pools with live 24h Yield (Fees/TVL), 24h Fees, Volume, TVL, Base Fee, Bin Step, and direct 1-click **Trade** links.
+- **DLMM vs. DAMM v2 Alert Choice**: When scheduling an alert for an unlaunched or newly created token, choose between **DLMM**, **DAMM v2**, or **Both (Any)** directly on the card with live button feedback (`Notify me (DLMM)` / `Notify me (DAMM v2)` / `Notify me (Both)`).
+- **Interactive Watchlist Target Cycling**: Manage active watched tokens in the Watchlist tab with colored pool target chips (`DLMM` in cyan, `DAMM v2` in orange, `Both` in purple). Tapping any chip cycles the alert target instantly (`Both` → `DLMM` → `DAMM v2` → `Both`) with real-time persistence.
+- **Target-Aware Background Polling**: Background monitoring checks specifically for the chosen pool architecture (DLMM vs DAMM v2) across Meteora Data APIs and DexScreener, sending alerts to Telegram and browser tabs only when the target pool type goes live.
+- **Reversible Notification Scheduling**: Cancel or switch alerts on the fly via the 1-click `Remove alert` link on empty states or manage/clear from the Watchlist tab.
 - **Draggable & Dockable Window**: Drag the header to position the widget anywhere on your chart; coordinates persist across reloads and stay clamped within viewport bounds.
 - **Customizable Terminal Hotkeys**: High-speed shortcuts for power users:
   - `Alt + M`: Expand / Collapse widget
@@ -19,9 +25,11 @@ A lightweight browser extension that automatically detects Solana token addresse
   - `Alt + H`: Toggle Recent Tokens drawer
   - `Alt + C`: Quick-copy top pool contract address
 - **Interactive Settings & Shortcut Editor**: Click the keyboard hotkey button in the widget header to record any key combination with live conflict detection and 1-click reset to defaults.
-- **Live Refresh & 30s Auto-Polling**: Header refresh trigger with smooth animation plus automatic 30-second silent updates while actively monitoring a token.
+- **Live Refresh & 30s Auto-Polling**: Automatic 30-second silent updates while actively monitoring a token, with manual hotkey instant refresh (`Alt + R`).
 - **Recent Tokens Drawer**: Quick-access drawer displaying up to 3 previously scanned tokens (excluding the active token on screen) with clean zero side-scrolling for rapid switching across pairs.
+- **Direct-to-Phone Telegram Alerts**: Instant push notifications sent straight to your Telegram bot with Markdown formatting, pool links, and 1-click setup verification.
 - **Dynamic Filter & Sort**: Filter pools by pool type (DLMM / DAMM v2), multi-select bin steps, fee tiers, minimum volume, and fee yield thresholds.
+- **Scam & Quote Token Guard**: Toggle **Verified Quotes Only** to restrict pools exclusively to authentic SOL, WSOL, USDC, USDT, and verified major assets, filtering out fake spoofed tokens and exotic pairs.
 - **Price Dislocation Alerts**: Automatically flags pools whose token price deviates from the market benchmark, preventing trading on displaced or out-of-range liquidity.
 - **Ultra-Compact Overlay**: Unobtrusive floating widget designed for DEX chart screens with quick copy actions and collapsible frame.
 
@@ -64,27 +72,45 @@ MetAgent automatically detects tokens and mounts on:
 
 ## 🏗️ Architecture
 
-> 📖 **Developer Guide**: For detailed file breakdown, state schemas, and function index, see [CODEMAP.md](file:///Users/peer/MetAgent/CODEMAP.md).
+> 📖 **Developer Guide**: For detailed file breakdown, state schemas, and function index, see [CODEMAP.md](CODEMAP.md).
 
 ```
 MetAgent/
-├── manifest.json       # Manifest V3 (Chromium + Firefox)
-├── background.js       # Background proxy fetcher & API enrichment
-├── content.js          # Widget mount & single-flight scan lifecycle
-├── widget.css          # Master stylesheet (imports modular CSS)
-├── CODEMAP.md          # Fast developer reference & architecture index
-├── src/                # Modular JavaScript
-│   ├── api.js          # URL extraction, pair normalization & filters
-│   ├── cards.js        # Pool cards, bento metrics & warning banners
-│   ├── formatters.js   # USD, fee rate, and price formatters
-│   ├── modal.js        # Filter modal & interactive controls
-│   ├── state.js        # Reactive filter and widget state
-│   └── config.js       # Constants and brand assets
-└── styles/             # Modular Stylesheets
-    ├── widget.css      # Floating frame, header & base styles
-    ├── cards.css       # Token bar, card layout & metric grid
-    └── modal.css       # Filter & sort modal dialog
+├── manifest.json          # Manifest V3 (Chromium + Firefox)
+├── background.js          # Background proxy fetcher, API enrichment & notifier
+├── content.js             # Widget mount & single-flight scan lifecycle
+├── CODEMAP.md             # Fast developer reference & architecture index
+├── src/                   # Modular JavaScript
+│   ├── api.js             # URL extraction, pair normalization & filters
+│   ├── cards.js           # Pool cards, bento metrics & warning banners
+│   ├── formatters.js      # USD, fee rate, and price formatters
+│   ├── modal.js           # Filter modal & interactive controls
+│   ├── settings.js        # Hotkeys & shortcut settings modal
+│   ├── state.js           # Reactive filter and widget state
+│   ├── config.js          # Constants and brand assets
+│   ├── notifications/     # Telegram Alerts & Watchlist Subsystem
+│   │   ├── modal.js       # Telegram modal markup, tabs & lifecycle
+│   │   ├── storage.js     # Dual-target storage & Telegram credentials
+│   │   └── watchlist.js   # Watchlist state, removal & DEX enrichment
+│   └── widget/            # Floating Widget Subsystem
+│       ├── draggable.js   # Viewport dragging physics & position persistence
+│       ├── hotkeys.js     # Global hotkeys dispatcher & header tooltips
+│       └── recents.js     # Recently scanned tokens drawer & cache
+└── styles/                # Modular Stylesheets
+    ├── widget.css         # Floating frame, header & base styles
+    ├── cards.css          # Token bar, card layout & metric grid
+    ├── modal.css          # Filter & sort modal dialog
+    ├── settings.css       # Hotkeys & shortcut settings modal
+    └── notifications.css  # Notifications & watchlist modal dialog
 ```
+
+---
+
+## 💬 Community & Support
+
+Need assistance, want to report an issue, or have feature ideas? Join our Discord server:
+
+- **Discord Support Channel**: [discord.gg/FH5gyR6m7](https://discord.gg/FH5gyR6m7)
 
 ---
 
