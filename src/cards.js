@@ -191,8 +191,8 @@ MetAgent.renderNoPools = function(mint, symbol, name) {
       removeLink.addEventListener('click', (e) => {
         e.stopPropagation();
         if (MetAgent.removeWatchlistItem) {
-          MetAgent.removeWatchlistItem(tokenMint, () => {
-            MetAgent.syncNotifyButtonState([]);
+          MetAgent.removeWatchlistItem(tokenMint, (remaining) => {
+            MetAgent.syncNotifyButtonState(remaining);
             MetAgent.setStatus("Alert removed", "idle");
           });
         }
@@ -296,7 +296,11 @@ MetAgent.renderPoolsView = function() {
   const totalCount = cachedAllPools.length;
 
   // Resolve token market cap from state or pool data
-  const resolvedMarketCap = cachedMarketCap || cachedAllPools.find((p) => p.marketCap || p.fdv)?.marketCap || cachedAllPools.find((p) => p.fdv)?.fdv || null;
+  let resolvedMarketCap = cachedMarketCap || null;
+  if (!resolvedMarketCap && Array.isArray(cachedAllPools)) {
+    const withMc = cachedAllPools.find((p) => (p.marketCap != null && p.marketCap > 0) || (p.fdv != null && p.fdv > 0));
+    if (withMc) resolvedMarketCap = withMc.marketCap || withMc.fdv || null;
+  }
 
   const filteredPools = MetAgent.getFilteredAndSortedPools();
   const displayPools = filteredPools.slice(0, filterState.topN);
@@ -457,14 +461,14 @@ MetAgent.renderPoolsView = function() {
     el.addEventListener("click", (e) => {
       e.stopPropagation();
       const addr = el.getAttribute("data-copy-addr");
-      if (addr) {
+      if (addr && navigator.clipboard?.writeText) {
         navigator.clipboard.writeText(addr).then(() => {
           const original = el.innerHTML;
           el.innerHTML = `<span>Copied!</span>`;
           setTimeout(() => {
             el.innerHTML = original;
           }, 1200);
-        });
+        }).catch(() => {});
       }
     });
   });
@@ -481,16 +485,18 @@ MetAgent.renderPoolsView = function() {
 
   // Copy Token Mint
   document.getElementById("metagent-copy-mint")?.addEventListener("click", () => {
-    navigator.clipboard.writeText(resolvedMint).then(() => {
-      const addrEl = document.getElementById("metagent-copy-mint");
-      if (addrEl) {
-        const original = addrEl.innerHTML;
-        addrEl.innerHTML = `<strong>Copied!</strong>`;
-        setTimeout(() => {
-          addrEl.innerHTML = original;
-        }, 1200);
-      }
-    });
+    if (resolvedMint && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(resolvedMint).then(() => {
+        const addrEl = document.getElementById("metagent-copy-mint");
+        if (addrEl) {
+          const original = addrEl.innerHTML;
+          addrEl.innerHTML = `<strong>Copied!</strong>`;
+          setTimeout(() => {
+            addrEl.innerHTML = original;
+          }, 1200);
+        }
+      }).catch(() => {});
+    }
   });
 };
 

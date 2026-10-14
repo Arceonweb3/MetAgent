@@ -123,11 +123,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     // Refresh tooltips with active shortcut keys
     MetAgent.updateHeaderTooltips();
 
-    const api = MetAgent.extApi;
-    api?.runtime?.onMessage?.addListener((msg, _, sendResponse) => {
-      if (msg.type === "METAGENT_PING") sendResponse({ alive: true });
-    });
-
     return el;
   };
 
@@ -462,11 +457,16 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     // Get tab ID for scoped notifications
     if (MetAgent.extApi && MetAgent.extApi.runtime) {
       MetAgent.extApi.runtime.sendMessage({ action: "get_tab_id" }, (res) => {
+        if (MetAgent.extApi?.runtime?.lastError) return;
         if (res && res.tabId) MetAgent.state.tabId = res.tabId;
       });
       
-      // Listen for notification events to blink tab
-      MetAgent.extApi.runtime.onMessage.addListener((msg) => {
+      // Listen for runtime events (ping, notifications, tab blinking)
+      MetAgent.extApi.runtime.onMessage.addListener((msg, _, sendResponse) => {
+        if (msg.type === "METAGENT_PING" && sendResponse) {
+          sendResponse({ alive: true });
+          return false;
+        }
         if (msg.action === "metagent_pool_created") {
           // Only blink the tab that requested it (or fallback to all if tabId wasn't passed)
           if (msg.tabId && MetAgent.state.tabId && msg.tabId !== MetAgent.state.tabId) {

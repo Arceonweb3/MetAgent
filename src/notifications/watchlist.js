@@ -168,10 +168,18 @@ MetAgent.renderWatchlist = function(pending) {
           let changed = false;
           if (resp.data.tokenSymbol && !item.symbol) { item.symbol = resp.data.tokenSymbol; changed = true; }
           if (resp.data.tokenName && !item.name) { item.name = resp.data.tokenName; changed = true; }
-          if (changed) {
-            api.storage.local.set({ metagent_pending_notifs: items }, () => {
-              if (MetAgent.state.isNotificationsOpen && MetAgent.loadNotificationsData) {
-                MetAgent.loadNotificationsData();
+          if (changed && api?.storage?.local) {
+            api.storage.local.get(['metagent_pending_notifs'], (freshRes) => {
+              const freshPending = freshRes?.metagent_pending_notifs || [];
+              const target = freshPending.find(p => p.mint === item.mint || (p.mint && p.mint.toLowerCase() === item.mint.toLowerCase()));
+              if (target) {
+                if (item.symbol) target.symbol = item.symbol;
+                if (item.name) target.name = item.name;
+                api.storage.local.set({ metagent_pending_notifs: freshPending }, () => {
+                  if (MetAgent.state.isNotificationsOpen && MetAgent.loadNotificationsData) {
+                    MetAgent.loadNotificationsData();
+                  }
+                });
               }
             });
           }

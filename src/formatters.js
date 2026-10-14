@@ -25,7 +25,8 @@ MetAgent.formatFeeRate = function(pct) {
 };
 
 MetAgent.formatPrice = function(val) {
-  if (val == null) return "—";
+  if (val == null || isNaN(val)) return "—";
+  if (val <= 0) return "$0.00";
   if (val >= 1) return `$${val.toFixed(2)}`;
   if (val >= 0.01) return `$${val.toFixed(4)}`;
   if (val >= 0.0001) return `$${val.toFixed(6)}`;
@@ -40,7 +41,7 @@ MetAgent.formatPrice = function(val) {
 };
 
 MetAgent.formatPctChange = function(pct) {
-  if (pct == null) return "";
+  if (pct == null || isNaN(pct)) return "";
   const sign = pct >= 0 ? "+" : "";
   const cls = pct >= 0 ? "metagent-green" : "metagent-red";
   return `<span class="${cls}">${sign}${pct.toFixed(1)}%</span>`;

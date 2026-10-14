@@ -203,8 +203,11 @@ MetAgent.createSettingsModal = function() {
 
 MetAgent.openSettingsModal = function() {
   const s = MetAgent.state;
-  if (s.isFilterMenuOpen) {
+  if (s.isFilterMenuOpen && MetAgent.closeFilterModal) {
     MetAgent.closeFilterModal();
+  }
+  if (s.isNotificationsOpen && MetAgent.closeNotificationsModal) {
+    MetAgent.closeNotificationsModal();
   }
   s.isSettingsOpen = true;
   s.isRecordingHotkey = null;

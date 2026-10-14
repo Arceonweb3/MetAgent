@@ -416,6 +416,8 @@ MetAgent.createFilterModal = function() {
 
 MetAgent.openFilterModal = function() {
   const s = MetAgent.state;
+  if (s.isSettingsOpen && MetAgent.closeSettingsModal) MetAgent.closeSettingsModal();
+  if (s.isNotificationsOpen && MetAgent.closeNotificationsModal) MetAgent.closeNotificationsModal();
   s.isFilterMenuOpen = true;
   s.draftFilterState = {
     ...s.filterState,

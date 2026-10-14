@@ -165,15 +165,19 @@ async function resolveAndFetchPools(addr) {
       );
       if (pairData) {
         const pair = pairData.pair || (pairData.pairs && pairData.pairs[0]);
-        if (pair && pair.baseToken && pair.baseToken.address) {
-          tokenMint = pair.baseToken.address;
-          const allTokenData = await fetchWithTimeout(
-            `https://api.dexscreener.com/latest/dex/tokens/${tokenMint}`
-          );
-          if (allTokenData && Array.isArray(allTokenData.pairs) && allTokenData.pairs.length > 0) {
-            allPairs = allTokenData.pairs;
-          } else {
-            allPairs = [pair];
+        if (pair) {
+          const isBaseSol = pair.baseToken?.address === "So11111111111111111111111111111111111111112" || pair.baseToken?.address === "11111111111111111111111111111111";
+          const targetToken = (isBaseSol && pair.quoteToken?.address) ? pair.quoteToken : pair.baseToken;
+          if (targetToken && targetToken.address) {
+            tokenMint = targetToken.address;
+            const allTokenData = await fetchWithTimeout(
+              `https://api.dexscreener.com/latest/dex/tokens/${tokenMint}`
+            );
+            if (allTokenData && Array.isArray(allTokenData.pairs) && allTokenData.pairs.length > 0) {
+              allPairs = allTokenData.pairs;
+            } else {
+              allPairs = [pair];
+            }
           }
         }
       }
@@ -485,8 +489,6 @@ async function checkNotifications() {
   const isTgEnabled = metagent_tg_enabled !== false;
   const hasTg = !!(metagent_tg_token && metagent_tg_chat_id) && isTgEnabled;
 
-  if (!hasTg) return;
-
   const remainingNotifs = [];
 
   for (const notif of metagent_pending_notifs) {
@@ -498,7 +500,7 @@ async function checkNotifications() {
       // 1. Direct Meteora Data API query (Fastest & most immediate - no DexScreener lag!)
       try {
         const checkDlmm = (targetType === "all" || targetType === "dlmm");
-        const checkDamm = (targetType === "all" || targetType === "damm");
+        const checkDamm = (targetType === "all" || targetType === "damm" || targetType === "damm_v2");
 
         const [dlmmRes, dammV2Res] = await Promise.allSettled([
           checkDlmm ? fetchWithTimeout(`https://dlmm.datapi.meteora.ag/pools?query=${mint}&page_size=5`, 3500) : Promise.resolve(null),
@@ -553,7 +555,7 @@ async function checkNotifications() {
           for (const p of pools) {
             const isDlmm = p._meteoraData?.isDlmm || p.dexId === "dlmm" || (p.labels || []).includes("DLMM");
             const poolTypeStr = isDlmm ? "dlmm" : "damm";
-            if (targetType === "all" || targetType === poolTypeStr) {
+            if (targetType === "all" || targetType === poolTypeStr || (poolTypeStr === "damm" && targetType === "damm_v2")) {
               foundPool = {
                 address: p.pairAddress,
                 name: `${p.baseToken?.symbol || "Token"} / ${p.quoteToken?.symbol || "SOL"}`,
@@ -569,7 +571,7 @@ async function checkNotifications() {
       }
 
       if (foundPool) {
-        // Pool created! Trigger Telegram notification
+        // Pool created! Trigger Telegram notification if credentials are configured
         const poolName = foundPool.name || "Meteora Pool";
         const poolType = foundPool.type || "DLMM";
         const meteoraUrl = foundPool.url;
@@ -577,39 +579,41 @@ async function checkNotifications() {
           ? `*$${notif.symbol.toUpperCase()}*${notif.name ? ` (${notif.name})` : ""}`
           : `\`${mint}\``;
 
-        const msg = `🚨 *MetAgent Alert* 🚨\nA Meteora ${poolType} pool has been created!\n\nToken: ${tokenLabel}\nAddress: \`${mint}\`\nPool: *${poolName}* (${poolType})\n\n[Trade on Meteora ↗](${meteoraUrl})\n[Search on Meteora](https://app.meteora.ag/?search=${mint})`;
-        const tgUrl = `https://api.telegram.org/bot${metagent_tg_token}/sendMessage`;
-        fetch(tgUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: metagent_tg_chat_id, text: msg, parse_mode: "Markdown" })
-        })
-          .then((r) => r.json())
-          .then((data) => {
-            if (!data.ok && api.tabs) {
-              api.tabs.query({}, (tabs) => {
-                for (const t of tabs) {
-                  api.tabs
-                    .sendMessage(t.id, {
-                      action: "metagent_tg_error",
-                      error: data.description || "Unknown Telegram Error"
-                    })
-                    .catch(() => {});
-                }
-              });
-            }
+        if (hasTg) {
+          const msg = `🚨 *MetAgent Alert* 🚨\nA Meteora ${poolType} pool has been created!\n\nToken: ${tokenLabel}\nAddress: \`${mint}\`\nPool: *${poolName}* (${poolType})\n\n[Trade on Meteora ↗](${meteoraUrl})\n[Search on Meteora](https://app.meteora.ag/?search=${mint})`;
+          const tgUrl = `https://api.telegram.org/bot${metagent_tg_token}/sendMessage`;
+          fetch(tgUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ chat_id: metagent_tg_chat_id, text: msg, parse_mode: "Markdown" })
           })
-          .catch((e) => {
-            if (api.tabs) {
-              api.tabs.query({}, (tabs) => {
-                for (const t of tabs) {
-                  api.tabs
-                    .sendMessage(t.id, { action: "metagent_tg_error", error: e.message })
-                    .catch(() => {});
-                }
-              });
-            }
-          });
+            .then((r) => r.json())
+            .then((data) => {
+              if (!data.ok && api.tabs) {
+                api.tabs.query({}, (tabs) => {
+                  for (const t of tabs) {
+                    api.tabs
+                      .sendMessage(t.id, {
+                        action: "metagent_tg_error",
+                        error: data.description || "Unknown Telegram Error"
+                      })
+                      .catch(() => {});
+                  }
+                });
+              }
+            })
+            .catch((e) => {
+              if (api.tabs) {
+                api.tabs.query({}, (tabs) => {
+                  for (const t of tabs) {
+                    api.tabs
+                      .sendMessage(t.id, { action: "metagent_tg_error", error: e.message })
+                      .catch(() => {});
+                  }
+                });
+              }
+            });
+        }
 
         // Notify open tabs to update status
         if (api.tabs) {

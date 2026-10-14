@@ -221,10 +221,12 @@ MetAgent.isTrustedQuotePool = function(p, tokenMint) {
     return true;
   }
 
-  // Also check if other token is trusted (e.g. SOL/USDC pairs where target is SOL)
-  const otherToken = counterToken === quoteToken ? baseToken : quoteToken;
-  if (otherToken?.address && isTrustedAddr(otherToken.address)) {
-    return true;
+  // Fallback only if target token mint could not be determined: check if either side is trusted
+  if (!target) {
+    const otherToken = counterToken === quoteToken ? baseToken : quoteToken;
+    if (otherToken?.address && isTrustedAddr(otherToken.address)) {
+      return true;
+    }
   }
 
   return false;

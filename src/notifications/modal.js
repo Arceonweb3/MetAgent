@@ -456,8 +456,8 @@ MetAgent.loadNotificationsData = function() {
 
 MetAgent.openNotificationsModal = function(tab) {
   const s = MetAgent.state;
-  if (s.isFilterMenuOpen) MetAgent.closeFilterModal();
-  if (s.isSettingsOpen) MetAgent.closeSettingsModal();
+  if (s.isFilterMenuOpen && MetAgent.closeFilterModal) MetAgent.closeFilterModal();
+  if (s.isSettingsOpen && MetAgent.closeSettingsModal) MetAgent.closeSettingsModal();
   s.isNotificationsOpen = true;
 
   const overlay = document.getElementById("metagent-notifications-overlay") || MetAgent.createNotificationsModal();
@@ -465,7 +465,7 @@ MetAgent.openNotificationsModal = function(tab) {
   overlay.classList.add("metagent-modal-open");
   overlay.style.display = "flex";
 
-  const targetTab = tab || s.notificationsActiveTab || "channels";
+  const targetTab = (typeof tab === "string" ? tab : null) || s.notificationsActiveTab || "channels";
   if (MetAgent.switchNotifTab) MetAgent.switchNotifTab(targetTab);
 };
 
@@ -492,6 +492,6 @@ MetAgent.toggleNotificationsModal = function(tab) {
   if (MetAgent.state.isNotificationsOpen) {
     MetAgent.closeNotificationsModal();
   } else {
-    MetAgent.openNotificationsModal(tab);
+    MetAgent.openNotificationsModal(typeof tab === "string" ? tab : undefined);
   }
 };
