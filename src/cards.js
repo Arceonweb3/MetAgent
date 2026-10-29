@@ -97,8 +97,8 @@ MetAgent.renderNoPools = function(mint, symbol, name) {
           <path d="M12 20L20 12M12 12L20 20" stroke="#5c5c5c" stroke-width="1.5" stroke-linecap="round"/>
         </svg>
       </div>
-      <p class="metagent-empty-title">${tokenMint ? (tokenSymbol ? `No Pools for $${tokenSymbol}` : "No Meteora Pools Found") : "No Token Detected"}</p>
-      <p class="metagent-empty-sub">${tokenName ? `${tokenName} · ` : ""}${tokenMint ? MetAgent.truncateAddr(tokenMint) : "Navigate to a token or screener page"}</p>
+      <p class="metagent-empty-title">${tokenMint ? (tokenSymbol ? `No Pools for $${MetAgent.escapeHtml(tokenSymbol)}` : "No Meteora Pools Found") : "No Token Detected"}</p>
+      <p class="metagent-empty-sub">${tokenName ? `${MetAgent.escapeHtml(tokenName)} · ` : ""}${tokenMint ? MetAgent.escapeHtml(MetAgent.truncateAddr(tokenMint)) : "Navigate to a token or screener page"}</p>
       ${tokenMint ? `
       <div class="metagent-empty-actions">
         <a class="metagent-action-btn metagent-search-meteora-btn" href="https://app.meteora.ag/?search=${encodeURIComponent(tokenMint)}" target="_blank" rel="noopener noreferrer">
@@ -113,13 +113,13 @@ MetAgent.renderNoPools = function(mint, symbol, name) {
               <button type="button" class="metagent-type-pill" data-type="damm" title="Notify only when a DAMM v2 pool is created">DAMM v2</button>
             </div>
           </div>
-          <button class="metagent-action-btn metagent-notify-btn" data-mint="${tokenMint}" data-symbol="${tokenSymbol}" data-name="${tokenName}" data-type="all">
+          <button class="metagent-action-btn metagent-notify-btn" data-mint="${MetAgent.escapeHtml(tokenMint)}" data-symbol="${MetAgent.escapeHtml(tokenSymbol)}" data-name="${MetAgent.escapeHtml(tokenName)}" data-type="all">
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="margin-right: 6px; vertical-align: text-bottom;">
               <path d="M8 15a2 2 0 002-2H6a2 2 0 002 2zM14 11V7a6 6 0 10-12 0v4l-2 2v1h16v-1l-2-2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
             </svg>
             <span class="metagent-notify-btn-text">Notify me (Both)</span>
           </button>
-          <button class="metagent-remove-notif-link" type="button" data-mint="${tokenMint}" style="display: none;">
+          <button class="metagent-remove-notif-link" type="button" data-mint="${MetAgent.escapeHtml(tokenMint)}" style="display: none;">
             Remove alert
           </button>
         </div>
@@ -313,8 +313,8 @@ MetAgent.renderPoolsView = function() {
 
   let html = `
     <div class="metagent-token-bar">
-      <span class="metagent-token-addr" id="metagent-copy-mint" title="Click to copy mint: ${resolvedMint}">
-        ${tokenSymbol ? `<strong>${tokenSymbol}</strong> · ` : ""}${mintShort}
+      <span class="metagent-token-addr" id="metagent-copy-mint" title="Click to copy mint: ${MetAgent.escapeHtml(resolvedMint)}">
+        ${tokenSymbol ? `<strong>${MetAgent.escapeHtml(tokenSymbol)}</strong> · ` : ""}${MetAgent.escapeHtml(mintShort)}
         <svg width="10" height="10" viewBox="0 0 12 12" fill="none" opacity="0.6">
           <rect x="3.5" y="3.5" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.2"/>
           <path d="M2.5 8.5H2C1.44772 8.5 1 8.05228 1 7.5V2C1 1.44772 1.44772 1 2 1H7.5C8.05228 1 8.5 1.44772 8.5 2V2.5" stroke="currentColor" stroke-width="1.2"/>
@@ -370,18 +370,18 @@ MetAgent.renderPoolsView = function() {
       }
 
       html += `
-        <div class="metagent-pool-card ${isTop ? "metagent-pool-top" : ""}" data-card-addr="${pool.address}">
+        <div class="metagent-pool-card ${isTop ? "metagent-pool-top" : ""}" data-card-addr="${MetAgent.escapeHtml(pool.address)}">
           <!-- Card Header: Title + Type + Top Badge + Address + Price + Trade Button -->
           <div class="metagent-card-head">
             <div class="metagent-head-left">
               <div class="metagent-head-title-row">
-                <span class="metagent-pool-name" title="${pool.name}">${pool.name}</span>
+                <span class="metagent-pool-name" title="${MetAgent.escapeHtml(pool.name)}">${MetAgent.escapeHtml(pool.name)}</span>
                 <span class="metagent-type-badge metagent-badge-${badgeSlug}">${pool.type}</span>
                 ${isTop ? '<span class="metagent-top-badge">TOP</span>' : ""}
               </div>
               <div class="metagent-head-sub-row">
-                <span class="metagent-card-addr" data-copy-addr="${pool.address}" title="Click to copy pool address: ${pool.address}">
-                  <span>${MetAgent.truncateAddr(pool.address)}</span>
+                <span class="metagent-card-addr" data-copy-addr="${MetAgent.escapeHtml(pool.address)}" title="Click to copy pool address: ${MetAgent.escapeHtml(pool.address)}">
+                  <span>${MetAgent.escapeHtml(MetAgent.truncateAddr(pool.address))}</span>
                   <svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none" opacity="0.6">
                     <rect x="3.5" y="3.5" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.2"/>
                     <path d="M2.5 8.5H2C1.44772 8.5 1 8.05228 1 7.5V2C1 1.44772 1.44772 1 2 1H7.5C8.05228 1 8.5 1.44772 8.5 2V2.5" stroke="currentColor" stroke-width="1.2"/>
@@ -391,7 +391,7 @@ MetAgent.renderPoolsView = function() {
               </div>
             </div>
             <div class="metagent-head-right">
-              <a class="metagent-quick-trade" href="${pool.meteoraUrl}" target="_blank" rel="noopener noreferrer" title="Open pool on Meteora">
+              <a class="metagent-quick-trade" href="${MetAgent.escapeHtml(pool.meteoraUrl)}" target="_blank" rel="noopener noreferrer" title="Open pool on Meteora">
                 <span>Trade</span>
                 <svg width="7.5" height="7.5" viewBox="0 0 10 10" fill="none">
                   <path d="M2 8L8 2M8 2H3.5M8 2V6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -402,7 +402,7 @@ MetAgent.renderPoolsView = function() {
 
           <!-- Price Dislocation Alert Banner (Shown when severe/mild gap detected) -->
           ${pool.priceWarning !== "none" ? `
-            <div class="metagent-warning-banner metagent-warning-${pool.priceWarning}" title="${pool.priceWarningText}">
+            <div class="metagent-warning-banner metagent-warning-${pool.priceWarning}" title="${MetAgent.escapeHtml(pool.priceWarningText)}">
               <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M8 1L1 14h14L8 1zm0 3.5l4.5 8.5H3.5L8 4.5zM7.25 7h1.5v3h-1.5V7zm0 4h1.5v1.5h-1.5V11z"/>
               </svg>
@@ -433,11 +433,11 @@ MetAgent.renderPoolsView = function() {
             <!-- Row 2: Architecture & Market Dynamics -->
             <div class="metagent-tile" title="Base pool fee tier">
               <span class="metagent-tile-lbl">BASE FEE</span>
-              <span class="metagent-tile-val">${pool.feeTierPct != null ? `${pool.feeTierPct}%` : "—"}</span>
+              <span class="metagent-tile-val">${pool.feeTierPct != null ? `${MetAgent.escapeHtml(pool.feeTierPct)}%` : "—"}</span>
             </div>
             <div class="metagent-tile metagent-tile-binstep" title="DLMM price bin step">
               <span class="metagent-tile-lbl">BIN STEP</span>
-              <span class="metagent-tile-val metagent-bin-color">${pool.binStep != null ? pool.binStep : "—"}</span>
+              <span class="metagent-tile-val metagent-bin-color">${pool.binStep != null ? MetAgent.escapeHtml(pool.binStep) : "—"}</span>
             </div>
             <div class="metagent-tile" title="24h Price Change">
               <span class="metagent-tile-lbl">24H CHANGE</span>
@@ -506,7 +506,7 @@ MetAgent.renderError = function(err) {
   content.innerHTML = `
     <div class="metagent-empty">
       <p class="metagent-empty-title" style="color:#F43F5E;">Error</p>
-      <p class="metagent-empty-sub">${err}</p>
+      <p class="metagent-empty-sub">${MetAgent.escapeHtml(err)}</p>
       <button class="metagent-action-btn" id="metagent-retry">Retry Scan</button>
     </div>
   `;

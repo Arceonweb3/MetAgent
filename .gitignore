@@ -22,3 +22,12 @@ build/
 *.suo
 *.ntvs*
 *.njsproj
+
+# Secrets & keys
+.env
+.env.*
+*.pem
+*.key
+*wallet*.json
+*keypair*.json
+id.json

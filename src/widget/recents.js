@@ -86,13 +86,13 @@ MetAgent.renderRecentsDrawer = function() {
       recents.forEach((item) => {
         const timeStr = MetAgent.formatTimeAgo ? MetAgent.formatTimeAgo(item.timestamp) : "recently";
         html += `
-          <div class="metagent-recent-item" data-load-mint="${item.mint}" title="Scan Meteora pools for ${item.symbol || 'token'} (${item.mint})">
+          <div class="metagent-recent-item" data-load-mint="${MetAgent.escapeHtml(item.mint)}" title="Scan Meteora pools for ${MetAgent.escapeHtml(item.symbol || 'token')} (${MetAgent.escapeHtml(item.mint)})">
             <div class="metagent-recent-info">
-              <span class="metagent-recent-symbol">${item.symbol || "SOL"}</span>
-              <span class="metagent-recent-mint">${MetAgent.truncateAddr ? MetAgent.truncateAddr(item.mint) : item.mint}</span>
+              <span class="metagent-recent-symbol">${MetAgent.escapeHtml(item.symbol || "SOL")}</span>
+              <span class="metagent-recent-mint">${MetAgent.escapeHtml(MetAgent.truncateAddr ? MetAgent.truncateAddr(item.mint) : item.mint)}</span>
             </div>
             <div class="metagent-recent-meta">
-              <span class="metagent-recent-badge">${item.poolsCount} pool${item.poolsCount !== 1 ? "s" : ""}</span>
+              <span class="metagent-recent-badge">${MetAgent.escapeHtml(item.poolsCount)} pool${item.poolsCount !== 1 ? "s" : ""}</span>
               <span class="metagent-recent-time">${timeStr}</span>
             </div>
           </div>

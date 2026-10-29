@@ -9,7 +9,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 MetAgent.formatKbdHtml = function(label) {
   if (!label) return "";
   const parts = label.split(" + ");
-  return parts.map((p) => `<span class="metagent-kbd">${p.trim()}</span>`).join(" + ");
+  return parts.map((p) => `<span class="metagent-kbd">${MetAgent.escapeHtml(p.trim())}</span>`).join(" + ");
 };
 
 MetAgent.checkHotkeyConflicts = function(draftHotkeys) {
