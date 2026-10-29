@@ -1,0 +1,30 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { loadMetAgent, CORE } = require("./load");
+
+const M = loadMetAgent(CORE);
+
+test("escapeHtml neutralizes HTML in token names", () => {
+  assert.equal(
+    M.escapeHtml(`<img src=x onerror="alert(1)">'&`),
+    "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;&#39;&amp;"
+  );
+});
+
+test("escapeHtml handles null, numbers and plain text", () => {
+  assert.equal(M.escapeHtml(null), "");
+  assert.equal(M.escapeHtml(undefined), "");
+  assert.equal(M.escapeHtml(25), "25");
+  assert.equal(M.escapeHtml("POPCAT"), "POPCAT");
+});
+
+test("formatUSD uses K/M/B suffixes", () => {
+  assert.equal(M.formatUSD(1500), "$1.50K");
+  assert.equal(M.formatUSD(2_500_000), "$2.50M");
+  assert.equal(M.formatUSD(3_000_000_000), "$3.00B");
+  assert.equal(M.formatUSD(null), "—");
+});
+
+test("truncateAddr keeps first and last 4 characters", () => {
+  assert.equal(M.truncateAddr("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"), "EPjF...Dt1v");
+});

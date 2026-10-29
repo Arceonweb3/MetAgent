@@ -22,7 +22,9 @@ MetAgent.saveRecentToken = function(mint, symbol, poolsCount) {
       recents = recents.slice(0, 10);
       api?.storage?.local?.set({ metagent_recent_tokens: recents });
     });
-  } catch {}
+  } catch (e) {
+    console.warn("[MetAgent] Could not save recent token:", e);
+  }
 };
 
 MetAgent.toggleRecentsDrawer = function() {

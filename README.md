@@ -2,7 +2,7 @@
 
 [![Discord](https://img.shields.io/badge/Discord-Join%20Support-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/FH5gyR6m7)
 
-> **Version**: `v1.1.0-beta` (Beta)  
+> **Version**: `v1.1.1-beta` (Beta)  
 > ⚠️ **Disclaimer**: MetAgent is an independent community project. It is **in no way an official product of Meteora and is not affiliated with, endorsed by, or connected to the Meteora team**.
 
 A lightweight browser extension that automatically detects Solana token addresses across popular trading terminals and screeners, instantly surfacing the best Meteora liquidity pools for that token.
@@ -106,6 +106,16 @@ MetAgent/
 
 ---
 
+## 🧪 Development
+
+No build step is needed. To run the unit tests (Node.js 22+, no dependencies):
+
+```bash
+npm test
+```
+
+---
+
 ## 💬 Community & Support
 
 Need assistance, want to report an issue, or have feature ideas? Join our Discord server:
@@ -118,7 +128,7 @@ Need assistance, want to report an issue, or have feature ideas? Join our Discor
 
 - **100% Local**: No telemetry, analytics, or remote tracking.
 - **Read-Only**: Fetches public pool data from DexScreener and Meteora Data APIs.
-- **Minimal Permissions**: Requires only standard `activeTab` and `storage` permissions.
+- **Minimal Permissions**: `activeTab`, `storage`, `scripting` (manual injection when you click the toolbar icon) and `alarms` (background pool-alert checks).
 
 ---
 

@@ -14,6 +14,7 @@
 | **Hotkey Settings Modal & Shortcut Recorder** | [src/settings.js](src/settings.js)<br>[styles/settings.css](styles/settings.css) | `MetAgent.createSettingsModal`<br>`MetAgent.updateSettingsModalUI` | `settings.js`: L1–L280<br>`settings.css`: L8–L130 |
 | **Telegram Alerts & Watchlist Modal** | [src/notifications/modal.js](src/notifications/modal.js)<br>[styles/notifications.css](styles/notifications.css) | `MetAgent.createNotificationsModal`<br>`MetAgent.loadNotificationsData` | `modal.js`: L9–L330<br>`notifications.css`: L7–L650 |
 | **Telegram Settings & Persistence** | [src/notifications/storage.js](src/notifications/storage.js) | `saveNotificationSettings`<br>`getNotificationSettings` | `storage.js`: L9–L95 |
+| **Watchlist Storage (queued writes)** | [src/notifications/storage.js](src/notifications/storage.js) | `MetAgent.updateWatchlist`<br>`findWatchlistItem`, `isSameMint` | `storage.js`: L96–L150 |
 | **Watchlist State & DOM Renderer** | [src/notifications/watchlist.js](src/notifications/watchlist.js) | `renderWatchlist`<br>`removeWatchlistItem` | `watchlist.js`: L9–L190 |
 | **Configurable Terminal Hotkeys Dispatcher** | [src/widget/hotkeys.js](src/widget/hotkeys.js)<br>[src/state.js](src/state.js) | `MetAgent.setupGlobalHotkeys`<br>`eventMatchesHotkey` | `hotkeys.js`: L9–L170<br>`state.js`: L20–L45 |
 | **Filter Modal Popup (Markup & Controls)** | [src/modal.js](src/modal.js) | `MetAgent.createFilterModal` | L10–L180 |
@@ -29,6 +30,8 @@
 | **Price Divergence Warnings (Gap Check)** | [src/api.js](src/api.js)<br>[src/cards.js](src/cards.js) | `priceGapPct`, `priceWarning`<br>`metagent-warning-banner` | `api.js`: L215–L230<br>`cards.js`: L145–L165 |
 | **Widget Frame & Lifecycle (Scan, SPA)** | [content.js](content.js) | `MetAgent.createWidget`, `MetAgent.scan` | L21–L200 |
 | **Number & Price Formatters** | [src/formatters.js](src/formatters.js) | `formatUSD`, `formatPrice`, `formatTimeAgo` | L9–L90 |
+| **HTML Escaping (XSS guard)** | [src/formatters.js](src/formatters.js) | `MetAgent.escapeHtml` | L8–L18 |
+| **Unit Tests** | [tests/](tests/) | `load.js` sandbox loader, `*.test.js` (`npm test`) | — |
 | **Filter Modal Stylesheet** | [styles/modal.css](styles/modal.css) | `.metagent-modal-card`, `.metagent-fee-grid` | L38–L940 |
 | **Settings / Hotkeys Stylesheet** | [styles/settings.css](styles/settings.css) | `.metagent-settings-card`, `.metagent-hotkey-row` | L8–L130 |
 | **Notifications Modal Stylesheet** | [styles/notifications.css](styles/notifications.css) | `.metagent-notifications-card` | L7–L840 |
@@ -85,7 +88,7 @@ graph TD
   - `enrichMeteoraPools(pairs)` (L48–L136): Concurrent fetches to Meteora Data API for up to 15 pools; retrieves `base_fee_pct`, exact `fees['24h']`, `bin_step`, and `apr`.
   - `resolveAndFetchPools(addr)` (L143–L303): Handles both token mint lookups and DexScreener pair URLs with direct Meteora fallback.
   - `checkNotifications()` (L372–L561): Checks pending watchlist tokens against DLMM & DAMM v2 APIs and dispatches alerts.
-  - `api.action.onClicked`: Injects scripts and CSS when user clicks the extension badge on an unsupported page.
+  - `api.action.onClicked`: Injects scripts and CSS when user clicks the extension badge on an unsupported page (file list read from the manifest via `runtime.getManifest()`).
 
 ### 3. `src/config.js` (Brand Tokens & Regex Constants)
 - **Role**: Global namespace setup (`window.MetAgent`), brand SVG icons, and regex patterns.
@@ -112,6 +115,7 @@ graph TD
   - `MetAgent.formatFeeRate(fee)`: Formats fee tier (e.g. `0.25%`).
   - `MetAgent.formatPctChange(pct)`: Color-coded percent changes with `+` or `-`.
   - `MetAgent.truncateAddr(addr)`: Abbreviates Solana addresses to `7xKX…3b4R`.
+  - `MetAgent.escapeHtml(val)`: Escapes `& < > " '`. Required for any API-sourced or stored value inserted via `innerHTML`.
   - `MetAgent.formatTimeAgo(timestamp)`: Human-readable relative time (e.g. `5m ago`, `2h ago`).
 
 ### 6. `src/api.js` (Address Extraction & Filtering Logic)
@@ -136,7 +140,7 @@ graph TD
 ### 7b. `src/notifications/` (Telegram Alerts & Watchlist Subsystem)
 - **Role**: Modularized notification system, opened via header bell (`#metagent-btn-notifications`) or hotkey `Alt+P`. Manages direct-to-phone Telegram Bot alerts, token credentials, and active/pending token watchlist.
 - **Files**:
-  - `src/notifications/storage.js`: Dual-target persistence to `chrome.storage.sync` (cross-device profile sync) and `chrome.storage.local`. Manages Telegram bot token, chat ID, enable toggle, and pending pool notifications watchlist.
+  - `src/notifications/storage.js`: Dual-target persistence to `chrome.storage.sync` (cross-device profile sync) and `chrome.storage.local`. Manages Telegram bot token, chat ID, enable toggle, and pending pool notifications watchlist. `MetAgent.updateWatchlist(mutate, callback)` is the only way content scripts should write `metagent_pending_notifs` (queued read-modify-write).
   - `src/notifications/watchlist.js`: Watchlist DOM rendering (`renderWatchlist`, `removeWatchlistItem`, `clearAllWatchlist`). Enriches pending tokens with live tickers, names, and pairs, provides interactive pool-type chips (`Both`, `DLMM`, `DAMM v2`) for cycling alert targets on the fly, quick copy-address chips, and dispatches background pool checks.
   - `src/notifications/modal.js`: Redesigned modal shell (`createNotificationsModal`, `loadNotificationsData`, `switchNotifTab`). Houses segmented pill tabs (`Telegram Setup`, `Watchlist`, `How to setup`), dedicated Telegram Bot configuration card with connection badge, show/hide token toggle, chat ID input, instant test alert trigger, step-by-step setup guide, and open/close lifecycles.
 

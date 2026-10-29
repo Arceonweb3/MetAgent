@@ -1,5 +1,21 @@
 # Release Notes
 
+## [v1.1.1-beta] - 2026-10-29
+
+### 🔒 Security
+- **Fixed XSS via token names**: Token symbols and names from DexScreener (chosen by token creators) were inserted into the widget as raw HTML, which allowed script execution on the host trading site. All API-sourced and stored values are now escaped. **Please update.**
+
+### 🐛 Fixes
+- **Watchlist entries no longer get lost**: The background alert check could overwrite tokens added while it was running. It now re-reads the watchlist and only removes tokens it alerted on.
+- **No more duplicate alerts**: Overlapping background checks (timer + "check now") are prevented.
+- **Telegram alerts with `_` or `*` in token names** are now escaped and display correctly.
+- **Stricter address detection**: Only valid Base58 Solana addresses are detected (excludes `0`, `O`, `I`, `l`).
+
+### 🛠️ Internal
+- All watchlist storage updates go through one queued helper (`MetAgent.updateWatchlist`).
+- Toolbar-click injection now reads the script list from `manifest.json` (single source of truth).
+- Added unit tests (`npm test`) for formatters, address extraction, pool normalization, filtering, and watchlist storage.
+
 ## [v1.1.0-beta] - 2026-10-06
 
 ### 🚀 New Features

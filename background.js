@@ -347,7 +347,9 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (api.storage.sync) {
           try {
             api.storage.sync.set({ metagent_tg_token: tgToken, metagent_tg_chat_id: tgChat, metagent_tg_enabled: true });
-          } catch (e) {}
+          } catch (e) {
+            console.warn("[MetAgent] Sync storage unavailable:", e);
+          }
         }
         if (api.storage.local) {
           api.storage.local.set({ metagent_tg_token: tgToken, metagent_tg_chat_id: tgChat, metagent_tg_enabled: true });
@@ -410,35 +412,10 @@ api.action.onClicked.addListener(async (tab) => {
   } catch {
     // Content script not injected yet — inject manually
     try {
-      await api.scripting.insertCSS({
-        target: { tabId: tab.id },
-        files: [
-          "styles/widget.css",
-          "styles/cards.css",
-          "styles/modal.css",
-          "styles/settings.css",
-          "styles/notifications.css"
-        ],
-      });
-      await api.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: [
-          "src/config.js",
-          "src/state.js",
-          "src/formatters.js",
-          "src/api.js",
-          "src/modal.js",
-          "src/settings.js",
-          "src/notifications/storage.js",
-          "src/notifications/watchlist.js",
-          "src/notifications/modal.js",
-          "src/widget/draggable.js",
-          "src/widget/recents.js",
-          "src/widget/hotkeys.js",
-          "src/cards.js",
-          "content.js"
-        ],
-      });
+      // Same files and order as the manifest's content script, so there is only one list to maintain
+      const { css = [], js = [] } = api.runtime.getManifest().content_scripts[0];
+      await api.scripting.insertCSS({ target: { tabId: tab.id }, files: css });
+      await api.scripting.executeScript({ target: { tabId: tab.id }, files: js });
     } catch (e) {
       console.warn("[MetAgent] Could not inject into tab:", e.message);
     }
@@ -453,7 +430,25 @@ api.alarms?.onAlarm.addListener(async (alarm) => {
   }
 });
 
+// Escape characters that Telegram's legacy Markdown treats as formatting
+function escapeTgMarkdown(text) {
+  return String(text ?? "").replace(/([_*`\[])/g, "\\$1");
+}
+
+let isCheckingNotifications = false;
+
+// Single-flight wrapper: the 1-min alarm and "check_now" can fire together, which would send duplicate alerts
 async function checkNotifications() {
+  if (isCheckingNotifications) return;
+  isCheckingNotifications = true;
+  try {
+    await runNotificationCheck();
+  } finally {
+    isCheckingNotifications = false;
+  }
+}
+
+async function runNotificationCheck() {
   const keys = [
     "metagent_pending_notifs",
     "metagent_tg_token",
@@ -489,7 +484,7 @@ async function checkNotifications() {
   const isTgEnabled = metagent_tg_enabled !== false;
   const hasTg = !!(metagent_tg_token && metagent_tg_chat_id) && isTgEnabled;
 
-  const remainingNotifs = [];
+  const alertedMints = new Set();
 
   for (const notif of metagent_pending_notifs) {
     try {
@@ -576,11 +571,11 @@ async function checkNotifications() {
         const poolType = foundPool.type || "DLMM";
         const meteoraUrl = foundPool.url;
         const tokenLabel = notif.symbol
-          ? `*$${notif.symbol.toUpperCase()}*${notif.name ? ` (${notif.name})` : ""}`
+          ? `*$${escapeTgMarkdown(String(notif.symbol).toUpperCase())}*${notif.name ? ` (${escapeTgMarkdown(notif.name)})` : ""}`
           : `\`${mint}\``;
 
         if (hasTg) {
-          const msg = `🚨 *MetAgent Alert* 🚨\nA Meteora ${poolType} pool has been created!\n\nToken: ${tokenLabel}\nAddress: \`${mint}\`\nPool: *${poolName}* (${poolType})\n\n[Trade on Meteora ↗](${meteoraUrl})\n[Search on Meteora](https://app.meteora.ag/?search=${mint})`;
+          const msg = `🚨 *MetAgent Alert* 🚨\nA Meteora ${poolType} pool has been created!\n\nToken: ${tokenLabel}\nAddress: \`${mint}\`\nPool: *${escapeTgMarkdown(poolName)}* (${poolType})\n\n[Trade on Meteora ↗](${meteoraUrl})\n[Search on Meteora](https://app.meteora.ag/?search=${mint})`;
           const tgUrl = `https://api.telegram.org/bot${metagent_tg_token}/sendMessage`;
           fetch(tgUrl, {
             method: "POST",
@@ -631,16 +626,19 @@ async function checkNotifications() {
             }
           });
         }
-      } else {
-        remainingNotifs.push(notif);
+        alertedMints.add(mint);
       }
     } catch (e) {
       console.warn("Error checking pending pool for", notif.mint, e);
-      remainingNotifs.push(notif);
     }
   }
 
-  if (remainingNotifs.length !== metagent_pending_notifs.length) {
-    api.storage.local.set({ metagent_pending_notifs: remainingNotifs });
+  if (alertedMints.size > 0) {
+    // Re-read before writing: the checks above take seconds, and the user may have
+    // added or changed watchlist entries meanwhile. Only remove what was alerted.
+    const fresh = await new Promise((r) => api.storage.local.get(["metagent_pending_notifs"], r));
+    const current = fresh?.metagent_pending_notifs || [];
+    const remaining = current.filter((n) => !alertedMints.has(n.mint));
+    api.storage.local.set({ metagent_pending_notifs: remaining });
   }
 }

@@ -9,7 +9,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 MetAgent.isValidSolanaAddress = function(addr) {
   if (!addr || addr.length < 32 || addr.length > 44) return false;
   if (MetAgent.IGNORE_ADDRESSES && MetAgent.IGNORE_ADDRESSES.has(addr)) return false;
-  if (!/^[A-Za-z0-9]+$/.test(addr)) return false;
+  if (!/^[1-9A-HJ-NP-Za-km-z]+$/.test(addr)) return false;
   if (!/[a-zA-Z]/.test(addr)) return false;
   if (addr.startsWith("0x")) return false;
   return true;

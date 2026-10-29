@@ -39,7 +39,9 @@ MetAgent.saveHotkeys = function(newHotkeys) {
   try {
     const api = MetAgent.extApi;
     api?.storage?.local?.set({ metagent_hotkeys: newHotkeys });
-  } catch {}
+  } catch (e) {
+    console.warn("[MetAgent] Could not save hotkeys:", e);
+  }
 };
 
 MetAgent.eventMatchesHotkey = function(e, hk) {

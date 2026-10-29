@@ -141,17 +141,12 @@ MetAgent.renderNoPools = function(mint, symbol, name) {
     MetAgent.syncNotifyButtonState();
 
     // Backfill symbol/name in storage if missing
-    if (api && api.storage) {
-      api.storage.local.get(['metagent_pending_notifs'], (res) => {
-        const pending = res.metagent_pending_notifs || [];
-        const existing = pending.find(p => p.mint === tokenMint || (p.mint && p.mint.toLowerCase() === tokenMint.toLowerCase()));
-        if (existing && ((!existing.symbol && tokenSymbol) || (!existing.name && tokenName))) {
-          existing.symbol = existing.symbol || tokenSymbol;
-          existing.name = existing.name || tokenName;
-          api.storage.local.set({ metagent_pending_notifs: pending });
-        }
-      });
-    }
+    MetAgent.updateWatchlist((pending) => {
+      const existing = MetAgent.findWatchlistItem(pending, tokenMint);
+      if (!existing || !((!existing.symbol && tokenSymbol) || (!existing.name && tokenName))) return false;
+      existing.symbol = existing.symbol || tokenSymbol;
+      existing.name = existing.name || tokenName;
+    });
 
     // Pill click listeners (switch between Both, DLMM, and DAMM v2)
     pillButtons.forEach(btn => {
@@ -164,25 +159,19 @@ MetAgent.renderNoPools = function(mint, symbol, name) {
         }
 
         // If this token is already scheduled, update storage directly
-        if (api && api.storage) {
-          api.storage.local.get(['metagent_pending_notifs'], (res) => {
-            const pending = res.metagent_pending_notifs || [];
-            const existing = pending.find(p => p.mint === tokenMint || (p.mint && p.mint.toLowerCase() === tokenMint.toLowerCase()));
-            if (existing) {
-              existing.poolType = selectedType;
-              api.storage.local.set({ metagent_pending_notifs: pending }, () => {
-                MetAgent.syncNotifyButtonState(pending);
-                const typeLabel = selectedType === 'dlmm' ? 'DLMM' : selectedType === 'damm' ? 'DAMM v2' : 'Both';
-                MetAgent.setStatus(`Alert set to ${typeLabel} ✓`, "success");
-                if (MetAgent.state.isNotificationsOpen && MetAgent.loadNotificationsData) {
-                  MetAgent.loadNotificationsData();
-                }
-              });
-            } else {
-              MetAgent.syncNotifyButtonState(pending);
-            }
-          });
-        }
+        MetAgent.updateWatchlist((pending) => {
+          const existing = MetAgent.findWatchlistItem(pending, tokenMint);
+          if (!existing) return false;
+          existing.poolType = selectedType;
+        }, (pending, saved) => {
+          MetAgent.syncNotifyButtonState(pending);
+          if (!saved) return;
+          const typeLabel = selectedType === 'dlmm' ? 'DLMM' : selectedType === 'damm' ? 'DAMM v2' : 'Both';
+          MetAgent.setStatus(`Alert set to ${typeLabel} ✓`, "success");
+          if (MetAgent.state.isNotificationsOpen && MetAgent.loadNotificationsData) {
+            MetAgent.loadNotificationsData();
+          }
+        });
       });
     });
 
@@ -209,66 +198,64 @@ MetAgent.renderNoPools = function(mint, symbol, name) {
         if (!targetMint) return;
 
         if (api && api.storage) {
-          api.storage.local.get(['metagent_pending_notifs', 'metagent_tg_token', 'metagent_tg_chat_id', 'metagent_browser_notifs_enabled'], (res) => {
-            const pending = res.metagent_pending_notifs || [];
+          api.storage.local.get(['metagent_tg_token', 'metagent_tg_chat_id', 'metagent_browser_notifs_enabled'], (res) => {
             const tgToken = res.metagent_tg_token || MetAgent.DEFAULT_TELEGRAM_BOT_TOKEN || "";
             const tgChat = res.metagent_tg_chat_id || MetAgent.DEFAULT_TELEGRAM_CHAT_ID || "";
             const hasTg = !!(tgToken && tgChat);
             const browserEnabled = res.metagent_browser_notifs_enabled !== false; // Default true!
 
-            const existingIndex = pending.findIndex(p => p.mint === targetMint || (p.mint && p.mint.toLowerCase() === targetMint.toLowerCase()));
-            if (existingIndex === -1) {
-              pending.push({
-                mint: targetMint,
-                symbol: targetSymbol,
-                name: targetName,
-                poolType: targetType,
-                addedAt: Date.now(),
-                tabId: MetAgent.state.tabId
-              });
-              
-              const updates = { metagent_pending_notifs: pending };
-              if (res.metagent_browser_notifs_enabled === undefined) {
-                updates.metagent_browser_notifs_enabled = true;
-              }
-
-              api.storage.local.set(updates, () => {
-                MetAgent.syncNotifyButtonState(pending);
-                const typeLabel = targetType === 'dlmm' ? 'DLMM' : targetType === 'damm' ? 'DAMM v2' : 'Both';
-                MetAgent.setStatus(`Scheduled ${typeLabel} ✓`, "success");
-                
-                if (MetAgent.state.isNotificationsOpen) {
-                  MetAgent.loadNotificationsData();
-                }
-                
-                // Trigger immediate background check
-                api.runtime?.sendMessage?.({ action: "check_now" });
-
-                // If user has explicitly disabled browser notifs OR notifications are blocked in browser settings, and has no Telegram, prompt settings
-                const isPermissionBlocked = MetAgent.state.notificationPermission === "denied";
-                if (!hasTg && (!browserEnabled || isPermissionBlocked)) {
-                  MetAgent.openNotificationsModal();
-                  if (isPermissionBlocked) {
-                    MetAgent.setStatus("⚠️ Unblock notifications in browser settings", "error");
-                  } else {
-                    MetAgent.setStatus("Enable alerts below", "info");
-                  }
-                } else if (isPermissionBlocked && browserEnabled) {
-                  MetAgent.setStatus(`Scheduled ${typeLabel} ✓ (Note: Browser alerts blocked in settings)`, "info");
-                }
-              });
-            } else {
-              // Already scheduled: update pool type and metadata
-              pending[existingIndex].poolType = targetType;
-              if ((!pending[existingIndex].symbol && targetSymbol) || (!pending[existingIndex].name && targetName)) {
-                pending[existingIndex].symbol = pending[existingIndex].symbol || targetSymbol;
-                pending[existingIndex].name = pending[existingIndex].name || targetName;
-              }
-              api.storage.local.set({ metagent_pending_notifs: pending }, () => {
-                if (MetAgent.state.isNotificationsOpen) MetAgent.loadNotificationsData();
-                MetAgent.syncNotifyButtonState(pending);
-              });
+            if (res.metagent_browser_notifs_enabled === undefined) {
+              api.storage.local.set({ metagent_browser_notifs_enabled: true });
             }
+
+            let isNew = false;
+            MetAgent.updateWatchlist((pending) => {
+              const existing = MetAgent.findWatchlistItem(pending, targetMint);
+              if (!existing) {
+                isNew = true;
+                pending.push({
+                  mint: targetMint,
+                  symbol: targetSymbol,
+                  name: targetName,
+                  poolType: targetType,
+                  addedAt: Date.now(),
+                  tabId: MetAgent.state.tabId
+                });
+                return;
+              }
+              // Already scheduled: update pool type and metadata
+              existing.poolType = targetType;
+              existing.symbol = existing.symbol || targetSymbol;
+              existing.name = existing.name || targetName;
+            }, (pending) => {
+              MetAgent.syncNotifyButtonState(pending);
+              if (!isNew) {
+                if (MetAgent.state.isNotificationsOpen) MetAgent.loadNotificationsData();
+                return;
+              }
+              const typeLabel = targetType === 'dlmm' ? 'DLMM' : targetType === 'damm' ? 'DAMM v2' : 'Both';
+              MetAgent.setStatus(`Scheduled ${typeLabel} ✓`, "success");
+              
+              if (MetAgent.state.isNotificationsOpen) {
+                MetAgent.loadNotificationsData();
+              }
+              
+              // Trigger immediate background check
+              api.runtime?.sendMessage?.({ action: "check_now" });
+
+              // If user has explicitly disabled browser notifs OR notifications are blocked in browser settings, and has no Telegram, prompt settings
+              const isPermissionBlocked = MetAgent.state.notificationPermission === "denied";
+              if (!hasTg && (!browserEnabled || isPermissionBlocked)) {
+                MetAgent.openNotificationsModal();
+                if (isPermissionBlocked) {
+                  MetAgent.setStatus("⚠️ Unblock notifications in browser settings", "error");
+                } else {
+                  MetAgent.setStatus("Enable alerts below", "info");
+                }
+              } else if (isPermissionBlocked && browserEnabled) {
+                MetAgent.setStatus(`Scheduled ${typeLabel} ✓ (Note: Browser alerts blocked in settings)`, "info");
+              }
+            });
           });
         }
       });

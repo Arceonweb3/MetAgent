@@ -130,23 +130,19 @@ MetAgent.renderWatchlist = function(pending) {
       const currentType = chip.getAttribute('data-type') || 'all';
       const nextType = currentType === 'all' ? 'dlmm' : currentType === 'dlmm' ? 'damm' : 'all';
 
-      if (api && api.storage) {
-        api.storage.local.get(['metagent_pending_notifs'], (res) => {
-          const currentPending = res.metagent_pending_notifs || [];
-          const item = currentPending.find(p => p.mint === targetMint || (p.mint && p.mint.toLowerCase() === targetMint.toLowerCase()));
-          if (item) {
-            item.poolType = nextType;
-            api.storage.local.set({ metagent_pending_notifs: currentPending }, () => {
-              MetAgent.renderWatchlist(currentPending);
-              if (MetAgent.syncNotifyButtonState) {
-                MetAgent.syncNotifyButtonState(currentPending);
-              }
-              const label = nextType === 'dlmm' ? 'DLMM' : nextType === 'damm' ? 'DAMM v2' : 'Both';
-              MetAgent.setStatus(`Alert set to ${label} ✓`, "success");
-            });
-          }
-        });
-      }
+      MetAgent.updateWatchlist((currentPending) => {
+        const item = MetAgent.findWatchlistItem(currentPending, targetMint);
+        if (!item) return false;
+        item.poolType = nextType;
+      }, (currentPending, saved) => {
+        if (!saved) return;
+        MetAgent.renderWatchlist(currentPending);
+        if (MetAgent.syncNotifyButtonState) {
+          MetAgent.syncNotifyButtonState(currentPending);
+        }
+        const label = nextType === 'dlmm' ? 'DLMM' : nextType === 'damm' ? 'DAMM v2' : 'Both';
+        MetAgent.setStatus(`Alert set to ${label} ✓`, "success");
+      });
     });
   });
 
@@ -169,18 +165,15 @@ MetAgent.renderWatchlist = function(pending) {
           let changed = false;
           if (resp.data.tokenSymbol && !item.symbol) { item.symbol = resp.data.tokenSymbol; changed = true; }
           if (resp.data.tokenName && !item.name) { item.name = resp.data.tokenName; changed = true; }
-          if (changed && api?.storage?.local) {
-            api.storage.local.get(['metagent_pending_notifs'], (freshRes) => {
-              const freshPending = freshRes?.metagent_pending_notifs || [];
-              const target = freshPending.find(p => p.mint === item.mint || (p.mint && p.mint.toLowerCase() === item.mint.toLowerCase()));
-              if (target) {
-                if (item.symbol) target.symbol = item.symbol;
-                if (item.name) target.name = item.name;
-                api.storage.local.set({ metagent_pending_notifs: freshPending }, () => {
-                  if (MetAgent.state.isNotificationsOpen && MetAgent.loadNotificationsData) {
-                    MetAgent.loadNotificationsData();
-                  }
-                });
+          if (changed) {
+            MetAgent.updateWatchlist((freshPending) => {
+              const target = MetAgent.findWatchlistItem(freshPending, item.mint);
+              if (!target) return false;
+              if (item.symbol) target.symbol = item.symbol;
+              if (item.name) target.name = item.name;
+            }, (freshPending, saved) => {
+              if (saved && MetAgent.state.isNotificationsOpen && MetAgent.loadNotificationsData) {
+                MetAgent.loadNotificationsData();
               }
             });
           }
@@ -192,16 +185,9 @@ MetAgent.renderWatchlist = function(pending) {
 
 // Remove a single item from active watchlist
 MetAgent.removeWatchlistItem = function(targetMint, callback) {
-  const api = MetAgent.extApi;
-  if (!api?.storage?.local) return;
-
-  api.storage.local.get(['metagent_pending_notifs'], (storageRes) => {
-    const currentPending = storageRes.metagent_pending_notifs || [];
-    const updated = currentPending.filter(item => 
-      item.mint !== targetMint && 
-      item.mint?.toLowerCase() !== targetMint?.toLowerCase()
-    );
-    api.storage.local.set({ metagent_pending_notifs: updated }, () => {
+  MetAgent.updateWatchlist(
+    (currentPending) => currentPending.filter((item) => !MetAgent.isSameMint(item.mint, targetMint)),
+    (updated) => {
       if (MetAgent.loadNotificationsData) {
         MetAgent.loadNotificationsData();
       }
@@ -210,16 +196,13 @@ MetAgent.removeWatchlistItem = function(targetMint, callback) {
       }
       MetAgent.setStatus("Removed notification", "idle");
       if (callback) callback(updated);
-    });
-  });
+    }
+  );
 };
 
 // Clear all active watchlist items
 MetAgent.clearWatchlist = function(callback) {
-  const api = MetAgent.extApi;
-  if (!api?.storage?.local) return;
-
-  api.storage.local.set({ metagent_pending_notifs: [] }, () => {
+  MetAgent.updateWatchlist(() => [], () => {
     if (MetAgent.loadNotificationsData) {
       MetAgent.loadNotificationsData();
     }

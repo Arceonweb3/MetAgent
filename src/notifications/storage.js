@@ -22,9 +22,11 @@ MetAgent.saveNotificationSettings = function(settings, callback) {
   if (api.storage.sync) {
     try {
       api.storage.sync.set(toSave, () => {
-        if (api.runtime?.lastError) { /* ignore sync errors */ }
+        if (api.runtime?.lastError) console.warn("[MetAgent] Sync storage write failed:", api.runtime.lastError.message);
       });
-    } catch (e) {}
+    } catch (e) {
+      console.warn("[MetAgent] Sync storage unavailable:", e);
+    }
   }
   // Also persist to local storage
   if (api.storage.local) {
@@ -91,4 +93,55 @@ MetAgent.getNotificationSettings = function(callback) {
   } else {
     resolveWithDefaults({});
   }
+};
+
+// ── Watchlist (pending pool alerts) ──
+// All read-modify-write of the watchlist goes through updateWatchlist(), which
+// queues updates so quick successive clicks in this tab can't overwrite each other.
+MetAgent.WATCHLIST_KEY = "metagent_pending_notifs";
+
+MetAgent.isSameMint = function(a, b) {
+  return !!a && !!b && (a === b || a.toLowerCase() === b.toLowerCase());
+};
+
+MetAgent.findWatchlistItem = function(list, mint) {
+  return (list || []).find((p) => MetAgent.isSameMint(p.mint, mint));
+};
+
+MetAgent._watchlistQueue = MetAgent._watchlistQueue || Promise.resolve();
+
+// mutate(list) may edit the list in place, return a new array, or return false to skip saving.
+// callback(list, saved) receives the resulting list.
+MetAgent.updateWatchlist = function(mutate, callback) {
+  const api = MetAgent.extApi;
+  if (!api?.storage?.local) return;
+  const key = MetAgent.WATCHLIST_KEY;
+
+  MetAgent._watchlistQueue = MetAgent._watchlistQueue.then(() => new Promise((resolve) => {
+    try {
+      api.storage.local.get([key], (res) => {
+        try {
+          const list = (res && res[key]) || [];
+          const result = mutate(list);
+          if (result === false) {
+            resolve();
+            if (callback) callback(list, false);
+            return;
+          }
+          const updated = Array.isArray(result) ? result : list;
+          api.storage.local.set({ [key]: updated }, () => {
+            resolve();
+            if (callback) callback(updated, true);
+          });
+        } catch (e) {
+          console.warn("[MetAgent] Watchlist update failed:", e);
+          resolve();
+        }
+      });
+    } catch (e) {
+      // e.g. "Extension context invalidated" after the extension was reloaded
+      console.warn("[MetAgent] Watchlist storage unavailable:", e);
+      resolve();
+    }
+  }));
 };
