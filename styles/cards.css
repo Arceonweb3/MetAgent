@@ -15,11 +15,12 @@
   flex-wrap: nowrap !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 4px !important;
-  padding: 4px 6px !important;
-  margin: 0 !important;
-  background: rgba(139, 92, 246, 0.04) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  gap: 5px !important;
+  padding: 4.5px 7px !important;
+  margin: 0 0 4px 0 !important;
+  background: rgba(139, 92, 246, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  border-radius: 6px !important;
   box-sizing: border-box !important;
   flex-shrink: 0 !important;
 }
@@ -118,7 +119,7 @@
   flex: 1 1 auto !important;
   min-height: 0 !important;
   max-height: calc(min(340px, 100vh - 30px) - 34px) !important;
-  padding: 5px 5px 5px 5px !important;
+  padding: 6px !important;
   margin: 0 !important;
   scrollbar-width: thin;
   scrollbar-color: rgba(139, 92, 246, 0.3) transparent;
@@ -180,7 +181,7 @@
     0 0 24px rgba(255, 90, 31, 0.18) !important;
 }
 
-/* ── Card Header (Title, Type, Top Badge, Address, Price, Quick Trade) ─── */
+/* ── Card Header (Title, Type, Top Badge, Quick Trade) ─── */
 
 #metagent-widget .metagent-card-head {
   display: flex !important;
@@ -195,8 +196,7 @@
 
 #metagent-widget .metagent-head-left {
   display: flex !important;
-  flex-direction: column !important;
-  gap: 2px !important;
+  align-items: center !important;
   min-width: 0 !important;
   flex: 1 !important;
 }
@@ -215,7 +215,7 @@
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
-  max-width: 105px !important;
+  max-width: 120px !important;
   letter-spacing: 0.1px !important;
   line-height: 1.15 !important;
 }
@@ -255,45 +255,6 @@
   border-radius: 2.5px !important;
   line-height: 1 !important;
   flex-shrink: 0 !important;
-}
-
-#metagent-widget .metagent-head-sub-row {
-  display: flex !important;
-  align-items: center !important;
-  gap: 4.5px !important;
-  min-width: 0 !important;
-}
-
-#metagent-widget .metagent-card-addr {
-  font-size: 7px !important;
-  font-family: "SF Mono", "Fira Code", monospace !important;
-  color: #8E8BA4 !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 3px !important;
-  cursor: pointer !important;
-  padding: 1px 4px !important;
-  border-radius: 3px !important;
-  background: rgba(255, 255, 255, 0.03) !important;
-  border: 1px solid rgba(255, 255, 255, 0.06) !important;
-  transition: all 0.15s ease !important;
-  line-height: 1 !important;
-  flex-shrink: 0 !important;
-  box-sizing: border-box !important;
-}
-
-#metagent-widget .metagent-card-addr:hover {
-  color: #FFA066 !important;
-  background: rgba(255, 255, 255, 0.07) !important;
-  border-color: rgba(255, 90, 31, 0.25) !important;
-}
-
-#metagent-widget .metagent-head-price {
-  font-size: 7.5px !important;
-  font-weight: 600 !important;
-  color: #7A7593 !important;
-  font-variant-numeric: tabular-nums !important;
-  white-space: nowrap !important;
 }
 
 /* ── Trade Pill Button (Elevated Stacking, Compact Sizing) ──────── */
@@ -593,6 +554,73 @@
   box-sizing: border-box !important;
 }
 
+#metagent-widget .metagent-no-pools-view {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  gap: 6px !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  box-sizing: border-box !important;
+}
+
+#metagent-widget .metagent-no-pools-view .metagent-token-bar,
+#metagent-widget .metagent-no-pools-view .metagent-rug-drawer,
+#metagent-widget .metagent-no-pools-view .metagent-token-rug-banner {
+  margin: 0 !important;
+  border-radius: 6px !important;
+}
+
+#metagent-widget .metagent-no-pools-view .metagent-token-rug-banner {
+  padding: 4px 7px !important;
+}
+
+#metagent-widget .metagent-no-pools-view .metagent-token-addr-label strong {
+  max-width: 96px !important;
+}
+
+#metagent-widget .metagent-empty-card {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+  flex: 1 1 auto !important;
+  gap: 9px !important;
+  padding: 11px 12px !important;
+  border-radius: 7px !important;
+  background: rgba(18, 13, 36, 0.72) !important;
+  border: 1px solid rgba(139, 92, 246, 0.2) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28) !important;
+  text-align: center !important;
+  box-sizing: border-box !important;
+}
+
+#metagent-widget .metagent-empty-card .metagent-empty-title {
+  margin: 0 !important;
+  font-size: 12px !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.1px !important;
+}
+
+#metagent-widget .metagent-empty-divider {
+  width: 100% !important;
+  height: 1px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  flex-shrink: 0 !important;
+}
+
+#metagent-widget .metagent-notify-card.metagent-notify-card-embedded {
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  gap: 8px !important;
+}
+
+#metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn {
+  padding: 6px 12px !important;
+}
+
 #metagent-widget .metagent-empty-icon {
   margin-bottom: 4px !important;
   opacity: 0.7 !important;
@@ -631,20 +659,6 @@
   background: rgba(139, 92, 246, 0.25) !important;
   border-color: rgba(255, 90, 31, 0.5) !important;
   color: #FFFFFF !important;
-}
-
-#metagent-widget .metagent-empty-actions {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  gap: 8px !important;
-  width: 100% !important;
-  max-width: 250px !important;
-}
-
-#metagent-widget .metagent-search-meteora-btn {
-  width: 100% !important;
-  box-sizing: border-box !important;
 }
 
 #metagent-widget .metagent-notify-card {
@@ -822,7 +836,7 @@
 }
 
 #metagent-widget .metagent-rug-drawer {
-  margin: 4px 0 4px 0 !important;
+  margin: 0 0 4px 0 !important;
   padding: 5px 6px !important;
   border-radius: 6px !important;
   background: rgba(14, 10, 30, 0.92) !important;
@@ -874,7 +888,7 @@
   display: flex !important;
   flex-direction: column !important;
   gap: 8px !important;
-  margin: 4px 0 2px 0 !important;
+  margin: 0 0 2px 0 !important;
   padding: 11px 10px !important;
   border-radius: 8px !important;
   background: linear-gradient(155deg, rgba(244, 63, 94, 0.13) 0%, rgba(18, 13, 36, 0.95) 100%) !important;
@@ -995,7 +1009,8 @@
 }
 
 #metagent-widget .metagent-token-rug-banner {
-  margin-top: 3px !important;
+  margin: 0 0 4px 0 !important;
+  border-radius: 6px !important;
   justify-content: flex-start !important;
 }
 
@@ -1022,11 +1037,4 @@
 
 #metagent-widget .metagent-rug-relock-btn:hover {
   background: rgba(244, 63, 94, 0.38) !important;
-}
-
-#metagent-widget .metagent-no-pool-rug-warn {
-  width: 100% !important;
-  max-width: 250px !important;
-  justify-content: center !important;
-  margin-bottom: 6px !important;
 }

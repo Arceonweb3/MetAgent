@@ -16,8 +16,8 @@ MetAgent.setupDraggable = function(widget, header) {
   let initTop = 0;
 
   header.addEventListener("mousedown", (e) => {
-    // Don't drag if clicking buttons, links, inputs, or inside the recents drawer
-    if (e.target.closest("button, a, input, select, .metagent-recents-drawer")) return;
+    // Don't drag if clicking buttons, links, or inputs
+    if (e.target.closest("button, a, input, select")) return;
 
     isDragging = true;
     startX = e.clientX;

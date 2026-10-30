@@ -88,7 +88,32 @@ MetAgent.extractAddressesFromURL = function() {
   return [...addresses].filter(isValid);
 };
 
-MetAgent.fetchPoolsViaBackground = function(addr) {
+/**
+ * Infers whether the extracted URL address is guaranteed to be a token mint ("mint"),
+ * guaranteed to be a DEX pair ("pair"), or ambiguous ("unknown").
+ * Used to skip redundant Round-1 lookups and start Solana RPC mint checks at t=0ms.
+ */
+MetAgent.detectAddressKindFromURL = function(addr) {
+  const hostname = window.location.hostname;
+  const pathname = window.location.pathname;
+
+  if (hostname.includes("dexscreener.com")) {
+    if (/\/solana\/[A-Za-z0-9]{32,44}/.test(pathname)) {
+      if (addr && MetAgent.isBase58Address && !MetAgent.isBase58Address(addr)) {
+        return "pair";
+      }
+    }
+    return "unknown";
+  }
+  if (hostname.includes("birdeye.so") && /\/token\/[A-Za-z0-9]{32,44}/.test(pathname)) return "mint";
+  if (hostname.includes("gmgn.ai") && /\/sol\/token\/[A-Za-z0-9]{32,44}/.test(pathname)) return "mint";
+  if (hostname.includes("pump.fun")) return "mint";
+  if (hostname.includes("solscan.io") && /\/token\/[A-Za-z0-9]{32,44}/.test(pathname)) return "mint";
+  if (hostname.includes("jup.ag")) return "mint";
+  return "unknown";
+};
+
+MetAgent.fetchPoolsViaBackground = function(addr, opts = {}) {
   const api = MetAgent.extApi;
   if (!api) return Promise.reject(new Error("Browser extension API not available"));
 
@@ -114,7 +139,13 @@ MetAgent.fetchPoolsViaBackground = function(addr) {
 
     try {
       const maybePromise = api.runtime.sendMessage(
-        { type: "METAGENT_FETCH_POOLS", address: addr },
+        {
+          type: "METAGENT_FETCH_POOLS",
+          address: addr,
+          addressKind: opts.addressKind || "unknown",
+          fast: opts.fast !== false,
+          bypassSwr: !!opts.bypassSwr,
+        },
         finish
       );
       if (maybePromise && typeof maybePromise.then === "function") {
@@ -138,94 +169,13 @@ MetAgent.fetchPoolsViaBackground = function(addr) {
   });
 };
 
-// MetAgent.isDammV1 lives in src/shared/pools.js (shared with background.js)
-
-/**
- * Classifies a Meteora pair strictly as "DLMM" or "DAMM v2".
- * Returns null if the pool is DAMM v1 or cannot be verified.
- */
-MetAgent.classifyPoolType = function(pair) {
-  if (MetAgent.isDammV1(pair)) return null;
-
-  const labels = pair.labels || [];
-  const dexId = (pair.dexId || "").toLowerCase();
-
-  if (labels.includes("DLMM") || dexId === "dlmm" || dexId === "meteora_dlmm" || labels.includes("concentrated")) {
-    return "DLMM";
-  }
-  if (labels.includes("DYN2") || labels.includes("DAMM v2") || labels.includes("CP-AMM")) {
-    return "DAMM v2";
-  }
-
-  // Check background verification
-  if (pair._meteoraData?.verifiedType === "DLMM" || pair._meteoraData?.isDlmm) {
-    return "DLMM";
-  }
-  if (pair._meteoraData?.verifiedType === "DAMM v2" || pair._meteoraData?.isDammV2) {
-    return "DAMM v2";
-  }
-
-  // Never fall back to DAMM v2 or DAMM without confirmation
-  return null;
-};
+// MetAgent.isDammV1, MetAgent.classifyPoolType, and MetAgent.isTrustedQuotePool live in src/shared/pools.js
 
 MetAgent.buildMeteoraUrl = function(pair) {
   const poolAddr = pair.pairAddress || pair.address;
   const type = MetAgent.classifyPoolType(pair) || pair.type;
   // DAMM v2 (CP-AMM) pools use the /dammv2/ route on Meteora dApp
   return MetAgent.meteoraPoolUrl(type === "DLMM" ? "DLMM" : "DAMM v2", poolAddr);
-};
-
-/**
- * Evaluates whether a pool's counter-asset (quote token) is an authentic,
- * trusted asset (SOL, USDC, USDT, or verified majors/stables) rather than
- * a scam or exotic/unusual token.
- */
-MetAgent.isTrustedQuotePool = function(p, tokenMint) {
-  if (!p) return false;
-  const target = (tokenMint || p._tokenMint || "").toLowerCase();
-
-  const baseToken = p.baseToken || {};
-  const quoteToken = p.quoteToken || {};
-  const baseAddr = baseToken.address || "";
-  const quoteAddr = quoteToken.address || "";
-
-  // Determine the counter-token in the pair (the non-target asset)
-  let counterToken = null;
-  if (target) {
-    if (baseAddr.toLowerCase() === target) {
-      counterToken = quoteToken;
-    } else if (quoteAddr.toLowerCase() === target) {
-      counterToken = baseToken;
-    }
-  }
-
-  // Fallback if targetMint did not directly match either side
-  if (!counterToken || !counterToken.address) {
-    counterToken = quoteToken.address ? quoteToken : baseToken;
-  }
-
-  const isTrustedAddr = (addr) => {
-    if (!addr) return false;
-    if (MetAgent.TRUSTED_QUOTE_MINTS && MetAgent.TRUSTED_QUOTE_MINTS.has(addr)) return true;
-    if (MetAgent.TRUSTED_QUOTE_MINTS_LOWER && MetAgent.TRUSTED_QUOTE_MINTS_LOWER.has(addr.toLowerCase())) return true;
-    return false;
-  };
-
-  // Check counter-token address against authentic trusted quote mints
-  if (counterToken?.address && isTrustedAddr(counterToken.address)) {
-    return true;
-  }
-
-  // Fallback only if target token mint could not be determined: check if either side is trusted
-  if (!target) {
-    const otherToken = counterToken === quoteToken ? baseToken : quoteToken;
-    if (otherToken?.address && isTrustedAddr(otherToken.address)) {
-      return true;
-    }
-  }
-
-  return false;
 };
 
 MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
@@ -257,16 +207,46 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
   const binStep = meteoraData.binStep ?? null;
   const price = MetAgent.tokenUsdPrice(p, tokenMint);
 
-  // Detect price gap / dislocation vs token's market benchmark price
+  // Detect price gap / dislocation vs token's market benchmark price.
+  // Reconciles Cloudflare cache lag during heavy influx when Meteora's live active-bin price
+  // and Jupiter's live oracle agree AND DexScreener's own snapshot wasn't displaced.
   let priceGapPct = null;
   let priceWarning = "none"; // "none" | "mild" (warning) | "severe" (critical)
   let priceWarningText = "";
 
-  if (price != null && benchmarkPrice != null && benchmarkPrice > 0) {
-    priceGapPct = ((price - benchmarkPrice) / benchmarkPrice) * 100;
+  let effectiveBenchmark = benchmarkPrice;
+  if (
+    price != null &&
+    benchmarkPrice != null &&
+    benchmarkPrice > 0 &&
+    tvl >= 100 &&
+    meteoraData.poolUsdPrice > 0 &&
+    meteoraData.tokenOracleUsd > 0
+  ) {
+    const rawGap = ((price - benchmarkPrice) / benchmarkPrice) * 100;
+    if (Math.abs(rawGap) > MetAgent.PRICE_GAP_WARN_PCT) {
+      const oracleGap = ((meteoraData.poolUsdPrice - meteoraData.tokenOracleUsd) / meteoraData.tokenOracleUsd) * 100;
+      const baseAddr = p?.baseToken?.address;
+      const dsRaw = (!tokenMint || !baseAddr || baseAddr.toLowerCase() === String(tokenMint).toLowerCase())
+        ? parseFloat(p?.priceUsd)
+        : NaN;
+      const dsPrice = Number.isFinite(dsRaw) && dsRaw > 0 ? dsRaw : null;
+      const dsGap = dsPrice != null ? ((dsPrice - benchmarkPrice) / benchmarkPrice) * 100 : null;
+
+      if (
+        Math.abs(oracleGap) <= MetAgent.PRICE_GAP_WARN_PCT &&
+        (dsGap == null || Math.abs(dsGap) <= MetAgent.PRICE_GAP_WARN_PCT)
+      ) {
+        effectiveBenchmark = meteoraData.tokenOracleUsd;
+      }
+    }
+  }
+
+  if (price != null && effectiveBenchmark != null && effectiveBenchmark > 0) {
+    priceGapPct = ((price - effectiveBenchmark) / effectiveBenchmark) * 100;
     priceWarning = MetAgent.priceGapLevel(priceGapPct);
     const gapTxt = `${priceGapPct > 0 ? "+" : ""}${priceGapPct.toFixed(1)}%`;
-    const benchTxt = `$${benchmarkPrice < 0.01 ? benchmarkPrice.toFixed(6) : benchmarkPrice.toFixed(4)}`;
+    const benchTxt = `$${effectiveBenchmark < 0.01 ? effectiveBenchmark.toFixed(6) : effectiveBenchmark.toFixed(4)}`;
     if (priceWarning === "mild") {
       priceWarningText = `Pool price diverges by ${gapTxt} from market benchmark (${benchTxt}). Active bins may be displaced.`;
     } else if (priceWarning === "severe") {
@@ -292,33 +272,40 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
     fee24hPct: fee24hPct,
     feeTierPct: baseFeePct,
     apr: aprAnnual,
-    url: p.url || `https://dexscreener.com/solana/${p.pairAddress}`,
     meteoraUrl: MetAgent.buildMeteoraUrl(p),
     baseToken: p.baseToken,
     quoteToken: p.quoteToken,
     isTrustedQuote: isTrustedQuote,
     marketCap: p.marketCap || p.fdv || null,
     fdv: p.fdv || p.marketCap || null,
-    txns24h: p.txns?.h24 || null,
     _tokenMint: tokenMint,
   };
 };
 
-MetAgent.fetchAllMeteoraPools = async function(addr) {
-  const res = await MetAgent.fetchPoolsViaBackground(addr);
+MetAgent.normalizePoolsPayload = function(res) {
+  if (!res) return null;
   const { tokenMint, allPairs } = res;
-  let tokenSymbol = res.tokenSymbol || allPairs?.[0]?.baseToken?.symbol || null;
-  let tokenName = res.tokenName || allPairs?.[0]?.baseToken?.name || null;
+  const tokenSymbol = res.tokenSymbol || allPairs?.[0]?.baseToken?.symbol || null;
+  const tokenName = res.tokenName || allPairs?.[0]?.baseToken?.name || null;
   const benchmarkPrice = res.benchmarkPrice || null;
   const marketCap = res.marketCap || null;
   const partial = !!res.partial;
+  const phase = res.phase || 2;
+  const stale = !!res.stale;
   const rawTelemetry = res.rugTelemetry || null;
 
   if (!allPairs || allPairs.length === 0) {
-    const rugCheck = rawTelemetry && MetAgent.evaluateTokenRugRisk
-      ? MetAgent.evaluateTokenRugRisk({ ...rawTelemetry, mint: tokenMint, fdvUsd: rawTelemetry.fdvUsd ?? marketCap, hasTrustedQuote: null })
+    const resolvedMc = marketCap ?? rawTelemetry?.fdvUsd ?? null;
+    const hasTokenEvidence = !!(
+      rawTelemetry?.mintMeta?.exists ||
+      rawTelemetry?.holders != null ||
+      rawTelemetry?.fdvUsd != null ||
+      marketCap != null
+    );
+    const rugCheck = hasTokenEvidence && MetAgent.evaluateTokenRugRisk
+      ? MetAgent.evaluateTokenRugRisk({ ...(rawTelemetry || {}), mint: tokenMint, fdvUsd: resolvedMc, hasTrustedQuote: null })
       : null;
-    return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: null, rugCheck, partial };
+    return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, partial, phase, stale };
   }
 
   // STRICTLY FILTER: Only include valid Solana pairs that classify as DLMM or DAMM v2.
@@ -332,15 +319,24 @@ MetAgent.fetchAllMeteoraPools = async function(addr) {
 
   // Benchmark price and market cap are computed by background.js (resolveAndFetchPools)
   const pools = meteoraPairs.map((p) => MetAgent.normalizePair(p, tokenMint, benchmarkPrice));
+  const solanaPairs = allPairs.filter((p) => p.chainId === "solana");
+  const hasTrustedQuote = pools.length > 0
+    ? pools.some((p) => p.isTrustedQuote)
+    : (solanaPairs.length > 0 ? solanaPairs.some((p) => MetAgent.isTrustedQuotePool(p, tokenMint)) : null);
   const rugCheck = MetAgent.evaluateTokenRugRisk
     ? MetAgent.evaluateTokenRugRisk({
         ...(rawTelemetry || {}),
         mint: tokenMint,
         fdvUsd: rawTelemetry?.fdvUsd ?? marketCap,
-        hasTrustedQuote: pools.length > 0 ? pools.some((p) => p.isTrustedQuote) : null,
+        hasTrustedQuote,
       })
     : null;
-  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, partial };
+  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, partial, phase, stale };
+};
+
+MetAgent.fetchAllMeteoraPools = async function(addr, opts = {}) {
+  const res = await MetAgent.fetchPoolsViaBackground(addr, opts);
+  return MetAgent.normalizePoolsPayload(res);
 };
 
 MetAgent.getFilteredAndSortedPools = function() {

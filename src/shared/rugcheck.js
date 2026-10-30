@@ -9,6 +9,7 @@
 var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   (typeof window !== "undefined" ? window : self).MetAgent || {};
 
+MetAgent.SPL_TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 MetAgent.TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 
 MetAgent.RUG_THRESHOLDS = {
@@ -42,23 +43,6 @@ MetAgent.INSTITUTIONAL_FREEZE_AUTHORITIES = new Set([
   "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a", // Backed / xStocks tokenized equities
 ]);
 
-// Trusted quote mints usable from background.js before src/config.js is loaded
-MetAgent.RUG_TRUSTED_QUOTE_MINTS_LOWER = new Set([
-  "so11111111111111111111111111111111111111112",
-  "11111111111111111111111111111111",
-  "epjfwdd5aufqssqem2qn1xzybapc8g4weggkzwytdt1v", // USDC
-  "es9vmfrzacermjfrf4h2fyd4kconky11mcce8benwnyb", // USDT
-  "2b1kv6ituslrbb56whsqjuh1sz5fxdvdvawfsgeg3ahx", // PYUSD
-  "2b1kv6eusvdbidqxioumy5cbmkf7wpzkvpawhbxpump",
-  "usdg111111111111111111111111111111111111111",  // USDG
-  "hzwqbkzw8hxmn6bf2yfznrht3c2ixxzpkcfu7ubedktr", // EURC
-  "usdswr9apdrwwimwagdhxsq7umwccrspfds84dsxjs5",  // USDS
-  "jupsolahxqizztsfewmtrrfpnygnwq8dgcvdvmgrwhd",  // JupSOL
-  "bso13r4tkie4kuml71lshtppl2eubylfx6h9hp3piy1",  // bSOL
-  "msolzycxhdygdzU16g5qsh3i5k3z3kzk7ytfqcjm7so".toLowerCase(), // mSOL
-  "5ovnbeeeqvYi1cx3ir8dx5n1p7pdxydbgf2x4txvusjm".toLowerCase(), // INF
-]);
-
 /**
  * Parses Solana JSON-RPC `getAccountInfo` (`encoding: "jsonParsed"`) result.value
  * for SPL Token and Token-2022 mint accounts.
@@ -77,8 +61,21 @@ MetAgent.parseMintAccountRpc = function(rpcValue) {
 
   const owner = rpcValue.owner || "";
   const isToken2022 = owner === MetAgent.TOKEN_2022_PROGRAM_ID;
-  const parsed = rpcValue.data && typeof rpcValue.data === "object" ? rpcValue.data.parsed : null;
-  const info = parsed?.info || {};
+  const isSplToken = owner === MetAgent.SPL_TOKEN_PROGRAM_ID;
+  const parsed = rpcValue.data && typeof rpcValue.data === "object" && !Array.isArray(rpcValue.data)
+    ? rpcValue.data.parsed
+    : null;
+  if ((!isSplToken && !isToken2022) || !parsed || (parsed.type && parsed.type !== "mint")) {
+    return {
+      exists: false,
+      freezeAuthority: null,
+      mintAuthority: null,
+      transferFeeBps: 0,
+      transferFeePct: 0,
+      isToken2022: false,
+    };
+  }
+  const info = parsed.info || {};
 
   const freezeAuthority = info.freezeAuthority || null;
   const mintAuthority = info.mintAuthority || null;
@@ -331,6 +328,7 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
       volCv5m,
       freezeAuthority: freezeAddr,
       freezeActive,
+      freezeKnown: !!(mintMeta && mintMeta.exists) || typeof input.freezeAuthorityDisabledHint === "boolean",
       isWhitelistedFreeze,
       mintAuthority,
       transferFeePct,

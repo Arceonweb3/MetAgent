@@ -9,12 +9,11 @@
 | If You Want To Edit / Fix... | Primary File | Key Functions / Selectors | Lines (Approx.) |
 | :--- | :--- | :--- | :--- |
 | **Draggable Window & Boundary Clamping** | [src/widget/draggable.js](src/widget/draggable.js)<br>[styles/widget.css](styles/widget.css) | `MetAgent.setupDraggable`<br>`MetAgent.restoreWidgetPosition` | `draggable.js`: L8–L108<br>`widget.css`: L80–L105 |
-| **Live Refresh & 5s Auto-Polling (backoff, pause when hidden)** | [content.js](content.js) | `MetAgent.refreshLive`<br>`MetAgent.startAutoPoll`, `MetAgent.applyPoolsResult` | `content.js`: L150–L260 |
+| **Live Refresh & 1.5s Auto-Polling (backoff, pause when hidden)** | [content.js](content.js) | `MetAgent.refreshLive`<br>`MetAgent.startAutoPoll`, `MetAgent.applyPoolsResult` | `content.js`: L150–L260 |
 | **Collapsed State (synced across tabs)** | [content.js](content.js) | `MetAgent.setCollapsed`, `storage.onChanged` (`metagent_widget_collapsed`) | `content.js`: L260–L320 |
-| **Shared Pool Helpers (content + background)** | [src/shared/pools.js](src/shared/pools.js) | `isDammV1`, `isMeteoraDex`, `meteoraPoolUrl`, `findAlertPool`, `getMissingPoolTypes` | L1–L111 |
+| **Shared Pool Helpers (content + background)** | [src/shared/pools.js](src/shared/pools.js) | `TRUSTED_QUOTE_MINTS`, `classifyPoolType`, `isTrustedQuotePool`, `isDammV1`, `isMeteoraDex`, `meteoraPoolUrl`, `findAlertPool`, `getMissingPoolTypes` | L1–L170 |
 | **Anti-Rug & Wash-Trading Engine (Stage 1)** | [src/shared/rugcheck.js](src/shared/rugcheck.js)<br>[background.js](background.js)<br>[src/cards.js](src/cards.js) | `evaluateTokenRugRisk`, `parseMintAccountRpc`, `computeCandleVolCv`<br>`fetchMintSecurityRpc`, `fetchPoolCandleVolCv`<br>`isRugGateBlocking`, `.metagent-rug-gate`, `.metagent-rug-drawer` | `rugcheck.js`: L1–L295<br>`background.js`: L65–L240 |
 | **Notify Card (missing pool types)** | [src/cards.js](src/cards.js) | `MetAgent.notifyTargetsFor`, `notifyCardHtml`, `bindNotifyCard` | L85–L220 |
-| **Recent Tokens Drawer & History** | [src/widget/recents.js](src/widget/recents.js)<br>[styles/widget.css](styles/widget.css) | `MetAgent.saveRecentToken`<br>`MetAgent.toggleRecentsDrawer` | `recents.js`: L8–L150<br>`widget.css`: L220–L350 |
 | **Hotkey Settings Modal & Shortcut Recorder** | [src/settings.js](src/settings.js)<br>[styles/settings.css](styles/settings.css) | `MetAgent.createSettingsModal`<br>`MetAgent.updateSettingsModalUI` | `settings.js`: L1–L280<br>`settings.css`: L8–L130 |
 | **Telegram Alerts & Watchlist Modal** | [src/notifications/modal.js](src/notifications/modal.js)<br>[styles/notifications.css](styles/notifications.css) | `MetAgent.createNotificationsModal`<br>`MetAgent.loadNotificationsData` | `modal.js`: L9–L330<br>`notifications.css`: L7–L650 |
 | **Telegram Settings & Persistence** | [src/notifications/storage.js](src/notifications/storage.js) | `saveNotificationSettings`<br>`getNotificationSettings` | `storage.js`: L9–L95 |
@@ -27,13 +26,13 @@
 | **Filter Modal Sync & Live Indicators** | [src/modal.js](src/modal.js) | `MetAgent.updateFilterModalUI` | L410–L660 |
 | **Filter State Defaults & Reset Logic** | [src/state.js](src/state.js) | `defaultFilterState`, `isFilterActive` | L9–L62 |
 | **Pool Filtering & Sorting Algorithm** | [src/api.js](src/api.js) | `MetAgent.getFilteredAndSortedPools` | L290–L348 |
-| **Meteora Data Enrichment (API Fetch)** | [background.js](background.js) | `enrichMeteoraPools`, `resolveAndFetchPools` | L35–L170 |
-| **URL Token Mint Extraction (Regex)** | [src/api.js](src/api.js) | `MetAgent.extractAddressesFromURL` | L10–L80 |
+| **Meteora Data Enrichment & Two-Phase SWR Pipeline** | [background.js](background.js) | `resolveAndFetchPools`, `enrichMeteoraPools`, `getPoolsCached`, `swrPoolCache`, `pushEnrichedToTab` | L268–L890 |
+| **URL Token Mint Extraction & Kind Detection** | [src/api.js](src/api.js) | `MetAgent.extractAddressesFromURL`, `MetAgent.detectAddressKindFromURL`, `MetAgent.normalizePoolsPayload` | L24–L130, L338–L382 |
 | **Pool Pair Metric Normalization** | [src/api.js](src/api.js) | `MetAgent.normalizePair` | L183–L275 |
 | **Pool Cards Rendering (4x2 Bento Grid)** | [src/cards.js](src/cards.js) | `MetAgent.renderPoolsView` | L80–L200 |
 | **Price Divergence Warnings (Gap Check)** | [src/config.js](src/config.js)<br>[src/api.js](src/api.js)<br>[src/cards.js](src/cards.js) | `PRICE_GAP_WARN_PCT` (10), `PRICE_GAP_CRITICAL_PCT` (20), `priceGapLevel`<br>`priceWarning`, `metagent-warning-banner` | `config.js`: L54–L66 |
 | **Widget Frame & Lifecycle (Scan, SPA)** | [content.js](content.js) | `MetAgent.createWidget`, `MetAgent.scan` | L21–L200 |
-| **Number & Price Formatters** | [src/formatters.js](src/formatters.js) | `formatUSD`, `formatPrice`, `formatTimeAgo` | L9–L90 |
+| **Number & Price Formatters** | [src/formatters.js](src/formatters.js) | `formatUSD`, `formatFeeRate`, `formatPctChange`, `truncateAddr` | L19–L70 |
 | **HTML Escaping (XSS guard)** | [src/formatters.js](src/formatters.js) | `MetAgent.escapeHtml` | L8–L18 |
 | **Unit Tests** | [tests/](tests/) | `load.js` sandbox loader, `*.test.js` (`npm test`) | — |
 | **Filter Modal Stylesheet** | [styles/modal.css](styles/modal.css) | `.metagent-modal-card`, `.metagent-fee-grid` | L38–L940 |
@@ -83,7 +82,7 @@ graph TD
 - **Key Sections**:
   - `host_permissions`: DexScreener, the two Meteora Data API hosts, and Telegram (bypasses page CSP).
   - `background.scripts` (Firefox): `src/shared/pools.js` ➔ `background.js`. Chrome's service worker loads the shared file with `importScripts`.
-  - `content_scripts[0].js`: Order: `src/shared/pools.js` ➔ `src/config.js` ➔ `src/state.js` ➔ `src/formatters.js` ➔ `src/api.js` ➔ `src/modal.js` ➔ `src/settings.js` ➔ `src/notifications/storage.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/draggable.js` ➔ `src/widget/recents.js` ➔ `src/widget/hotkeys.js` ➔ `src/cards.js` ➔ `content.js`.
+  - `content_scripts[0].js`: Order: `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/config.js` ➔ `src/state.js` ➔ `src/formatters.js` ➔ `src/api.js` ➔ `src/modal.js` ➔ `src/settings.js` ➔ `src/notifications/storage.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/draggable.js` ➔ `src/widget/hotkeys.js` ➔ `src/cards.js` ➔ `content.js`.
   - `content_scripts[0].css`: `styles/widget.css`, `styles/cards.css`, `styles/modal.css`, `styles/settings.css`, `styles/notifications.css`.
 
 ### 2. `background.js` (Background Service Worker)
@@ -108,8 +107,8 @@ graph TD
   - `MetAgent.PRICE_GAP_WARN_PCT` / `PRICE_GAP_CRITICAL_PCT` + `MetAgent.priceGapLevel(gapPct)`: single source for the price-gap levels.
 
 ### 3b. `src/shared/pools.js` (Shared Pool Helpers)
-- **Role**: Loaded by content scripts (`window`) and background (`self`). Pure functions, covered by `tests/alerts.test.js`.
-- **Exports**: `isBase58Address`, `isMeteoraDex`, `isDammV1`, `meteoraPoolUrl(type, addr)`, `normalizeAlertTarget`, `getMissingPoolTypes(pools)`, `findAlertPool(notif, dlmmList, dammList, dexPairs)`.
+- **Role**: Loaded by content scripts (`window`) and background (`self`). Pure functions, covered by `tests/alerts.test.js` and `tests/api.test.js`.
+- **Exports**: `TRUSTED_QUOTE_MINTS`, `TRUSTED_QUOTE_MINTS_LOWER`, `isBase58Address`, `isMeteoraDex`, `isDammV1`, `classifyPoolType(pair)`, `isTrustedQuotePool(pair, tokenMint)`, `meteoraPoolUrl(type, addr)`, `normalizeAlertTarget`, `getMissingPoolTypes(pools)`, `findAlertPool(notif, dlmmList, dammList, dexPairs)`.
 
 ### 3c. `src/shared/rugcheck.js` (Stage 1 Anti-Rug & Wash-Trading Engine)
 - **Role**: Pure shared safety evaluator ported from `Meteora DLMM AI`, loaded in both `background.js` (Telegram watchlist risk lines) and content scripts (`src/api.js` + `src/cards.js`). Covered by `tests/rugcheck.test.js`.
@@ -132,12 +131,10 @@ graph TD
 - **Role**: Numeric and currency display functions.
 - **Functions**:
   - `MetAgent.formatUSD(val)`: Formats with `$`, commas, `K`, `M`, or `<$0.01`.
-  - `MetAgent.formatPrice(p)`: Subscript zero notation for micro-cap meme coin prices (e.g. `$0.000042`).
   - `MetAgent.formatFeeRate(fee)`: Formats fee tier (e.g. `0.25%`).
   - `MetAgent.formatPctChange(pct)`: Color-coded percent changes with `+` or `-`.
   - `MetAgent.truncateAddr(addr)`: Abbreviates Solana addresses to `7xKX…3b4R`.
   - `MetAgent.escapeHtml(val)`: Escapes `& < > " '`. Required for any API-sourced or stored value inserted via `innerHTML`.
-  - `MetAgent.formatTimeAgo(timestamp)`: Human-readable relative time (e.g. `5m ago`, `2h ago`).
 
 ### 6. `src/api.js` (Address Extraction & Filtering Logic)
 - **Role**: Parses page URLs to detect tokens, normalizes raw DEX data, and executes filtering and sorting.
@@ -179,17 +176,16 @@ graph TD
 - **Functions**:
   - `MetAgent.createWidget()`: Inserts floating widget HTML into page `<body>`.
   - `MetAgent.setCollapsed(collapsed, { persist })` / `MetAgent.toggleCollapse()`: Expands or minimizes the widget and writes `metagent_widget_collapsed` to `storage.local`; other tabs apply it live via `storage.onChanged`.
-  - `MetAgent.applyPoolsResult(result, mint, { saveRecent })`: Shared state update + render for scan, refresh, and explicit loads.
+  - `MetAgent.applyPoolsResult(result, mint)`: Shared state update + render for scan and refresh.
   - `MetAgent.refreshLive(isSilent)` / `MetAgent.startAutoPoll(delay)`: Self-scheduling 5s poll (no overlap), backoff up to 60s on failure, paused while collapsed or the tab is hidden, skipped while the filter modal is open. A `partial` result with fewer pools keeps the last good data.
   - `MetAgent.scan()`: Checks URL, detects token transitions (`mint !== s.currentMint`) to reset filters, triggers fetch, prevents duplicate concurrent requests, and updates status pill.
-  - `init(startCollapsed)`: Runs after reading the shared collapsed state. Scopes token transitions with `handleTokenNavigation()`, hooks `popstate`, monkey-patches `history.pushState` and `history.replaceState`, runs a 1s URL change fallback timer, and pauses polling on `visibilitychange`. Timers stop when the extension context is gone (`MetAgent.isContextAlive`).
+  - `init(startCollapsed)`: Runs after reading the shared collapsed state. Scopes token transitions with `handleTokenNavigation()`, hooks `window.navigation`, `popstate`, `history.pushState` and `history.replaceState`, runs a 400ms URL change fallback timer, and pauses polling on `visibilitychange`. Timers stop when the extension context is gone (`MetAgent.isContextAlive`).
 
 ### 9b. `src/widget/` (Floating Widget Subsystem)
-- **Role**: Modular UI utilities decoupled from `content.js` to handle window geometry, history drawers, and shortcut listening.
+- **Role**: Modular UI utilities decoupled from `content.js` to handle window geometry and shortcut listening.
 - **Files**:
   - `src/widget/draggable.js`: Implements smooth pointer dragging (`setupDraggable`), viewport clamping, bottom-offset anchoring (preventing downward offscreen expansion), and coordinate restoration from `storage.local` key `metagent_widget_pos` (`restoreWidgetPosition`).
-  - `src/widget/recents.js`: Manages recently scanned tokens drawer (`toggleRecentsDrawer`, `saveRecentToken`, `renderRecentsList`, `clearRecents`). Keeps a 10-token MRU cache with pair count badges and click-to-load navigation.
-  - `src/widget/hotkeys.js`: Dispatches global keyboard shortcuts (`setupGlobalHotkeys`, `eventMatchesHotkey`), handles outside-clicks to close drawers, and dynamically populates header button tooltips (`updateHeaderTooltips`) with active bindings.
+  - `src/widget/hotkeys.js`: Dispatches global keyboard shortcuts (`setupGlobalHotkeys`, `eventMatchesHotkey`) and dynamically populates header button tooltips (`updateHeaderTooltips`) with active bindings.
 
 ---
 
@@ -201,7 +197,6 @@ graph TD
 - `.metagent-status`: Status indicator pill (`idle`, `active`, `success`, `error`).
 - `.metagent-filter-dot`: Coral indicator dot shown when filters deviate from default.
 - `.metagent-body`: Scrollable container for pool cards.
-- `.metagent-recents-drawer`: Collapsible drawer panel for recently scanned token history.
 
 ### 2. `styles/cards.css` (Card List & Metrics Grid)
 - `.metagent-token-bar`: Top banner displaying current token mint and pair count.

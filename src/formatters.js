@@ -34,22 +34,6 @@ MetAgent.formatFeeRate = function(pct) {
   return `${num.toFixed(2)}%`;
 };
 
-MetAgent.formatPrice = function(val) {
-  if (val == null || isNaN(val)) return "—";
-  if (val <= 0) return "$0.00";
-  if (val >= 1) return `$${val.toFixed(2)}`;
-  if (val >= 0.01) return `$${val.toFixed(4)}`;
-  if (val >= 0.0001) return `$${val.toFixed(6)}`;
-  const str = val.toFixed(20);
-  const match = str.match(/^0\.(0+)([1-9]\d*)/);
-  if (match) {
-    const zeros = match[1].length;
-    const sig = match[2].slice(0, 4);
-    return `$0.0<sub>${zeros}</sub>${sig}`;
-  }
-  return `$${val.toExponential(2)}`;
-};
-
 MetAgent.formatPctChange = function(val) {
   if (val == null || val === "" || isNaN(val)) return "";
   const pct = Number(val); // API values may arrive as strings
@@ -61,15 +45,4 @@ MetAgent.formatPctChange = function(val) {
 MetAgent.truncateAddr = function(addr) {
   if (!addr) return "";
   return `${addr.slice(0, 4)}...${addr.slice(-4)}`;
-};
-
-MetAgent.formatTimeAgo = function(timestamp) {
-  if (!timestamp) return "";
-  const sec = Math.floor((Date.now() - timestamp) / 1000);
-  if (sec < 60) return "just now";
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}m ago`;
-  const hrs = Math.floor(min / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
 };

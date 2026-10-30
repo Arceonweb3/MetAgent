@@ -10,13 +10,13 @@ MetAgent.updateHeaderTooltips = function() {
   const hk = MetAgent.state.hotkeys || MetAgent.defaultHotkeys;
   const btnToggle = document.getElementById("metagent-toggle");
   const btnFilter = document.getElementById("metagent-btn-filter");
-  const btnRecents = document.getElementById("metagent-btn-recents");
   const btnSettings = document.getElementById("metagent-btn-settings");
+  const btnNotifications = document.getElementById("metagent-btn-notifications");
 
   if (btnToggle) btnToggle.title = `Collapse / Expand (${hk.toggleWidget?.label || "Alt + M"})`;
   if (btnFilter) btnFilter.title = `Filter & Sort Pools (${hk.toggleFilter?.label || "Alt + F"})`;
-  if (btnRecents) btnRecents.title = `Recently Scanned Tokens (${hk.toggleRecents?.label || "Alt + H"})`;
   if (btnSettings) btnSettings.title = `Hotkey & Shortcut Settings`;
+  if (btnNotifications) btnNotifications.title = `Telegram Alerts & Watchlist (${hk.toggleNotifications?.label || "Alt + P"})`;
 };
 
 MetAgent.loadSavedHotkeys = function() {
@@ -24,10 +24,11 @@ MetAgent.loadSavedHotkeys = function() {
     const api = MetAgent.extApi;
     api?.storage?.local?.get("metagent_hotkeys", (res) => {
       if (res?.metagent_hotkeys && typeof res.metagent_hotkeys === "object") {
-        MetAgent.state.hotkeys = {
-          ...MetAgent.defaultHotkeys,
-          ...res.metagent_hotkeys
-        };
+        const merged = { ...MetAgent.defaultHotkeys };
+        for (const key of Object.keys(MetAgent.defaultHotkeys)) {
+          if (res.metagent_hotkeys[key]) merged[key] = res.metagent_hotkeys[key];
+        }
+        MetAgent.state.hotkeys = merged;
         MetAgent.updateHeaderTooltips();
       }
     });
@@ -91,8 +92,6 @@ MetAgent.setupGlobalHotkeys = function() {
     if (MetAgent.eventMatchesHotkey(e, hk.toggleFilter)) {
       e.preventDefault();
       e.stopPropagation();
-      if (s.isSettingsOpen) MetAgent.closeSettingsModal();
-      if (s.isNotificationsOpen) MetAgent.closeNotificationsModal();
       MetAgent.toggleFilterModal();
       return;
     }
@@ -105,15 +104,7 @@ MetAgent.setupGlobalHotkeys = function() {
       return;
     }
 
-    // 4. Toggle Recent Tokens Drawer
-    if (MetAgent.eventMatchesHotkey(e, hk.toggleRecents)) {
-      e.preventDefault();
-      e.stopPropagation();
-      MetAgent.toggleRecentsDrawer();
-      return;
-    }
-
-    // 5. Copy Top Pool Address
+    // 4. Copy Top Pool Address
     if (MetAgent.eventMatchesHotkey(e, hk.copyTopPool)) {
       e.preventDefault();
       e.stopPropagation();
@@ -160,17 +151,8 @@ MetAgent.setupGlobalHotkeys = function() {
     if (MetAgent.eventMatchesHotkey(e, hk.toggleNotifications)) {
       e.preventDefault();
       e.stopPropagation();
-      if (s.isSettingsOpen) MetAgent.closeSettingsModal();
-      if (s.isFilterMenuOpen) MetAgent.closeFilterModal();
       MetAgent.toggleNotificationsModal();
       return;
-    }
-  });
-
-  // Close recents drawer when clicking outside
-  document.addEventListener("click", (e) => {
-    if (MetAgent.state.isRecentsOpen && !e.target.closest("#metagent-recents-drawer, #metagent-btn-recents")) {
-      MetAgent.toggleRecentsDrawer();
     }
   });
 };

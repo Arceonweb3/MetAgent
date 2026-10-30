@@ -59,6 +59,60 @@ test("detectOtherChain names the non-Solana DexScreener chain", () => {
   assert.equal(Mx.detectOtherChain(), null);
 });
 
+test("detectAddressKindFromURL classifies mint, pair, and ambiguous URLs accurately", () => {
+  for (const url of [
+    `https://birdeye.so/token/${MINT}?chain=solana`,
+    `https://gmgn.ai/sol/token/${MINT}`,
+    `https://pump.fun/coin/${MINT}`,
+    `https://solscan.io/token/${MINT}`,
+    `https://jup.ag/swap?inputMint=${MINT}`,
+  ]) {
+    const Mx = loadMetAgent(CORE, { url });
+    assert.equal(Mx.detectAddressKindFromURL(MINT), "mint", url);
+  }
+
+  // Lowercased DexScreener pair containing non-Base58 'l' or '0' is guaranteed to be a pair
+  const lowerPair = "5mxppt9pftdyk624qq5lxbw1hfgr4ycqeafudkmtkyvy";
+  const MxPair = loadMetAgent(CORE, { url: `https://dexscreener.com/solana/${lowerPair}` });
+  assert.equal(MxPair.detectAddressKindFromURL(lowerPair), "pair");
+
+  // Valid Base58 on DexScreener or Axiom can be either a pair or a mint
+  const MxUnknown = loadMetAgent(CORE, { url: `https://dexscreener.com/solana/${MINT}` });
+  assert.equal(MxUnknown.detectAddressKindFromURL(MINT), "unknown");
+  const MxAxiom = loadMetAgent(CORE, { url: `https://axiom.trade/t/${MINT}` });
+  assert.equal(MxAxiom.detectAddressKindFromURL(MINT), "unknown");
+});
+
+test("normalizePoolsPayload normalizes Phase 1/Phase 2 payloads and excludes DAMM v1", () => {
+  const payload = {
+    tokenMint: MINT,
+    tokenSymbol: "TKN",
+    tokenName: "Token",
+    benchmarkPrice: 1.0,
+    marketCap: 250_000,
+    phase: 1,
+    stale: true,
+    partial: false,
+    allPairs: [
+      { ...pair(), chainId: "solana", dexId: "dlmm" },
+      { ...pair({ pairAddress: "V1PooL1111111111111111111111111111111111111", labels: ["DYN"] }), chainId: "solana", dexId: "meteora" },
+    ],
+    rugTelemetry: {
+      mintMeta: { exists: true, rpcFailed: false, freezeAuthority: null, mintAuthority: null, transferFeeBps: 0, transferFeePct: 0, isToken2022: false },
+      holders: 500,
+      fdvUsd: 250_000,
+      createdAtMs: Date.now() - 86_400_000,
+      volCv5m: 0.85,
+    },
+  };
+  const out = M.normalizePoolsPayload(payload);
+  assert.equal(out.pools.length, 1);
+  assert.equal(out.pools[0].type, "DLMM");
+  assert.equal(out.phase, 1);
+  assert.equal(out.stale, true);
+  assert.equal(out.rugCheck?.status, "safe");
+});
+
 test("extractAddressesFromURL ignores Birdeye pages for other chains", () => {
   const Mx = loadMetAgent(CORE, { url: "https://birdeye.so/token/0x52908400098527886E0F7030069857D2E4169EE7?chain=ethereum" });
   assert.deepEqual([...Mx.extractAddressesFromURL()], []);
@@ -144,4 +198,131 @@ test("getFilteredAndSortedPools filters by type and sorts by the chosen metric",
   fs.hideGapped = true;
   fs.onlyWithTvl = true;
   assert.deepEqual(Array.from(Mx.getFilteredAndSortedPools(), (p) => p.fee24h), [9]);
+});
+
+test("meteoraPoolUsdPrice handles TOKEN-SOL, SOL-TOKEN, and zero-price pools without -100% bugs", () => {
+  const SOL = "So11111111111111111111111111111111111111112";
+  // TOKEN as token_x, SOL as token_y: current_price = 0.0001 SOL * $100 = $0.01
+  const asX = M.meteoraPoolUsdPrice({
+    current_price: 0.0001,
+    token_x: { address: MINT, price: 0.01 },
+    token_y: { address: SOL, price: 100 },
+  }, MINT);
+  assert.ok(Math.abs(asX.poolUsdPrice - 0.01) < 1e-9);
+  assert.equal(asX.tokenOracleUsd, 0.01);
+
+  // SOL as token_x, TOKEN as token_y: $100 / 10000 = $0.01
+  const asY = M.meteoraPoolUsdPrice({
+    current_price: 10_000,
+    token_x: { address: SOL, price: 100 },
+    token_y: { address: MINT, price: 0.01 },
+  }, MINT);
+  assert.ok(Math.abs(asY.poolUsdPrice - 0.01) < 1e-9);
+
+  // Unseeded pool (current_price = 0) must return null, never 0
+  const zero = M.meteoraPoolUsdPrice({
+    current_price: 0,
+    token_x: { address: MINT, price: 0.01 },
+    token_y: { address: SOL, price: 100 },
+  }, MINT);
+  assert.equal(zero.poolUsdPrice, null);
+});
+
+test("normalizePair prevents false -100% / +100% price gaps during heavy influx while preserving real dislocations", () => {
+  // 1. Stale DexScreener seed swap ($0.00000001 -> would be -100%) overridden by live Meteora current_price ($0.0020)
+  const staleSeed = M.normalizePair(
+    pair({
+      priceUsd: "0.00000001",
+      _meteoraData: { fee24h: 50, tvl: 5_000, binStep: 80, baseFeePct: 1.0, poolUsdPrice: 0.002, tokenOracleUsd: 0.002 },
+    }),
+    MINT,
+    0.002
+  );
+  assert.equal(staleSeed.priceWarning, "none");
+  assert.equal(Math.round(staleSeed.priceGapPct), 0);
+
+  // 2. Heavy-influx 2x candle where Meteora live active bin + oracle = $0.0020 while DexScreener cache = $0.0010
+  const cacheSkew = M.normalizePair(
+    pair({
+      priceUsd: "0.0010",
+      _meteoraData: { fee24h: 200, tvl: 8_000, binStep: 100, baseFeePct: 1.0, poolUsdPrice: 0.002, tokenOracleUsd: 0.002 },
+    }),
+    MINT,
+    0.001
+  );
+  assert.equal(cacheSkew.priceWarning, "none");
+  assert.equal(Math.round(cacheSkew.priceGapPct), 0);
+
+  // 3. Genuinely depleted / out-of-range pool (TVL = $0 or displaced vs both benchmarks) STILL flags severe!
+  const depleted = M.normalizePair(
+    pair({
+      priceUsd: "0.00024",
+      liquidity: { usd: 0 },
+      _meteoraData: { fee24h: 166, tvl: 0, binStep: null, baseFeePct: 4.0, poolUsdPrice: 0.00024, tokenOracleUsd: 0.001 },
+    }),
+    MINT,
+    0.001
+  );
+  assert.equal(depleted.priceWarning, "severe");
+  assert.equal(Math.round(depleted.priceGapPct), -76);
+});
+
+test("normalizePoolsPayload computes safety rating even when 0 Meteora pools exist", () => {
+  // 1. Token trades on Raydium / PumpSwap (0 Meteora pools) -> evaluates full rugCheck + marketCap
+  const raydiumOnly = M.normalizePoolsPayload({
+    tokenMint: MINT,
+    tokenSymbol: "RAYTOK",
+    tokenName: "Raydium Token",
+    marketCap: 45_000,
+    allPairs: [
+      {
+        chainId: "solana",
+        dexId: "raydium",
+        pairAddress: "RayPair111111111111111111111111111111111111",
+        baseToken: { address: MINT, symbol: "RAYTOK", name: "Raydium Token" },
+        quoteToken: { address: USDC, symbol: "USDC" },
+        priceUsd: "0.045",
+        liquidity: { usd: 12_000 },
+        pairCreatedAt: Date.now() - 4 * 3600 * 1000,
+      },
+    ],
+    rugTelemetry: {
+      mintMeta: { exists: true, freezeAuthority: null, mintAuthority: null, transferFeePct: 0, isToken2022: false },
+      createdAtMs: Date.now() - 4 * 3600 * 1000,
+    },
+  });
+  assert.equal(raydiumOnly.pools.length, 0);
+  assert.ok(raydiumOnly.rugCheck, "expected rugCheck for non-Meteora Solana token");
+  assert.equal(raydiumOnly.rugCheck.status, "safe");
+  assert.equal(raydiumOnly.marketCap, 45_000);
+
+  // 2. Unmigrated 0-pair token with valid on-chain SPL/Token-2022 mint -> evaluates rugCheck (e.g. freeze trap)
+  const unmigratedRisky = M.normalizePoolsPayload({
+    tokenMint: MINT,
+    tokenSymbol: "PUMP",
+    allPairs: [],
+    rugTelemetry: {
+      mintMeta: {
+        exists: true,
+        freezeAuthority: "EvilFreeze111111111111111111111111111111111",
+        mintAuthority: null,
+        transferFeePct: 0,
+        isToken2022: false,
+      },
+    },
+  });
+  assert.equal(unmigratedRisky.pools.length, 0);
+  assert.ok(unmigratedRisky.rugCheck);
+  assert.equal(unmigratedRisky.rugCheck.status, "danger");
+
+  // 3. Non-token base58 address (0 pairs + mintMeta.exists === false) -> rugCheck is null (never fake Safe)
+  const nonToken = M.normalizePoolsPayload({
+    tokenMint: "Wallet11111111111111111111111111111111111111",
+    allPairs: [],
+    rugTelemetry: {
+      mintMeta: { exists: false, rpcFailed: false },
+    },
+  });
+  assert.equal(nonToken.pools.length, 0);
+  assert.equal(nonToken.rugCheck, null);
 });

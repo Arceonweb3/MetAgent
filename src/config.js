@@ -22,34 +22,7 @@ MetAgent.IGNORE_ADDRESSES = new Set([
   "SysvarRent111111111111111111111111111111111",
 ]);
 
-// Authentic trusted quote token mints on Solana (SOL, USDC, USDT, and verified major assets)
-MetAgent.TRUSTED_QUOTE_MINTS = new Set([
-  // Native & Wrapped SOL
-  "So11111111111111111111111111111111111111112",
-  "11111111111111111111111111111111",
-  // USDC (Circle)
-  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-  // USDT (Tether)
-  "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
-  // PYUSD (PayPal USD)
-  "2b1kV6eusvdBidQXioUMY5CbmKf7WPzkvPAWhbxpump",
-  // USDG (Global Dollar)
-  "USDG111111111111111111111111111111111111111",
-  // EURC (Circle Euro)
-  "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr",
-  // USDS (Sky / Maker)
-  "USDSwr9ApdRwWiMwAgdHxsQ7umWCcrspfdS84dSXjS5",
-  // Major Liquid Staking Tokens
-  "jupSoLaHXQiZZTSfEWMTRRfpnygnwq8DgCvDVmgrWhD", // JupSOL
-  "bSo13r4TkiE4KumL71LsHTPpL2EuBYLFx6h9HP3piy1", // bSOL
-  "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So", // mSOL
-  "5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm", // INF
-]);
-
-// Case-insensitive lookup set
-MetAgent.TRUSTED_QUOTE_MINTS_LOWER = new Set(
-  [...MetAgent.TRUSTED_QUOTE_MINTS].map((m) => m.toLowerCase())
-);
+// (TRUSTED_QUOTE_MINTS & TRUSTED_QUOTE_MINTS_LOWER live in src/shared/pools.js)
 
 // Pool price vs. benchmark price gap thresholds (absolute %, strictly greater than)
 MetAgent.PRICE_GAP_WARN_PCT = 10;     // level 1: warning (amber)

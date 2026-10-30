@@ -2,7 +2,7 @@
 
 [![Discord](https://img.shields.io/badge/Discord-Join%20Support-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/FH5gyR6m7)
 
-> **Version**: `v1.1.1-beta` (Beta)  
+> **Version**: `v1.3.0`  
 > ⚠️ **Disclaimer**: MetAgent is an independent community project. It is **in no way an official product of Meteora and is not affiliated with, endorsed by, or connected to the Meteora team**.
 
 A lightweight browser extension that automatically detects Solana token addresses across popular trading terminals and screeners, instantly surfacing the best Meteora liquidity pools for that token.
@@ -22,11 +22,9 @@ A lightweight browser extension that automatically detects Solana token addresse
   - `Alt + M`: Expand / Collapse widget
   - `Alt + F`: Toggle Filter & Sort modal
   - `Alt + R`: Live refresh pool metrics
-  - `Alt + H`: Toggle Recent Tokens drawer
   - `Alt + C`: Quick-copy top pool contract address
 - **Interactive Settings & Shortcut Editor**: Click the keyboard hotkey button in the widget header to record any key combination with live conflict detection and 1-click reset to defaults.
-- **Live Refresh & 5s Auto-Polling**: Silent updates every 5 seconds while the widget is open and the tab is visible (slower after errors), with manual hotkey instant refresh (`Alt + R`).
-- **Recent Tokens Drawer**: Quick-access drawer displaying up to 3 previously scanned tokens (excluding the active token on screen) with clean zero side-scrolling for rapid switching across pairs.
+- **Live Refresh & 1.5s Auto-Polling**: Silent real-time updates every 1.5 seconds while the widget is open and the tab is visible (slower after errors), with manual hotkey instant refresh (`Alt + R`).
 - **Direct-to-Phone Telegram Alerts**: Instant push notifications sent straight to your Telegram bot with Markdown formatting, pool links, and 1-click setup verification.
 - **Dynamic Filter & Sort**: Filter pools by pool type (DLMM / DAMM v2), multi-select bin steps, fee tiers, minimum volume, and fee yield thresholds.
 - **Scam & Quote Token Guard**: Toggle **Verified Quotes Only** to restrict pools exclusively to authentic SOL, WSOL, USDC, USDT, and verified major assets, filtering out fake spoofed tokens and exotic pairs.
@@ -81,9 +79,12 @@ MetAgent/
 ├── content.js             # Widget mount & single-flight scan lifecycle
 ├── CODEMAP.md             # Fast developer reference & architecture index
 ├── src/                   # Modular JavaScript
+│   ├── shared/            # Shared pure modules (background + content)
+│   │   ├── pools.js       # Pool classification, trusted quotes & alert matching
+│   │   └── rugcheck.js    # Stage 1 anti-rug & wash-trading safety engine
 │   ├── api.js             # URL extraction, pair normalization & filters
-│   ├── cards.js           # Pool cards, bento metrics & warning banners
-│   ├── formatters.js      # USD, fee rate, and price formatters
+│   ├── cards.js           # Pool cards, bento metrics & safety banners
+│   ├── formatters.js      # USD, fee rate, percentage & address formatters
 │   ├── modal.js           # Filter modal & interactive controls
 │   ├── settings.js        # Hotkeys & shortcut settings modal
 │   ├── state.js           # Reactive filter and widget state
@@ -94,8 +95,7 @@ MetAgent/
 │   │   └── watchlist.js   # Watchlist state, removal & DEX enrichment
 │   └── widget/            # Floating Widget Subsystem
 │       ├── draggable.js   # Viewport dragging physics & position persistence
-│       ├── hotkeys.js     # Global hotkeys dispatcher & header tooltips
-│       └── recents.js     # Recently scanned tokens drawer & cache
+│       └── hotkeys.js     # Global hotkeys dispatcher & header tooltips
 └── styles/                # Modular Stylesheets
     ├── widget.css         # Floating frame, header & base styles
     ├── cards.css          # Token bar, card layout & metric grid

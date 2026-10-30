@@ -1,5 +1,24 @@
 # Release Notes
 
+## [v1.3.0] - 2026-10-30
+
+### 🚀 New Features
+- **Safety Rating Without Meteora Pools**: Tokens with zero Meteora pools now still display their live Stage 1 safety rating (`Safe ✓`, `Warn (N)`, `Risk (N)`), expandable 6-tile anti-rug breakdown drawer, and caution/danger banners via direct Solana RPC mint inspection + cross-DEX pair telemetry.
+- **Instant Two-Phase SWR Scanning & 1.5s Live Auto-Polling**: Immediate Phase 1 pool rendering paired with background Phase 2 safety/detail enrichment, 60-second stale-while-revalidate caching on token switches, and 1.5-second live auto-refresh while visible.
+
+### 🐛 Fixes
+- **Eliminated False `-100%` / `+100%` Price Gaps During Heavy Influx**: Pool USD price is now derived from Meteora's live active-bin `current_price` + quote USD price, compared against a liquidity-weighted median market benchmark, and reconciled against DexScreener CDN cache lag when all active pools move together.
+- **Stricter Solana Mint Account Verification**: `parseMintAccountRpc` now verifies `SPL Token` / `Token-2022` program ownership and `parsed.type === "mint"` so non-mint wallet or token accounts cannot produce false `Safe ✓` ratings.
+
+### ⚡ UI & Codebase Improvements
+- **Streamlined Cards & Zero-Pool View**: Removed redundant USD price/pool-copy clutter on pool cards, removed the unused Recent History drawer/hotkey, and unified the zero-pool view with consistent spacing and embedded alert controls.
+- **Full Codebase Consolidation**: Unified pool/quote classification in `src/shared/pools.js`, deduplicated filter modal, card header/banner, background cache/resolution, and SPA session-reset logic, and pruned all dead helpers and orphaned CSS rules.
+
+## [v1.2.0] - 2026-10-30
+
+### 🚀 New Features
+- **Stage 1 Anti-Rug & Wash-Trading Gate**: Added on-chain mint authority/freeze/Token-2022 transfer-fee checks, 5m candle wash-trading detection, protective high-risk pool gate, and rich Telegram alert telemetry.
+
 ## [v1.1.1-beta] - 2026-10-29
 
 ### 🔒 Security

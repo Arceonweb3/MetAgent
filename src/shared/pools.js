@@ -38,6 +38,75 @@ MetAgent.isDammV1 = function(pair) {
   return false;
 };
 
+// Authentic trusted quote token mints on Solana (SOL, USDC, USDT, and verified major assets)
+MetAgent.TRUSTED_QUOTE_MINTS = new Set([
+  "So11111111111111111111111111111111111111112",  // Wrapped SOL
+  "11111111111111111111111111111111",             // Native SOL
+  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC (Circle)
+  "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT (Tether)
+  "2b1kV6itusLRbb56whsqJUh1SZ5FxdVDVawFsGeG3AHx", // PYUSD (PayPal)
+  "2b1kV6eusvdBidQXioUMY5CbmKf7WPzkvPAWhbxpump",
+  "USDG111111111111111111111111111111111111111",  // USDG (Global Dollar)
+  "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr", // EURC (Circle Euro)
+  "USDSwr9ApdRwWiMwAgdHxsQ7umWCcrspfdS84dSXjS5",  // USDS (Sky / Maker)
+  "jupSoLaHXQiZZTSfEWMTRRfpnygnwq8DgCvDVmgrWhD",  // JupSOL
+  "bSo13r4TkiE4KumL71LsHTPpL2EuBYLFx6h9HP3piy1",  // bSOL
+  "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",  // mSOL
+  "5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm", // INF
+]);
+
+MetAgent.TRUSTED_QUOTE_MINTS_LOWER = new Set(
+  [...MetAgent.TRUSTED_QUOTE_MINTS].map((m) => m.toLowerCase())
+);
+
+/**
+ * Classifies a Meteora pair strictly as "DLMM" or "DAMM v2".
+ * Returns null if the pool is DAMM v1 or cannot be verified.
+ */
+MetAgent.classifyPoolType = function(pair) {
+  if (!pair || MetAgent.isDammV1(pair)) return null;
+
+  const labels = pair.labels || [];
+  const dexId = (pair.dexId || "").toLowerCase();
+
+  if (labels.includes("DLMM") || dexId === "dlmm" || dexId === "meteora_dlmm" || labels.includes("concentrated")) {
+    return "DLMM";
+  }
+  if (labels.includes("DYN2") || labels.includes("DAMM v2") || labels.includes("CP-AMM")) {
+    return "DAMM v2";
+  }
+  if (pair._meteoraData?.verifiedType === "DLMM" || pair._meteoraData?.isDlmm) {
+    return "DLMM";
+  }
+  if (pair._meteoraData?.verifiedType === "DAMM v2" || pair._meteoraData?.isDammV2) {
+    return "DAMM v2";
+  }
+  return null;
+};
+
+/**
+ * Evaluates whether a pool's counter-asset (quote token) is an authentic,
+ * trusted asset (SOL, USDC, USDT, or verified majors/stables).
+ * Supports both DexScreener pairs ({ baseToken, quoteToken }) and Meteora Data API pools ({ token_x, token_y }).
+ */
+MetAgent.isTrustedQuotePool = function(p, tokenMint) {
+  if (!p) return false;
+  const target = String(tokenMint || p._tokenMint || "").toLowerCase();
+  const tokA = p.baseToken || p.token_x || {};
+  const tokB = p.quoteToken || p.token_y || {};
+  const addrA = tokA.address || "";
+  const addrB = tokB.address || "";
+  const isTrusted = (addr) => !!addr && MetAgent.TRUSTED_QUOTE_MINTS_LOWER.has(addr.toLowerCase());
+
+  if (target) {
+    if (addrA.toLowerCase() === target) return isTrusted(addrB);
+    if (addrB.toLowerCase() === target) return isTrusted(addrA);
+    if (!p.baseToken && (p.token_x || p.token_y)) return false;
+    return isTrusted(addrB || addrA);
+  }
+  return isTrusted(addrB) || isTrusted(addrA);
+};
+
 // type: "DLMM" | "DAMM v2"
 MetAgent.meteoraPoolUrl = function(type, poolAddr) {
   const addr = encodeURIComponent(poolAddr || "");
@@ -99,10 +168,11 @@ MetAgent.findAlertPool = function(notif, dlmmList, dammList, dexPairs) {
   if (found) return found;
 
   for (const p of dexPairs || []) {
-    if (p.chainId !== "solana" || !MetAgent.isMeteoraDex(p.dexId) || p._meteoraData?.isRejected || MetAgent.isDammV1(p)) continue;
-    const isDlmm = !!(p._meteoraData?.isDlmm || (p.dexId || "").toLowerCase() === "dlmm" || (p.labels || []).includes("DLMM"));
+    if (p.chainId !== "solana" || !MetAgent.isMeteoraDex(p.dexId) || p._meteoraData?.isRejected) continue;
+    const type = MetAgent.classifyPoolType(p);
+    if (!type) continue;
+    const isDlmm = type === "DLMM";
     if (isDlmm ? !wantDlmm : !wantDamm) continue;
-    const type = isDlmm ? "DLMM" : "DAMM v2";
     return {
       address: p.pairAddress,
       name: `${p.baseToken?.symbol || "Token"} / ${p.quoteToken?.symbol || "SOL"}`,
@@ -129,10 +199,60 @@ MetAgent.formatAlertPoolParams = function(pool) {
   return parts.join(" · ");
 };
 
+MetAgent.STABLE_USD_MINTS_LOWER = new Set([
+  "epjfwdd5aufqssqem2qn1xzybapc8g4weggkzwytdt1v", // USDC
+  "es9vmfrzacermjfrf4h2fyd4kconky11mcce8benwnyb", // USDT
+]);
+
+/**
+ * Computes the live USD price of `tokenMint` directly from a Meteora Data API pool's
+ * real-time `current_price` (units of token_y per 1 token_x) and quote USD price,
+ * plus the token-level USD oracle price (`tokenOracleUsd`) from the same snapshot.
+ */
+MetAgent.meteoraPoolUsdPrice = function(mPool, tokenMint) {
+  if (!mPool || !tokenMint) return { poolUsdPrice: null, tokenOracleUsd: null };
+  const mintLower = String(tokenMint).toLowerCase();
+  const tx = mPool.token_x;
+  const ty = mPool.token_y;
+  const matchX = tx?.address?.toLowerCase() === mintLower;
+  const matchY = ty?.address?.toLowerCase() === mintLower;
+  if (!matchX && !matchY) return { poolUsdPrice: null, tokenOracleUsd: null };
+
+  const targetTok = matchX ? tx : ty;
+  const quoteTok = matchX ? ty : tx;
+  const rawOracle = parseFloat(targetTok?.price);
+  const tokenOracleUsd = Number.isFinite(rawOracle) && rawOracle > 0 ? rawOracle : null;
+
+  const cp = parseFloat(mPool.current_price);
+  if (!Number.isFinite(cp) || cp <= 0) {
+    return { poolUsdPrice: null, tokenOracleUsd };
+  }
+
+  let quoteUsd = parseFloat(quoteTok?.price);
+  if ((!Number.isFinite(quoteUsd) || quoteUsd <= 0) && quoteTok?.address) {
+    if (MetAgent.STABLE_USD_MINTS_LOWER.has(quoteTok.address.toLowerCase())) {
+      quoteUsd = 1.0;
+    }
+  }
+  if (!Number.isFinite(quoteUsd) || quoteUsd <= 0) {
+    return { poolUsdPrice: null, tokenOracleUsd };
+  }
+
+  const poolUsdPrice = matchX ? cp * quoteUsd : quoteUsd / cp;
+  return {
+    poolUsdPrice: Number.isFinite(poolUsdPrice) && poolUsdPrice > 0 ? poolUsdPrice : null,
+    tokenOracleUsd,
+  };
+};
+
 // USD price of the watched token as quoted by a pair, or null when the pair can't tell us.
-// DexScreener's priceUsd is the price of the pair's BASE token, so a pair where the watched
-// token is the quote side would report some other token's price. Zero/garbage prices are dropped too.
+// Prefers live Meteora active-bin USD price (`_meteoraData.poolUsdPrice`) when available;
+// otherwise uses DexScreener's `priceUsd` (only when the watched token is the base side).
 MetAgent.tokenUsdPrice = function(pair, tokenMint) {
+  const liveMeteoraPrice = parseFloat(pair?._meteoraData?.poolUsdPrice);
+  if (Number.isFinite(liveMeteoraPrice) && liveMeteoraPrice > 0) {
+    return liveMeteoraPrice;
+  }
   const baseAddr = pair?.baseToken?.address;
   if (tokenMint && baseAddr && baseAddr.toLowerCase() !== String(tokenMint).toLowerCase()) return null;
   const price = parseFloat(pair?.priceUsd);

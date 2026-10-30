@@ -19,7 +19,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     document.querySelectorAll("#metagent-widget, [id^='metagent-'][class~='metagent-modal-overlay']").forEach((el) => el.remove());
   } catch {}
 
-  const POLL_INTERVAL_MS = 5000;
+  const POLL_INTERVAL_MS = 1500;
   const POLL_MAX_INTERVAL_MS = 60000;
   const COLLAPSED_KEY = "metagent_widget_collapsed";
   let pollGeneration = 0;
@@ -57,13 +57,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         </div>
         <div class="metagent-header-actions">
           <span class="metagent-status" id="metagent-status"></span>
-          <!-- Recently Scanned Tokens Drawer Button -->
-          <button class="metagent-btn-icon" id="metagent-btn-recents" title="Recently Scanned Tokens">
-            <svg width="11" height="11" viewBox="0 0 16 16" fill="none">
-              <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3"/>
-              <path d="M8 4.5V8.2L10.5 9.7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-            </svg>
-          </button>
           <!-- Separate Filter Menu Button with active dot -->
           <button class="metagent-btn-icon" id="metagent-btn-filter" title="Filter &amp; Sort Pools">
             <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
@@ -95,15 +88,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
             </svg>
           </button>
         </div>
-      </div>
-
-      <!-- Recent Tokens Drawer (Collapsible) -->
-      <div class="metagent-recents-drawer" id="metagent-recents-drawer" style="display:none;">
-        <div class="metagent-recents-head">
-          <span>Recent Tokens</span>
-          <button class="metagent-recents-clear" id="metagent-recents-clear">Clear</button>
-        </div>
-        <div class="metagent-recents-list" id="metagent-recents-list"></div>
       </div>
 
       <!-- Main Widget Body -->
@@ -140,14 +124,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     document.getElementById("metagent-toggle")?.addEventListener("click", MetAgent.toggleCollapse);
     document.getElementById("metagent-btn-notifications")?.addEventListener("click", MetAgent.toggleNotificationsModal);
     document.getElementById("metagent-header")?.addEventListener("dblclick", (e) => {
-      if (!e.target.closest("button, a, input, select, .metagent-recents-drawer")) {
+      if (!e.target.closest("button, a, input, select")) {
         MetAgent.toggleCollapse();
       }
     });
     document.getElementById("metagent-btn-filter")?.addEventListener("click", MetAgent.toggleFilterModal);
     document.getElementById("metagent-btn-settings")?.addEventListener("click", MetAgent.toggleSettingsModal);
-    document.getElementById("metagent-btn-recents")?.addEventListener("click", MetAgent.toggleRecentsDrawer);
-    document.getElementById("metagent-recents-clear")?.addEventListener("click", MetAgent.clearRecents);
 
     // Refresh tooltips with active shortcut keys
     MetAgent.updateHeaderTooltips();
@@ -158,12 +140,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     return el;
   };
 
-  // (Draggable geometry, hotkey settings, recent tokens history, and explicit token loader are modularized in src/widget/*.js)
+  // (Draggable geometry and hotkey settings are modularized in src/widget/*.js)
 
   /* ── Shared result handling ─────────────────────────────────── */
 
-  // Stores a fetchAllMeteoraPools() result in state and renders it (used by scan, refresh and explicit loads)
-  MetAgent.applyPoolsResult = function(result, requestedMint, { saveRecent = false } = {}) {
+  // Stores a fetchAllMeteoraPools() result in state and renders it (used by scan and refresh)
+  MetAgent.applyPoolsResult = function(result, requestedMint) {
     const s = MetAgent.state;
     const { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck } = result;
     s.currentTokenMint = tokenMint || requestedMint;
@@ -181,7 +163,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
     MetAgent.renderPoolsView();
     MetAgent.setStatus("Active", "success");
-    if (saveRecent) MetAgent.saveRecentToken(s.currentTokenMint, s.currentTokenSymbol, pools.length);
   };
 
   /* ── Live Refresh & 5-Second Auto-Poll ──────────────────────── */
@@ -198,8 +179,16 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
 
     const targetAddr = s.currentMint;
+    const urlAddr = MetAgent.extractAddressesFromURL()[0];
+    const addressKind = urlAddr === targetAddr
+      ? MetAgent.detectAddressKindFromURL(targetAddr)
+      : (s.currentTokenMint === targetAddr ? "mint" : "unknown");
     try {
-      const result = await MetAgent.fetchAllMeteoraPools(targetAddr);
+      const result = await MetAgent.fetchAllMeteoraPools(targetAddr, {
+        addressKind,
+        fast: !isSilent,
+        bypassSwr: !isSilent,
+      });
       // Abort if user navigated to a different token while request was in-flight
       if (targetAddr !== s.currentMint) return false;
 
@@ -270,7 +259,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     s.isCollapsed = !!collapsed;
     const widget = s.widgetEl || document.getElementById("metagent-widget");
     const body = document.getElementById("metagent-body");
-    const drawer = document.getElementById("metagent-recents-drawer");
     const btn = document.getElementById("metagent-toggle");
 
     if (persist) {
@@ -290,10 +278,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (s.isCollapsed) {
       if (body) body.style.display = "none";
       if (widget) widget.classList.add("metagent-is-collapsed");
-      if (drawer) {
-        drawer.style.display = "none";
-        s.isRecentsOpen = false;
-      }
       if (s.isFilterMenuOpen) MetAgent.closeFilterModal();
       if (s.isSettingsOpen) MetAgent.closeSettingsModal();
       if (s.isNotificationsOpen) MetAgent.closeNotificationsModal();
@@ -362,6 +346,28 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   /* ── Main Scan Loop (Single-Flight Protected) ───────────────── */
 
+  function resetTokenSession({ closeAllModals = false } = {}) {
+    const s = MetAgent.state;
+    MetAgent.stopAutoPoll();
+    s.pollFailures = 0;
+    s.notifyDraft = null;
+    s.currentTokenMint = null;
+    s.currentTokenSymbol = null;
+    s.currentTokenName = null;
+    s.cachedAllPools = [];
+    s.cachedBenchmarkPrice = null;
+    s.cachedMarketCap = null;
+    s.cachedRugCheck = null;
+    s.rugGateDismissedMint = null;
+    s.isRugDrawerOpen = false;
+    MetAgent.resetFilterState();
+    if (s.isFilterMenuOpen) MetAgent.closeFilterModal();
+    if (closeAllModals) {
+      if (s.isSettingsOpen) MetAgent.closeSettingsModal();
+      if (s.isNotificationsOpen) MetAgent.closeNotificationsModal();
+    }
+  }
+
   MetAgent.scan = async function() {
     const s = MetAgent.state;
     const addrs = MetAgent.extractAddressesFromURL();
@@ -371,17 +377,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     if (addrs.length === 0) {
       s.currentMint = null;
-      s.currentTokenMint = null;
-      s.cachedAllPools = [];
-      s.cachedBenchmarkPrice = null;
-      s.cachedMarketCap = null;
-      s.cachedRugCheck = null;
-      s.rugGateDismissedMint = null;
-      s.isRugDrawerOpen = false;
-      MetAgent.resetFilterState();
-      if (s.isFilterMenuOpen) {
-        MetAgent.closeFilterModal();
-      }
+      resetTokenSession();
       if (s.widgetEl) {
         const otherChain = MetAgent.detectOtherChain();
         MetAgent.setStatus(otherChain ? `${otherChain.toUpperCase()} token` : "No token", "idle");
@@ -395,21 +391,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     // If navigating to a different token, reset filter state to default
     if (mint !== s.currentMint) {
-      MetAgent.stopAutoPoll();
-      MetAgent.resetFilterState();
-      if (s.isFilterMenuOpen) {
-        MetAgent.closeFilterModal();
-      }
-      s.currentTokenMint = null;
-      s.currentTokenSymbol = null;
-      s.currentTokenName = null;
-      s.pollFailures = 0;
-      s.cachedAllPools = [];
-      s.cachedBenchmarkPrice = null;
-      s.cachedMarketCap = null;
-      s.cachedRugCheck = null;
-      s.rugGateDismissedMint = null;
-      s.isRugDrawerOpen = false;
+      resetTokenSession();
     } else if (s.cachedAllPools.length > 0 && s.widgetEl && document.getElementById("metagent-content")?.innerHTML) {
       // If already rendered for this exact mint and we have cached pools, don't re-scan
       return;
@@ -430,12 +412,15 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     MetAgent.setStatus("Scanning…", "active");
 
     try {
-      const result = await MetAgent.fetchAllMeteoraPools(mint);
+      const result = await MetAgent.fetchAllMeteoraPools(mint, {
+        addressKind: MetAgent.detectAddressKindFromURL(mint),
+        fast: true,
+      });
 
       // If user navigated away during fetch, ignore results
       if (mint !== s.currentMint) return;
 
-      MetAgent.applyPoolsResult(result, mint, { saveRecent: true });
+      MetAgent.applyPoolsResult(result, mint);
       MetAgent.startAutoPoll();
     } catch (err) {
       console.error("[MetAgent] Scan error:", err);
@@ -466,28 +451,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       // When switching to a different token (or navigating away from a token),
       // reset filters to default and clear cached pool data
       if (newMint !== s.currentMint) {
-        MetAgent.stopAutoPoll();
-        s.pollFailures = 0;
-        s.notifyDraft = null;
         s.currentMint = null;
-        s.currentTokenSymbol = null;
-        s.currentTokenName = null;
-        s.cachedAllPools = [];
-        s.cachedBenchmarkPrice = null;
-        s.cachedMarketCap = null;
-        s.cachedRugCheck = null;
-        s.rugGateDismissedMint = null;
-        s.isRugDrawerOpen = false;
-        MetAgent.resetFilterState();
-        if (s.isFilterMenuOpen) {
-          MetAgent.closeFilterModal();
-        }
-        if (s.isSettingsOpen) {
-          MetAgent.closeSettingsModal();
-        }
-        if (s.isNotificationsOpen) {
-          MetAgent.closeNotificationsModal();
-        }
+        resetTokenSession({ closeAllModals: true });
       }
     }
 
@@ -510,46 +475,50 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       w.style.bottom = `${bottom}px`;
     });
 
-    // Instant SPA navigation hooks: popstate + pushState / replaceState
-    window.addEventListener("popstate", () => {
+    // Instant SPA navigation hooks: Navigation API + popstate + pushState/replaceState + 400ms fallback
+    let lastUrl = window.location.href;
+    const onUrlMaybeChanged = () => {
+      if (window.location.href === lastUrl) return;
+      lastUrl = window.location.href;
       handleTokenNavigation();
       MetAgent.scan();
-    });
+    };
+
+    try {
+      window.navigation?.addEventListener("navigate", () => {
+        setTimeout(onUrlMaybeChanged, 0);
+      });
+    } catch {}
+
+    window.addEventListener("popstate", onUrlMaybeChanged);
 
     try {
       const origPush = history.pushState;
       if (origPush) {
         history.pushState = function (...args) {
           origPush.apply(this, args);
-          handleTokenNavigation();
-          setTimeout(MetAgent.scan, 0);
+          setTimeout(onUrlMaybeChanged, 0);
         };
       }
       const origReplace = history.replaceState;
       if (origReplace) {
         history.replaceState = function (...args) {
           origReplace.apply(this, args);
-          handleTokenNavigation();
-          setTimeout(MetAgent.scan, 0);
+          setTimeout(onUrlMaybeChanged, 0);
         };
       }
     } catch (e) {
       // History mutation may be restricted in sandboxed iframes
     }
 
-    // Polling for URL changes every 1 second fallback
-    let lastUrl = window.location.href;
+    // Fast 400ms fallback check for isolated-world SPA routers (DexScreener, GMGN, Axiom, Pump.fun)
     MetAgent.state.scanInterval = setInterval(() => {
       if (!MetAgent.isContextAlive()) {
         stopAllTimers();
         return;
       }
-      if (window.location.href !== lastUrl) {
-        lastUrl = window.location.href;
-        handleTokenNavigation();
-        MetAgent.scan();
-      }
-    }, 1000);
+      onUrlMaybeChanged();
+    }, 400);
     // Pause polling while the tab is in the background
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
@@ -566,11 +535,22 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         if (res && res.tabId) MetAgent.state.tabId = res.tabId;
       });
       
-      // Listen for runtime events (ping, notifications, tab blinking)
+      // Listen for runtime events (ping, progressive Phase 2 enrichment, notifications, tab blinking)
       MetAgent.extApi.runtime.onMessage.addListener((msg, _, sendResponse) => {
         if (msg.type === "METAGENT_PING" && sendResponse) {
           sendResponse({ alive: true });
           return false;
+        }
+        if (msg.action === "metagent_pools_enriched" && msg.data) {
+          const s = MetAgent.state;
+          if (!s.currentMint || msg.requestedAddr !== s.currentMint) return;
+          if (s.isFilterMenuOpen) return;
+          const normalized = MetAgent.normalizePoolsPayload ? MetAgent.normalizePoolsPayload(msg.data) : null;
+          if (!normalized) return;
+          if (normalized.partial && normalized.pools.length < s.cachedAllPools.length) return;
+          MetAgent.applyPoolsResult(normalized, s.currentMint);
+          if (!s.autoPollTimer) MetAgent.startAutoPoll();
+          return;
         }
         if (msg.action === "metagent_pool_created") {
           // Only blink the tab that requested it (or fallback to all if tabId wasn't passed)
@@ -634,12 +614,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }, 800);
   }
 
-  // Read the shared collapsed state first so the widget doesn't flash open in collapsed tabs
-  setTimeout(() => {
-    try {
-      MetAgent.extApi.storage.local.get([COLLAPSED_KEY], (res) => init(res?.[COLLAPSED_KEY] === true));
-    } catch {
-      init(false);
-    }
-  }, 300);
+  // Read the shared collapsed state immediately (zero artificial startup delay)
+  try {
+    MetAgent.extApi.storage.local.get([COLLAPSED_KEY], (res) => init(res?.[COLLAPSED_KEY] === true));
+  } catch {
+    init(false);
+  }
 })();

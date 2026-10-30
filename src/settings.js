@@ -257,7 +257,6 @@ MetAgent.updateSettingsModalUI = function() {
     toggleWidget: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M2 8h12M2 12h12" stroke="#8B5CF6" stroke-width="1.8" stroke-linecap="round"/></svg>`,
     toggleFilter: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" stroke="#FF5A1F" stroke-width="1.8" stroke-linecap="round"/></svg>`,
     refreshPools: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M13.5 8A5.5 5.5 0 1 1 8 2.5c2 0 3.7 1.1 4.7 2.7M13.5 2.5v3h-3" stroke="#10B981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    toggleRecents: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="#38BDF8" stroke-width="1.8"/><path d="M8 5v3.2l2.2 1.3" stroke="#38BDF8" stroke-width="1.8" stroke-linecap="round"/></svg>`,
     copyTopPool: `<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><rect x="4.5" y="4.5" width="8" height="8" rx="1.5" stroke="#FBBF24" stroke-width="1.8"/><path d="M3.5 11.5H3a1.5 1.5 0 0 1-1.5-1.5V3A1.5 1.5 0 0 1 3 1.5h7A1.5 1.5 0 0 1 11.5 3v.5" stroke="#FBBF24" stroke-width="1.8"/></svg>`
   };
 

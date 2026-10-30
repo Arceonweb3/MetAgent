@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-MetAgent is a Manifest V3 browser extension (Chromium + Firefox) that detects a Solana token mint from the URL of trading sites (DexScreener, GMGN, Birdeye, pump.fun, …) and shows that token's Meteora **DLMM** and **DAMM v2** pools in a floating widget. It also sends Telegram/browser alerts when a pool appears for a watched token. DAMM v1 pools are excluded on purpose (`MetAgent.isDammV1` in `src/shared/pools.js`, `classifyPoolType` in `src/api.js`).
+MetAgent is a Manifest V3 browser extension (Chromium + Firefox) that detects a Solana token mint from the URL of trading sites (DexScreener, GMGN, Birdeye, pump.fun, …) and shows that token's Meteora **DLMM** and **DAMM v2** pools in a floating widget. It also sends Telegram/browser alerts when a pool appears for a watched token. DAMM v1 pools are excluded on purpose (`MetAgent.isDammV1` and `MetAgent.classifyPoolType` in `src/shared/pools.js`).
 
 [CODEMAP.md](CODEMAP.md) is the detailed index (feature → file → function, stylesheet map, normalized pool object schema). Read it before searching, and update it when you add files, filters, or architecture layers.
 
@@ -33,13 +33,13 @@ There is no build step, linter, or runtime dependency. All code is plain JavaScr
 
 `content.js` loads last and is guarded by `window.__METAGENT_INJECTED__` so a second injection does nothing.
 
-**Data flow:** `content.js` notices URL changes (patched `pushState`/`replaceState`, `popstate`, plus a 1s polling fallback, because these sites are SPAs) → `MetAgent.extractAddressesFromURL` → background `resolveAndFetchPools` + `enrichMeteoraPools` → `MetAgent.normalizePair` (fee/TVL, APR, price gap vs benchmark, trusted-quote check) → `MetAgent.state.cachedAllPools` → `MetAgent.getFilteredAndSortedPools` → `MetAgent.renderPoolsView` (`src/cards.js`). Scans are single-flight. Filters reset when the token changes. A 5s self-scheduling auto-poll refreshes the active token (backoff on errors, paused while collapsed or the tab is hidden); background.js caches pool responses for 4s and pauses a host after HTTP 429.
+**Data flow:** `content.js` notices URL changes (`window.navigation`, patched `pushState`/`replaceState`, `popstate`, plus a 400ms polling fallback, because these sites are SPAs) → `MetAgent.extractAddressesFromURL` → background `resolveAndFetchPools` + `enrichMeteoraPools` → `MetAgent.normalizePair` (fee/TVL, APR, live active-bin price gap vs weighted-median benchmark, trusted-quote check) → `MetAgent.state.cachedAllPools` → `MetAgent.getFilteredAndSortedPools` → `MetAgent.renderPoolsView` (`src/cards.js`). Scans are single-flight. Filters reset when the token changes. A 1.5s self-scheduling auto-poll refreshes the active token (backoff on errors, paused while collapsed or the tab is hidden); background.js deduplicates pool responses for 1.2s (plus a 60s SWR cache for instant token switching) and pauses a host after HTTP 429.
 
 **State & persistence:**
 - In-memory state lives in `src/state.js` (`MetAgent.state`, `defaultFilterState`, `defaultHotkeys`). The filter modal edits `draftFilterState` and copies it into `filterState` on Apply.
 - Extension storage keys start with `metagent_` (for example `metagent_pending_notifs` for the watchlist, `metagent_tg_*` for Telegram settings). Telegram settings are written to both `storage.sync` and `storage.local` (`src/notifications/storage.js`). The watchlist is in `storage.local` only.
 - In content scripts, every watchlist write goes through `MetAgent.updateWatchlist(mutate, callback)` (`src/notifications/storage.js`), which queues read-modify-writes. Don't `get`/`set` `metagent_pending_notifs` directly. The background check re-reads the list before removing alerted mints.
-- Widget position (`metagent_widget_pos`), recent tokens (`metagent_recent_tokens`), and the collapsed state (`metagent_widget_collapsed`, synced live across tabs) are in `storage.local`.
+- Widget position (`metagent_widget_pos`) and the collapsed state (`metagent_widget_collapsed`, synced live across tabs) are in `storage.local`.
 
 **Notifications:** a `pool_notifier` alarm runs every minute in `background.js` → `checkNotifications()` checks each pending watchlist token against the DLMM/DAMM v2 APIs and DexScreener, filtered by the token's chosen target (`DLMM`, `DAMM v2`, or both). It alerts through Telegram and/or the browser, then removes the alerted entries from `metagent_pending_notifs`.
 

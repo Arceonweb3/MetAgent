@@ -24,7 +24,6 @@ const defaultHotkeys = {
   toggleWidget: { id: "toggleWidget", code: "KeyM", keyChar: "M", alt: true, ctrl: false, shift: false, label: "Alt + M", name: "Toggle Widget", desc: "Expand or collapse the MetAgent window" },
   toggleFilter: { id: "toggleFilter", code: "KeyF", keyChar: "F", alt: true, ctrl: false, shift: false, label: "Alt + F", name: "Open Filters", desc: "Configure pool filters and sort rules" },
   refreshPools: { id: "refreshPools", code: "KeyR", keyChar: "R", alt: true, ctrl: false, shift: false, label: "Alt + R", name: "Refresh Pools", desc: "Fetch live pool metrics from Meteora" },
-  toggleRecents: { id: "toggleRecents", code: "KeyH", keyChar: "H", alt: true, ctrl: false, shift: false, label: "Alt + H", name: "Recent History", desc: "Open the quick-access recent tokens drawer" },
   copyTopPool:  { id: "copyTopPool", code: "KeyC", keyChar: "C", alt: true, ctrl: false, shift: false, label: "Alt + C", name: "Copy Top Pool CA", desc: "Copy the address of the #1 ranked Meteora pool" },
   openTop1Pool: { id: "openTop1Pool", code: "Digit1", keyChar: "1", alt: true, ctrl: false, shift: false, label: "Alt + 1", name: "Open #1 Pool", desc: "Open the #1 pool on Meteora" },
   openTop2Pool: { id: "openTop2Pool", code: "Digit2", keyChar: "2", alt: true, ctrl: false, shift: false, label: "Alt + 2", name: "Open #2 Pool", desc: "Open the #2 pool on Meteora" },
@@ -33,6 +32,14 @@ const defaultHotkeys = {
 };
 
 MetAgent.defaultHotkeys = defaultHotkeys;
+
+MetAgent.cloneFilterState = function(fs = defaultFilterState) {
+  return {
+    ...fs,
+    binSteps: [...(fs.binSteps || ["all"])],
+    baseFees: [...(fs.baseFees || ["all"])],
+  };
+};
 
 MetAgent.state = {
   currentMint: null,
@@ -51,7 +58,6 @@ MetAgent.state = {
   notificationsOverlayEl: null,
   isCollapsed: false,
   isFilterMenuOpen: false,
-  isRecentsOpen: false,
   isSettingsOpen: false,
   isNotificationsOpen: false,
   isRecordingHotkey: null,
@@ -61,12 +67,8 @@ MetAgent.state = {
   autoPollTimer: null,
   pollFailures: 0,       // consecutive failed auto-polls (drives the backoff)
   notifyDraft: null,     // { mint, type }: alert type picked in the notify card but not saved yet
-  filterState: { ...defaultFilterState },
-  draftFilterState: {
-    ...defaultFilterState,
-    binSteps: [...defaultFilterState.binSteps],
-    baseFees: [...defaultFilterState.baseFees],
-  },
+  filterState: MetAgent.cloneFilterState(defaultFilterState),
+  draftFilterState: MetAgent.cloneFilterState(defaultFilterState),
   hotkeys: JSON.parse(JSON.stringify(defaultHotkeys)),
   draftHotkeys: JSON.parse(JSON.stringify(defaultHotkeys)),
 };
@@ -87,17 +89,17 @@ MetAgent.isFilterActive = function() {
   );
 };
 
-MetAgent.resetFilterState = function() {
-  MetAgent.state.filterState = { ...defaultFilterState };
-  MetAgent.state.draftFilterState = {
-    ...defaultFilterState,
-    binSteps: [...defaultFilterState.binSteps],
-    baseFees: [...defaultFilterState.baseFees],
-  };
+MetAgent.syncFilterDot = function() {
   const filterDot = document.getElementById("metagent-filter-dot");
   if (filterDot) {
-    filterDot.style.display = "none";
+    filterDot.style.display = MetAgent.isFilterActive() ? "block" : "none";
   }
+};
+
+MetAgent.resetFilterState = function() {
+  MetAgent.state.filterState = MetAgent.cloneFilterState(defaultFilterState);
+  MetAgent.state.draftFilterState = MetAgent.cloneFilterState(defaultFilterState);
+  MetAgent.syncFilterDot();
   if (typeof MetAgent.updateFilterModalUI === "function" && document.getElementById("metagent-modal-overlay")) {
     MetAgent.updateFilterModalUI();
   }

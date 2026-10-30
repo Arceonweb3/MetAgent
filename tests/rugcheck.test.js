@@ -246,3 +246,23 @@ test("isRugGateBlocking enforces Option B pool-hiding gate until dismissed per m
   assert.equal(M.isRugGateBlocking(), false);
 });
 
+test("parseMintAccountRpc rejects non-mint Solana accounts (system wallets and token accounts)", () => {
+  const wallet = M.parseMintAccountRpc({
+    owner: "11111111111111111111111111111111",
+    data: ["", "base64"],
+  });
+  assert.equal(wallet.exists, false);
+
+  const tokenAccount = M.parseMintAccountRpc({
+    owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    data: {
+      parsed: {
+        type: "account",
+        info: { mint: "So11111111111111111111111111111111111111112" },
+      },
+    },
+  });
+  assert.equal(tokenAccount.exists, false);
+});
+
+
