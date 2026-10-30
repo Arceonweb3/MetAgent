@@ -201,6 +201,10 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
   if ((fee24hPct == null || isNaN(fee24hPct)) && tvl >= 1.0 && fee24hUsd > 0) {
     fee24hPct = (fee24hUsd / tvl) * 100;
   }
+  // Depleted / empty pools (TVL < $1.00 USD): fee/TVL yield is economically meaningless or blown up to millions %
+  if (tvl < 1.0) {
+    fee24hPct = null;
+  }
 
   // Annualized APR: (24h fee rate * 365)
   const aprAnnual = fee24hPct != null ? fee24hPct * 365 : null;
@@ -285,8 +289,11 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
 MetAgent.normalizePoolsPayload = function(res) {
   if (!res) return null;
   const { tokenMint, allPairs } = res;
-  const tokenSymbol = res.tokenSymbol || allPairs?.[0]?.baseToken?.symbol || null;
-  const tokenName = res.tokenName || allPairs?.[0]?.baseToken?.name || null;
+  const mintLower = (tokenMint || "").toLowerCase();
+  const matchedBase = allPairs?.find((p) => p.baseToken?.address?.toLowerCase() === mintLower);
+  const matchedQuote = allPairs?.find((p) => p.quoteToken?.address?.toLowerCase() === mintLower);
+  const tokenSymbol = res.tokenSymbol || matchedBase?.baseToken?.symbol || matchedQuote?.quoteToken?.symbol || allPairs?.[0]?.baseToken?.symbol || null;
+  const tokenName = res.tokenName || matchedBase?.baseToken?.name || matchedQuote?.quoteToken?.name || allPairs?.[0]?.baseToken?.name || null;
   const benchmarkPrice = res.benchmarkPrice || null;
   const marketCap = res.marketCap || null;
   const partial = !!res.partial;

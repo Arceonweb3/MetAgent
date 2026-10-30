@@ -1,5 +1,15 @@
 # Release Notes
 
+## [v1.3.1] - 2026-10-30
+
+### 🚀 Custom Pairs & Market Depth Fixes
+- **PumpSwap & Custom Pair Inclusion**: Fixed an issue where non-SOL pairs (such as PumpSwap pairs paired against custom tokens like `NIO`) were categorized as untrusted and excluded from market benchmarks. MetAgent now evaluates all liquid pairs (including PumpSwap and custom Pump.fun pairs) weighted by depth ($\sqrt{\text{TVL} \times \text{Vol}}$) so Meteora pools accurately reflect discounts or dislocations vs. primary trading markets.
+- **Inverted Quote-Side Pricing**: Added inverted pricing calculation ($\text{priceUsd} / \text{priceNative}$) for custom pairs where the watched token is on the quote side (`OTHER / TOKEN`), plus dynamic SOL price conversion when `priceUsd` is not yet indexed on new pools.
+- **DEX Pair Mint Resolution**: Fixed target mint extraction from DEX pair URLs so pairs quoted against `USDC`, `USDT`, or other majors on the base side correctly resolve the underlying token mint rather than the quote token.
+- **Continuous 0-Pool Auto-Discovery**: Auto-polling now remains active on token pages with zero pools (at a gentle 3s cadence) so newly launched DLMM or DAMM v2 pools appear live without a manual page refresh.
+- **Drained Pool Yield Bug**: Normalized depleted/drained pools (TVL < $1.00 USD) to `tvl = 0` and `fee24hPct = null`, preventing absurd percentage yields (e.g. 178,000,000%) or stale cached TVL displays.
+- **Removed Redundant Manual Refresh Hotkey**: Fully transitioned to automated 1.5s live polling.
+
 ## [v1.3.0] - 2026-10-30
 
 ### 🚀 New Features

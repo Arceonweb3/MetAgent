@@ -258,7 +258,7 @@ function meteoraDataFromDatapi(info, verifiedType, tokenMint = null) {
   return {
     fee24h: num(info.fees?.["24h"]),
     feeTvlRatio24h: num(info.fee_tvl_ratio?.["24h"]),
-    tvl: rawTvl != null && rawTvl >= 0.001 ? rawTvl : (rawTvl === 0 ? 0 : null),
+    tvl: rawTvl != null ? (rawTvl < 0.001 ? 0 : rawTvl) : null,
     baseFeePct: num(info.pool_config?.base_fee_pct),
     binStep: info.pool_config?.bin_step ?? info.bin_step ?? null,
     apr: num(info.apr),
@@ -361,6 +361,9 @@ async function enrichMeteoraPools(pairs, tokenMint = null) {
       if (info && verifiedType) {
         const exact = meteoraDataFromDatapi(info, verifiedType, tokenMint);
         p._meteoraData = exact;
+        if (exact.tvl != null) {
+          p.liquidity = { ...(p.liquidity || {}), usd: exact.tvl };
+        }
         if (poolDetailCache.size > 120) {
           poolDetailCache.delete(poolDetailCache.keys().next().value);
         }
@@ -381,9 +384,19 @@ const pairToMint = new Map();
 function extractTargetMintFromPairData(pairData) {
   const pair = pairData?.pair || (pairData?.pairs && pairData.pairs[0]) || null;
   if (!pair) return { pair: null, mint: null };
-  const isBaseSol = pair.baseToken?.address === "So11111111111111111111111111111111111111112"
-    || pair.baseToken?.address === "11111111111111111111111111111111";
-  const targetToken = (isBaseSol && pair.quoteToken?.address) ? pair.quoteToken : pair.baseToken;
+  const baseAddr = (pair.baseToken?.address || "").toLowerCase();
+  const quoteAddr = (pair.quoteToken?.address || "").toLowerCase();
+  const isBaseQuote = M.TRUSTED_QUOTE_MINTS_LOWER
+    ? M.TRUSTED_QUOTE_MINTS_LOWER.has(baseAddr)
+    : (baseAddr === "so11111111111111111111111111111111111111112" || baseAddr === "11111111111111111111111111111111");
+  const isQuoteQuote = M.TRUSTED_QUOTE_MINTS_LOWER
+    ? M.TRUSTED_QUOTE_MINTS_LOWER.has(quoteAddr)
+    : false;
+
+  // If baseToken is a standard quote asset (SOL, USDC, USDT) and quoteToken is not, target the quoteToken
+  const targetToken = (isBaseQuote && !isQuoteQuote && pair.quoteToken?.address)
+    ? pair.quoteToken
+    : pair.baseToken;
   const mint = M.isBase58Address(targetToken?.address) ? targetToken.address : null;
   return { pair, mint };
 }
@@ -493,7 +506,11 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown", onPhase1 = 
       const existing = allPairs.find((p) => p.pairAddress === mPool.address);
       if (existing) {
         if (M.isMeteoraDex(existing.dexId) && !M.isDammV1(existing)) {
-          existing._meteoraData = meteoraDataFromDatapi(mPool, poolType, tokenMint);
+          const exactData = meteoraDataFromDatapi(mPool, poolType, tokenMint);
+          existing._meteoraData = exactData;
+          if (exactData.tvl != null) {
+            existing.liquidity = { ...(existing.liquidity || {}), usd: exactData.tvl };
+          }
         }
         continue;
       }
@@ -530,9 +547,9 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown", onPhase1 = 
   addDirectPools(dlmmRes, true);
   addDirectPools(dammV2Res, false);
 
-  // Computes benchmark price & market cap across liquid trusted Solana pairs using a
-  // liquidity+volume weighted median (prevents graduated zero-TVL bonding curves or
-  // untrusted wash-traded spoof pairs from poisoning the benchmark with -100% gaps).
+  // Computes benchmark price & market cap across liquid Solana pairs using a
+  // liquidity+volume weighted median across all valid trading markets (including
+  // PumpSwap, pump.fun custom pairs, Raydium, and Meteora).
   const computeBenchmarkPriceAndMc = (pairsList) => {
     let bench = null;
     let mc = null;
@@ -540,28 +557,47 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown", onPhase1 = 
 
     const getTvl = (p) => Math.max(parseFloat(p?._meteoraData?.tvl) || 0, parseFloat(p?.liquidity?.usd) || 0);
 
+    // Derive SOL price in USD from any active SOL pair if available
+    let solPrice = null;
+    for (const p of pairsList) {
+      const q = (p?.quoteToken?.address || "").toLowerCase();
+      if (q === "so11111111111111111111111111111111111111112" || q === "11111111111111111111111111111111") {
+        const pusd = parseFloat(p.priceUsd);
+        const pnat = parseFloat(p.priceNative);
+        if (Number.isFinite(pusd) && pusd > 0 && Number.isFinite(pnat) && pnat > 0) {
+          solPrice = pusd / pnat;
+          break;
+        }
+      }
+    }
+
     const scored = [];
     for (const p of pairsList) {
-      const px = M.tokenUsdPrice(p, tokenMint);
-      if (px == null) continue;
+      const px = M.tokenUsdPrice(p, tokenMint, solPrice);
+      if (px == null || px <= 0) continue;
       const tvl = getTvl(p);
       const vol = Math.max(0, parseFloat(p?.volume?.h24) || 0);
-      const isDeadCurve = (p?.dexId || "").toLowerCase() === "pumpfun" && tvl < 50;
+      // Skip dead/graduated pumpfun bonding curves with no liquidity or activity
+      const isDeadCurve = (p?.dexId || "").toLowerCase() === "pumpfun" && tvl < 50 && vol < 100;
+      if (isDeadCurve) continue;
+
       scored.push({
         pair: p,
         price: px,
         tvl,
         vol,
-        trusted: M.isTrustedQuotePool(p, tokenMint) && !isDeadCurve,
         weight: Math.sqrt(Math.max(tvl, 1) * Math.max(vol, 100)),
       });
     }
 
     if (scored.length > 0) {
-      const tier1 = scored.filter((s) => s.trusted && s.tvl >= 500);
-      const tier2 = scored.filter((s) => s.trusted && s.tvl >= 50);
-      const tier3 = scored.filter((s) => s.tvl >= 50);
-      const poolSet = tier1.length > 0 ? tier1 : (tier2.length > 0 ? tier2 : (tier3.length > 0 ? tier3 : scored));
+      // Prioritize pools with meaningful economic depth (TVL >= $500 or 24h Vol >= $1,000),
+      // falling back to active pools (TVL >= $50 or 24h Vol >= $100), then all scored pools.
+      // This includes all valid trading markets (PumpSwap, pump.fun custom pairs, Raydium, Meteora)
+      // and lets actual liquidity and volume establish the true token benchmark price.
+      const tier1 = scored.filter((s) => s.tvl >= 500 || s.vol >= 1000);
+      const tier2 = scored.filter((s) => s.tvl >= 50 || s.vol >= 100);
+      const poolSet = tier1.length > 0 ? tier1 : (tier2.length > 0 ? tier2 : scored);
 
       poolSet.sort((a, b) => b.weight - a.weight);
       const top = poolSet.slice(0, 5);

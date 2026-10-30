@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { loadMetAgent, CORE } = require("./load");
 
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const SOL = "So11111111111111111111111111111111111111112";
 const MINT = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr";
 const FAKE_USDC = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
 
@@ -176,6 +177,57 @@ test("tokenUsdPrice ignores zero prices and pairs where the token is the quote s
   assert.equal(M.normalizePair(pair({ priceUsd: "0" }), MINT, 1.0).priceWarning, "none");
 });
 
+test("tokenUsdPrice handles custom pairs and inverted quote-side pairs on PumpSwap/Pump.fun", () => {
+  const CUSTOM_QUOTE = "7SL2VnfYsChvog5oQY9Nmtqu1wceaMiQzWoqoLQpump";
+  // Custom pair where watched token is base (e.g. SMOOVE / NIO on PumpSwap)
+  const customBasePair = pair({
+    baseToken: { address: MINT, symbol: "SMOOVE" },
+    quoteToken: { address: CUSTOM_QUOTE, symbol: "NIO" },
+    priceUsd: "0.00007835"
+  });
+  assert.equal(M.tokenUsdPrice(customBasePair, MINT), 0.00007835);
+
+  // Inverted custom pair where watched token is quote (e.g. OTHER / SMOOVE on Pump.fun)
+  // 1 OTHER = $2.00 USD, 1 OTHER = 100 SMOOVE => 1 SMOOVE = $2.00 / 100 = $0.02 USD
+  const invertedPair = pair({
+    baseToken: { address: CUSTOM_QUOTE, symbol: "OTHER" },
+    quoteToken: { address: MINT, symbol: "SMOOVE" },
+    priceUsd: "2.00",
+    priceNative: "100.0"
+  });
+  assert.equal(M.tokenUsdPrice(invertedPair, MINT), 0.02);
+
+  // Inverted pair with missing/zero priceNative returns null safely
+  const invalidInverted = pair({
+    baseToken: { address: CUSTOM_QUOTE, symbol: "OTHER" },
+    quoteToken: { address: MINT, symbol: "SMOOVE" },
+    priceUsd: "2.00",
+    priceNative: "0"
+  });
+  assert.equal(M.tokenUsdPrice(invalidInverted, MINT), null);
+
+  // Dislocated Meteora pool compared against primary PumpSwap benchmark price (~50% price gap)
+  const meteoraPool = pair({
+    pairAddress: "59AJFCAqLEarzh7k6wpXLTE1KpwsQbAEs2NCtsrCAFQ1",
+    baseToken: { address: MINT, symbol: "SMOOVE" },
+    quoteToken: { address: SOL, symbol: "SOL" },
+    priceUsd: "0.00003992",
+    liquidity: { usd: 35.39 }
+  });
+  const normalized = M.normalizePair(meteoraPool, MINT, 0.00007835);
+  assert.equal(normalized.priceWarning, "severe");
+  assert.ok(normalized.priceGapPct < -45);
+
+  // Missing priceUsd with priceNative in SOL derived via solPriceUsd
+  const missingUsdPair = pair({
+    baseToken: { address: MINT, symbol: "SMOOVE" },
+    quoteToken: { address: SOL, symbol: "SOL" },
+    priceUsd: null,
+    priceNative: "0.0005"
+  });
+  assert.equal(M.tokenUsdPrice(missingUsdPair, MINT, 200), 0.10);
+});
+
 test("getFilteredAndSortedPools filters by type and sorts by the chosen metric", () => {
   const Mx = loadMetAgent(CORE);
   Mx.state.cachedAllPools = [
@@ -265,6 +317,23 @@ test("normalizePair prevents false -100% / +100% price gaps during heavy influx 
   );
   assert.equal(depleted.priceWarning, "severe");
   assert.equal(Math.round(depleted.priceGapPct), -76);
+
+  // 4. Depleted pool with residual microscopic dust (< 0.001) and stale DexScreener cache ($494.07)
+  const drainedPool = M.normalizePair(
+    pair({
+      liquidity: { usd: 494.07 },
+      _meteoraData: {
+        tvl: 0, // normalized from 0.000095068
+        fee24h: 169.32,
+        feeTvlRatio24h: 178113256.29,
+        baseFeePct: 1.0,
+      },
+    }),
+    MINT,
+    0.00021
+  );
+  assert.equal(drainedPool.tvl, 0, "TVL must be 0, not DexScreener stale $494.07");
+  assert.equal(drainedPool.fee24hPct, null, "Fee/TVL yield on drained pool must be null, not 178113256%");
 });
 
 test("normalizePoolsPayload computes safety rating even when 0 Meteora pools exist", () => {

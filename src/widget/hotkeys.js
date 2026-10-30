@@ -96,15 +96,7 @@ MetAgent.setupGlobalHotkeys = function() {
       return;
     }
 
-    // 3. Live Refresh
-    if (MetAgent.eventMatchesHotkey(e, hk.refreshPools)) {
-      e.preventDefault();
-      e.stopPropagation();
-      MetAgent.refreshLive(false);
-      return;
-    }
-
-    // 4. Copy Top Pool Address
+    // 3. Copy Top Pool Address
     if (MetAgent.eventMatchesHotkey(e, hk.copyTopPool)) {
       e.preventDefault();
       e.stopPropagation();

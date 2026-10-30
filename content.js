@@ -219,7 +219,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   function canAutoPoll() {
     const s = MetAgent.state;
-    return !s.isCollapsed && !document.hidden && !!s.currentMint && s.cachedAllPools.length > 0;
+    return !s.isCollapsed && !document.hidden && !!s.currentMint;
   }
 
   // Self-scheduling poll: the next refresh is only scheduled after the previous one finished,
@@ -229,7 +229,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (!canAutoPoll()) return;
     const s = MetAgent.state;
     const gen = pollGeneration;
-    const wait = delay ?? Math.min(POLL_MAX_INTERVAL_MS, POLL_INTERVAL_MS * 2 ** s.pollFailures);
+    const baseInterval = s.cachedAllPools.length > 0 ? POLL_INTERVAL_MS : 3000;
+    const wait = delay ?? Math.min(POLL_MAX_INTERVAL_MS, baseInterval * 2 ** s.pollFailures);
 
     s.autoPollTimer = setTimeout(async () => {
       s.autoPollTimer = null;

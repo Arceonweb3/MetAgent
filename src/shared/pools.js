@@ -247,14 +247,49 @@ MetAgent.meteoraPoolUsdPrice = function(mPool, tokenMint) {
 
 // USD price of the watched token as quoted by a pair, or null when the pair can't tell us.
 // Prefers live Meteora active-bin USD price (`_meteoraData.poolUsdPrice`) when available;
-// otherwise uses DexScreener's `priceUsd` (only when the watched token is the base side).
-MetAgent.tokenUsdPrice = function(pair, tokenMint) {
+// otherwise uses DexScreener's `priceUsd` or derives it for inverted/custom pairs.
+MetAgent.tokenUsdPrice = function(pair, tokenMint, solPriceUsd = null) {
   const liveMeteoraPrice = parseFloat(pair?._meteoraData?.poolUsdPrice);
   if (Number.isFinite(liveMeteoraPrice) && liveMeteoraPrice > 0) {
     return liveMeteoraPrice;
   }
-  const baseAddr = pair?.baseToken?.address;
-  if (tokenMint && baseAddr && baseAddr.toLowerCase() !== String(tokenMint).toLowerCase()) return null;
-  const price = parseFloat(pair?.priceUsd);
-  return Number.isFinite(price) && price > 0 ? price : null;
+  const baseAddr = (pair?.baseToken?.address || "").toLowerCase();
+  const quoteAddr = (pair?.quoteToken?.address || "").toLowerCase();
+  const target = String(tokenMint || pair?._tokenMint || "").toLowerCase();
+
+  const priceUsd = parseFloat(pair?.priceUsd);
+  const priceNative = parseFloat(pair?.priceNative);
+
+  // Case 1: Watched token is baseToken (e.g. standard pairs or SMOOVE/NIO on PumpSwap)
+  if (!target || baseAddr === target) {
+    if (Number.isFinite(priceUsd) && priceUsd > 0) {
+      return priceUsd;
+    }
+    // If priceUsd is missing but priceNative is in a stable USD asset (USDC, USDT, etc.)
+    if (Number.isFinite(priceNative) && priceNative > 0) {
+      if (MetAgent.STABLE_USD_MINTS_LOWER && MetAgent.STABLE_USD_MINTS_LOWER.has(quoteAddr)) {
+        return priceNative;
+      }
+      // If priceNative is in SOL and solPriceUsd is available
+      if (
+        (quoteAddr === "so11111111111111111111111111111111111111112" || quoteAddr === "11111111111111111111111111111111") &&
+        Number.isFinite(solPriceUsd) && solPriceUsd > 0
+      ) {
+        return priceNative * solPriceUsd;
+      }
+    }
+    return null;
+  }
+
+  // Case 2: Watched token is quoteToken (e.g. custom pairs where another token is paired against ours)
+  // 1 baseToken = priceUsd USD
+  // 1 baseToken = priceNative watchedTokens
+  // => 1 watchedToken = priceUsd / priceNative USD
+  if (quoteAddr === target) {
+    if (Number.isFinite(priceUsd) && priceUsd > 0 && Number.isFinite(priceNative) && priceNative > 0) {
+      return priceUsd / priceNative;
+    }
+  }
+
+  return null;
 };

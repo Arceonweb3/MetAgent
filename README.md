@@ -21,10 +21,9 @@ A lightweight browser extension that automatically detects Solana token addresse
 - **Customizable Terminal Hotkeys**: High-speed shortcuts for power users:
   - `Alt + M`: Expand / Collapse widget
   - `Alt + F`: Toggle Filter & Sort modal
-  - `Alt + R`: Live refresh pool metrics
   - `Alt + C`: Quick-copy top pool contract address
 - **Interactive Settings & Shortcut Editor**: Click the keyboard hotkey button in the widget header to record any key combination with live conflict detection and 1-click reset to defaults.
-- **Live Refresh & 1.5s Auto-Polling**: Silent real-time updates every 1.5 seconds while the widget is open and the tab is visible (slower after errors), with manual hotkey instant refresh (`Alt + R`).
+- **Live Refresh & 1.5s Auto-Polling**: Silent real-time updates every 1.5 seconds while the widget is open and the tab is visible (slower after errors).
 - **Direct-to-Phone Telegram Alerts**: Instant push notifications sent straight to your Telegram bot with Markdown formatting, pool links, and 1-click setup verification.
 - **Dynamic Filter & Sort**: Filter pools by pool type (DLMM / DAMM v2), multi-select bin steps, fee tiers, minimum volume, and fee yield thresholds.
 - **Scam & Quote Token Guard**: Toggle **Verified Quotes Only** to restrict pools exclusively to authentic SOL, WSOL, USDC, USDT, and verified major assets, filtering out fake spoofed tokens and exotic pairs.
