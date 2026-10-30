@@ -50,3 +50,24 @@ test("getMissingPoolTypes decides which alert targets the widget offers", () => 
   assert.deepEqual(Array.from(M.getMissingPoolTypes([{ type: "DLMM" }])), ["damm"]);
   assert.deepEqual(Array.from(M.getMissingPoolTypes([{ type: "DLMM" }, { type: "DAMM v2" }])), []);
 });
+
+test("findAlertPool extracts binStep & baseFeePct and formatAlertPoolParams formats DLMM vs DAMM v2", () => {
+  const dlmm = {
+    ...datapiPool(DLMM_POOL),
+    pool_config: { bin_step: 80, base_fee_pct: 1.0 },
+  };
+  const damm = {
+    ...datapiPool(DAMM_POOL),
+    pool_config: { base_fee_pct: 0.25 },
+  };
+
+  const foundDlmm = M.findAlertPool({ mint: MINT, poolType: "dlmm" }, [dlmm], [], []);
+  assert.equal(foundDlmm.binStep, 80);
+  assert.equal(foundDlmm.baseFeePct, 1);
+  assert.equal(M.formatAlertPoolParams(foundDlmm), "Bin Step: 80 · Base Fee: 1%");
+
+  const foundDamm = M.findAlertPool({ mint: MINT, poolType: "damm" }, [], [damm], []);
+  assert.equal(foundDamm.binStep, null);
+  assert.equal(foundDamm.baseFeePct, 0.25);
+  assert.equal(M.formatAlertPoolParams(foundDamm), "Base Fee: 0.25%");
+});

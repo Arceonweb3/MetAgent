@@ -117,6 +117,10 @@ MetAgent.setupGlobalHotkeys = function() {
     if (MetAgent.eventMatchesHotkey(e, hk.copyTopPool)) {
       e.preventDefault();
       e.stopPropagation();
+      if (MetAgent.isRugGateBlocking?.()) {
+        MetAgent.flashStatusError("Blocked: High rug risk — click Show Pools Anyway first");
+        return;
+      }
       // The #1 pool as displayed (filtered + sorted), not the raw API order
       const topPool = MetAgent.getFilteredAndSortedPools()[0];
       if (topPool?.address) {
@@ -132,6 +136,10 @@ MetAgent.setupGlobalHotkeys = function() {
       if (MetAgent.eventMatchesHotkey(e, hkConfig)) {
         e.preventDefault();
         e.stopPropagation();
+        if (MetAgent.isRugGateBlocking?.()) {
+          MetAgent.flashStatusError("Blocked: High rug risk — click Show Pools Anyway first");
+          return true;
+        }
         const filtered = MetAgent.getFilteredAndSortedPools ? MetAgent.getFilteredAndSortedPools() : [];
         const pool = filtered[index];
         if (pool && pool.meteoraUrl) {

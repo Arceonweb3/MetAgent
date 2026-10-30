@@ -37,6 +37,6 @@ function fakeStorage(initial = {}) {
   };
 }
 
-const CORE = ["src/shared/pools.js", "src/config.js", "src/state.js", "src/formatters.js", "src/api.js"];
+const CORE = ["src/shared/pools.js", "src/shared/rugcheck.js", "src/config.js", "src/state.js", "src/formatters.js", "src/api.js"];
 
 module.exports = { loadMetAgent, fakeStorage, CORE };

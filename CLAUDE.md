@@ -29,7 +29,7 @@ There is no build step, linter, or runtime dependency. All code is plain JavaScr
 
 **Shared namespace, no modules:** every content file starts with `var MetAgent = window.MetAgent = window.MetAgent || {};` and attaches functions and state to it. Load order matters and is defined only in `manifest.json` → `content_scripts[0].js` / `.css`. The toolbar-click injection in `background.js` reads that list through `runtime.getManifest()`. Top-level `const`/`let` in content scripts share one global scope across files, so put shared values on `MetAgent`, not in top-level bindings.
 
-`src/shared/pools.js` is also loaded by the background (`importScripts` in Chrome, `background.scripts` in Firefox), so keep it free of DOM and `window`-only code.
+`src/shared/pools.js` and `src/shared/rugcheck.js` are also loaded by the background (`importScripts` in Chrome, `background.scripts` in Firefox), so keep them free of DOM and `window`-only code.
 
 `content.js` loads last and is guarded by `window.__METAGENT_INJECTED__` so a second injection does nothing.
 

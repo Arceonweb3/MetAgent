@@ -42,6 +42,9 @@ MetAgent.state = {
   cachedAllPools: [],
   cachedBenchmarkPrice: null,
   cachedMarketCap: null,
+  cachedRugCheck: null,
+  rugGateDismissedMint: null,
+  isRugDrawerOpen: false,
   widgetEl: null,
   modalOverlayEl: null,
   settingsOverlayEl: null,
@@ -98,5 +101,13 @@ MetAgent.resetFilterState = function() {
   if (typeof MetAgent.updateFilterModalUI === "function" && document.getElementById("metagent-modal-overlay")) {
     MetAgent.updateFilterModalUI();
   }
+};
+
+// True when Option B's high-risk warning screen is actively hiding pool cards for the current token
+MetAgent.isRugGateBlocking = function() {
+  const s = MetAgent.state;
+  if (!s.cachedRugCheck || s.cachedRugCheck.status !== "danger") return false;
+  const resolvedMint = s.currentTokenMint || s.cachedAllPools?.[0]?._tokenMint || s.currentMint;
+  return !resolvedMint || s.rugGateDismissedMint !== resolvedMint;
 };
 

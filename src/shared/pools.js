@@ -77,9 +77,22 @@ MetAgent.findAlertPool = function(notif, dlmmList, dammList, dexPairs) {
   const hasMint = (p) =>
     p?.token_x?.address?.toLowerCase() === mint || p?.token_y?.address?.toLowerCase() === mint;
 
+  const num = (v) => {
+    const n = parseFloat(v);
+    return v != null && Number.isFinite(n) ? n : null;
+  };
+
   const fromDatapi = (list, type) => {
     const match = (Array.isArray(list) ? list : []).find(hasMint);
-    return match ? { address: match.address, name: match.name, type, url: MetAgent.meteoraPoolUrl(type, match.address) } : null;
+    if (!match) return null;
+    return {
+      address: match.address,
+      name: match.name,
+      type,
+      binStep: type === "DLMM" ? num(match.pool_config?.bin_step ?? match.bin_step) : null,
+      baseFeePct: num(match.pool_config?.base_fee_pct),
+      url: MetAgent.meteoraPoolUrl(type, match.address),
+    };
   };
 
   let found = (wantDlmm && fromDatapi(dlmmList, "DLMM")) || (wantDamm && fromDatapi(dammList, "DAMM v2")) || null;
@@ -94,10 +107,26 @@ MetAgent.findAlertPool = function(notif, dlmmList, dammList, dexPairs) {
       address: p.pairAddress,
       name: `${p.baseToken?.symbol || "Token"} / ${p.quoteToken?.symbol || "SOL"}`,
       type,
+      binStep: isDlmm ? num(p._meteoraData?.binStep) : null,
+      baseFeePct: num(p._meteoraData?.baseFeePct),
       url: MetAgent.meteoraPoolUrl(type, p.pairAddress),
     };
   }
   return null;
+};
+
+// Formats bin step & base fee line for Telegram pool alerts (e.g. "Bin Step: 80 · Base Fee: 1%")
+MetAgent.formatAlertPoolParams = function(pool) {
+  if (!pool) return "";
+  const parts = [];
+  if (pool.type === "DLMM" && pool.binStep != null && Number.isFinite(Number(pool.binStep))) {
+    parts.push(`Bin Step: ${Math.round(Number(pool.binStep))}`);
+  }
+  if (pool.baseFeePct != null && Number.isFinite(Number(pool.baseFeePct))) {
+    const cleanFee = Number(Number(pool.baseFeePct).toFixed(4));
+    parts.push(`Base Fee: ${cleanFee}%`);
+  }
+  return parts.join(" · ");
 };
 
 // USD price of the watched token as quoted by a pair, or null when the pair can't tell us.

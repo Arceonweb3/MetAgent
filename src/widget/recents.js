@@ -130,6 +130,9 @@ MetAgent.loadTokenExplicitly = async function(mint) {
   s.cachedAllPools = [];
   s.cachedBenchmarkPrice = null;
   s.cachedMarketCap = null;
+  s.cachedRugCheck = null;
+  s.rugGateDismissedMint = null;
+  s.isRugDrawerOpen = false;
   s.pollFailures = 0;
   if (MetAgent.resetFilterState) MetAgent.resetFilterState();
 

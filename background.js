@@ -11,9 +11,23 @@
 // Cross-browser namespace
 const api = typeof browser !== "undefined" ? browser : (typeof chrome !== "undefined" ? chrome : null);
 
-// Shared pool helpers. Chrome's service worker imports them here; Firefox lists them in background.scripts.
-if (typeof importScripts === "function") importScripts("src/shared/pools.js");
+// Shared pool & anti-rug helpers. Chrome's service worker imports them here; Firefox lists them in background.scripts.
+if (typeof importScripts === "function") importScripts("src/shared/pools.js", "src/shared/rugcheck.js");
 const M = self.MetAgent;
+
+// Public Solana RPC rotation (PublicNode allows extension origins directly; mainnet-beta as fallback)
+const SOLANA_RPC_URLS = [
+  "https://solana-rpc.publicnode.com",
+  "https://api.mainnet-beta.solana.com",
+];
+
+// In-memory TTL caches so 5s live polling never spams RPC or OHLCV endpoints
+const MINT_SECURITY_TTL_MS = 5 * 60 * 1000;
+const MINT_SECURITY_ERR_TTL_MS = 30 * 1000;
+const mintSecurityCache = new Map(); // mint -> { data, expiresAt, promise }
+
+const CANDLE_CV_TTL_MS = 60 * 1000;
+const candleCvCache = new Map(); // poolAddr -> { cv, expiresAt, promise }
 
 // Hosts that answered HTTP 429 are skipped until this time (ms timestamp)
 const hostCooldownUntil = new Map();
@@ -49,6 +63,185 @@ async function fetchWithTimeout(url, ms = 8000, meta = null) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Fetches parsed on-chain mint security metadata (freezeAuthority, mintAuthority, Token-2022 transfer fee)
+ * via native Solana JSON-RPC `getAccountInfo` (`encoding: "jsonParsed"`), cached for 5 minutes.
+ */
+function fetchMintSecurityRpc(mint) {
+  if (!M.isBase58Address(mint)) {
+    return Promise.resolve({ exists: false, rpcFailed: false, freezeAuthority: null, mintAuthority: null, transferFeeBps: 0, transferFeePct: 0, isToken2022: false });
+  }
+  const now = Date.now();
+  for (const [k, v] of mintSecurityCache) {
+    if (v.expiresAt && now > v.expiresAt) mintSecurityCache.delete(k);
+  }
+  const hit = mintSecurityCache.get(mint);
+  if (hit) return hit.promise || Promise.resolve(hit.data);
+
+  const entry = { data: null, expiresAt: 0, promise: null };
+  entry.promise = (async () => {
+    const body = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "getAccountInfo",
+      params: [mint, { encoding: "jsonParsed" }],
+    });
+
+    for (const rpcUrl of SOLANA_RPC_URLS) {
+      const host = new URL(rpcUrl).host;
+      if ((hostCooldownUntil.get(host) || 0) > Date.now()) continue;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3200);
+      try {
+        const res = await fetch(rpcUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+          signal: controller.signal,
+        });
+        if (res.status === 429) {
+          hostCooldownUntil.set(host, Date.now() + 30000);
+          continue;
+        }
+        if (!res.ok) continue;
+        const json = await res.json();
+        if (json && json.result && "value" in json.result) {
+          const parsed = M.parseMintAccountRpc(json.result.value);
+          entry.data = { ...parsed, rpcFailed: false };
+          entry.expiresAt = Date.now() + MINT_SECURITY_TTL_MS;
+          entry.promise = null;
+          return entry.data;
+        }
+      } catch {
+        // Try next RPC endpoint
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    entry.data = {
+      exists: false,
+      rpcFailed: true,
+      freezeAuthority: null,
+      mintAuthority: null,
+      transferFeeBps: 0,
+      transferFeePct: 0,
+      isToken2022: false,
+    };
+    entry.expiresAt = Date.now() + MINT_SECURITY_ERR_TTL_MS;
+    entry.promise = null;
+    return entry.data;
+  })();
+
+  mintSecurityCache.set(mint, entry);
+  return entry.promise;
+}
+
+/**
+ * Fetches 4h of 5m OHLCV candles from Meteora Data API and computes volume CV (anti-wash-trading),
+ * cached for 60 seconds per pool.
+ */
+function fetchPoolCandleVolCv(poolAddr, isDlmm = true) {
+  if (!M.isBase58Address(poolAddr)) return Promise.resolve(null);
+  const now = Date.now();
+  for (const [k, v] of candleCvCache) {
+    if (v.expiresAt && now > v.expiresAt) candleCvCache.delete(k);
+  }
+  const hit = candleCvCache.get(poolAddr);
+  if (hit) return hit.promise || Promise.resolve(hit.cv);
+
+  const entry = { cv: null, expiresAt: 0, promise: null };
+  entry.promise = (async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const sub = isDlmm ? "dlmm" : "damm-v2";
+    const url = `https://${sub}.datapi.meteora.ag/pools/${encodeURIComponent(poolAddr)}/ohlcv?timeframe=5m&start_time=${nowSec - 14400}&end_time=${nowSec}`;
+    const data = await fetchWithTimeout(url, 3000);
+    const cv = M.computeCandleVolCv(data?.data);
+    entry.cv = cv;
+    entry.expiresAt = Date.now() + CANDLE_CV_TTL_MS;
+    entry.promise = null;
+    return cv;
+  })();
+
+  candleCvCache.set(poolAddr, entry);
+  return entry.promise;
+}
+
+/**
+ * Extracts token-level Stage 1 signals (holders, FDV, earliest pool timestamp, freeze hint,
+ * blacklist status, and primary pool for 5m OHLCV check) from Meteora Data API + DexScreener pairs.
+ */
+function extractDatapiRugSignals(tokenMint, dlmmList, dammList, allPairs) {
+  const mintLower = String(tokenMint || "").toLowerCase();
+  let holders = null;
+  let fdvUsd = null;
+  let freezeAuthorityDisabledHint = null;
+  let earliestCreatedMs = null;
+  let bestPoolAddr = null;
+  let bestPoolIsDlmm = true;
+  let bestPoolVol = -1;
+  let matchedCount = 0;
+  let blacklistedCount = 0;
+
+  const inspectList = (list, isDlmm) => {
+    if (!Array.isArray(list)) return;
+    for (const p of list) {
+      const matchX = p?.token_x?.address?.toLowerCase() === mintLower;
+      const matchY = p?.token_y?.address?.toLowerCase() === mintLower;
+      if (!matchX && !matchY) continue;
+      matchedCount++;
+      if (p.is_blacklisted === true) blacklistedCount++;
+
+      const tok = matchX ? p.token_x : p.token_y;
+      if (tok) {
+        const h = Number(tok.holders);
+        if (Number.isFinite(h) && h >= 0 && (holders == null || h > holders)) holders = h;
+        const mc = Number(tok.market_cap);
+        if (Number.isFinite(mc) && mc > 0 && (fdvUsd == null || mc > fdvUsd)) fdvUsd = mc;
+        if (typeof tok.freeze_authority_disabled === "boolean") {
+          if (tok.freeze_authority_disabled === false) freezeAuthorityDisabledHint = false;
+          else if (freezeAuthorityDisabledHint == null) freezeAuthorityDisabledHint = true;
+        }
+      }
+
+      const createdMs = M.normalizeEpochMs(p.created_at);
+      if (createdMs != null && (earliestCreatedMs == null || createdMs < earliestCreatedMs)) {
+        earliestCreatedMs = createdMs;
+      }
+
+      const vol24h = Number(p.volume?.["24h"]) || 0;
+      if (M.isBase58Address(p.address) && vol24h > bestPoolVol) {
+        bestPoolVol = vol24h;
+        bestPoolAddr = p.address;
+        bestPoolIsDlmm = isDlmm;
+      }
+    }
+  };
+
+  inspectList(dlmmList, true);
+  inspectList(dammList, false);
+
+  if (Array.isArray(allPairs)) {
+    for (const p of allPairs) {
+      const createdMs = M.normalizeEpochMs(p?.pairCreatedAt);
+      if (createdMs != null && (earliestCreatedMs == null || createdMs < earliestCreatedMs)) {
+        earliestCreatedMs = createdMs;
+      }
+    }
+  }
+
+  return {
+    holders,
+    fdvUsd,
+    createdAtMs: earliestCreatedMs,
+    freezeAuthorityDisabledHint,
+    isBlacklistedPool: matchedCount > 0 && blacklistedCount === matchedCount,
+    bestPoolAddr,
+    bestPoolIsDlmm,
+  };
 }
 
 // Convert a Meteora datapi pool object to the _meteoraData shape used by normalizePair
@@ -269,14 +462,15 @@ async function resolveAndFetchPools(addr) {
     }
   }
 
-  // Enrich Meteora pairs with Meteora Data API metrics (Fee/24h, Base Fee %, Bin Step, APR)
-  if (allPairs.length > 0) {
-    try {
-      await enrichMeteoraPools(allPairs);
-    } catch (e) {
-      console.warn("[MetAgent Background] Error enriching Meteora pools:", e.message);
-    }
-  }
+  // Enrich Meteora pairs + fetch on-chain mint security & 5m OHLCV wash-trade CV in parallel
+  const datapiSignals = extractDatapiRugSignals(tokenMint, dlmmRes?.data, dammV2Res?.data, allPairs);
+  const [, mintMeta, volCv5m] = await Promise.all([
+    allPairs.length > 0
+      ? enrichMeteoraPools(allPairs).catch((e) => console.warn("[MetAgent Background] Error enriching Meteora pools:", e.message))
+      : Promise.resolve(),
+    M.isBase58Address(tokenMint) ? fetchMintSecurityRpc(tokenMint) : Promise.resolve(null),
+    datapiSignals.bestPoolAddr ? fetchPoolCandleVolCv(datapiSignals.bestPoolAddr, datapiSignals.bestPoolIsDlmm) : Promise.resolve(null),
+  ]);
 
   // Extract token symbol and name from pairs if available
   let tokenSymbol = null;
@@ -306,7 +500,17 @@ async function resolveAndFetchPools(addr) {
     return true;
   });
 
-  return { tokenMint, tokenSymbol, tokenName, allPairs, benchmarkPrice, marketCap, partial: meta.failed };
+  const rugTelemetry = {
+    mintMeta,
+    holders: datapiSignals.holders,
+    fdvUsd: datapiSignals.fdvUsd ?? marketCap,
+    createdAtMs: datapiSignals.createdAtMs,
+    freezeAuthorityDisabledHint: datapiSignals.freezeAuthorityDisabledHint,
+    isBlacklistedPool: datapiSignals.isBlacklistedPool,
+    volCv5m,
+  };
+
+  return { tokenMint, tokenSymbol, tokenName, allPairs, benchmarkPrice, marketCap, rugTelemetry, partial: meta.failed };
 }
 
 // Short-lived cache so several tabs (and the notification check) polling the same token share one request
@@ -345,15 +549,23 @@ function broadcastToTabs(msg) {
   }).catch(() => {});
 }
 
-// Sends a legacy-Markdown Telegram message. Resolves to Telegram's JSON reply ({ ok, description }).
-async function sendTelegram(token, chatId, text) {
+// Sends a legacy-Markdown Telegram message with optional InlineKeyboardMarkup.
+// Resolves to Telegram's JSON reply ({ ok, description }).
+async function sendTelegram(token, chatId, text, replyMarkup = null) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
+    const payload = {
+      chat_id: chatId,
+      text,
+      parse_mode: "Markdown",
+      disable_web_page_preview: true,
+    };
+    if (replyMarkup) payload.reply_markup = replyMarkup;
     const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "Markdown", disable_web_page_preview: true }),
+      body: JSON.stringify(payload),
       signal: controller.signal
     });
     return await res.json();
@@ -409,7 +621,10 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       api.storage.local?.set(creds);
 
       const tgMsg = `✅ *MetAgent test alert*\nTelegram alerts are working. You'll get a message here when a watched token gets a Meteora pool.`;
-      sendTelegram(tgToken, tgChat, tgMsg)
+      const testReplyMarkup = {
+        inline_keyboard: [[{ text: "Trade on Meteora", url: "https://app.meteora.ag" }]],
+      };
+      sendTelegram(tgToken, tgChat, tgMsg, testReplyMarkup)
         .then((data) => {
           broadcastToTabs(data.ok
             ? { action: "metagent_tg_success" }
@@ -511,21 +726,91 @@ async function runNotificationCheck() {
       let foundPool = M.findAlertPool(notif, dlmmRes?.data, dammV2Res?.data, []);
 
       // 2. Fallback to DexScreener if Meteora Data API was slow to index
+      let fallbackPairs = [];
       if (!foundPool) {
         const res = await getPoolsCached(mint);
-        foundPool = M.findAlertPool(notif, [], [], res.allPairs);
+        fallbackPairs = res.allPairs || [];
+        foundPool = M.findAlertPool(notif, [], [], fallbackPairs);
       }
 
       if (foundPool) {
         if (hasTg) {
+          const mintLower = mint.toLowerCase();
+          const datapiSignals = extractDatapiRugSignals(mint, dlmmRes?.data, dammV2Res?.data, fallbackPairs);
+          const isDlmmPool = foundPool.type === "DLMM";
+          const needsPoolDetail = M.isBase58Address(foundPool.address) && (foundPool.baseFeePct == null || (isDlmmPool && foundPool.binStep == null));
+          const detailSub = isDlmmPool ? "dlmm" : "damm-v2";
+
+          const [mintMeta, volCv5m, poolDetail] = await Promise.all([
+            fetchMintSecurityRpc(mint),
+            M.isBase58Address(foundPool.address) ? fetchPoolCandleVolCv(foundPool.address, isDlmmPool) : Promise.resolve(null),
+            needsPoolDetail ? fetchWithTimeout(`https://${detailSub}.datapi.meteora.ag/pools/${encodeURIComponent(foundPool.address)}`, 2800) : Promise.resolve(null),
+          ]);
+
+          if (poolDetail) {
+            if (isDlmmPool && foundPool.binStep == null) {
+              const bs = parseFloat(poolDetail.pool_config?.bin_step ?? poolDetail.bin_step);
+              if (Number.isFinite(bs)) foundPool.binStep = bs;
+            }
+            if (foundPool.baseFeePct == null) {
+              const bf = parseFloat(poolDetail.pool_config?.base_fee_pct);
+              if (Number.isFinite(bf)) foundPool.baseFeePct = bf;
+            }
+          }
+
+          // Check whether any discovered pool pairs against a trusted quote token
+          let hasTrustedQuote = null;
+          const checkDatapiTrusted = (list) => (Array.isArray(list) ? list : []).some((p) => {
+            const x = p?.token_x?.address?.toLowerCase();
+            const y = p?.token_y?.address?.toLowerCase();
+            if (x !== mintLower && y !== mintLower) return false;
+            const quote = x === mintLower ? y : x;
+            return !!quote && M.RUG_TRUSTED_QUOTE_MINTS_LOWER.has(quote);
+          });
+          const checkPairsTrusted = (pairs) => (Array.isArray(pairs) ? pairs : []).some((p) => {
+            const b = p?.baseToken?.address?.toLowerCase();
+            const q = p?.quoteToken?.address?.toLowerCase();
+            if (b !== mintLower && q !== mintLower) return false;
+            const quote = b === mintLower ? q : b;
+            return !!quote && M.RUG_TRUSTED_QUOTE_MINTS_LOWER.has(quote);
+          });
+          if ((dlmmRes?.data?.length || 0) + (dammV2Res?.data?.length || 0) + fallbackPairs.length > 0) {
+            hasTrustedQuote = checkDatapiTrusted(dlmmRes?.data) || checkDatapiTrusted(dammV2Res?.data) || checkPairsTrusted(fallbackPairs);
+          }
+
+          const rug = M.evaluateTokenRugRisk({
+            mint,
+            mintMeta,
+            holders: datapiSignals.holders,
+            fdvUsd: datapiSignals.fdvUsd,
+            createdAtMs: datapiSignals.createdAtMs,
+            freezeAuthorityDisabledHint: datapiSignals.freezeAuthorityDisabledHint,
+            isBlacklistedPool: datapiSignals.isBlacklistedPool,
+            volCv5m,
+            hasTrustedQuote,
+          });
+
+          let rugLine = "🛡️ Rug Check: Safe";
+          if (rug.status === "danger") {
+            rugLine = `🚨 HIGH RISK: ${escapeTgMarkdown(rug.hardFlags.map((f) => f.short).join(" · "))}`;
+          } else if (rug.status === "caution") {
+            rugLine = `⚠️ Caution: ${escapeTgMarkdown(rug.cautionFlags.map((f) => f.short).join(" · "))}`;
+          }
+
           // Not bold: legacy Markdown ignores escapes inside *…*, so token-chosen text stays outside entities
           const symbol = notif.symbol ? `$${escapeTgMarkdown(String(notif.symbol).toUpperCase())} · ` : "";
-          const msg = [
+          const paramsTxt = M.formatAlertPoolParams(foundPool);
+          const msgLines = [
             `🚨 ${symbol}new ${foundPool.type} pool · ${escapeTgMarkdown(foundPool.name || "Meteora Pool")}`,
-            `\`${mint}\``,
-            `[Trade on Meteora ↗](${foundPool.url})`
-          ].join("\n");
-          sendTelegram(metagent_tg_token, metagent_tg_chat_id, msg)
+          ];
+          if (paramsTxt) msgLines.push(`⚙️ ${escapeTgMarkdown(paramsTxt)}`);
+          msgLines.push(rugLine);
+          msgLines.push(`\`${mint}\``);
+          const msg = msgLines.join("\n");
+          const replyMarkup = {
+            inline_keyboard: [[{ text: "Trade on Meteora", url: foundPool.url }]],
+          };
+          sendTelegram(metagent_tg_token, metagent_tg_chat_id, msg, replyMarkup)
             .then((data) => {
               if (!data.ok) broadcastToTabs({ action: "metagent_tg_error", error: data.description || "Unknown Telegram Error" });
             })

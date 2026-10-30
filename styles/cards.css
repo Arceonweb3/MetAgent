@@ -12,9 +12,11 @@
   position: relative !important;
   z-index: 15 !important;
   display: flex !important;
+  flex-wrap: nowrap !important;
   align-items: center !important;
   justify-content: space-between !important;
-  padding: 4px 8px !important;
+  gap: 4px !important;
+  padding: 4px 6px !important;
   margin: 0 !important;
   background: rgba(139, 92, 246, 0.04) !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
@@ -23,15 +25,44 @@
 }
 
 #metagent-widget .metagent-token-addr {
-  font-size: 8.5px !important;
+  font-size: 8px !important;
   font-family: "SF Mono", "Fira Code", monospace !important;
   color: #B4B1C7 !important;
   display: inline-flex !important;
+  flex-wrap: nowrap !important;
   align-items: center !important;
-  gap: 4px !important;
+  gap: 3px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  line-height: 1.2 !important;
   cursor: pointer !important;
   transition: color 0.15s ease !important;
   user-select: none !important;
+}
+
+#metagent-widget .metagent-token-addr-label {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+}
+
+#metagent-widget .metagent-token-addr-label strong {
+  display: inline-block !important;
+  max-width: 58px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  color: #F1EFF8 !important;
+  font-weight: 700 !important;
+}
+
+#metagent-widget .metagent-token-copy-icon {
+  flex-shrink: 0 !important;
 }
 
 #metagent-widget .metagent-token-addr:hover {
@@ -40,15 +71,21 @@
 
 #metagent-widget .metagent-token-bar-right {
   display: flex !important;
+  flex-wrap: nowrap !important;
   align-items: center !important;
-  gap: 5px !important;
+  gap: 3.5px !important;
+  flex-shrink: 0 !important;
 }
 
 #metagent-widget .metagent-market-ref {
-  font-size: 7.5px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  font-size: 7px !important;
+  line-height: 1.2 !important;
   color: #8E8BA4 !important;
   background: rgba(255, 255, 255, 0.04) !important;
-  padding: 1px 4.5px !important;
+  padding: 1.5px 4px !important;
   border-radius: 3px !important;
   border: 1px solid rgba(255, 255, 255, 0.06) !important;
   white-space: nowrap !important;
@@ -59,12 +96,15 @@
 }
 
 #metagent-widget .metagent-pool-count {
-  font-size: 7.5px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  font-size: 7px !important;
+  line-height: 1.2 !important;
   font-weight: 700 !important;
-  letter-spacing: 0.25px !important;
+  letter-spacing: 0.2px !important;
   text-transform: uppercase !important;
   color: #94A3B8 !important;
-  padding: 1px 4.5px !important;
+  padding: 1.5px 4px !important;
   background: rgba(255, 255, 255, 0.05) !important;
   border-radius: 3px !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -433,13 +473,51 @@
 }
 
 #metagent-widget .metagent-tile-warning-severe {
-  background: rgba(239, 68, 68, 0.14) !important;
-  border-color: rgba(239, 68, 68, 0.6) !important;
+  background: linear-gradient(145deg, rgba(244, 63, 94, 0.28) 0%, rgba(225, 29, 72, 0.14) 100%) !important;
+  border-color: rgba(251, 113, 133, 0.85) !important;
+  box-shadow:
+    0 0 10px rgba(244, 63, 94, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+#metagent-widget .metagent-tile-warning-severe:hover {
+  background: linear-gradient(145deg, rgba(244, 63, 94, 0.36) 0%, rgba(225, 29, 72, 0.2) 100%) !important;
+  border-color: #FDA4AF !important;
+  box-shadow:
+    0 0 12px rgba(244, 63, 94, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+#metagent-widget .metagent-tile-warning-severe .metagent-tile-lbl {
+  color: #FDA4AF !important;
 }
 
 #metagent-widget .metagent-tile-warning-mild {
-  background: rgba(245, 158, 11, 0.08) !important;
-  border-color: rgba(245, 158, 11, 0.3) !important;
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.22) 0%, rgba(217, 119, 6, 0.1) 100%) !important;
+  border-color: rgba(251, 191, 36, 0.72) !important;
+  box-shadow:
+    0 0 8px rgba(245, 158, 11, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+#metagent-widget .metagent-tile-warning-mild:hover {
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.3) 0%, rgba(217, 119, 6, 0.16) 100%) !important;
+  border-color: #FCD34D !important;
+}
+
+#metagent-widget .metagent-tile-warning-mild .metagent-tile-lbl {
+  color: #FDE68A !important;
+}
+
+#metagent-widget .metagent-tile-lbl-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 2px !important;
+}
+
+#metagent-widget .metagent-tile-warn-icon {
+  flex-shrink: 0 !important;
 }
 
 #metagent-widget .metagent-tile-lbl {
@@ -490,12 +568,14 @@
 }
 
 #metagent-widget .metagent-gap-severe-text {
-  color: #F87171 !important;
+  color: #FFE4E6 !important;
   font-weight: 800 !important;
+  text-shadow: 0 0 8px rgba(244, 63, 94, 0.45) !important;
 }
 
 #metagent-widget .metagent-gap-mild-text {
-  color: #FBBF24 !important;
+  color: #FDE047 !important;
+  font-weight: 800 !important;
 }
 
 /* ── Empty & Error States ────────────────────────────────────── */
@@ -583,11 +663,11 @@
 /* One-row variant below the pool cards (token has pools, but not of every type) */
 #metagent-widget .metagent-notify-card-compact {
   flex-direction: row !important;
-  flex-wrap: wrap !important;
+  flex-wrap: nowrap !important;
   justify-content: space-between !important;
-  gap: 5px !important;
+  gap: 6px !important;
   margin-top: 4px !important;
-  padding: 5px 6px !important;
+  padding: 5px 7px !important;
   border-style: dashed !important;
   flex-shrink: 0 !important;
 }
@@ -600,11 +680,7 @@
   width: auto !important;
   padding: 4px 9px !important;
   font-size: 9px !important;
-}
-
-#metagent-widget .metagent-notify-card-compact .metagent-remove-notif-link {
-  width: 100% !important;
-  text-align: right !important;
+  white-space: nowrap !important;
 }
 
 #metagent-widget .metagent-notify-choice-row {
@@ -685,19 +761,272 @@
   box-sizing: border-box !important;
 }
 
-#metagent-widget .metagent-remove-notif-link {
-  background: transparent !important;
-  border: none !important;
-  color: #71717A !important;
-  font-size: 8.5px !important;
-  cursor: pointer !important;
-  padding: 1px 4px !important;
-  border-radius: 3px !important;
-  transition: all 0.15s ease !important;
-  text-decoration: underline !important;
-  text-underline-offset: 2px !important;
+#metagent-widget .metagent-notify-btn.is-scheduled {
+  background: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(16, 185, 129, 0.42) !important;
+  color: #34D399 !important;
 }
 
-#metagent-widget .metagent-remove-notif-link:hover {
-  color: #EF4444 !important;
+#metagent-widget .metagent-notify-btn.is-scheduled:hover {
+  background: rgba(244, 63, 94, 0.16) !important;
+  border-color: rgba(244, 63, 94, 0.45) !important;
+  color: #FDA4AF !important;
+}
+
+/* ── Anti-Rug Safety Pill, Breakdown Drawer & Protective Gate ─── */
+
+#metagent-widget .metagent-rug-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+  padding: 1.5px 4.5px !important;
+  border-radius: 3px !important;
+  font-size: 6.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.2px !important;
+  text-transform: uppercase !important;
+  line-height: 1.2 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  transition: filter 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
+  user-select: none !important;
+}
+
+#metagent-widget .metagent-rug-pill:hover {
+  filter: brightness(1.15) !important;
+}
+
+#metagent-widget .metagent-rug-safe {
+  color: #34D399 !important;
+  background: rgba(16, 185, 129, 0.12) !important;
+  border: 1px solid rgba(16, 185, 129, 0.32) !important;
+}
+
+#metagent-widget .metagent-rug-caution {
+  color: #FCD34D !important;
+  background: rgba(245, 158, 11, 0.14) !important;
+  border: 1px solid rgba(245, 158, 11, 0.36) !important;
+}
+
+#metagent-widget .metagent-rug-danger {
+  color: #FDA4AF !important;
+  background: rgba(244, 63, 94, 0.18) !important;
+  border: 1px solid rgba(244, 63, 94, 0.5) !important;
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.22) !important;
+}
+
+#metagent-widget .metagent-rug-open {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28) !important;
+}
+
+#metagent-widget .metagent-rug-drawer {
+  margin: 4px 0 4px 0 !important;
+  padding: 5px 6px !important;
+  border-radius: 6px !important;
+  background: rgba(14, 10, 30, 0.92) !important;
+  border: 1px solid rgba(139, 92, 246, 0.24) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  box-sizing: border-box !important;
+  flex-shrink: 0 !important;
+}
+
+#metagent-widget .metagent-rug-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 2.5px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+#metagent-widget .metagent-rug-notes {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  padding-top: 2px !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+#metagent-widget .metagent-rug-note {
+  font-size: 7.5px !important;
+  line-height: 1.25 !important;
+  text-align: left !important;
+}
+
+#metagent-widget .metagent-rug-note-danger {
+  color: #FDA4AF !important;
+  font-weight: 600 !important;
+}
+
+#metagent-widget .metagent-rug-note-caution {
+  color: #FCD34D !important;
+}
+
+#metagent-widget .metagent-rug-note-info {
+  color: #94A3B8 !important;
+}
+
+/* Option B Protective Warning Gate */
+#metagent-widget .metagent-rug-gate {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  margin: 4px 0 2px 0 !important;
+  padding: 11px 10px !important;
+  border-radius: 8px !important;
+  background: linear-gradient(155deg, rgba(244, 63, 94, 0.13) 0%, rgba(18, 13, 36, 0.95) 100%) !important;
+  border: 1px solid rgba(244, 63, 94, 0.45) !important;
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.42),
+    0 0 18px rgba(244, 63, 94, 0.1) !important;
+  box-sizing: border-box !important;
+  flex-shrink: 0 !important;
+}
+
+#metagent-widget .metagent-rug-gate-head {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+#metagent-widget .metagent-rug-gate-icon {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 7px !important;
+  background: rgba(244, 63, 94, 0.14) !important;
+  border: 1px solid rgba(244, 63, 94, 0.3) !important;
+  flex-shrink: 0 !important;
+}
+
+#metagent-widget .metagent-rug-gate-titles {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 1.5px !important;
+  min-width: 0 !important;
+}
+
+#metagent-widget .metagent-rug-gate-title {
+  margin: 0 !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  color: #FFE4E6 !important;
+  letter-spacing: 0.15px !important;
+  line-height: 1.2 !important;
+}
+
+#metagent-widget .metagent-rug-gate-sub {
+  margin: 0 !important;
+  font-size: 8px !important;
+  color: #FDA4AF !important;
+  opacity: 0.9 !important;
+  line-height: 1.2 !important;
+}
+
+#metagent-widget .metagent-rug-gate-list {
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 6px 8px !important;
+  border-radius: 6px !important;
+  background: rgba(0, 0, 0, 0.32) !important;
+  border: 1px solid rgba(244, 63, 94, 0.2) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+}
+
+#metagent-widget .metagent-rug-gate-flag {
+  position: relative !important;
+  padding-left: 10px !important;
+  font-size: 8.5px !important;
+  line-height: 1.3 !important;
+  text-align: left !important;
+}
+
+#metagent-widget .metagent-rug-gate-flag::before {
+  content: "•" !important;
+  position: absolute !important;
+  left: 1px !important;
+  top: 0 !important;
+  font-weight: 800 !important;
+}
+
+#metagent-widget .metagent-rug-gate-hard {
+  color: #FECDD3 !important;
+  font-weight: 600 !important;
+}
+
+#metagent-widget .metagent-rug-gate-hard::before {
+  color: #F43F5E !important;
+}
+
+#metagent-widget .metagent-rug-gate-caution {
+  color: #FDE68A !important;
+}
+
+#metagent-widget .metagent-rug-gate-caution::before {
+  color: #F59E0B !important;
+}
+
+#metagent-widget .metagent-rug-bypass-btn {
+  width: 100% !important;
+  padding: 5.5px 10px !important;
+  border-radius: 6px !important;
+  background: rgba(244, 63, 94, 0.16) !important;
+  border: 1px solid rgba(244, 63, 94, 0.42) !important;
+  color: #FFE4E6 !important;
+  font-size: 9px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.2px !important;
+  cursor: pointer !important;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+  box-sizing: border-box !important;
+}
+
+#metagent-widget .metagent-rug-bypass-btn:hover {
+  background: rgba(244, 63, 94, 0.28) !important;
+  border-color: rgba(251, 113, 133, 0.7) !important;
+  color: #FFFFFF !important;
+}
+
+#metagent-widget .metagent-token-rug-banner {
+  margin-top: 3px !important;
+  justify-content: flex-start !important;
+}
+
+#metagent-widget .metagent-rug-banner-text {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+#metagent-widget .metagent-rug-relock-btn {
+  margin-left: auto !important;
+  padding: 1px 5px !important;
+  border-radius: 3px !important;
+  background: rgba(244, 63, 94, 0.22) !important;
+  border: 1px solid rgba(244, 63, 94, 0.4) !important;
+  color: #FFE4E6 !important;
+  font-size: 7px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  flex-shrink: 0 !important;
+}
+
+#metagent-widget .metagent-rug-relock-btn:hover {
+  background: rgba(244, 63, 94, 0.38) !important;
+}
+
+#metagent-widget .metagent-no-pool-rug-warn {
+  width: 100% !important;
+  max-width: 250px !important;
+  justify-content: center !important;
+  margin-bottom: 6px !important;
 }

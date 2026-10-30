@@ -11,7 +11,8 @@
 | **Draggable Window & Boundary Clamping** | [src/widget/draggable.js](src/widget/draggable.js)<br>[styles/widget.css](styles/widget.css) | `MetAgent.setupDraggable`<br>`MetAgent.restoreWidgetPosition` | `draggable.js`: L8–L108<br>`widget.css`: L80–L105 |
 | **Live Refresh & 5s Auto-Polling (backoff, pause when hidden)** | [content.js](content.js) | `MetAgent.refreshLive`<br>`MetAgent.startAutoPoll`, `MetAgent.applyPoolsResult` | `content.js`: L150–L260 |
 | **Collapsed State (synced across tabs)** | [content.js](content.js) | `MetAgent.setCollapsed`, `storage.onChanged` (`metagent_widget_collapsed`) | `content.js`: L260–L320 |
-| **Shared Pool Helpers (content + background)** | [src/shared/pools.js](src/shared/pools.js) | `isDammV1`, `isMeteoraDex`, `meteoraPoolUrl`, `findAlertPool`, `getMissingPoolTypes` | L1–L95 |
+| **Shared Pool Helpers (content + background)** | [src/shared/pools.js](src/shared/pools.js) | `isDammV1`, `isMeteoraDex`, `meteoraPoolUrl`, `findAlertPool`, `getMissingPoolTypes` | L1–L111 |
+| **Anti-Rug & Wash-Trading Engine (Stage 1)** | [src/shared/rugcheck.js](src/shared/rugcheck.js)<br>[background.js](background.js)<br>[src/cards.js](src/cards.js) | `evaluateTokenRugRisk`, `parseMintAccountRpc`, `computeCandleVolCv`<br>`fetchMintSecurityRpc`, `fetchPoolCandleVolCv`<br>`isRugGateBlocking`, `.metagent-rug-gate`, `.metagent-rug-drawer` | `rugcheck.js`: L1–L295<br>`background.js`: L65–L240 |
 | **Notify Card (missing pool types)** | [src/cards.js](src/cards.js) | `MetAgent.notifyTargetsFor`, `notifyCardHtml`, `bindNotifyCard` | L85–L220 |
 | **Recent Tokens Drawer & History** | [src/widget/recents.js](src/widget/recents.js)<br>[styles/widget.css](styles/widget.css) | `MetAgent.saveRecentToken`<br>`MetAgent.toggleRecentsDrawer` | `recents.js`: L8–L150<br>`widget.css`: L220–L350 |
 | **Hotkey Settings Modal & Shortcut Recorder** | [src/settings.js](src/settings.js)<br>[styles/settings.css](styles/settings.css) | `MetAgent.createSettingsModal`<br>`MetAgent.updateSettingsModalUI` | `settings.js`: L1–L280<br>`settings.css`: L8–L130 |
@@ -109,6 +110,14 @@ graph TD
 ### 3b. `src/shared/pools.js` (Shared Pool Helpers)
 - **Role**: Loaded by content scripts (`window`) and background (`self`). Pure functions, covered by `tests/alerts.test.js`.
 - **Exports**: `isBase58Address`, `isMeteoraDex`, `isDammV1`, `meteoraPoolUrl(type, addr)`, `normalizeAlertTarget`, `getMissingPoolTypes(pools)`, `findAlertPool(notif, dlmmList, dammList, dexPairs)`.
+
+### 3c. `src/shared/rugcheck.js` (Stage 1 Anti-Rug & Wash-Trading Engine)
+- **Role**: Pure shared safety evaluator ported from `Meteora DLMM AI`, loaded in both `background.js` (Telegram watchlist risk lines) and content scripts (`src/api.js` + `src/cards.js`). Covered by `tests/rugcheck.test.js`.
+- **Exports**:
+  - `parseMintAccountRpc(rpcValue)`: Extracts `freezeAuthority`, `mintAuthority`, and Token-2022 `transferFeeConfig` (`transferFeeBasisPoints`) from Solana JSON-RPC `getAccountInfo` (`jsonParsed`).
+  - `computeCandleVolCv(candles)`: Computes 5m candle volume coefficient of variation (`< 0.35` wash-trading signature).
+  - `evaluateTokenRugRisk(input)`: Classifies tokens as `"safe"`, `"caution"`, or `"danger"` (`hardFlags`: non-whitelisted freeze authority, Token-2022 tax `> 7.5%`, wash-trading CV `< 0.35`, Meteora blacklist, untrusted quote; `cautionFlags`: holders `< 100`, FDV `< $8K`, pool age `< 1.0h` or `< 0.4h` accelerated tier; `mintAuthority` logged as informational only).
+- **Option B Protective Gate**: When `status === "danger"`, `MetAgent.isRugGateBlocking()` (`src/state.js`) hides pool cards behind `.metagent-rug-gate` (`Show Pools Anyway` button) and blocks `Alt+1/2/3/C` shortcuts until explicitly dismissed for that token.
 
 ### 4. `src/state.js` (Centralized Reactive State)
 - **Role**: Single source of truth for widget visibility, active filters, and modal draft state.

@@ -165,13 +165,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // Stores a fetchAllMeteoraPools() result in state and renders it (used by scan, refresh and explicit loads)
   MetAgent.applyPoolsResult = function(result, requestedMint, { saveRecent = false } = {}) {
     const s = MetAgent.state;
-    const { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap } = result;
+    const { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck } = result;
     s.currentTokenMint = tokenMint || requestedMint;
     s.currentTokenSymbol = tokenSymbol || s.currentTokenSymbol || null;
     s.currentTokenName = tokenName || s.currentTokenName || null;
     s.cachedAllPools = pools;
     s.cachedBenchmarkPrice = benchmarkPrice;
     s.cachedMarketCap = marketCap;
+    s.cachedRugCheck = rugCheck || null;
 
     if (pools.length === 0) {
       MetAgent.renderNoPools(s.currentTokenMint, s.currentTokenSymbol, s.currentTokenName);
@@ -374,6 +375,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       s.cachedAllPools = [];
       s.cachedBenchmarkPrice = null;
       s.cachedMarketCap = null;
+      s.cachedRugCheck = null;
+      s.rugGateDismissedMint = null;
+      s.isRugDrawerOpen = false;
       MetAgent.resetFilterState();
       if (s.isFilterMenuOpen) {
         MetAgent.closeFilterModal();
@@ -403,6 +407,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       s.cachedAllPools = [];
       s.cachedBenchmarkPrice = null;
       s.cachedMarketCap = null;
+      s.cachedRugCheck = null;
+      s.rugGateDismissedMint = null;
+      s.isRugDrawerOpen = false;
     } else if (s.cachedAllPools.length > 0 && s.widgetEl && document.getElementById("metagent-content")?.innerHTML) {
       // If already rendered for this exact mint and we have cached pools, don't re-scan
       return;
@@ -468,6 +475,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         s.cachedAllPools = [];
         s.cachedBenchmarkPrice = null;
         s.cachedMarketCap = null;
+        s.cachedRugCheck = null;
+        s.rugGateDismissedMint = null;
+        s.isRugDrawerOpen = false;
         MetAgent.resetFilterState();
         if (s.isFilterMenuOpen) {
           MetAgent.closeFilterModal();

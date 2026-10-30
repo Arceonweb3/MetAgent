@@ -312,8 +312,14 @@ MetAgent.fetchAllMeteoraPools = async function(addr) {
   const benchmarkPrice = res.benchmarkPrice || null;
   const marketCap = res.marketCap || null;
   const partial = !!res.partial;
+  const rawTelemetry = res.rugTelemetry || null;
 
-  if (!allPairs || allPairs.length === 0) return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: null, partial };
+  if (!allPairs || allPairs.length === 0) {
+    const rugCheck = rawTelemetry && MetAgent.evaluateTokenRugRisk
+      ? MetAgent.evaluateTokenRugRisk({ ...rawTelemetry, mint: tokenMint, fdvUsd: rawTelemetry.fdvUsd ?? marketCap, hasTrustedQuote: null })
+      : null;
+    return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: null, rugCheck, partial };
+  }
 
   // STRICTLY FILTER: Only include valid Solana pairs that classify as DLMM or DAMM v2.
   // Exclude all DAMM v1 pairs and unverified pools.
@@ -326,7 +332,15 @@ MetAgent.fetchAllMeteoraPools = async function(addr) {
 
   // Benchmark price and market cap are computed by background.js (resolveAndFetchPools)
   const pools = meteoraPairs.map((p) => MetAgent.normalizePair(p, tokenMint, benchmarkPrice));
-  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, partial };
+  const rugCheck = MetAgent.evaluateTokenRugRisk
+    ? MetAgent.evaluateTokenRugRisk({
+        ...(rawTelemetry || {}),
+        mint: tokenMint,
+        fdvUsd: rawTelemetry?.fdvUsd ?? marketCap,
+        hasTrustedQuote: pools.length > 0 ? pools.some((p) => p.isTrustedQuote) : null,
+      })
+    : null;
+  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, partial };
 };
 
 MetAgent.getFilteredAndSortedPools = function() {

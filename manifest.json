@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "MetAgent — Meteora Pool Scanner",
-  "version": "1.1.1",
-  "version_name": "1.1.1-beta",
+  "version": "1.2.0",
+  "version_name": "1.2.0-beta",
   "description": "Instantly detect Solana tokens on any page and surface their top Meteora pools (DLMM and DAMM v2).",
   "browser_specific_settings": {
     "gecko": {
@@ -15,6 +15,8 @@
     "https://api.dexscreener.com/*",
     "https://dlmm.datapi.meteora.ag/*",
     "https://damm-v2.datapi.meteora.ag/*",
+    "https://solana-rpc.publicnode.com/*",
+    "https://api.mainnet-beta.solana.com/*",
     "https://api.telegram.org/*"
   ],
   "icons": {
@@ -32,7 +34,7 @@
   },
   "background": {
     "service_worker": "background.js",
-    "scripts": ["src/shared/pools.js", "background.js"]
+    "scripts": ["src/shared/pools.js", "src/shared/rugcheck.js", "background.js"]
   },
   "content_scripts": [
     {
@@ -64,6 +66,7 @@
       ],
       "js": [
         "src/shared/pools.js",
+        "src/shared/rugcheck.js",
         "src/config.js",
         "src/state.js",
         "src/formatters.js",
