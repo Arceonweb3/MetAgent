@@ -13,8 +13,8 @@ const defaultFilterState = {
   minVolume: 0,         // number: minimum 24h volume in USD
   minFeeTvlRatio: 0,    // number: minimum 24h fees/TVL yield percentage (e.g. 25 for 25%+)
   onlyWithTvl: false,   // boolean: only show pools with active TVL (>= $1, excluding micro-dust)
-  hideGapped: false,    // boolean: hide pools where price gap >= 3%
-  onlyTrustedQuotes: false, // boolean: only allow pools paired against authentic SOL, USDC, USDT or verified majors
+  hideGapped: false,    // boolean: hide pools with a price-gap warning (> MetAgent.PRICE_GAP_WARN_PCT)
+  onlyTrustedQuotes: true, // boolean (on by default, user can turn it off): only allow pools paired against authentic SOL, USDC, USDT or verified majors
   sortBy: "volume",     // "volume" | "fees" | "ratio" | "tvl"
   topN: 3,              // 3 | 5 | 10 | 999 ("all")
 };
@@ -51,13 +51,13 @@ MetAgent.state = {
   isRecentsOpen: false,
   isSettingsOpen: false,
   isNotificationsOpen: false,
-  notificationPermission: null, // "granted" | "denied" | "default" | "unknown"
-  isScanningPermission: false,
   isRecordingHotkey: null,
   isScanning: false,
   isRefreshing: false,
   scanInterval: null,
   autoPollTimer: null,
+  pollFailures: 0,       // consecutive failed auto-polls (drives the backoff)
+  notifyDraft: null,     // { mint, type }: alert type picked in the notify card but not saved yet
   filterState: { ...defaultFilterState },
   draftFilterState: {
     ...defaultFilterState,
@@ -78,7 +78,7 @@ MetAgent.isFilterActive = function() {
     fs.minFeeTvlRatio > 0 ||
     fs.onlyWithTvl ||
     fs.hideGapped ||
-    fs.onlyTrustedQuotes ||
+    !fs.onlyTrustedQuotes ||
     fs.sortBy !== "volume" ||
     fs.topN !== 3
   );

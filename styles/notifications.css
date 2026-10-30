@@ -5,11 +5,11 @@
    ────────────────────────────────────────────────────────────── */
 
 .metagent-notifications-card {
-  width: 456px !important;
-  max-width: min(456px, 94vw) !important;
-  height: 388px !important;
-  min-height: 388px !important;
-  max-height: 388px !important;
+  width: 408px !important;
+  max-width: min(408px, calc(100vw - 24px)) !important;
+  height: min(388px, calc(100vh - 32px)) !important;
+  min-height: 0 !important;
+  max-height: min(388px, calc(100vh - 32px)) !important;
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
@@ -103,9 +103,9 @@
 /* Modal Content Container (Locked Stable Height, Zero Outer Scroll) */
 .metagent-notif-body {
   flex: 1 1 auto !important;
-  height: 227px !important;
-  min-height: 227px !important;
-  max-height: 227px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
   overflow: hidden !important;
   padding: 0 16px !important;
   margin-bottom: 8px !important;
@@ -812,4 +812,32 @@
 
 .metagent-btn-done:active {
   transform: scale(0.97) !important;
+}
+
+/* Narrow viewports: content wraps more, so let panes scroll and keep all three tabs visible */
+@media (max-width: 440px) {
+  #metagent-notif-pane-channels,
+  #metagent-notif-pane-guide,
+  #metagent-notif-pane-watchlist {
+    overflow-y: auto !important;
+  }
+
+  .metagent-notif-nav {
+    margin: 6px 12px !important;
+  }
+
+  .metagent-notif-tab {
+    min-width: 0 !important;
+    padding: 5px 4px !important;
+    font-size: 10px !important;
+    white-space: nowrap !important;
+  }
+
+  .metagent-notif-tab > svg {
+    display: none !important;
+  }
+
+  .metagent-notif-body {
+    padding: 0 12px !important;
+  }
 }

@@ -120,11 +120,17 @@ MetAgent.renderRecentsDrawer = function() {
 MetAgent.loadTokenExplicitly = async function(mint) {
   const s = MetAgent.state;
   if (s.isScanning) return;
+  s.isScanning = true;
 
+  MetAgent.stopAutoPoll();
   s.currentMint = mint;
+  s.currentTokenMint = null;
+  s.currentTokenSymbol = null;
+  s.currentTokenName = null;
   s.cachedAllPools = [];
   s.cachedBenchmarkPrice = null;
   s.cachedMarketCap = null;
+  s.pollFailures = 0;
   if (MetAgent.resetFilterState) MetAgent.resetFilterState();
 
   if (!s.widgetEl) MetAgent.createWidget();
@@ -132,28 +138,13 @@ MetAgent.loadTokenExplicitly = async function(mint) {
   MetAgent.setStatus("Scanning…", "active");
 
   try {
-    const { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap } = await MetAgent.fetchAllMeteoraPools(mint);
+    const result = await MetAgent.fetchAllMeteoraPools(mint);
     if (mint !== s.currentMint) return;
-
-    s.currentTokenMint = tokenMint || mint;
-    s.currentTokenSymbol = tokenSymbol || null;
-    s.currentTokenName = tokenName || null;
-    s.cachedAllPools = pools;
-    s.cachedBenchmarkPrice = benchmarkPrice;
-    s.cachedMarketCap = marketCap;
-
-    if (pools.length === 0) {
-      MetAgent.renderNoPools(tokenMint || mint, tokenSymbol, tokenName);
-      MetAgent.setStatus("No pools", "idle");
-    } else {
-      MetAgent.renderPoolsView();
-      MetAgent.setStatus(`${pools.length} pool${pools.length !== 1 ? "s" : ""}`, "success");
-      MetAgent.saveRecentToken(tokenMint || mint, pools[0]?.baseToken?.symbol || tokenSymbol, pools.length);
-      MetAgent.startAutoPoll();
-    }
+    MetAgent.applyPoolsResult(result, mint, { saveRecent: true });
+    MetAgent.startAutoPoll();
   } catch (err) {
     MetAgent.renderError(err.message || "Network error");
-    MetAgent.setStatus("Error", "error");
+    MetAgent.setStatus(err.message || "Network error", "error");
   } finally {
     s.isScanning = false;
     MetAgent.showLoading(false);

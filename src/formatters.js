@@ -19,11 +19,10 @@ MetAgent.escapeHtml = function(val) {
 MetAgent.formatUSD = function(val) {
   if (val == null || isNaN(val)) return "—";
   const num = Number(val);
-  if (num <= 0 || num < 0.001) return "$0.00";
+  if (num < 0.001) return "$0.00";
   if (num >= 1_000_000_000) return `$${(num / 1_000_000_000).toFixed(2)}B`;
   if (num >= 1_000_000) return `$${(num / 1_000_000).toFixed(2)}M`;
   if (num >= 1_000) return `$${(num / 1_000).toFixed(2)}K`;
-  if (num >= 1) return `$${num.toFixed(2)}`;
   if (num >= 0.01) return `$${num.toFixed(2)}`;
   return "<$0.01";
 };
@@ -51,8 +50,9 @@ MetAgent.formatPrice = function(val) {
   return `$${val.toExponential(2)}`;
 };
 
-MetAgent.formatPctChange = function(pct) {
-  if (pct == null || isNaN(pct)) return "";
+MetAgent.formatPctChange = function(val) {
+  if (val == null || val === "" || isNaN(val)) return "";
+  const pct = Number(val); // API values may arrive as strings
   const sign = pct >= 0 ? "+" : "";
   const cls = pct >= 0 ? "metagent-green" : "metagent-red";
   return `<span class="${cls}">${sign}${pct.toFixed(1)}%</span>`;

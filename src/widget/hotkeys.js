@@ -117,17 +117,12 @@ MetAgent.setupGlobalHotkeys = function() {
     if (MetAgent.eventMatchesHotkey(e, hk.copyTopPool)) {
       e.preventDefault();
       e.stopPropagation();
-      const topPool = s.cachedAllPools?.[0];
+      // The #1 pool as displayed (filtered + sorted), not the raw API order
+      const topPool = MetAgent.getFilteredAndSortedPools()[0];
       if (topPool?.address) {
-        navigator.clipboard?.writeText(topPool.address).then(() => {
-          MetAgent.setStatus("Copied CA ✓", "success");
-          setTimeout(() => {
-            const count = s.cachedAllPools?.length || 0;
-            if (!s.isScanning) {
-              MetAgent.setStatus(`${count} pool${count !== 1 ? "s" : ""}`, "success");
-            }
-          }, 1500);
-        }).catch(() => {});
+        navigator.clipboard?.writeText(topPool.address).catch(() => {
+          MetAgent.flashStatusError("Could not copy to clipboard");
+        });
       }
       return;
     }
@@ -140,15 +135,9 @@ MetAgent.setupGlobalHotkeys = function() {
         const filtered = MetAgent.getFilteredAndSortedPools ? MetAgent.getFilteredAndSortedPools() : [];
         const pool = filtered[index];
         if (pool && pool.meteoraUrl) {
-          window.open(pool.meteoraUrl, '_blank');
+          window.open(pool.meteoraUrl, "_blank", "noopener,noreferrer");
         } else {
-          MetAgent.setStatus(`No pool #${index + 1}`, "error");
-          setTimeout(() => {
-            const count = s.cachedAllPools?.length || 0;
-            if (!s.isScanning) {
-              MetAgent.setStatus(`${count} pool${count !== 1 ? "s" : ""}`, "success");
-            }
-          }, 1500);
+          MetAgent.flashStatusError(`No pool #${index + 1}`);
         }
         return true;
       }

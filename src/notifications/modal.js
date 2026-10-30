@@ -6,6 +6,32 @@
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
+// Telegram connection chip in the setup card
+MetAgent.updateTgStatusChip = function(token, chatid, enabled) {
+  const chip = document.getElementById("metagent-tg-status-chip");
+  if (!chip) return;
+  const [cls, text] = enabled === false ? ["is-disabled", "Disabled"]
+    : (token && chatid) ? ["is-active", "Active ✓"]
+    : ["is-setup", "Setup Required"];
+  chip.className = `metagent-permission-chip ${cls}`;
+  chip.innerHTML = `
+    <span class="metagent-chip-dot"></span>
+    <span class="metagent-chip-text">${text}</span>
+  `;
+};
+
+// Shows a short result label on the Test Telegram button, then restores it
+MetAgent.flashTestTelegramButton = function(label, ms = 2500) {
+  const btn = document.getElementById("metagent-btn-test-telegram");
+  if (!btn) return;
+  if (!btn._metagentOrigHtml) btn._metagentOrigHtml = btn.innerHTML;
+  clearTimeout(btn._metagentResetTimer);
+  btn.textContent = label;
+  btn._metagentResetTimer = setTimeout(() => {
+    btn.innerHTML = btn._metagentOrigHtml;
+  }, ms);
+};
+
 MetAgent.createNotificationsModal = function() {
   const existing = document.getElementById("metagent-notifications-overlay");
   if (existing) existing.remove();
@@ -126,7 +152,7 @@ MetAgent.createNotificationsModal = function() {
               <div class="metagent-input-group">
                 <div class="metagent-input-label-row">
                   <span class="metagent-input-label">Your Chat ID</span>
-                  <a href="https://t.me/userinfobot" target="_blank" class="metagent-guide-link-btn" title="Open @userinfobot in Telegram">
+                  <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" class="metagent-guide-link-btn" title="Open @userinfobot in Telegram">
                     <span>From @userinfobot</span>
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M7 17l9.2-9.2M17 17V8H8"/>
@@ -139,7 +165,7 @@ MetAgent.createNotificationsModal = function() {
                       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
                     </svg>
                   </div>
-                  <input type="text" id="metagent-tg-chatid" class="metagent-input-field" placeholder="e.g. 5113531167" autocomplete="off" spellcheck="false" />
+                  <input type="text" id="metagent-tg-chatid" class="metagent-input-field" placeholder="e.g. 123456789" autocomplete="off" spellcheck="false" />
                 </div>
               </div>
             </div>
@@ -191,11 +217,11 @@ MetAgent.createNotificationsModal = function() {
             <div class="metagent-guide-steps">
               <div class="metagent-guide-step-row">
                 <span class="metagent-guide-num">1</span>
-                <div>Open <a href="https://t.me/BotFather" target="_blank" class="metagent-input-helper-link"><b>@BotFather</b> ↗</a> on Telegram, send <code>/newbot</code>, choose a display name &amp; username, then copy your <b>API Token</b>.</div>
+                <div>Open <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer" class="metagent-input-helper-link"><b>@BotFather</b> ↗</a> on Telegram, send <code>/newbot</code>, choose a display name &amp; username, then copy your <b>API Token</b>.</div>
               </div>
               <div class="metagent-guide-step-row">
                 <span class="metagent-guide-num">2</span>
-                <div>Open <a href="https://t.me/userinfobot" target="_blank" class="metagent-input-helper-link"><b>@userinfobot</b> ↗</a> on Telegram and send any message to get your numerical <b>Chat ID</b>.</div>
+                <div>Open <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" class="metagent-input-helper-link"><b>@userinfobot</b> ↗</a> on Telegram and send any message to get your numerical <b>Chat ID</b>.</div>
               </div>
               <div class="metagent-guide-step-row">
                 <span class="metagent-guide-num">3</span>
@@ -235,12 +261,15 @@ MetAgent.createNotificationsModal = function() {
   // Return / close button
   overlayEl.querySelector("#metagent-close-notifications")?.addEventListener("click", MetAgent.closeNotificationsModal);
 
-  // Close on Escape key
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && MetAgent.state.isNotificationsOpen) {
-      MetAgent.closeNotificationsModal();
-    }
-  });
+  // Close on Escape key (bound once: the modal is re-created with the widget)
+  if (!MetAgent._notifEscBound) {
+    MetAgent._notifEscBound = true;
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && MetAgent.state.isNotificationsOpen) {
+        MetAgent.closeNotificationsModal();
+      }
+    });
+  }
 
   // Segmented Tabs switching
   const tabChannels = overlayEl.querySelector("#metagent-tab-btn-channels");
@@ -278,29 +307,7 @@ MetAgent.createNotificationsModal = function() {
 
   // Live Auto-Save helper
   let autoSaveTimer = null;
-  const updateTgStatusChip = (token, chatid, enabled) => {
-    const chip = document.getElementById("metagent-tg-status-chip");
-    if (!chip) return;
-    if (enabled === false) {
-      chip.className = "metagent-permission-chip is-disabled";
-      chip.innerHTML = `
-        <span class="metagent-chip-dot"></span>
-        <span class="metagent-chip-text">Disabled</span>
-      `;
-    } else if (token && chatid) {
-      chip.className = "metagent-permission-chip is-active";
-      chip.innerHTML = `
-        <span class="metagent-chip-dot"></span>
-        <span class="metagent-chip-text">Active ✓</span>
-      `;
-    } else {
-      chip.className = "metagent-permission-chip is-setup";
-      chip.innerHTML = `
-        <span class="metagent-chip-dot"></span>
-        <span class="metagent-chip-text">Setup Required</span>
-      `;
-    }
-  };
+  const updateTgStatusChip = MetAgent.updateTgStatusChip;
 
   const triggerAutoSave = (showNotice = false) => {
     clearTimeout(autoSaveTimer);
@@ -362,7 +369,6 @@ MetAgent.createNotificationsModal = function() {
   // Done button
   overlayEl.querySelector("#metagent-btn-save-notifications")?.addEventListener("click", () => {
     triggerAutoSave(false);
-    MetAgent.setStatus("Telegram settings saved ✓", "success");
     MetAgent.closeNotificationsModal();
   });
 
@@ -371,10 +377,9 @@ MetAgent.createNotificationsModal = function() {
     const api = MetAgent.extApi;
     const tgToken = document.getElementById("metagent-tg-token")?.value.trim();
     const tgChat = document.getElementById("metagent-tg-chatid")?.value.trim();
-    const btn = document.getElementById("metagent-btn-test-telegram");
 
     if (!tgToken || !tgChat) {
-      MetAgent.setStatus("Enter Telegram token & chat ID", "error");
+      MetAgent.flashStatusError("Enter Telegram token & chat ID");
       const targetInput = !tgToken ? document.getElementById("metagent-tg-token") : document.getElementById("metagent-tg-chatid");
       if (targetInput) {
         targetInput.focus();
@@ -392,12 +397,7 @@ MetAgent.createNotificationsModal = function() {
         tgToken,
         tgChat
       });
-      MetAgent.setStatus("Sending Telegram test alert…", "active");
-      if (btn) {
-        const origHtml = btn.innerHTML;
-        btn.textContent = "Sending…";
-        setTimeout(() => { btn.innerHTML = origHtml; }, 2000);
-      }
+      MetAgent.flashTestTelegramButton("Sending…", 10000);
     }
   });
 
@@ -422,30 +422,7 @@ MetAgent.loadNotificationsData = function() {
     if (chatInput) chatInput.value = res.metagent_tg_chat_id || "";
     if (enabledInput) enabledInput.checked = res.metagent_tg_enabled !== false;
 
-    // Telegram status chip
-    const chip = document.getElementById("metagent-tg-status-chip");
-    if (chip) {
-      const isEnabled = res.metagent_tg_enabled !== false;
-      if (!isEnabled) {
-        chip.className = "metagent-permission-chip is-disabled";
-        chip.innerHTML = `
-          <span class="metagent-chip-dot"></span>
-          <span class="metagent-chip-text">Disabled</span>
-        `;
-      } else if (res.metagent_tg_token && res.metagent_tg_chat_id) {
-        chip.className = "metagent-permission-chip is-active";
-        chip.innerHTML = `
-          <span class="metagent-chip-dot"></span>
-          <span class="metagent-chip-text">Active ✓</span>
-        `;
-      } else {
-        chip.className = "metagent-permission-chip is-setup";
-        chip.innerHTML = `
-          <span class="metagent-chip-dot"></span>
-          <span class="metagent-chip-text">Setup Required</span>
-        `;
-      }
-    }
+    MetAgent.updateTgStatusChip(res.metagent_tg_token, res.metagent_tg_chat_id, res.metagent_tg_enabled !== false);
 
     // Delegate watchlist rendering
     if (MetAgent.renderWatchlist) {

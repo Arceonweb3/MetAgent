@@ -69,7 +69,8 @@ MetAgent.setupDraggable = function(widget, header) {
       try {
         const api = MetAgent.extApi;
         api?.storage?.local?.set({
-          metagent_widget_pos: { left: left, bottom: bottom }
+          // Distance from the right edge (not left), so the widget stays flush right if its width changes
+          metagent_widget_pos: { right: Math.max(8, window.innerWidth - rect.right), bottom: bottom }
         });
       } catch {}
     };
@@ -84,17 +85,20 @@ MetAgent.restoreWidgetPosition = function(widget) {
     const api = MetAgent.extApi;
     api?.storage?.local?.get("metagent_widget_pos", (res) => {
       const pos = res?.metagent_widget_pos;
-      if (pos && typeof pos.left === "number") {
+      if (pos && (typeof pos.right === "number" || typeof pos.left === "number")) {
         const pad = 8;
-        const maxLeft = Math.max(pad, window.innerWidth - (widget.offsetWidth || 312) - pad);
-        const left = Math.max(pad, Math.min(maxLeft, pos.left));
+        const width = widget.offsetWidth || 290;
+        const maxLeft = Math.max(pad, window.innerWidth - width - pad);
+        // Older saves only have `left`, measured with the old 312px-wide widget
+        const right = typeof pos.right === "number" ? pos.right : window.innerWidth - pos.left - 312;
+        const left = Math.max(pad, Math.min(maxLeft, window.innerWidth - width - Math.max(pad, right)));
 
         let bottom = 14;
         if (typeof pos.bottom === "number") {
-          const maxBottom = Math.max(pad, window.innerHeight - (widget.offsetHeight || 385) - pad);
+          const maxBottom = Math.max(pad, window.innerHeight - (widget.offsetHeight || 340) - pad);
           bottom = Math.max(pad, Math.min(maxBottom, pos.bottom));
         } else if (typeof pos.top === "number") {
-          const widgetH = widget.offsetHeight || 385;
+          const widgetH = widget.offsetHeight || 340;
           bottom = Math.max(pad, window.innerHeight - (pos.top + widgetH));
         }
 

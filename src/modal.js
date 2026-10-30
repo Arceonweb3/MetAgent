@@ -184,7 +184,7 @@ MetAgent.createFilterModal = function() {
               <span class="metagent-check-custom"></span>
               <span class="metagent-condition-text">
                 <strong>Hide Gapped Pools</strong>
-                <span>Filter &gt;3% price diff</span>
+                <span>Filter &gt;${MetAgent.PRICE_GAP_WARN_PCT}% price diff</span>
               </span>
             </label>
             <label class="metagent-condition-card metagent-condition-card-wide" id="metagent-card-quotes" title="Allow only pools paired with authentic SOL/WSOL, USDC, USDT or verified majors">
@@ -404,12 +404,15 @@ MetAgent.createFilterModal = function() {
     MetAgent.state.draftFilterState.onlyTrustedQuotes = e.target.checked;
   });
 
-  // Close on Escape key
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && MetAgent.state.isFilterMenuOpen) {
-      MetAgent.closeFilterModal();
-    }
-  });
+  // Close on Escape key (bound once: the modal is re-created with the widget)
+  if (!MetAgent._filterEscBound) {
+    MetAgent._filterEscBound = true;
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && MetAgent.state.isFilterMenuOpen) {
+        MetAgent.closeFilterModal();
+      }
+    });
+  }
 
   return modalEl;
 };

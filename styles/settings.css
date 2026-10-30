@@ -4,12 +4,8 @@
    ────────────────────────────────────────────────────────────── */
 
 .metagent-settings-card {
-  width: 440px !important;
-  max-width: min(440px, 94vw) !important;
-}
-
-.metagent-profile-card #metagent-profile-body {
-  min-height: 160px;
+  width: 340px !important;
+  max-width: min(340px, calc(100vw - 24px)) !important;
 }
 
 .metagent-hotkeys-list {

@@ -14,7 +14,7 @@
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  padding: 5px 10px !important;
+  padding: 4px 8px !important;
   margin: 0 !important;
   background: rgba(139, 92, 246, 0.04) !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
@@ -71,44 +71,14 @@
   white-space: nowrap !important;
 }
 
-#metagent-widget .metagent-active-filter-strip {
-  position: relative !important;
-  z-index: 14 !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  padding: 4px 10px !important;
-  margin: 0 !important;
-  background: rgba(255, 90, 31, 0.08) !important;
-  border-bottom: 1px solid rgba(255, 90, 31, 0.18) !important;
-  font-size: 7.5px !important;
-  color: #FFA066 !important;
-  box-sizing: border-box !important;
-  flex-shrink: 0 !important;
-}
-
-#metagent-widget .metagent-strip-filter-link {
-  background: transparent !important;
-  border: none !important;
-  color: #FFA066 !important;
-  font-size: 7.5px !important;
-  font-weight: 700 !important;
-  text-decoration: underline !important;
-  cursor: pointer !important;
-}
-
-#metagent-widget .metagent-strip-filter-link:hover {
-  color: #FFFFFF !important;
-}
-
 /* ── Pools Content Container ─────────────────────────────────── */
 
 #metagent-widget .metagent-content {
   overflow-y: auto !important;
-  height: 352px !important;
-  min-height: 352px !important;
-  max-height: 352px !important;
-  padding: 6px 7px 7px 7px !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: calc(min(340px, 100vh - 30px) - 34px) !important;
+  padding: 5px 5px 5px 5px !important;
   margin: 0 !important;
   scrollbar-width: thin;
   scrollbar-color: rgba(139, 92, 246, 0.3) transparent;
@@ -131,9 +101,9 @@
 #metagent-widget .metagent-pool-card {
   position: relative !important;
   z-index: 1 !important;
-  margin: 0 0 5px 0 !important;
-  padding: 6px 8px 7px 8px !important;
-  border-radius: 8px !important;
+  margin: 0 0 4px 0 !important;
+  padding: 5px 6px 6px 6px !important;
+  border-radius: 7px !important;
   background: rgba(18, 13, 36, 0.72) !important;
   border: 1px solid rgba(139, 92, 246, 0.18) !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3) !important;
@@ -296,45 +266,74 @@
   flex-shrink: 0 !important;
 }
 
+/* Trade button: rounded-rect pill with an arrow chip, same orange→magenta gradient */
 #metagent-widget .metagent-quick-trade {
   position: relative !important;
   z-index: 6 !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 4px !important;
-  height: 20px !important;
-  min-width: 52px !important;
-  padding: 0 11px !important;
-  font-size: 8.5px !important;
+  gap: 5px !important;
+  height: 22px !important;
+  min-width: 56px !important;
+  padding: 0 4px 0 10px !important;
+  font-size: 9px !important;
   font-weight: 700 !important;
-  letter-spacing: 0.25px !important;
+  letter-spacing: 0.3px !important;
   color: #FFFFFF !important;
   background: linear-gradient(135deg, #FF5A1F 0%, #D946EF 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.25) !important;
-  border-radius: 9999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 7px !important;
   text-decoration: none !important;
   cursor: pointer !important;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, filter 0.18s ease, border-color 0.18s ease !important;
   line-height: normal !important;
-  box-shadow: 0 1.5px 5px rgba(255, 90, 31, 0.25) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2px 6px rgba(255, 90, 31, 0.28) !important;
   flex-shrink: 0 !important;
   box-sizing: border-box !important;
+  outline: none !important;
+}
+
+#metagent-widget .metagent-quick-trade svg {
+  box-sizing: content-box !important;
+  padding: 3px !important;
+  border-radius: 4px !important;
+  background: rgba(255, 255, 255, 0.2) !important;
+  transition: transform 0.18s ease, background 0.18s ease !important;
 }
 
 #metagent-widget .metagent-quick-trade:hover {
   z-index: 10 !important;
-  background: linear-gradient(135deg, #FF6830 0%, #E052F5 100%) !important;
-  border-color: rgba(255, 255, 255, 0.5) !important;
+  filter: brightness(1.1) saturate(1.05) !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
   box-shadow:
-    0 0 10px rgba(255, 90, 31, 0.5),
-    0 2px 7px rgba(0, 0, 0, 0.4) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 0 12px rgba(255, 90, 31, 0.45),
+    0 3px 8px rgba(0, 0, 0, 0.4) !important;
   transform: translateY(-1px) !important;
   color: #FFFFFF !important;
 }
 
+#metagent-widget .metagent-quick-trade:hover svg {
+  transform: translate(1px, -1px) !important;
+  background: rgba(255, 255, 255, 0.3) !important;
+}
+
 #metagent-widget .metagent-quick-trade:active {
-  transform: translateY(0) !important;
+  filter: brightness(0.95) !important;
+  transform: translateY(0) scale(0.96) !important;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    0 1px 3px rgba(255, 90, 31, 0.25) !important;
+}
+
+#metagent-widget .metagent-quick-trade:focus-visible {
+  border-color: #FFFFFF !important;
+  box-shadow:
+    0 0 0 2px #0E0A1E,
+    0 0 0 4px #FFA066 !important;
 }
 
 /* ── Price Dislocation Warning Banner ────────────────────────────── */
@@ -351,16 +350,35 @@
   box-sizing: border-box !important;
 }
 
+/* Level 2 (critical, > PRICE_GAP_CRITICAL_PCT): soft rose tint, same shape as the warning level */
 #metagent-widget .metagent-warning-severe {
-  background: rgba(239, 68, 68, 0.14) !important;
-  border: 1px solid rgba(239, 68, 68, 0.35) !important;
-  color: #FCA5A5 !important;
+  background: rgba(244, 63, 94, 0.09) !important;
+  border: 1px solid rgba(244, 63, 94, 0.28) !important;
+  color: #FDA4AF !important;
 }
 
+/* Level 1 (warning, > PRICE_GAP_WARN_PCT): soft amber */
 #metagent-widget .metagent-warning-mild {
-  background: rgba(245, 158, 11, 0.12) !important;
-  border: 1px solid rgba(245, 158, 11, 0.3) !important;
+  background: rgba(245, 158, 11, 0.1) !important;
+  border: 1px solid rgba(245, 158, 11, 0.28) !important;
   color: #FCD34D !important;
+}
+
+#metagent-widget .metagent-warning-level {
+  padding: 0 4px !important;
+  border-radius: 3px !important;
+  font-size: 7px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.3px !important;
+  text-transform: uppercase !important;
+}
+
+#metagent-widget .metagent-warning-mild .metagent-warning-level {
+  background: rgba(245, 158, 11, 0.22) !important;
+}
+
+#metagent-widget .metagent-warning-severe .metagent-warning-level {
+  background: rgba(244, 63, 94, 0.2) !important;
 }
 
 /* ── Bento Metric Tiles: 4x2 Grid (Compact, Proportional Spacing) ── */
@@ -415,8 +433,8 @@
 }
 
 #metagent-widget .metagent-tile-warning-severe {
-  background: rgba(239, 68, 68, 0.08) !important;
-  border-color: rgba(239, 68, 68, 0.35) !important;
+  background: rgba(239, 68, 68, 0.14) !important;
+  border-color: rgba(239, 68, 68, 0.6) !important;
 }
 
 #metagent-widget .metagent-tile-warning-mild {
@@ -473,6 +491,7 @@
 
 #metagent-widget .metagent-gap-severe-text {
   color: #F87171 !important;
+  font-weight: 800 !important;
 }
 
 #metagent-widget .metagent-gap-mild-text {
@@ -487,11 +506,10 @@
   align-items: center !important;
   justify-content: center !important;
   flex: 1 1 auto !important;
-  height: 100% !important;
-  min-height: 330px !important;
-  padding: 24px 16px !important;
+  min-height: 200px !important;
+  padding: 16px 12px !important;
   text-align: center !important;
-  gap: 7px !important;
+  gap: 6px !important;
   box-sizing: border-box !important;
 }
 
@@ -560,6 +578,33 @@
   border: 1px solid rgba(139, 92, 246, 0.22) !important;
   border-radius: 8px !important;
   box-sizing: border-box !important;
+}
+
+/* One-row variant below the pool cards (token has pools, but not of every type) */
+#metagent-widget .metagent-notify-card-compact {
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  justify-content: space-between !important;
+  gap: 5px !important;
+  margin-top: 4px !important;
+  padding: 5px 6px !important;
+  border-style: dashed !important;
+  flex-shrink: 0 !important;
+}
+
+#metagent-widget .metagent-notify-card-compact .metagent-notify-choice-row {
+  width: auto !important;
+}
+
+#metagent-widget .metagent-notify-card-compact .metagent-notify-btn {
+  width: auto !important;
+  padding: 4px 9px !important;
+  font-size: 9px !important;
+}
+
+#metagent-widget .metagent-notify-card-compact .metagent-remove-notif-link {
+  width: 100% !important;
+  text-align: right !important;
 }
 
 #metagent-widget .metagent-notify-choice-row {

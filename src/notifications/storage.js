@@ -48,8 +48,8 @@ MetAgent.getNotificationSettings = function(callback) {
     "metagent_pending_notifs"
   ];
   const defaults = {
-    metagent_tg_token: MetAgent.DEFAULT_TELEGRAM_BOT_TOKEN || "",
-    metagent_tg_chat_id: MetAgent.DEFAULT_TELEGRAM_CHAT_ID || "",
+    metagent_tg_token: "",
+    metagent_tg_chat_id: "",
     metagent_tg_enabled: true,
     metagent_pending_notifs: []
   };
@@ -59,16 +59,7 @@ MetAgent.getNotificationSettings = function(callback) {
     return;
   }
 
-  const resolveWithDefaults = (data) => {
-    const res = { ...defaults, ...(data || {}) };
-    if (!res.metagent_tg_token && MetAgent.DEFAULT_TELEGRAM_BOT_TOKEN) {
-      res.metagent_tg_token = MetAgent.DEFAULT_TELEGRAM_BOT_TOKEN;
-    }
-    if (!res.metagent_tg_chat_id && MetAgent.DEFAULT_TELEGRAM_CHAT_ID) {
-      res.metagent_tg_chat_id = MetAgent.DEFAULT_TELEGRAM_CHAT_ID;
-    }
-    callback(res);
-  };
+  const resolveWithDefaults = (data) => callback({ ...defaults, ...(data || {}) });
 
   if (api.storage.sync) {
     try {

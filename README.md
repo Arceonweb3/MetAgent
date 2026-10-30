@@ -25,7 +25,7 @@ A lightweight browser extension that automatically detects Solana token addresse
   - `Alt + H`: Toggle Recent Tokens drawer
   - `Alt + C`: Quick-copy top pool contract address
 - **Interactive Settings & Shortcut Editor**: Click the keyboard hotkey button in the widget header to record any key combination with live conflict detection and 1-click reset to defaults.
-- **Live Refresh & 30s Auto-Polling**: Automatic 30-second silent updates while actively monitoring a token, with manual hotkey instant refresh (`Alt + R`).
+- **Live Refresh & 5s Auto-Polling**: Silent updates every 5 seconds while the widget is open and the tab is visible (slower after errors), with manual hotkey instant refresh (`Alt + R`).
 - **Recent Tokens Drawer**: Quick-access drawer displaying up to 3 previously scanned tokens (excluding the active token on screen) with clean zero side-scrolling for rapid switching across pairs.
 - **Direct-to-Phone Telegram Alerts**: Instant push notifications sent straight to your Telegram bot with Markdown formatting, pool links, and 1-click setup verification.
 - **Dynamic Filter & Sort**: Filter pools by pool type (DLMM / DAMM v2), multi-select bin steps, fee tiers, minimum volume, and fee yield thresholds.

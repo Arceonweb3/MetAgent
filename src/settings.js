@@ -120,17 +120,11 @@ MetAgent.createSettingsModal = function() {
     MetAgent.saveHotkeys(s.hotkeys);
     MetAgent.updateHeaderTooltips();
     MetAgent.closeSettingsModal();
-    MetAgent.setStatus("Hotkeys saved ✓", "success");
-    setTimeout(() => {
-      const count = s.cachedAllPools?.length || 0;
-      if (!s.isScanning) {
-        MetAgent.setStatus(`${count} pool${count !== 1 ? "s" : ""}`, "success");
-      }
-    }, 1500);
   });
 
-  // Keydown recorder listener inside settings modal
-  window.addEventListener("keydown", (e) => {
+  // Keydown recorder listener inside settings modal (replaced, not stacked, when the modal is re-created)
+  if (MetAgent._settingsKeydown) window.removeEventListener("keydown", MetAgent._settingsKeydown, true);
+  MetAgent._settingsKeydown = (e) => {
     const s = MetAgent.state;
     if (!s.isSettingsOpen || !s.isRecordingHotkey) {
       if (e.key === "Escape" && s.isSettingsOpen) {
@@ -196,7 +190,8 @@ MetAgent.createSettingsModal = function() {
 
     s.isRecordingHotkey = null;
     MetAgent.updateSettingsModalUI();
-  }, true);
+  };
+  window.addEventListener("keydown", MetAgent._settingsKeydown, true);
 
   return overlayEl;
 };

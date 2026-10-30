@@ -51,7 +51,16 @@ MetAgent.TRUSTED_QUOTE_MINTS_LOWER = new Set(
   [...MetAgent.TRUSTED_QUOTE_MINTS].map((m) => m.toLowerCase())
 );
 
-// Pre-configured default Telegram credentials (optional, for local unpacked builds)
-// Setting these directly here pre-populates credentials without requiring a server or manual typing.
-MetAgent.DEFAULT_TELEGRAM_BOT_TOKEN = "";
-MetAgent.DEFAULT_TELEGRAM_CHAT_ID = "";
+// Pool price vs. benchmark price gap thresholds (absolute %, strictly greater than)
+MetAgent.PRICE_GAP_WARN_PCT = 10;     // level 1: warning (amber)
+MetAgent.PRICE_GAP_CRITICAL_PCT = 20; // level 2: critical (red)
+
+// "none" | "mild" (warning) | "severe" (critical)
+MetAgent.priceGapLevel = function(gapPct) {
+  if (gapPct == null || isNaN(gapPct)) return "none";
+  // Round first so float noise (1.10 vs 1.00 = 10.000000000000009%) doesn't cross a threshold
+  const abs = Math.round(Math.abs(gapPct) * 100) / 100;
+  if (abs > MetAgent.PRICE_GAP_CRITICAL_PCT) return "severe";
+  if (abs > MetAgent.PRICE_GAP_WARN_PCT) return "mild";
+  return "none";
+};

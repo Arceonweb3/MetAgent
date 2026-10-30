@@ -13,7 +13,6 @@
   "permissions": ["activeTab", "storage", "scripting", "alarms"],
   "host_permissions": [
     "https://api.dexscreener.com/*",
-    "https://*.meteora.ag/*",
     "https://dlmm.datapi.meteora.ag/*",
     "https://damm-v2.datapi.meteora.ag/*",
     "https://api.telegram.org/*"
@@ -33,7 +32,7 @@
   },
   "background": {
     "service_worker": "background.js",
-    "scripts": ["background.js"]
+    "scripts": ["src/shared/pools.js", "background.js"]
   },
   "content_scripts": [
     {
@@ -64,6 +63,7 @@
         "*://*.dextools.io/*"
       ],
       "js": [
+        "src/shared/pools.js",
         "src/config.js",
         "src/state.js",
         "src/formatters.js",
@@ -87,12 +87,6 @@
         "styles/notifications.css"
       ],
       "run_at": "document_idle"
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["icons/*"],
-      "matches": ["<all_urls>"]
     }
   ]
 }

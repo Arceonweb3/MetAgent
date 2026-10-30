@@ -30,7 +30,7 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
     // Synchronize selector pills in card
     const pillContainer = notifyBtn.closest('.metagent-notify-card') || document.querySelector('.metagent-notify-pills');
     if (pillContainer) {
-      pillContainer.querySelectorAll('.metagent-type-pill').forEach(pill => {
+      pillContainer.querySelectorAll('button.metagent-type-pill').forEach(pill => {
         const type = pill.getAttribute('data-type') || 'all';
         pill.classList.toggle('active', type === poolType);
       });
@@ -40,7 +40,7 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
       removeLink.style.display = isScheduled ? "inline-block" : "none";
     }
 
-    const typeLabel = poolType === "dlmm" ? "DLMM" : poolType === "damm" ? "DAMM v2" : "Both";
+    const typeLabel = MetAgent.NOTIFY_TYPE_LABELS[MetAgent.normalizeAlertTarget(poolType)];
 
     if (isScheduled) {
       notifyBtn.innerHTML = `
@@ -56,7 +56,7 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
       notifyBtn.disabled = true;
       notifyBtn.style.cursor = "default";
     } else {
-      const btnSuffix = poolType === "dlmm" ? " (DLMM)" : poolType === "damm" ? " (DAMM v2)" : " (Both)";
+      const btnSuffix = ` (${typeLabel})`;
       notifyBtn.innerHTML = `
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="margin-right: 6px; vertical-align: text-bottom;">
           <path d="M8 15a2 2 0 002-2H6a2 2 0 002 2zM14 11V7a6 6 0 10-12 0v4l-2 2v1h16v-1l-2-2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -82,9 +82,143 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
   }
 };
 
-MetAgent.renderNoPools = function(mint, symbol, name) {
+MetAgent.NOTIFY_TYPE_LABELS = { all: "Both", dlmm: "DLMM", damm: "DAMM v2" };
+MetAgent.NOTIFY_TYPE_TITLES = {
+  all: "Notify on either DLMM or DAMM v2 pool",
+  dlmm: "Notify only when a DLMM pool is created",
+  damm: "Notify only when a DAMM v2 pool is created",
+};
+
+// Alert targets the notify card offers: all three when the token has no pools,
+// otherwise only the pool type it is still missing ("Both" makes no sense then).
+MetAgent.notifyTargetsFor = function(pools) {
+  const missing = MetAgent.getMissingPoolTypes(pools);
+  return missing.length === 2 ? ["all", "dlmm", "damm"] : missing;
+};
+
+// Markup for the "Notify me" card. targets: subset of ["all", "dlmm", "damm"].
+MetAgent.notifyCardHtml = function(tokenMint, tokenSymbol, tokenName, targets, { compact = false } = {}) {
+  const draft = MetAgent.state.notifyDraft;
+  const selected = draft && MetAgent.isSameMint(draft.mint, tokenMint) && targets.includes(draft.type) ? draft.type : targets[0];
+  const pills = targets.length > 1
+    ? `<div class="metagent-notify-pills" role="radiogroup" aria-label="Notification pool type">
+        ${targets.map((t) => `<button type="button" class="metagent-type-pill${t === selected ? " active" : ""}" data-type="${t}" title="${MetAgent.NOTIFY_TYPE_TITLES[t]}">${MetAgent.NOTIFY_TYPE_LABELS[t]}</button>`).join("")}
+      </div>`
+    : (compact ? "" : `<span class="metagent-type-pill active" data-type="${selected}">${MetAgent.NOTIFY_TYPE_LABELS[selected]}</span>`);
+  const label = compact ? `No ${MetAgent.NOTIFY_TYPE_LABELS[selected]} pool yet` : "Alert on";
+
+  return `
+    <div class="metagent-notify-card${compact ? " metagent-notify-card-compact" : ""}">
+      <div class="metagent-notify-choice-row">
+        <span class="metagent-notify-label">${label}</span>
+        ${pills}
+      </div>
+      <button class="metagent-action-btn metagent-notify-btn" data-mint="${MetAgent.escapeHtml(tokenMint)}" data-symbol="${MetAgent.escapeHtml(tokenSymbol)}" data-name="${MetAgent.escapeHtml(tokenName)}" data-type="${selected}">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="margin-right: 6px; vertical-align: text-bottom;">
+          <path d="M8 15a2 2 0 002-2H6a2 2 0 002 2zM14 11V7a6 6 0 10-12 0v4l-2 2v1h16v-1l-2-2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        <span class="metagent-notify-btn-text">Notify me (${MetAgent.NOTIFY_TYPE_LABELS[selected]})</span>
+      </button>
+      <button class="metagent-remove-notif-link" type="button" data-mint="${MetAgent.escapeHtml(tokenMint)}" style="display: none;">
+        Remove alert
+      </button>
+    </div>
+  `;
+};
+
+// Wires the notify card inside `container` (pills, Notify me, Remove alert)
+MetAgent.bindNotifyCard = function(container, tokenMint, tokenSymbol, tokenName) {
+  const notifyBtn = container.querySelector('.metagent-notify-btn');
+  const removeLink = container.querySelector('.metagent-remove-notif-link');
+  const pillButtons = container.querySelectorAll('button.metagent-type-pill');
+  const api = MetAgent.extApi;
+  if (!notifyBtn) return;
+
+  // Initial sync against storage
+  MetAgent.syncNotifyButtonState();
+
+  // Backfill symbol/name in storage if missing
+  MetAgent.updateWatchlist((pending) => {
+    const existing = MetAgent.findWatchlistItem(pending, tokenMint);
+    if (!existing || !((!existing.symbol && tokenSymbol) || (!existing.name && tokenName))) return false;
+    existing.symbol = existing.symbol || tokenSymbol;
+    existing.name = existing.name || tokenName;
+  });
+
+  // Pill click listeners (switch between Both, DLMM, and DAMM v2)
+  pillButtons.forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const selectedType = btn.getAttribute('data-type') || 'all';
+      pillButtons.forEach(b => b.classList.toggle('active', b === btn));
+      notifyBtn.setAttribute('data-type', selectedType);
+      // Remember the choice so the 5s auto-refresh doesn't reset it
+      MetAgent.state.notifyDraft = { mint: tokenMint, type: selectedType };
+
+      // If this token is already scheduled, update storage directly
+      MetAgent.updateWatchlist((pending) => {
+        const existing = MetAgent.findWatchlistItem(pending, tokenMint);
+        if (!existing) return false;
+        existing.poolType = selectedType;
+      }, (pending, saved) => {
+        MetAgent.syncNotifyButtonState(pending);
+        if (!saved) return;
+        if (MetAgent.state.isNotificationsOpen && MetAgent.loadNotificationsData) {
+          MetAgent.loadNotificationsData();
+        }
+      });
+    });
+  });
+
+  // Remove alert link listener
+  removeLink?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    MetAgent.removeWatchlistItem(tokenMint, (remaining) => {
+      MetAgent.syncNotifyButtonState(remaining);
+    });
+  });
+
+  // Notify me button listener
+  notifyBtn.addEventListener('click', () => {
+    const targetMint = notifyBtn.getAttribute('data-mint') || tokenMint;
+    const targetSymbol = notifyBtn.getAttribute('data-symbol') || MetAgent.state.currentTokenSymbol || "";
+    const targetName = notifyBtn.getAttribute('data-name') || MetAgent.state.currentTokenName || "";
+    const targetType = notifyBtn.getAttribute('data-type') || 'all';
+    if (!targetMint || notifyBtn.disabled) return;
+
+    let isNew = false;
+    MetAgent.updateWatchlist((pending) => {
+      const existing = MetAgent.findWatchlistItem(pending, targetMint);
+      if (!existing) {
+        isNew = true;
+        pending.push({
+          mint: targetMint,
+          symbol: targetSymbol,
+          name: targetName,
+          poolType: targetType,
+          addedAt: Date.now(),
+          tabId: MetAgent.state.tabId
+        });
+        return;
+      }
+      // Already scheduled: update pool type and metadata
+      existing.poolType = targetType;
+      existing.symbol = existing.symbol || targetSymbol;
+      existing.name = existing.name || targetName;
+    }, (pending) => {
+      MetAgent.syncNotifyButtonState(pending);
+      if (MetAgent.state.isNotificationsOpen) MetAgent.loadNotificationsData();
+      if (!isNew) return;
+      // Trigger immediate background check
+      api?.runtime?.sendMessage?.({ action: "check_now" });
+    });
+  });
+};
+
+MetAgent.renderNoPools = function(mint, symbol, name, otherChain) {
   const content = document.getElementById("metagent-content");
   if (!content) return;
+  content._metagentHtml = null;
   const tokenMint = mint || MetAgent.state.currentTokenMint || MetAgent.state.currentMint || "";
   const tokenSymbol = symbol || MetAgent.state.currentTokenSymbol || "";
   const tokenName = name || MetAgent.state.currentTokenName || "";
@@ -97,170 +231,23 @@ MetAgent.renderNoPools = function(mint, symbol, name) {
           <path d="M12 20L20 12M12 12L20 20" stroke="#5c5c5c" stroke-width="1.5" stroke-linecap="round"/>
         </svg>
       </div>
-      <p class="metagent-empty-title">${tokenMint ? (tokenSymbol ? `No Pools for $${MetAgent.escapeHtml(tokenSymbol)}` : "No Meteora Pools Found") : "No Token Detected"}</p>
-      <p class="metagent-empty-sub">${tokenName ? `${MetAgent.escapeHtml(tokenName)} · ` : ""}${tokenMint ? MetAgent.escapeHtml(MetAgent.truncateAddr(tokenMint)) : "Navigate to a token or screener page"}</p>
+      <p class="metagent-empty-title">${otherChain ? `${MetAgent.escapeHtml(otherChain.toUpperCase())} Token Detected` : tokenMint ? (tokenSymbol ? `No Pools for $${MetAgent.escapeHtml(tokenSymbol)}` : "No Meteora Pools Found") : "No Token Detected"}</p>
+      <p class="metagent-empty-sub">${otherChain ? "No Meteora pool: Meteora only supports Solana" : `${tokenName ? `${MetAgent.escapeHtml(tokenName)} · ` : ""}${tokenMint ? MetAgent.escapeHtml(MetAgent.truncateAddr(tokenMint)) : "Navigate to a token or screener page"}`}</p>
       ${tokenMint ? `
       <div class="metagent-empty-actions">
         <a class="metagent-action-btn metagent-search-meteora-btn" href="https://app.meteora.ag/?search=${encodeURIComponent(tokenMint)}" target="_blank" rel="noopener noreferrer">
           Search on Meteora ↗
         </a>
-        <div class="metagent-notify-card">
-          <div class="metagent-notify-choice-row">
-            <span class="metagent-notify-label">Alert on</span>
-            <div class="metagent-notify-pills" role="radiogroup" aria-label="Notification pool type">
-              <button type="button" class="metagent-type-pill active" data-type="all" title="Notify on either DLMM or DAMM v2 pool">Both</button>
-              <button type="button" class="metagent-type-pill" data-type="dlmm" title="Notify only when a DLMM pool is created">DLMM</button>
-              <button type="button" class="metagent-type-pill" data-type="damm" title="Notify only when a DAMM v2 pool is created">DAMM v2</button>
-            </div>
-          </div>
-          <button class="metagent-action-btn metagent-notify-btn" data-mint="${MetAgent.escapeHtml(tokenMint)}" data-symbol="${MetAgent.escapeHtml(tokenSymbol)}" data-name="${MetAgent.escapeHtml(tokenName)}" data-type="all">
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="margin-right: 6px; vertical-align: text-bottom;">
-              <path d="M8 15a2 2 0 002-2H6a2 2 0 002 2zM14 11V7a6 6 0 10-12 0v4l-2 2v1h16v-1l-2-2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-            </svg>
-            <span class="metagent-notify-btn-text">Notify me (Both)</span>
-          </button>
-          <button class="metagent-remove-notif-link" type="button" data-mint="${MetAgent.escapeHtml(tokenMint)}" style="display: none;">
-            Remove alert
-          </button>
-        </div>
-      </div>` : `
+        ${MetAgent.notifyCardHtml(tokenMint, tokenSymbol, tokenName, ["all", "dlmm", "damm"])}
+      </div>` : otherChain ? "" : `
       <a class="metagent-action-btn" href="https://app.meteora.ag" target="_blank" rel="noopener noreferrer">
         Explore Meteora ↗
       </a>
       `}
     </div>
   `;
-  
-  const notifyBtn = content.querySelector('.metagent-notify-btn');
-  const removeLink = content.querySelector('.metagent-remove-notif-link');
-  const pillButtons = content.querySelectorAll('.metagent-type-pill');
-  const api = MetAgent.extApi;
 
-  if (tokenMint) {
-    // Initial sync against storage
-    MetAgent.syncNotifyButtonState();
-
-    // Backfill symbol/name in storage if missing
-    MetAgent.updateWatchlist((pending) => {
-      const existing = MetAgent.findWatchlistItem(pending, tokenMint);
-      if (!existing || !((!existing.symbol && tokenSymbol) || (!existing.name && tokenName))) return false;
-      existing.symbol = existing.symbol || tokenSymbol;
-      existing.name = existing.name || tokenName;
-    });
-
-    // Pill click listeners (switch between Both, DLMM, and DAMM v2)
-    pillButtons.forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const selectedType = btn.getAttribute('data-type') || 'all';
-        pillButtons.forEach(b => b.classList.toggle('active', b === btn));
-        if (notifyBtn) {
-          notifyBtn.setAttribute('data-type', selectedType);
-        }
-
-        // If this token is already scheduled, update storage directly
-        MetAgent.updateWatchlist((pending) => {
-          const existing = MetAgent.findWatchlistItem(pending, tokenMint);
-          if (!existing) return false;
-          existing.poolType = selectedType;
-        }, (pending, saved) => {
-          MetAgent.syncNotifyButtonState(pending);
-          if (!saved) return;
-          const typeLabel = selectedType === 'dlmm' ? 'DLMM' : selectedType === 'damm' ? 'DAMM v2' : 'Both';
-          MetAgent.setStatus(`Alert set to ${typeLabel} ✓`, "success");
-          if (MetAgent.state.isNotificationsOpen && MetAgent.loadNotificationsData) {
-            MetAgent.loadNotificationsData();
-          }
-        });
-      });
-    });
-
-    // Remove alert link listener
-    if (removeLink) {
-      removeLink.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (MetAgent.removeWatchlistItem) {
-          MetAgent.removeWatchlistItem(tokenMint, (remaining) => {
-            MetAgent.syncNotifyButtonState(remaining);
-            MetAgent.setStatus("Alert removed", "idle");
-          });
-        }
-      });
-    }
-
-    // Notify me button listener
-    if (notifyBtn) {
-      notifyBtn.addEventListener('click', () => {
-        const targetMint = notifyBtn.getAttribute('data-mint') || tokenMint;
-        const targetSymbol = notifyBtn.getAttribute('data-symbol') || MetAgent.state.currentTokenSymbol || "";
-        const targetName = notifyBtn.getAttribute('data-name') || MetAgent.state.currentTokenName || "";
-        const targetType = notifyBtn.getAttribute('data-type') || 'all';
-        if (!targetMint) return;
-
-        if (api && api.storage) {
-          api.storage.local.get(['metagent_tg_token', 'metagent_tg_chat_id', 'metagent_browser_notifs_enabled'], (res) => {
-            const tgToken = res.metagent_tg_token || MetAgent.DEFAULT_TELEGRAM_BOT_TOKEN || "";
-            const tgChat = res.metagent_tg_chat_id || MetAgent.DEFAULT_TELEGRAM_CHAT_ID || "";
-            const hasTg = !!(tgToken && tgChat);
-            const browserEnabled = res.metagent_browser_notifs_enabled !== false; // Default true!
-
-            if (res.metagent_browser_notifs_enabled === undefined) {
-              api.storage.local.set({ metagent_browser_notifs_enabled: true });
-            }
-
-            let isNew = false;
-            MetAgent.updateWatchlist((pending) => {
-              const existing = MetAgent.findWatchlistItem(pending, targetMint);
-              if (!existing) {
-                isNew = true;
-                pending.push({
-                  mint: targetMint,
-                  symbol: targetSymbol,
-                  name: targetName,
-                  poolType: targetType,
-                  addedAt: Date.now(),
-                  tabId: MetAgent.state.tabId
-                });
-                return;
-              }
-              // Already scheduled: update pool type and metadata
-              existing.poolType = targetType;
-              existing.symbol = existing.symbol || targetSymbol;
-              existing.name = existing.name || targetName;
-            }, (pending) => {
-              MetAgent.syncNotifyButtonState(pending);
-              if (!isNew) {
-                if (MetAgent.state.isNotificationsOpen) MetAgent.loadNotificationsData();
-                return;
-              }
-              const typeLabel = targetType === 'dlmm' ? 'DLMM' : targetType === 'damm' ? 'DAMM v2' : 'Both';
-              MetAgent.setStatus(`Scheduled ${typeLabel} ✓`, "success");
-              
-              if (MetAgent.state.isNotificationsOpen) {
-                MetAgent.loadNotificationsData();
-              }
-              
-              // Trigger immediate background check
-              api.runtime?.sendMessage?.({ action: "check_now" });
-
-              // If user has explicitly disabled browser notifs OR notifications are blocked in browser settings, and has no Telegram, prompt settings
-              const isPermissionBlocked = MetAgent.state.notificationPermission === "denied";
-              if (!hasTg && (!browserEnabled || isPermissionBlocked)) {
-                MetAgent.openNotificationsModal();
-                if (isPermissionBlocked) {
-                  MetAgent.setStatus("⚠️ Unblock notifications in browser settings", "error");
-                } else {
-                  MetAgent.setStatus("Enable alerts below", "info");
-                }
-              } else if (isPermissionBlocked && browserEnabled) {
-                MetAgent.setStatus(`Scheduled ${typeLabel} ✓ (Note: Browser alerts blocked in settings)`, "info");
-              }
-            });
-          });
-        }
-      });
-    }
-  }
+  if (tokenMint) MetAgent.bindNotifyCard(content, tokenMint, tokenSymbol, tokenName);
 
   MetAgent.showLoading(false);
   const filterDot = document.getElementById("metagent-filter-dot");
@@ -277,8 +264,10 @@ MetAgent.renderPoolsView = function() {
     return;
   }
 
-  const resolvedMint = cachedAllPools[0]?._tokenMint || currentMint;
-  const tokenSymbol = cachedAllPools[0]?.baseToken?.symbol || "";
+  const resolvedMint = MetAgent.state.currentTokenMint || cachedAllPools[0]?._tokenMint || currentMint;
+  // The token may be the quote side of the first pool, so prefer the resolved token symbol
+  const tokenSymbol = MetAgent.state.currentTokenSymbol || cachedAllPools[0]?.baseToken?.symbol || "";
+  const notifyTargets = MetAgent.notifyTargetsFor(cachedAllPools);
   const mintShort = MetAgent.truncateAddr(resolvedMint);
   const totalCount = cachedAllPools.length;
 
@@ -313,16 +302,6 @@ MetAgent.renderPoolsView = function() {
       </div>
     </div>
   `;
-
-  // If filters are currently active, show a subtle 1-line hint with a quick reset link
-  if (MetAgent.isFilterActive()) {
-    html += `
-      <div class="metagent-active-filter-strip">
-        <span>Showing <strong>${displayPools.length}</strong> of ${filteredPools.length} pools</span>
-        <button class="metagent-strip-filter-link" id="metagent-open-filter-strip">Edit Filters</button>
-      </div>
-    `;
-  }
 
   if (displayPools.length === 0) {
     html += `
@@ -387,13 +366,14 @@ MetAgent.renderPoolsView = function() {
             </div>
           </div>
 
-          <!-- Price Dislocation Alert Banner (Shown when severe/mild gap detected) -->
+          <!-- Price Dislocation Alert Banner: warning (> PRICE_GAP_WARN_PCT) or critical (> PRICE_GAP_CRITICAL_PCT) -->
           ${pool.priceWarning !== "none" ? `
-            <div class="metagent-warning-banner metagent-warning-${pool.priceWarning}" title="${MetAgent.escapeHtml(pool.priceWarningText)}">
-              <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
+            <div class="metagent-warning-banner metagent-warning-${pool.priceWarning}" role="status" title="${MetAgent.escapeHtml(pool.priceWarningText)}">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                 <path d="M8 1L1 14h14L8 1zm0 3.5l4.5 8.5H3.5L8 4.5zM7.25 7h1.5v3h-1.5V7zm0 4h1.5v1.5h-1.5V11z"/>
               </svg>
-              <span>Price gap: <strong>${gapStr}</strong> vs benchmark</span>
+              <span class="metagent-warning-level">${pool.priceWarning === "severe" ? "Critical" : "Warning"}</span>
+              <span>Price gap <strong>${gapStr}</strong> vs benchmark</span>
             </div>
           ` : ""}
 
@@ -440,8 +420,22 @@ MetAgent.renderPoolsView = function() {
     });
   }
 
-  content.innerHTML = html;
+  // Offer an alert for pool types this token doesn't have yet (also when filters hide every pool)
+  if (notifyTargets.length > 0 && resolvedMint) {
+    html += MetAgent.notifyCardHtml(resolvedMint, tokenSymbol, MetAgent.state.currentTokenName || "", notifyTargets, { compact: true });
+  }
+
   MetAgent.showLoading(false);
+  // Auto-refresh often returns identical data: keep the DOM (hover, focus, copy feedback) untouched then
+  if (content._metagentHtml === html) return;
+  const scrollTop = content.scrollTop;
+  content.innerHTML = html;
+  content._metagentHtml = html;
+  content.scrollTop = scrollTop;
+
+  if (notifyTargets.length > 0 && resolvedMint) {
+    MetAgent.bindNotifyCard(content, resolvedMint, tokenSymbol, MetAgent.state.currentTokenName || "");
+  }
 
   // Copy pool address handlers inside cards
   content.querySelectorAll("[data-copy-addr]").forEach((el) => {
@@ -461,7 +455,6 @@ MetAgent.renderPoolsView = function() {
   });
 
   // Edit filters link handler
-  document.getElementById("metagent-open-filter-strip")?.addEventListener("click", MetAgent.openFilterModal);
 
   // Reset filters handler
   document.getElementById("metagent-clear-filters")?.addEventListener("click", () => {
@@ -490,6 +483,7 @@ MetAgent.renderPoolsView = function() {
 MetAgent.renderError = function(err) {
   const content = document.getElementById("metagent-content");
   if (!content) return;
+  content._metagentHtml = null;
   content.innerHTML = `
     <div class="metagent-empty">
       <p class="metagent-empty-title" style="color:#F43F5E;">Error</p>

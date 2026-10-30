@@ -9,14 +9,37 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 (() => {
   "use strict";
 
-  // Aggressive cleanup: remove any existing MetAgent widgets in the DOM
-  try {
-    document.querySelectorAll("#metagent-widget, #metagent-modal-overlay, [id^='metagent-widget']").forEach((el) => el.remove());
-  } catch {}
-
-  // Prevent double-injection within the same JS execution realm
+  // Prevent double-injection within the same JS execution realm.
+  // This must run before the DOM cleanup below, or a second injection would remove the live widget.
   if (window.__METAGENT_INJECTED__) return;
   window.__METAGENT_INJECTED__ = true;
+
+  // Remove widgets left behind by an older copy of the script (e.g. after the extension was reloaded)
+  try {
+    document.querySelectorAll("#metagent-widget, [id^='metagent-'][class~='metagent-modal-overlay']").forEach((el) => el.remove());
+  } catch {}
+
+  const POLL_INTERVAL_MS = 5000;
+  const POLL_MAX_INTERVAL_MS = 60000;
+  const COLLAPSED_KEY = "metagent_widget_collapsed";
+  let pollGeneration = 0;
+
+  // False once the extension was reloaded or removed: this copy of the script is orphaned
+  MetAgent.isContextAlive = function() {
+    try {
+      return !!MetAgent.extApi?.runtime?.id;
+    } catch {
+      return false;
+    }
+  };
+
+  function stopAllTimers() {
+    MetAgent.stopAutoPoll();
+    if (MetAgent.state.scanInterval) {
+      clearInterval(MetAgent.state.scanInterval);
+      MetAgent.state.scanInterval = null;
+    }
+  }
 
   MetAgent.createWidget = function() {
     try {
@@ -85,9 +108,15 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
       <!-- Main Widget Body -->
       <div class="metagent-body" id="metagent-body">
-        <div class="metagent-loading" id="metagent-loading" style="display:none;">
-          <div class="metagent-spinner"></div>
-          <span>Scanning for Meteora pools…</span>
+        <div class="metagent-loading" id="metagent-loading" role="status" aria-label="Scanning for Meteora pools" style="display:none;">
+          <div class="metagent-skel-card">
+            <div class="metagent-skel-head"><span class="metagent-skel metagent-skel-title"></span><span class="metagent-skel metagent-skel-btn"></span></div>
+            <div class="metagent-skel-grid">${"<span class=\"metagent-skel metagent-skel-tile\"></span>".repeat(8)}</div>
+          </div>
+          <div class="metagent-skel-card">
+            <div class="metagent-skel-head"><span class="metagent-skel metagent-skel-title"></span><span class="metagent-skel metagent-skel-btn"></span></div>
+            <div class="metagent-skel-grid">${"<span class=\"metagent-skel metagent-skel-tile\"></span>".repeat(8)}</div>
+          </div>
         </div>
         <div class="metagent-content" id="metagent-content"></div>
       </div>
@@ -123,16 +152,43 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     // Refresh tooltips with active shortcut keys
     MetAgent.updateHeaderTooltips();
 
+    // Re-created widgets keep the shared collapsed state
+    if (MetAgent.state.isCollapsed) MetAgent.setCollapsed(true, { persist: false });
+
     return el;
   };
 
   // (Draggable geometry, hotkey settings, recent tokens history, and explicit token loader are modularized in src/widget/*.js)
 
-  /* ── Live Refresh & 30-Second Auto-Poll ─────────────────────── */
+  /* ── Shared result handling ─────────────────────────────────── */
 
+  // Stores a fetchAllMeteoraPools() result in state and renders it (used by scan, refresh and explicit loads)
+  MetAgent.applyPoolsResult = function(result, requestedMint, { saveRecent = false } = {}) {
+    const s = MetAgent.state;
+    const { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap } = result;
+    s.currentTokenMint = tokenMint || requestedMint;
+    s.currentTokenSymbol = tokenSymbol || s.currentTokenSymbol || null;
+    s.currentTokenName = tokenName || s.currentTokenName || null;
+    s.cachedAllPools = pools;
+    s.cachedBenchmarkPrice = benchmarkPrice;
+    s.cachedMarketCap = marketCap;
+
+    if (pools.length === 0) {
+      MetAgent.renderNoPools(s.currentTokenMint, s.currentTokenSymbol, s.currentTokenName);
+      MetAgent.setStatus("No pools", "idle");
+      return;
+    }
+    MetAgent.renderPoolsView();
+    MetAgent.setStatus("Active", "success");
+    if (saveRecent) MetAgent.saveRecentToken(s.currentTokenMint, s.currentTokenSymbol, pools.length);
+  };
+
+  /* ── Live Refresh & 5-Second Auto-Poll ──────────────────────── */
+
+  // Returns true when fresh data was applied
   MetAgent.refreshLive = async function(isSilent = false) {
     const s = MetAgent.state;
-    if (s.isScanning || s.isRefreshing || !s.currentMint) return;
+    if (s.isScanning || s.isRefreshing || !s.currentMint) return false;
 
     s.isRefreshing = true;
 
@@ -142,75 +198,85 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     const targetAddr = s.currentMint;
     try {
-      const { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap } = await MetAgent.fetchAllMeteoraPools(targetAddr);
+      const result = await MetAgent.fetchAllMeteoraPools(targetAddr);
       // Abort if user navigated to a different token while request was in-flight
-      if (targetAddr !== s.currentMint) return;
+      if (targetAddr !== s.currentMint) return false;
 
-      s.currentTokenMint = tokenMint || targetAddr;
-      s.currentTokenSymbol = tokenSymbol || s.currentTokenSymbol || null;
-      s.currentTokenName = tokenName || s.currentTokenName || null;
-      s.cachedAllPools = pools;
-      s.cachedBenchmarkPrice = benchmarkPrice;
-      s.cachedMarketCap = marketCap;
-
-      if (pools.length === 0) {
-        MetAgent.renderNoPools(tokenMint || targetAddr, tokenSymbol, tokenName);
-        MetAgent.setStatus("No pools", "idle");
-      } else {
-        MetAgent.renderPoolsView();
-        if (!isSilent) {
-          MetAgent.setStatus("Refreshed ✓", "success");
-          setTimeout(() => {
-            if (s.currentMint === targetAddr && !s.isScanning) {
-              MetAgent.setStatus(`${pools.length} pool${pools.length !== 1 ? "s" : ""}`, "success");
-            }
-          }, 1500);
-        } else {
-          MetAgent.setStatus(`${pools.length} pool${pools.length !== 1 ? "s" : ""}`, "success");
-        }
-        MetAgent.saveRecentToken(tokenMint || targetAddr, pools[0]?.baseToken?.symbol || tokenSymbol, pools.length);
+      // A rate-limited or failed request returns fewer pools: keep showing the last good data
+      if (result.partial && result.pools.length < s.cachedAllPools.length) {
+        throw new Error("Incomplete data (rate limited or offline)");
       }
+
+      s.pollFailures = 0;
+      MetAgent.applyPoolsResult(result, targetAddr);
+      return true;
     } catch (err) {
-      console.error("[MetAgent] Refresh error:", err);
+      s.pollFailures = Math.min(s.pollFailures + 1, 4);
+      console.warn("[MetAgent] Refresh failed:", err.message);
       if (!isSilent) {
-        MetAgent.setStatus("Refresh failed", "error");
-        setTimeout(() => {
-          if (s.currentMint === targetAddr && !s.isScanning) {
-            const count = s.cachedAllPools?.length || 0;
-            MetAgent.setStatus(`${count} pool${count !== 1 ? "s" : ""}`, "success");
-          }
-        }, 2000);
+        // Back to the pre-refresh state first, so the flash doesn't restore to "Scanning…"
+        MetAgent.setStatus("", s.cachedAllPools.length > 0 ? "success" : "idle");
+        MetAgent.flashStatusError(`Refresh failed: ${err.message}`);
+      } else if (s.pollFailures >= 2) {
+        // One failed poll is noise (the old data stays on screen); repeated failures are worth showing
+        MetAgent.setStatus(`Auto-refresh failing: ${err.message}`, "error");
       }
+      return false;
     } finally {
       s.isRefreshing = false;
     }
   };
 
-  MetAgent.startAutoPoll = function() {
+  function canAutoPoll() {
+    const s = MetAgent.state;
+    return !s.isCollapsed && !document.hidden && !!s.currentMint && s.cachedAllPools.length > 0;
+  }
+
+  // Self-scheduling poll: the next refresh is only scheduled after the previous one finished,
+  // so requests never overlap. Failures back off 5s → 10s → 20s → 40s → 60s.
+  MetAgent.startAutoPoll = function(delay) {
     MetAgent.stopAutoPoll();
-    MetAgent.state.autoPollTimer = setInterval(() => {
-      const s = MetAgent.state;
-      if (!s.isCollapsed && s.currentMint && !s.isScanning && !s.isFilterMenuOpen) {
-        MetAgent.refreshLive(true /* silent auto-poll */);
+    if (!canAutoPoll()) return;
+    const s = MetAgent.state;
+    const gen = pollGeneration;
+    const wait = delay ?? Math.min(POLL_MAX_INTERVAL_MS, POLL_INTERVAL_MS * 2 ** s.pollFailures);
+
+    s.autoPollTimer = setTimeout(async () => {
+      s.autoPollTimer = null;
+      if (!MetAgent.isContextAlive()) {
+        stopAllTimers();
+        return;
       }
-    }, 30000);
+      // Don't refresh under an open filter modal or during a scan, but keep the loop alive
+      if (!s.isFilterMenuOpen && !s.isScanning) {
+        await MetAgent.refreshLive(true /* silent auto-poll */);
+      }
+      if (gen === pollGeneration) MetAgent.startAutoPoll();
+    }, wait);
   };
 
   MetAgent.stopAutoPoll = function() {
+    pollGeneration++;
     if (MetAgent.state.autoPollTimer) {
-      clearInterval(MetAgent.state.autoPollTimer);
+      clearTimeout(MetAgent.state.autoPollTimer);
       MetAgent.state.autoPollTimer = null;
     }
   };
 
-  MetAgent.toggleCollapse = function() {
+  // Collapsed state is shared by every tab through extension storage (see storage.onChanged in init)
+  MetAgent.setCollapsed = function(collapsed, { persist = true } = {}) {
     const s = MetAgent.state;
-    s.isCollapsed = !s.isCollapsed;
+    s.isCollapsed = !!collapsed;
     const widget = s.widgetEl || document.getElementById("metagent-widget");
     const body = document.getElementById("metagent-body");
-    const overlay = document.getElementById("metagent-modal-overlay");
     const drawer = document.getElementById("metagent-recents-drawer");
     const btn = document.getElementById("metagent-toggle");
+
+    if (persist) {
+      try {
+        MetAgent.extApi?.storage?.local?.set({ [COLLAPSED_KEY]: s.isCollapsed });
+      } catch {}
+    }
 
     // Ensure widget is anchored to bottom so it always compresses downwards to the bottom!
     if (widget) {
@@ -227,44 +293,59 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         drawer.style.display = "none";
         s.isRecentsOpen = false;
       }
-      if (overlay) {
-        overlay.classList.remove("metagent-modal-open");
-        overlay.style.display = "none";
-        s.isFilterMenuOpen = false;
-      }
-      if (s.isSettingsOpen) {
-        MetAgent.closeSettingsModal();
-      }
-      if (s.isNotificationsOpen) {
-        MetAgent.closeNotificationsModal();
-      }
+      if (s.isFilterMenuOpen) MetAgent.closeFilterModal();
+      if (s.isSettingsOpen) MetAgent.closeSettingsModal();
+      if (s.isNotificationsOpen) MetAgent.closeNotificationsModal();
       btn?.classList.add("metagent-collapsed");
       MetAgent.stopAutoPoll();
     } else {
+      if (body) body.style.display = "";
       if (widget) {
         widget.classList.remove("metagent-is-collapsed");
         // When expanding, make sure expanded widget stays within top viewport boundary
         const pad = 8;
         const currentBottom = parseFloat(widget.style.bottom) || 14;
-        const estHeight = 386;
-        const maxBottom = Math.max(pad, window.innerHeight - estHeight - pad);
+        const maxBottom = Math.max(pad, window.innerHeight - widget.offsetHeight - pad);
         if (currentBottom > maxBottom) {
           widget.style.bottom = `${maxBottom}px`;
         }
       }
-      if (body) body.style.display = "";
       btn?.classList.remove("metagent-collapsed");
-      if (s.currentMint && s.cachedAllPools.length > 0) {
-        MetAgent.startAutoPoll();
-      }
+      // Data may be stale after being collapsed: refresh right away, then keep polling
+      MetAgent.startAutoPoll(0);
     }
   };
 
-  MetAgent.setStatus = function(text, type = "info") {
+  MetAgent.toggleCollapse = function() {
+    MetAgent.setCollapsed(!MetAgent.state.isCollapsed);
+  };
+
+  // The pill shows a short state, never a message: Scanning… / Active / Idle / Error.
+  // For errors the full text goes into the tooltip.
+  const STATUS_LABELS = { active: "Scanning…", success: "Active", idle: "Idle", error: "Error" };
+  let statusBase = { text: "", type: "idle" };
+  let statusFlashTimer = null;
+
+  function paintStatus(text, type) {
     const el = document.getElementById("metagent-status");
     if (!el) return;
-    el.textContent = text;
-    el.className = `metagent-status metagent-status-${type}`;
+    el.textContent = STATUS_LABELS[type] || STATUS_LABELS.idle;
+    el.className = `metagent-status metagent-status-${STATUS_LABELS[type] ? type : "idle"}`;
+    if (type === "error" && text) el.title = text;
+    else el.removeAttribute("title");
+  }
+
+  MetAgent.setStatus = function(text, type = "idle") {
+    clearTimeout(statusFlashTimer);
+    statusBase = { text, type };
+    paintStatus(text, type);
+  };
+
+  // Short-lived error for a failed user action: shows "Error", then returns to the previous state
+  MetAgent.flashStatusError = function(detail, ms = 2500) {
+    clearTimeout(statusFlashTimer);
+    paintStatus(detail, "error");
+    statusFlashTimer = setTimeout(() => paintStatus(statusBase.text, statusBase.type), ms);
   };
 
   MetAgent.showLoading = function(show) {
@@ -272,8 +353,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const content = document.getElementById("metagent-content");
     if (loading) loading.style.display = show ? "flex" : "none";
     if (content) {
-      if (!show && content.innerHTML) content.style.display = "flex";
-      else if (show) content.style.display = "none";
+      // cards.css sets display:flex !important on the content, so a plain inline value would lose
+      if (!show && content.innerHTML) content.style.setProperty("display", "flex", "important");
+      else if (show) content.style.setProperty("display", "none", "important");
     }
   };
 
@@ -281,9 +363,11 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   MetAgent.scan = async function() {
     const s = MetAgent.state;
-    if (s.isScanning) return;
-
     const addrs = MetAgent.extractAddressesFromURL();
+
+    // Leaving a token must not wait for an in-flight scan; its result is dropped (currentMint is cleared)
+    if (s.isScanning && addrs.length > 0) return;
+
     if (addrs.length === 0) {
       s.currentMint = null;
       s.currentTokenMint = null;
@@ -295,9 +379,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         MetAgent.closeFilterModal();
       }
       if (s.widgetEl) {
-        MetAgent.setStatus("No token", "idle");
+        const otherChain = MetAgent.detectOtherChain();
+        MetAgent.setStatus(otherChain ? `${otherChain.toUpperCase()} token` : "No token", "idle");
         MetAgent.showLoading(false);
-        MetAgent.renderNoPools(null);
+        MetAgent.renderNoPools(null, null, null, otherChain);
       }
       return;
     }
@@ -306,11 +391,15 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     // If navigating to a different token, reset filter state to default
     if (mint !== s.currentMint) {
+      MetAgent.stopAutoPoll();
       MetAgent.resetFilterState();
       if (s.isFilterMenuOpen) {
         MetAgent.closeFilterModal();
       }
       s.currentTokenMint = null;
+      s.currentTokenSymbol = null;
+      s.currentTokenName = null;
+      s.pollFailures = 0;
       s.cachedAllPools = [];
       s.cachedBenchmarkPrice = null;
       s.cachedMarketCap = null;
@@ -334,40 +423,30 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     MetAgent.setStatus("Scanning…", "active");
 
     try {
-      const { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap } = await MetAgent.fetchAllMeteoraPools(mint);
+      const result = await MetAgent.fetchAllMeteoraPools(mint);
 
       // If user navigated away during fetch, ignore results
       if (mint !== s.currentMint) return;
 
-      s.currentTokenMint = tokenMint || mint;
-      s.currentTokenSymbol = tokenSymbol || null;
-      s.currentTokenName = tokenName || null;
-      s.cachedAllPools = pools;
-      s.cachedBenchmarkPrice = benchmarkPrice;
-      s.cachedMarketCap = marketCap;
-
-      if (pools.length === 0) {
-        MetAgent.renderNoPools(tokenMint || mint, tokenSymbol, tokenName);
-        MetAgent.setStatus("No pools", "idle");
-      } else {
-        MetAgent.renderPoolsView();
-        MetAgent.setStatus(`${pools.length} pool${pools.length !== 1 ? "s" : ""}`, "success");
-        MetAgent.saveRecentToken(tokenMint || mint, pools[0]?.baseToken?.symbol || tokenSymbol, pools.length);
-        MetAgent.startAutoPoll();
-      }
+      MetAgent.applyPoolsResult(result, mint, { saveRecent: true });
+      MetAgent.startAutoPoll();
     } catch (err) {
       console.error("[MetAgent] Scan error:", err);
       MetAgent.renderError(err.message || "Network error");
-      MetAgent.setStatus("Error", "error");
+      MetAgent.setStatus(err.message || "Network error", "error");
     } finally {
       s.isScanning = false;
       MetAgent.showLoading(false);
+      // User moved to another token while this scan was running: start the new one right away
+      const next = MetAgent.extractAddressesFromURL()[0];
+      if (next && next !== s.currentMint) setTimeout(MetAgent.scan, 0);
     }
   };
 
   /* ── Initialization ────────────────────────────────────────── */
 
-  function init() {
+  function init(startCollapsed) {
+    MetAgent.state.isCollapsed = !!startCollapsed;
     MetAgent.loadSavedHotkeys();
     MetAgent.createWidget();
     MetAgent.scan();
@@ -380,6 +459,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       // When switching to a different token (or navigating away from a token),
       // reset filters to default and clear cached pool data
       if (newMint !== s.currentMint) {
+        MetAgent.stopAutoPoll();
+        s.pollFailures = 0;
+        s.notifyDraft = null;
         s.currentMint = null;
         s.currentTokenSymbol = null;
         s.currentTokenName = null;
@@ -430,7 +512,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         history.pushState = function (...args) {
           origPush.apply(this, args);
           handleTokenNavigation();
-          setTimeout(MetAgent.scan, 120);
+          setTimeout(MetAgent.scan, 0);
         };
       }
       const origReplace = history.replaceState;
@@ -438,7 +520,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         history.replaceState = function (...args) {
           origReplace.apply(this, args);
           handleTokenNavigation();
-          setTimeout(MetAgent.scan, 120);
+          setTimeout(MetAgent.scan, 0);
         };
       }
     } catch (e) {
@@ -448,12 +530,25 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     // Polling for URL changes every 1 second fallback
     let lastUrl = window.location.href;
     MetAgent.state.scanInterval = setInterval(() => {
+      if (!MetAgent.isContextAlive()) {
+        stopAllTimers();
+        return;
+      }
       if (window.location.href !== lastUrl) {
         lastUrl = window.location.href;
         handleTokenNavigation();
         MetAgent.scan();
       }
     }, 1000);
+    // Pause polling while the tab is in the background
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        MetAgent.stopAutoPoll();
+      } else {
+        MetAgent.startAutoPoll(0);
+      }
+    });
+
     // Get tab ID for scoped notifications
     if (MetAgent.extApi && MetAgent.extApi.runtime) {
       MetAgent.extApi.runtime.sendMessage({ action: "get_tab_id" }, (res) => {
@@ -473,73 +568,27 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
             return;
           }
           
-          let blinkCount = 0;
-          let blinkInterval = null;
-          let originalTitle = document.title;
-          if (originalTitle === "(1) Pool Found!") originalTitle = "Meteora Pool"; // fallback
-          
-          const stopBlinking = () => {
-            if (blinkInterval) {
-              clearInterval(blinkInterval);
-              blinkInterval = null;
-              document.title = originalTitle;
-            }
-            document.removeEventListener("click", stopBlinking);
-          };
-          
-          // Stop if clicked
-          document.addEventListener("click", stopBlinking);
-          
-          // Stop after 5 seconds if already in active tab
-          if (!document.hidden) {
-            setTimeout(stopBlinking, 5000);
-          }
-          
-          blinkInterval = setInterval(() => {
-            document.title = (blinkCount % 2 === 0) ? "(1) Pool Found!" : originalTitle;
-            blinkCount++;
-            if (blinkCount > 50) stopBlinking();
-          }, 800);
+          startTitleBlink();
         }
         if (msg.action === "metagent_tg_error") {
-          MetAgent.setStatus(`Telegram Error: ${msg.error}`, "error");
-          const tgBtn = document.getElementById("metagent-btn-test-telegram");
-          if (tgBtn) {
-            tgBtn.textContent = "Failed ✕";
-            tgBtn.style.color = "#ef4444";
-            setTimeout(() => {
-              tgBtn.innerHTML = `
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .37z"/>
-                </svg>
-                Test Telegram
-              `;
-              tgBtn.style.color = "#38bdf8";
-            }, 2500);
-          }
+          MetAgent.flashStatusError(`Telegram error: ${msg.error}`, 5000);
+          MetAgent.flashTestTelegramButton?.("Failed ✕");
         }
         if (msg.action === "metagent_tg_success") {
-          MetAgent.setStatus("Telegram test delivered ✓", "success");
-          const tgBtn = document.getElementById("metagent-btn-test-telegram");
-          if (tgBtn) {
-            tgBtn.textContent = "Delivered ✓";
-            tgBtn.style.color = "#10b981";
-            setTimeout(() => {
-              tgBtn.innerHTML = `
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .37z"/>
-                </svg>
-                Test Telegram
-              `;
-              tgBtn.style.color = "#38bdf8";
-            }, 2500);
-          }
+          MetAgent.flashTestTelegramButton?.("Delivered ✓");
         }
       });
     }
 
     if (MetAgent.extApi?.storage?.onChanged) {
       MetAgent.extApi.storage.onChanged.addListener((changes, area) => {
+        // Collapse / expand made in another tab
+        if (area === "local" && changes[COLLAPSED_KEY]) {
+          const collapsed = !!changes[COLLAPSED_KEY].newValue;
+          if (collapsed !== MetAgent.state.isCollapsed && MetAgent.state.widgetEl) {
+            MetAgent.setCollapsed(collapsed, { persist: false });
+          }
+        }
         if ((area === "local" || area === "sync") && changes.metagent_pending_notifs) {
           const updated = changes.metagent_pending_notifs.newValue || [];
           if (MetAgent.syncNotifyButtonState) {
@@ -553,5 +602,34 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
   }
 
-  setTimeout(init, 300);
+  // One shared title blinker, so overlapping alerts can't stack timers or lose the page title
+  let blinkTimer = null;
+  function startTitleBlink() {
+    if (blinkTimer) return;
+    const originalTitle = document.title;
+    let blinkCount = 0;
+    const stop = () => {
+      clearInterval(blinkTimer);
+      blinkTimer = null;
+      document.title = originalTitle;
+      document.removeEventListener("click", stop);
+    };
+    document.addEventListener("click", stop);
+    // Stop after 5 seconds if already in active tab
+    if (!document.hidden) setTimeout(() => { if (blinkTimer) stop(); }, 5000);
+    blinkTimer = setInterval(() => {
+      document.title = (blinkCount % 2 === 0) ? "(1) Pool Found!" : originalTitle;
+      blinkCount++;
+      if (blinkCount > 50) stop();
+    }, 800);
+  }
+
+  // Read the shared collapsed state first so the widget doesn't flash open in collapsed tabs
+  setTimeout(() => {
+    try {
+      MetAgent.extApi.storage.local.get([COLLAPSED_KEY], (res) => init(res?.[COLLAPSED_KEY] === true));
+    } catch {
+      init(false);
+    }
+  }, 300);
 })();

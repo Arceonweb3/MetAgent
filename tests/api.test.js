@@ -39,6 +39,26 @@ test("extractAddressesFromURL finds the mint on supported sites", () => {
   }
 });
 
+test("extractAddressesFromURL accepts lowercased DexScreener pair addresses", () => {
+  const pair = "5mxppt9pftdyk624qq5lxbw1hfgr4ycqeafudkmtkyvy";
+  const Mx = loadMetAgent(CORE, { url: `https://dexscreener.com/solana/${pair}` });
+  assert.deepEqual([...Mx.extractAddressesFromURL()], [pair]);
+});
+
+test("extractAddressesFromURL ignores non-Solana DexScreener chains", () => {
+  for (const path of ["bsc/0x13b86fcf85c9c8f5c36593822d216b8893c25450", "ethereum/0x13b86fcf85c9c8f5c36593822d216b8893c25450", "base"]) {
+    const Mx = loadMetAgent(CORE, { url: `https://dexscreener.com/${path}` });
+    assert.deepEqual([...Mx.extractAddressesFromURL()], [], path);
+  }
+});
+
+test("detectOtherChain names the non-Solana DexScreener chain", () => {
+  let Mx = loadMetAgent(CORE, { url: "https://dexscreener.com/bsc/0x13b86fcf85c9c8f5c36593822d216b8893c25450" });
+  assert.equal(Mx.detectOtherChain(), "bsc");
+  Mx = loadMetAgent(CORE, { url: `https://dexscreener.com/solana/${MINT}` });
+  assert.equal(Mx.detectOtherChain(), null);
+});
+
 test("extractAddressesFromURL ignores Birdeye pages for other chains", () => {
   const Mx = loadMetAgent(CORE, { url: "https://birdeye.so/token/0x52908400098527886E0F7030069857D2E4169EE7?chain=ethereum" });
   assert.deepEqual([...Mx.extractAddressesFromURL()], []);
@@ -82,21 +102,37 @@ test("normalizePair computes fee/TVL yield and APR", () => {
   assert.equal(p.meteoraUrl.startsWith(`https://app.meteora.ag/dlmm/${p.address}`), true);
 });
 
-test("normalizePair price-gap warnings: none < 3%, mild 3-8%, severe >= 8%", () => {
-  assert.equal(M.normalizePair(pair({ priceUsd: "1.02" }), MINT, 1.0).priceWarning, "none");
-  assert.equal(M.normalizePair(pair({ priceUsd: "1.05" }), MINT, 1.0).priceWarning, "mild");
-  assert.equal(M.normalizePair(pair({ priceUsd: "1.10" }), MINT, 1.0).priceWarning, "severe");
+test("normalizePair price-gap levels: none <= 10%, warning > 10%, critical > 20%", () => {
+  assert.equal(M.PRICE_GAP_WARN_PCT, 10);
+  assert.equal(M.PRICE_GAP_CRITICAL_PCT, 20);
+  assert.equal(M.normalizePair(pair({ priceUsd: "1.05" }), MINT, 1.0).priceWarning, "none");
+  assert.equal(M.normalizePair(pair({ priceUsd: "1.10" }), MINT, 1.0).priceWarning, "none");
+  assert.equal(M.normalizePair(pair({ priceUsd: "1.15" }), MINT, 1.0).priceWarning, "mild");
+  assert.equal(M.normalizePair(pair({ priceUsd: "0.85" }), MINT, 1.0).priceWarning, "mild");
+  assert.equal(M.normalizePair(pair({ priceUsd: "1.25" }), MINT, 1.0).priceWarning, "severe");
+  assert.equal(M.normalizePair(pair({ priceUsd: "0.70" }), MINT, 1.0).priceWarning, "severe");
+});
+
+test("tokenUsdPrice ignores zero prices and pairs where the token is the quote side", () => {
+  assert.equal(M.tokenUsdPrice(pair({ priceUsd: "0.5" }), MINT), 0.5);
+  assert.equal(M.tokenUsdPrice(pair({ priceUsd: "0" }), MINT), null);
+  assert.equal(M.tokenUsdPrice(pair({ priceUsd: null }), MINT), null);
+  const flipped = pair({ baseToken: { address: USDC, symbol: "USDC" }, quoteToken: { address: MINT, symbol: "TKN" }, priceUsd: "1.00" });
+  assert.equal(M.tokenUsdPrice(flipped, MINT), null);
+  assert.equal(M.normalizePair(pair({ priceUsd: "0" }), MINT, 1.0).priceWarning, "none");
 });
 
 test("getFilteredAndSortedPools filters by type and sorts by the chosen metric", () => {
   const Mx = loadMetAgent(CORE);
   Mx.state.cachedAllPools = [
-    { type: "DLMM", volume24h: 100, fee24h: 9, tvl: 10, priceWarning: "none" },
-    { type: "DAMM v2", volume24h: 500, fee24h: 1, tvl: 50, priceWarning: "none" },
-    { type: "DLMM", volume24h: 300, fee24h: 5, tvl: 0.5, priceWarning: "severe" },
+    { type: "DLMM", volume24h: 100, fee24h: 9, tvl: 10, priceWarning: "none", isTrustedQuote: true },
+    { type: "DAMM v2", volume24h: 500, fee24h: 1, tvl: 50, priceWarning: "none", isTrustedQuote: true },
+    { type: "DLMM", volume24h: 300, fee24h: 5, tvl: 0.5, priceWarning: "severe", isTrustedQuote: true },
   ];
   const fs = Mx.state.filterState;
 
+  assert.equal(fs.onlyTrustedQuotes, true, "trusted-quote filter is on by default");
+  assert.equal(Mx.isFilterActive(), false, "the defaults do not count as an active filter");
   assert.deepEqual(Array.from(Mx.getFilteredAndSortedPools(), (p) => p.volume24h), [500, 300, 100]);
 
   fs.poolType = "dlmm";

@@ -32,7 +32,7 @@ MetAgent.renderWatchlist = function(pending) {
         </div>
         <div class="metagent-watchlist-empty-title">No Tokens Watched</div>
         <div class="metagent-watchlist-empty-desc">
-          When viewing a token with no pools, tap <b>"Notify me"</b> to schedule an alert for DLMM, DAMM v2, or both.
+          When a token has no DLMM or no DAMM v2 pool yet, tap <b>"Notify me"</b> in the widget to get an alert when it is created.
         </div>
       </div>
     `;
@@ -107,7 +107,6 @@ MetAgent.renderWatchlist = function(pending) {
           textSpan.style.color = '#10B981';
           textSpan.style.fontWeight = 'bold';
         }
-        MetAgent.setStatus(`Copied ${mintToCopy.slice(0, 4)}...${mintToCopy.slice(-4)}`, "success");
         setTimeout(() => {
           if (textSpan) {
             textSpan.textContent = origText;
@@ -116,7 +115,7 @@ MetAgent.renderWatchlist = function(pending) {
           }
         }, 1400);
       }).catch(() => {
-        MetAgent.setStatus("Failed to copy", "error");
+        MetAgent.flashStatusError("Could not copy to clipboard");
       });
     });
   });
@@ -140,8 +139,6 @@ MetAgent.renderWatchlist = function(pending) {
         if (MetAgent.syncNotifyButtonState) {
           MetAgent.syncNotifyButtonState(currentPending);
         }
-        const label = nextType === 'dlmm' ? 'DLMM' : nextType === 'damm' ? 'DAMM v2' : 'Both';
-        MetAgent.setStatus(`Alert set to ${label} ✓`, "success");
       });
     });
   });
@@ -194,7 +191,6 @@ MetAgent.removeWatchlistItem = function(targetMint, callback) {
       if (MetAgent.syncNotifyButtonState) {
         MetAgent.syncNotifyButtonState(updated);
       }
-      MetAgent.setStatus("Removed notification", "idle");
       if (callback) callback(updated);
     }
   );
@@ -209,7 +205,6 @@ MetAgent.clearWatchlist = function(callback) {
     if (MetAgent.syncNotifyButtonState) {
       MetAgent.syncNotifyButtonState([]);
     }
-    MetAgent.setStatus("Watchlist cleared", "idle");
     if (callback) callback();
   });
 };

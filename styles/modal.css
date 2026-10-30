@@ -48,9 +48,9 @@
     0 24px 60px -8px rgba(0, 0, 0, 0.95),
     0 0 40px rgba(139, 92, 246, 0.2),
     0 0 80px rgba(255, 90, 31, 0.08) !important;
-  width: 440px !important;
-  max-width: min(440px, 94vw) !important;
-  max-height: 76vh !important;
+  width: 340px !important;
+  max-width: min(340px, calc(100vw - 24px)) !important;
+  max-height: 66vh !important;
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
@@ -155,7 +155,7 @@
   overflow-y: auto !important;
   flex: 1 1 auto !important;
   min-height: 0 !important;
-  max-height: calc(76vh - 84px) !important;
+  max-height: calc(66vh - 84px) !important;
   scrollbar-width: thin;
   scrollbar-color: rgba(139, 92, 246, 0.3) transparent;
   box-sizing: border-box !important;
