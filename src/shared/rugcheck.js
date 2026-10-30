@@ -255,16 +255,7 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
     });
   }
 
-  // 5. Untrusted quote asset check (only when pools exist and all use untrusted quotes)
-  if (input.hasTrustedQuote === false) {
-    hardFlags.push({
-      code: "untrusted_quote",
-      short: "Untrusted quote asset",
-      detail: "Pools pair only against unverified or non-standard quote tokens",
-    });
-  }
-
-  // 6. Maturity / Caution checks (Holders, FDV, Pool Age with Accelerated 24m tier)
+  // 5. Maturity / Caution checks (Holders, FDV, Pool Age with Accelerated 24m tier)
   if (holders != null && holders < T.MIN_HOLDERS) {
     cautionFlags.push({
       code: "low_holders",

@@ -1,5 +1,10 @@
 # Release Notes
 
+## [v1.3.2] - 2026-10-30
+
+### 🚀 Improvements
+- **Removed "Untrusted Quote Asset" Warning**: Completely removed the legacy `untrusted_quote` hard flag from the Stage 1 safety evaluation. Tokens primarily paired against custom tokens (such as PumpSwap pairs quoted against `PUMP` or other community tokens) are no longer incorrectly flagged as risky or untrusted.
+
 ## [v1.3.1] - 2026-10-30
 
 ### 🚀 Custom Pairs & Market Depth Fixes

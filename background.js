@@ -1093,12 +1093,6 @@ async function runNotificationCheck() {
             }
           }
 
-          // Check whether any discovered pool pairs against a trusted quote token
-          const allDiscoveredPools = [...(dlmmRes?.data || []), ...(dammV2Res?.data || []), ...fallbackPairs];
-          const hasTrustedQuote = allDiscoveredPools.length > 0
-            ? allDiscoveredPools.some((p) => M.isTrustedQuotePool(p, mint))
-            : null;
-
           const rug = M.evaluateTokenRugRisk({
             mint,
             mintMeta,
@@ -1108,7 +1102,6 @@ async function runNotificationCheck() {
             freezeAuthorityDisabledHint: datapiSignals.freezeAuthorityDisabledHint,
             isBlacklistedPool: datapiSignals.isBlacklistedPool,
             volCv5m,
-            hasTrustedQuote,
           });
 
           let rugLine = "🛡️ Rug Check: Safe";

@@ -310,7 +310,7 @@ MetAgent.normalizePoolsPayload = function(res) {
       marketCap != null
     );
     const rugCheck = hasTokenEvidence && MetAgent.evaluateTokenRugRisk
-      ? MetAgent.evaluateTokenRugRisk({ ...(rawTelemetry || {}), mint: tokenMint, fdvUsd: resolvedMc, hasTrustedQuote: null })
+      ? MetAgent.evaluateTokenRugRisk({ ...(rawTelemetry || {}), mint: tokenMint, fdvUsd: resolvedMc })
       : null;
     return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, partial, phase, stale };
   }
@@ -326,16 +326,11 @@ MetAgent.normalizePoolsPayload = function(res) {
 
   // Benchmark price and market cap are computed by background.js (resolveAndFetchPools)
   const pools = meteoraPairs.map((p) => MetAgent.normalizePair(p, tokenMint, benchmarkPrice));
-  const solanaPairs = allPairs.filter((p) => p.chainId === "solana");
-  const hasTrustedQuote = pools.length > 0
-    ? pools.some((p) => p.isTrustedQuote)
-    : (solanaPairs.length > 0 ? solanaPairs.some((p) => MetAgent.isTrustedQuotePool(p, tokenMint)) : null);
   const rugCheck = MetAgent.evaluateTokenRugRisk
     ? MetAgent.evaluateTokenRugRisk({
         ...(rawTelemetry || {}),
         mint: tokenMint,
         fdvUsd: rawTelemetry?.fdvUsd ?? marketCap,
-        hasTrustedQuote,
       })
     : null;
   return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, partial, phase, stale };
