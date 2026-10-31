@@ -49,6 +49,8 @@ MetAgent.state = {
   cachedBenchmarkPrice: null,
   cachedMarketCap: null,
   cachedRugCheck: null,
+  cachedRugPending: false, // pools shown before the safety check finished (early Phase 1)
+  scanStartedAt: 0, // performance.now() of the last token scan, for the timing log
   rugGateDismissedMint: null,
   isRugDrawerOpen: false,
   widgetEl: null,

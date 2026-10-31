@@ -137,6 +137,13 @@ MetAgent.meteoraPoolUrl = function(type, poolAddr) {
   return `https://app.meteora.ag/dammv2/${addr}`;
 };
 
+// Meteora's standard create-pool pages (not the launch-pool flows at /create/*/launch)
+MetAgent.meteoraCreatePoolUrl = function(type) {
+  return type === "DLMM"
+    ? "https://www.meteora.ag/create/dlmm/standard"
+    : "https://www.meteora.ag/create/dammv2/standard";
+};
+
 // ── Alert targets ──
 // Watchlist entries store poolType "all" | "dlmm" | "damm" ("damm_v2" accepted for older entries).
 MetAgent.normalizeAlertTarget = function(poolType) {

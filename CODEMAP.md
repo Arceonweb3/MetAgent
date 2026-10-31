@@ -11,9 +11,9 @@
 | **Draggable Window & Boundary Clamping** | [src/widget/draggable.js](src/widget/draggable.js)<br>[styles/widget.css](styles/widget.css) | `MetAgent.setupDraggable`<br>`MetAgent.restoreWidgetPosition` | `draggable.js`: L8–L108<br>`widget.css`: L80–L105 |
 | **Live Refresh & 1.5s Auto-Polling (backoff, pause when hidden)** | [content.js](content.js) | `MetAgent.refreshLive`<br>`MetAgent.startAutoPoll`, `MetAgent.applyPoolsResult` | `content.js`: L150–L260 |
 | **Collapsed State (synced across tabs)** | [content.js](content.js) | `MetAgent.setCollapsed`, `storage.onChanged` (`metagent_widget_collapsed`) | `content.js`: L260–L320 |
-| **Shared Pool Helpers (content + background)** | [src/shared/pools.js](src/shared/pools.js) | `TRUSTED_QUOTE_MINTS`, `classifyPoolType`, `isTrustedQuotePool`, `isDammV1`, `isMeteoraDex`, `meteoraPoolUrl`, `findAlertPool`, `getMissingPoolTypes` | L1–L170 |
+| **Shared Pool Helpers (content + background)** | [src/shared/pools.js](src/shared/pools.js) | `TRUSTED_QUOTE_MINTS`, `classifyPoolType`, `isTrustedQuotePool`, `isDammV1`, `isMeteoraDex`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `findAlertPool`, `getMissingPoolTypes` | L1–L170 |
 | **Anti-Rug Engine (Stage 1)** | [src/shared/rugcheck.js](src/shared/rugcheck.js)<br>[background.js](background.js)<br>[src/cards.js](src/cards.js) | `evaluateTokenRugRisk`, `parseMintAccountRpc`<br>`fetchMintSecurityRpc`<br>`isRugGateBlocking`, `.metagent-rug-gate`, `.metagent-rug-drawer` | `rugcheck.js`: L1–L290<br>`background.js`: L60–L205 |
-| **Notify Card (missing pool types)** | [src/cards.js](src/cards.js) | `MetAgent.notifyTargetsFor`, `notifyCardHtml`, `bindNotifyCard` | L85–L220 |
+| **Notify Card (missing pool types)** | [src/cards.js](src/cards.js) | `MetAgent.notifyTargetsFor`, `notifyCardHtml`, `missingPoolCardHtml`, `missingPoolBarHtml`, `bindNotifyCard` | L85–L220 |
 | **Hotkey Settings Modal & Shortcut Recorder** | [src/settings.js](src/settings.js)<br>[styles/settings.css](styles/settings.css) | `MetAgent.createSettingsModal`<br>`MetAgent.updateSettingsModalUI` | `settings.js`: L1–L280<br>`settings.css`: L8–L130 |
 | **Telegram Alerts & Watchlist Modal** | [src/notifications/modal.js](src/notifications/modal.js)<br>[styles/notifications.css](styles/notifications.css) | `MetAgent.createNotificationsModal`<br>`MetAgent.loadNotificationsData` | `modal.js`: L9–L330<br>`notifications.css`: L7–L650 |
 | **Telegram Settings & Persistence** | [src/notifications/storage.js](src/notifications/storage.js) | `saveNotificationSettings`<br>`getNotificationSettings` | `storage.js`: L9–L95 |
@@ -92,6 +92,8 @@ graph TD
   - `meteoraDataFromDatapi(info, type)`: Converts a datapi pool object to `_meteoraData`.
   - `enrichMeteoraPools(pairs)`: Per-pool datapi requests (up to 15) only for pairs the `pools?query=` search did not already cover.
   - `resolveAndFetchPools(addr)`: Token mint or DexScreener pair URL → all pairs + direct Meteora search. Returns `partial: true` when a request that can drop pools failed.
+  - Early Phase 1 (`emitEarly`): as soon as DexScreener `/tokens` answers (~100ms) with a labeled DLMM/DAMM v2 pool, Phase 1 is sent without waiting for the Meteora search and RPC (~300-650ms). It carries `rugPending: true` and no `rugTelemetry`; the content side shows a "Checking…" pill (`state.cachedRugPending`) until the full result arrives. Fees are volume estimates, bin step is unknown.
+  - `mintAddrs` / `pairToMint` (address → mint resolution) are mirrored to `storage.session` (`metagent_addr_cache`, max 500 each) so a service-worker restart doesn't cost a resolution round trip. Content scripts ping the background (`METAGENT_PING`, max every 20s on pointer/key/scroll activity) to keep it awake.
   - `getPoolsCached(addr)`: 4s cache + in-flight dedupe shared by all tabs and the notification check.
   - `sendTelegram(token, chat, text)`: Legacy-Markdown message, link preview disabled, 10s timeout. `broadcastToTabs(msg)`: message every tab.
   - `checkNotifications()`: Single-flight. Checks watchlist tokens with `MetAgent.findAlertPool` and sends a 3-line Telegram alert.
@@ -110,7 +112,7 @@ graph TD
 
 ### 3b. `src/shared/pools.js` (Shared Pool Helpers)
 - **Role**: Loaded by content scripts (`window`) and background (`self`). Pure functions, covered by `tests/alerts.test.js` and `tests/api.test.js`.
-- **Exports**: `TRUSTED_QUOTE_MINTS`, `TRUSTED_QUOTE_MINTS_LOWER`, `SOL_MINTS_LOWER`, `isBase58Address`, `isMeteoraDex`, `isDammV1`, `isSupportedMeteoraPair(pair)` (Solana Meteora pair, not DAMM v1), `poolDisplayName(pair)` ("X / Y" in Meteora's on-chain token order from `_meteoraData.tokenXSymbol/tokenYSymbol`; base/quote stay watched-token-first for the price math), `classifyPoolType(pair)`, `isTrustedQuotePool(pair, tokenMint)`, `meteoraPoolUrl(type, addr)`, `normalizeAlertTarget`, `getMissingPoolTypes(pools)`, `findAlertPool(notif, dlmmList, dammList, dexPairs)`.
+- **Exports**: `TRUSTED_QUOTE_MINTS`, `TRUSTED_QUOTE_MINTS_LOWER`, `SOL_MINTS_LOWER`, `isBase58Address`, `isMeteoraDex`, `isDammV1`, `isSupportedMeteoraPair(pair)` (Solana Meteora pair, not DAMM v1), `poolDisplayName(pair)` ("X / Y" in Meteora's on-chain token order from `_meteoraData.tokenXSymbol/tokenYSymbol`; base/quote stay watched-token-first for the price math), `classifyPoolType(pair)`, `isTrustedQuotePool(pair, tokenMint)`, `meteoraPoolUrl(type, addr)`, `meteoraCreatePoolUrl(type)` (standard, non-launch create page; used by the no-pools card), `normalizeAlertTarget`, `getMissingPoolTypes(pools)`, `findAlertPool(notif, dlmmList, dammList, dexPairs)`.
 
 ### 3c. `src/shared/rugcheck.js` (Stage 1 Anti-Rug Engine)
 - **Role**: Pure shared safety evaluator ported from `Meteora DLMM AI`, loaded in both `background.js` (Telegram watchlist risk lines) and content scripts (`src/api.js` + `src/cards.js`). Covered by `tests/rugcheck.test.js`.
@@ -169,7 +171,8 @@ graph TD
 - **Functions**:
   - `MetAgent.syncNotifyButtonState(pendingList)`: Synchronizes the "Notify me" button text, disabled state, and segmented type pills (`Both`, `DLMM`, `DAMM v2`) against the active storage watchlist.
   - `MetAgent.notifyTargetsFor(pools)`: Alert targets to offer: `all`/`dlmm`/`damm` when there are no pools, otherwise only the missing type.
-  - `MetAgent.notifyCardHtml(...)` / `MetAgent.bindNotifyCard(...)`: "Notify me" card markup and listeners, shared by both views. Unsaved pill choice lives in `state.notifyDraft`.
+  - `MetAgent.notifyCardHtml(...)` / `MetAgent.bindNotifyCard(...)`: "Notify me" block (type buttons joined on top of the Notify button) and its listeners. Unsaved type choice lives in `state.notifyDraft`.
+  - `MetAgent.missingPoolCardHtml(...)`: no-pools card (title, Notify block, Create DLMM / DAMM v2 links to Meteora's standard create pages). `MetAgent.missingPoolBarHtml(...)`: pool view with one type missing, a `[Notify me] [Create]` bar pinned (`position: sticky`) to the bottom of the scroll area.
   - `MetAgent.renderPoolsView()`: Renders token summary bar, active filter strip notification, pool card stack with 4x2 bento metric tiles, or empty state, plus a compact notify strip when a pool type is missing. Skips the DOM swap when the markup is unchanged and keeps the scroll position.
   - `MetAgent.renderNoPools(tokenMint, symbol, name)`: Empty state when no pools exist, with the full notify card. Like `renderPoolsView`, it skips the DOM write when the HTML is unchanged.
 
@@ -179,7 +182,7 @@ graph TD
   - `MetAgent.createWidget()`: Inserts floating widget HTML into page `<body>`.
   - `MetAgent.setCollapsed(collapsed, { persist })` / `MetAgent.toggleCollapse()`: Expands or minimizes the widget and writes `metagent_widget_collapsed` to `storage.local`; other tabs apply it live via `storage.onChanged`.
   - `MetAgent.applyPoolsResult(result, mint)`: Shared state update + render for scan and refresh.
-  - `MetAgent.refreshLive(isSilent)` / `MetAgent.startAutoPoll(delay)`: Self-scheduling 1.5s poll (3s without pools, no overlap), doubling backoff up to 24s / 48s on failure, paused while collapsed or the tab is hidden, skipped while the filter modal is open. A `partial` result with fewer pools keeps the last good data.
+  - `MetAgent.refreshLive()` (silent; there is no manual refresh) / `MetAgent.startAutoPoll(delay)`: Self-scheduling 1.5s poll (3s without pools, no overlap), doubling backoff up to 24s / 48s on failure, paused while collapsed or the tab is hidden, skipped while the filter modal is open. A `partial` result with fewer pools keeps the last good data.
   - `MetAgent.scan({ closeAllModals })`: Checks URL, detects token transitions (`mint !== s.currentMint`) and resets the token session (filters, cached data; `closeAllModals` also closes settings/notifications on URL navigation), triggers fetch, prevents duplicate concurrent requests, and updates status pill.
   - `init(startCollapsed)`: Runs after reading the shared collapsed state. Calls `scan({ closeAllModals: true })` on URL changes, hooks `window.navigation`, `popstate`, `history.pushState` and `history.replaceState`, runs a 400ms URL change fallback timer, and pauses polling on `visibilitychange`. Timers stop when the extension context is gone (`MetAgent.isContextAlive`).
 

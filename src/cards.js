@@ -82,30 +82,54 @@ MetAgent.notifyTargetsFor = function(pools) {
   return missing.length === 2 ? ["all", "dlmm", "damm"] : missing;
 };
 
-// Markup for the "Notify me" card. targets: subset of ["all", "dlmm", "damm"].
-MetAgent.notifyCardHtml = function(tokenMint, tokenSymbol, tokenName, targets, { compact = false, embedded = false } = {}) {
+// Markup for the "Notify me" block: type buttons joined on top of the Notify button.
+// targets: subset of ["all", "dlmm", "damm"]. showTypes: false leaves only the Notify button.
+MetAgent.notifyCardHtml = function(tokenMint, tokenSymbol, tokenName, targets, { showTypes = true } = {}) {
   const draft = MetAgent.state.notifyDraft;
   const selected = draft && MetAgent.isSameMint(draft.mint, tokenMint) && targets.includes(draft.type) ? draft.type : targets[0];
-  const pills = targets.length > 1
-    ? `<div class="metagent-notify-pills" role="radiogroup" aria-label="Notification pool type">
-        ${targets.map((t) => `<button type="button" class="metagent-type-pill${t === selected ? " active" : ""}" data-type="${t}" title="${MetAgent.NOTIFY_TYPE_TITLES[t]}">${MetAgent.NOTIFY_TYPE_LABELS[t]}</button>`).join("")}
-      </div>`
-    : (compact ? "" : `<span class="metagent-type-pill active" data-type="${selected}">${MetAgent.NOTIFY_TYPE_LABELS[selected]}</span>`);
-  const label = compact ? `No ${MetAgent.NOTIFY_TYPE_LABELS[selected]} pool yet` : "Alert on";
-  const variantCls = `${compact ? " metagent-notify-card-compact" : ""}${embedded ? " metagent-notify-card-embedded" : ""}`;
-
   return `
-    <div class="metagent-notify-card${variantCls}">
-      <div class="metagent-notify-choice-row">
-        <span class="metagent-notify-label">${label}</span>
-        ${pills}
-      </div>
+    <div class="metagent-notify-card metagent-notify-card-embedded">
+      ${showTypes ? `<div class="metagent-notify-pills" role="radiogroup" aria-label="Notification pool type">
+        ${targets.map((t) => `<button type="button" class="metagent-type-pill${t === selected ? " active" : ""}" data-type="${t}" title="${MetAgent.NOTIFY_TYPE_TITLES[t]}">${MetAgent.NOTIFY_TYPE_LABELS[t]}</button>`).join("")}
+      </div>` : ""}
       <button class="metagent-action-btn metagent-notify-btn" type="button" data-mint="${MetAgent.escapeHtml(tokenMint)}" data-symbol="${MetAgent.escapeHtml(tokenSymbol)}" data-name="${MetAgent.escapeHtml(tokenName)}" data-type="${selected}">
         <svg width="11" height="11" viewBox="0 0 16 16" fill="none" style="margin-right: 5px; flex-shrink: 0;">
           <path d="M8 15a2 2 0 002-2H6a2 2 0 002 2zM14 11V7a6 6 0 10-12 0v4l-2 2v1h16v-1l-2-2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
         </svg>
         <span class="metagent-notify-btn-text">Notify me (${MetAgent.NOTIFY_TYPE_LABELS[selected]})</span>
       </button>
+    </div>
+  `;
+};
+
+function createPoolLinksHtml(types) {
+  return types.map((t) => {
+    const label = MetAgent.NOTIFY_TYPE_LABELS[t];
+    return `<a class="metagent-create-pool-btn" data-type="${t}" href="${MetAgent.meteoraCreatePoolUrl(t === "dlmm" ? "DLMM" : "DAMM v2")}" target="_blank" rel="noopener noreferrer" title="No ${label} pool yet: create a standard ${label} pool on Meteora">Create ${label}</a>`;
+  }).join("");
+}
+
+// Card for a token without pools: title, Notify block (type choice + button) and create links
+MetAgent.missingPoolCardHtml = function(tokenMint, tokenSymbol, tokenName, targets) {
+  const createTypes = targets.length > 1 ? ["dlmm", "damm"] : targets;
+  const title = targets.length > 1 ? "No Meteora pools yet" : `No ${MetAgent.NOTIFY_TYPE_LABELS[targets[0]]} pool yet`;
+  const createLinks = createPoolLinksHtml(createTypes);
+  return `
+    <div class="metagent-empty-card">
+      <p class="metagent-empty-title">${title}</p>
+      ${MetAgent.notifyCardHtml(tokenMint, tokenSymbol, tokenName, targets)}
+      <div class="metagent-create-pool-links">${createLinks}</div>
+    </div>
+  `;
+};
+
+// Slim bar pinned to the bottom of the pool list for the one pool type the token is missing:
+// [Notify me (DLMM)] [Create DLMM], visible without scrolling past the pool cards
+MetAgent.missingPoolBarHtml = function(tokenMint, tokenSymbol, tokenName, missingType) {
+  return `
+    <div class="metagent-missing-pool-bar">
+      ${MetAgent.notifyCardHtml(tokenMint, tokenSymbol, tokenName, [missingType], { showTypes: false })}
+      ${createPoolLinksHtml([missingType])}
     </div>
   `;
 };
@@ -191,8 +215,12 @@ MetAgent.formatPoolAge = function(hours) {
   return `${Math.round(hours / 24)}d`;
 };
 
-MetAgent.renderRugPillHtml = function(rugCheck, isOpen) {
-  if (!rugCheck) return "";
+MetAgent.renderRugPillHtml = function(rugCheck, isOpen, isPending = false) {
+  if (!rugCheck) {
+    return isPending
+      ? `<span class="metagent-rug-pill metagent-rug-pending" title="Safety check still running">Checking…</span>`
+      : "";
+  }
   const expanded = isOpen ? "true" : "false";
   if (rugCheck.status === "danger") {
     return `<button type="button" class="metagent-rug-pill metagent-rug-danger ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}" title="High rug risk detected — click for details">Risk (${rugCheck.hardFlags.length})</button>`;
@@ -317,7 +345,7 @@ function renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen,
         </svg>
       </span>
       <div class="metagent-token-bar-right">
-        ${MetAgent.renderRugPillHtml(rugCheck, isRugDrawerOpen)}
+        ${MetAgent.renderRugPillHtml(rugCheck, isRugDrawerOpen, MetAgent.state.cachedRugPending)}
         ${marketCap != null ? `<span class="metagent-market-ref" title="Token Market Capitalization">mc: <strong>${MetAgent.formatUSD(marketCap)}</strong></span>` : ""}
         ${poolCount != null ? `<span class="metagent-pool-count">${poolCount} pool${poolCount !== 1 ? "s" : ""}</span>` : ""}
       </div>
@@ -386,11 +414,7 @@ MetAgent.renderNoPools = function(mint, symbol, name, otherChain) {
       <div class="metagent-no-pools-view">
         ${renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap: resolvedMarketCap })}
         ${renderTokenRugBannerHtml(rugCheck)}
-        <div class="metagent-empty-card">
-          <p class="metagent-empty-title">${tokenSymbol ? `No Pools for $${MetAgent.escapeHtml(tokenSymbol)}` : "No Meteora Pools Found"}</p>
-          <div class="metagent-empty-divider"></div>
-          ${MetAgent.notifyCardHtml(tokenMint, tokenSymbol, tokenName, ["all", "dlmm", "damm"], { embedded: true })}
-        </div>
+        ${MetAgent.missingPoolCardHtml(tokenMint, tokenSymbol, tokenName, ["all", "dlmm", "damm"])}
       </div>
     `;
   } else {
@@ -443,7 +467,9 @@ MetAgent.renderPoolsView = function() {
   const resolvedMint = MetAgent.state.currentTokenMint || cachedAllPools[0]?._tokenMint || currentMint;
   // The token may be the quote side of the first pool, so prefer the resolved token symbol
   const tokenSymbol = MetAgent.state.currentTokenSymbol || cachedAllPools[0]?.baseToken?.symbol || "";
-  const notifyTargets = MetAgent.notifyTargetsFor(cachedAllPools);
+  // Early Phase 1 lists only DexScreener's pools: a type missing there may still come from the Meteora
+  // search, so the "Notify / Create" offer waits for the full result
+  const notifyTargets = MetAgent.state.cachedRugPending ? [] : MetAgent.notifyTargetsFor(cachedAllPools);
   const totalCount = cachedAllPools.length;
 
   // background.js already falls back to any pair's market cap / FDV
@@ -605,7 +631,10 @@ MetAgent.renderPoolsView = function() {
 
     // Offer an alert for pool types this token doesn't have yet (also when filters hide every pool)
     if (notifyTargets.length > 0 && resolvedMint) {
-      html += MetAgent.notifyCardHtml(resolvedMint, tokenSymbol, MetAgent.state.currentTokenName || "", notifyTargets, { compact: true });
+      const tokenName = MetAgent.state.currentTokenName || "";
+      html += notifyTargets.length === 1
+        ? MetAgent.missingPoolBarHtml(resolvedMint, tokenSymbol, tokenName, notifyTargets[0])
+        : MetAgent.missingPoolCardHtml(resolvedMint, tokenSymbol, tokenName, notifyTargets);
     }
   }
 

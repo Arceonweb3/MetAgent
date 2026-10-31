@@ -144,7 +144,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   /* ── Shared result handling ─────────────────────────────────── */
 
-  // Stores a fetchAllMeteoraPools() result in state and renders it (used by scan and refresh)
+  // Stores a fetchAllMeteoraPools() result in state and renders it (used by scan and the auto-poll)
   MetAgent.applyPoolsResult = function(result, requestedMint) {
     const s = MetAgent.state;
     const { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck } = result;
@@ -155,6 +155,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     s.cachedBenchmarkPrice = benchmarkPrice;
     s.cachedMarketCap = marketCap;
     s.cachedRugCheck = rugCheck || null;
+    s.cachedRugPending = !rugCheck && !!result.rugPending;
 
     if (pools.length === 0) {
       MetAgent.renderNoPools(s.currentTokenMint, s.currentTokenSymbol, s.currentTokenName);
@@ -167,16 +168,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   /* ── Live Refresh & 1.5-Second Auto-Poll ────────────────────── */
 
-  // Returns true when fresh data was applied
-  MetAgent.refreshLive = async function(isSilent = false) {
+  // Silent background refresh of the active token (driven by the auto-poll below)
+  MetAgent.refreshLive = async function() {
     const s = MetAgent.state;
-    if (s.isScanning || s.isRefreshing || !s.currentMint) return false;
+    if (s.isScanning || s.isRefreshing || !s.currentMint) return;
 
     s.isRefreshing = true;
-
-    if (!isSilent) {
-      MetAgent.setStatus("Refreshing…", "active");
-    }
 
     const targetAddr = s.currentMint;
     const urlAddr = MetAgent.extractAddressesFromURL()[0];
@@ -184,13 +181,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       ? MetAgent.detectAddressKindFromURL(targetAddr)
       : (s.currentTokenMint === targetAddr ? "mint" : "unknown");
     try {
-      const result = await MetAgent.fetchAllMeteoraPools(targetAddr, {
-        addressKind,
-        fast: !isSilent,
-        bypassSwr: !isSilent,
-      });
+      const result = await MetAgent.fetchAllMeteoraPools(targetAddr, { addressKind, fast: false });
       // Abort if user navigated to a different token while request was in-flight
-      if (targetAddr !== s.currentMint) return false;
+      if (targetAddr !== s.currentMint) return;
 
       // A rate-limited or failed request returns fewer pools: keep showing the last good data
       if (result.partial && result.pools.length < s.cachedAllPools.length) {
@@ -199,19 +192,11 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
       s.pollFailures = 0;
       MetAgent.applyPoolsResult(result, targetAddr);
-      return true;
     } catch (err) {
       s.pollFailures = Math.min(s.pollFailures + 1, 4);
       console.warn("[MetAgent] Refresh failed:", err.message);
-      if (!isSilent) {
-        // Back to the pre-refresh state first, so the flash doesn't restore to "Scanning…"
-        MetAgent.setStatus("", s.cachedAllPools.length > 0 ? "success" : "idle");
-        MetAgent.flashStatusError(`Refresh failed: ${err.message}`);
-      } else if (s.pollFailures >= 2) {
-        // One failed poll is noise (the old data stays on screen); repeated failures are worth showing
-        MetAgent.setStatus(`Auto-refresh failing: ${err.message}`, "error");
-      }
-      return false;
+      // One failed poll is noise (the old data stays on screen); repeated failures are worth showing
+      if (s.pollFailures >= 2) MetAgent.setStatus(`Auto-refresh failing: ${err.message}`, "error");
     } finally {
       s.isRefreshing = false;
     }
@@ -241,7 +226,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       }
       // Don't refresh under an open filter modal or during a scan, but keep the loop alive
       if (!s.isFilterMenuOpen && !s.isScanning) {
-        await MetAgent.refreshLive(true /* silent auto-poll */);
+        await MetAgent.refreshLive();
       }
       if (gen === pollGeneration) MetAgent.startAutoPoll();
     }, wait);
@@ -360,6 +345,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     s.cachedBenchmarkPrice = null;
     s.cachedMarketCap = null;
     s.cachedRugCheck = null;
+    s.cachedRugPending = false;
     s.rugGateDismissedMint = null;
     s.isRugDrawerOpen = false;
     MetAgent.resetFilterState();
@@ -412,6 +398,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
     MetAgent.setStatus("Scanning…", "active");
 
+    s.scanStartedAt = performance.now();
     try {
       const result = await MetAgent.fetchAllMeteoraPools(mint, {
         addressKind: MetAgent.detectAddressKindFromURL(mint),
@@ -420,6 +407,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
       // If user navigated away during fetch, ignore results
       if (mint !== s.currentMint) return;
+      logScanTiming(result);
 
       MetAgent.applyPoolsResult(result, mint);
       MetAgent.startAutoPoll();
@@ -435,6 +423,16 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       if (next && next !== s.currentMint) setTimeout(() => MetAgent.scan(), 0);
     }
   };
+
+  // Time from the token click (scan start) to each result, in the page console (Verbose level)
+  function logScanTiming(result) {
+    const s = MetAgent.state;
+    if (!s.scanStartedAt) return;
+    const ms = Math.round(performance.now() - s.scanStartedAt);
+    const kind = result.stale ? "cached" : result.rugPending ? "early" : `phase ${result.phase}`;
+    console.debug(`[MetAgent] ${result.pools.length} pools in ${ms}ms (${kind})`);
+    if (!result.stale && !result.rugPending && result.phase !== 1) s.scanStartedAt = 0;
+  }
 
   /* ── Initialization ────────────────────────────────────────── */
 
@@ -504,6 +502,22 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       }
       onUrlMaybeChanged();
     }, 400);
+    // Keep the background service worker awake while the user is active here: Chrome stops it
+    // after ~30s idle, and restarting it delays the next token click
+    let lastWarmPing = 0;
+    const warmBackground = () => {
+      const now = Date.now();
+      if (now - lastWarmPing < 20000 || document.hidden || !MetAgent.isContextAlive()) return;
+      lastWarmPing = now;
+      try {
+        MetAgent.extApi.runtime.sendMessage({ type: "METAGENT_PING" })?.catch?.(() => {});
+      } catch {}
+    };
+    warmBackground();
+    for (const ev of ["pointermove", "pointerdown", "keydown", "scroll"]) {
+      window.addEventListener(ev, warmBackground, { passive: true, capture: true });
+    }
+
     // Pause polling while the tab is in the background
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
@@ -533,6 +547,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           const normalized = MetAgent.normalizePoolsPayload(msg.data);
           if (!normalized) return;
           if (normalized.partial && normalized.pools.length < s.cachedAllPools.length) return;
+          logScanTiming(normalized);
           MetAgent.applyPoolsResult(normalized, s.currentMint);
           if (!s.autoPollTimer) MetAgent.startAutoPoll();
           return;

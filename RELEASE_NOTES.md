@@ -1,5 +1,20 @@
 # Release Notes
 
+## [v1.3.4] - 2026-11-01
+
+### ⚡ Faster Pool Display
+- **Pools in ~30-250ms instead of ~200-700ms**: Labeled DLMM / DAMM v2 pools from DexScreener are shown as soon as it answers, without waiting for the Meteora search and the on-chain safety check. Exact fees, bin step, Meteora-only pools and the safety rating follow about half a second later; the safety pill shows "Checking…" meanwhile.
+- **Background stays ready**: The background worker is kept awake while you use a supported site, and token/pair address lookups survive worker restarts (`storage.session`), so the first click after idle is fast too.
+- **Fewer repeated requests**: Pools the Meteora Data API doesn't know are retried after 15s instead of on every poll, and zero-pool tokens no longer trigger an extra DexScreener pair lookup on each poll.
+
+### 🎨 Redesigned Alert & Create Pool UI
+- **No-pools card**: One consistent button style. Both / DLMM / DAMM v2 sit joined on top of the Notify button, with color dots marking the pool type.
+- **Create pool links**: "Create DLMM" and "Create DAMM v2" open Meteora's standard (non-launch) create pages.
+- **Pinned bar for a missing pool type**: When a token has only one pool type, a "Notify me / Create" bar stays pinned to the bottom of the pool list, no scrolling needed.
+
+### 🧹 Removed
+- **Manual refresh**: Removed in favor of the 1.5s live auto-refresh.
+
 ## [v1.3.3] - 2026-10-31
 
 ### 🧹 Removed

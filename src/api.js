@@ -144,7 +144,6 @@ MetAgent.fetchPoolsViaBackground = function(addr, opts = {}) {
           address: addr,
           addressKind: opts.addressKind || "unknown",
           fast: opts.fast !== false,
-          bypassSwr: !!opts.bypassSwr,
         },
         finish
       );
@@ -296,6 +295,8 @@ MetAgent.normalizePoolsPayload = function(res) {
   const phase = res.phase || 2;
   const stale = !!res.stale;
   const rawTelemetry = res.rugTelemetry || null;
+  // Early Phase 1 (DexScreener only): the safety check hasn't run yet, so don't rate the token
+  const rugPending = !!res.rugPending;
 
   if (!allPairs || allPairs.length === 0) {
     const resolvedMc = marketCap ?? rawTelemetry?.fdvUsd ?? null;
@@ -308,7 +309,7 @@ MetAgent.normalizePoolsPayload = function(res) {
     const rugCheck = hasTokenEvidence
       ? MetAgent.evaluateTokenRugRisk({ ...(rawTelemetry || {}), mint: tokenMint, fdvUsd: resolvedMc })
       : null;
-    return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, partial, phase, stale };
+    return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, rugPending, partial, phase, stale };
   }
 
   // STRICTLY FILTER: Only include valid Solana pairs that classify as DLMM or DAMM v2.
@@ -317,12 +318,12 @@ MetAgent.normalizePoolsPayload = function(res) {
 
   // Benchmark price and market cap are computed by background.js (resolveAndFetchPools)
   const pools = meteoraPairs.map((p) => MetAgent.normalizePair(p, tokenMint, benchmarkPrice));
-  const rugCheck = MetAgent.evaluateTokenRugRisk({
+  const rugCheck = rugPending ? null : MetAgent.evaluateTokenRugRisk({
     ...(rawTelemetry || {}),
     mint: tokenMint,
     fdvUsd: rawTelemetry?.fdvUsd ?? marketCap,
   });
-  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, partial, phase, stale };
+  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, rugPending, partial, phase, stale };
 };
 
 MetAgent.fetchAllMeteoraPools = async function(addr, opts = {}) {
