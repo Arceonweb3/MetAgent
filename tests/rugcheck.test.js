@@ -49,21 +49,6 @@ test("parseMintAccountRpc extracts freezeAuthority, mintAuthority and Token-2022
   assert.equal(token2022Trap.freezeAuthority, "4x9KFreezeAuthorityPubkey111111111111111111");
 });
 
-test("computeCandleVolCv distinguishes robotic wash-trading from organic volume", () => {
-  // Too few candles -> null
-  assert.equal(M.computeCandleVolCv([{ volume: 100 }, { volume: 200 }]), null);
-
-  // Near-uniform robotic volume -> CV ~ 0.04 (< 0.35 wash-trading signature)
-  const washCandles = [100, 102, 98, 105, 96, 101, 99, 103].map((volume) => ({ volume }));
-  const washCv = M.computeCandleVolCv(washCandles);
-  assert.ok(washCv !== null && washCv < 0.35, `expected wash CV < 0.35, got ${washCv}`);
-
-  // Organic bursty trading -> CV > 0.35
-  const organicCandles = [220, 1450, 380, 95, 2900, 610, 410, 1820].map((volume) => ({ volume }));
-  const organicCv = M.computeCandleVolCv(organicCandles);
-  assert.ok(organicCv !== null && organicCv >= 0.35, `expected organic CV >= 0.35, got ${organicCv}`);
-});
-
 test("evaluateTokenRugRisk passes clean mature token as safe", () => {
   const res = M.evaluateTokenRugRisk({
     mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
@@ -71,7 +56,6 @@ test("evaluateTokenRugRisk passes clean mature token as safe", () => {
     holders: 850,
     fdvUsd: 120000,
     poolAgeHours: 3.5,
-    volCv5m: 0.92,
     hasTrustedQuote: true,
   });
   assert.equal(res.status, "safe");
@@ -92,7 +76,6 @@ test("evaluateTokenRugRisk does NOT penalize active mintAuthority (LST / emissio
     holders: 5000,
     fdvUsd: 25000000,
     poolAgeHours: 48,
-    volCv5m: 0.74,
     hasTrustedQuote: true,
   });
   assert.equal(res.status, "safe");
@@ -113,7 +96,6 @@ test("evaluateTokenRugRisk hard-flags unknown freezeAuthority but whitelists USD
     holders: 400,
     fdvUsd: 90000,
     poolAgeHours: 5,
-    volCv5m: 0.8,
     hasTrustedQuote: true,
   });
   assert.equal(evil.status, "danger");
@@ -131,7 +113,6 @@ test("evaluateTokenRugRisk hard-flags unknown freezeAuthority but whitelists USD
     holders: 5000000,
     fdvUsd: 8000000000,
     poolAgeHours: 1000,
-    volCv5m: 0.65,
     hasTrustedQuote: true,
   });
   assert.equal(usdc.status, "safe");
@@ -148,7 +129,6 @@ test("evaluateTokenRugRisk hard-flags unknown freezeAuthority but whitelists USD
     holders: 350,
     fdvUsd: 500000,
     poolAgeHours: 72,
-    volCv5m: 0.7,
     hasTrustedQuote: true,
   });
   assert.equal(xStock.status, "safe");
@@ -161,7 +141,6 @@ test("evaluateTokenRugRisk enforces > 7.5% Token-2022 transfer fee trap threshol
     holders: 300,
     fdvUsd: 50000,
     poolAgeHours: 2.0,
-    volCv5m: 0.6,
     hasTrustedQuote: true,
   });
   assert.equal(moderate.status, "safe");
@@ -173,7 +152,6 @@ test("evaluateTokenRugRisk enforces > 7.5% Token-2022 transfer fee trap threshol
     holders: 300,
     fdvUsd: 50000,
     poolAgeHours: 2.0,
-    volCv5m: 0.6,
     hasTrustedQuote: true,
   });
   assert.equal(trap.status, "danger");
@@ -188,7 +166,6 @@ test("evaluateTokenRugRisk supports 24m accelerated age tier and cautions immatu
     holders: 250,
     fdvUsd: 35000,
     poolAgeHours: 0.5,
-    volCv5m: 0.9,
     hasTrustedQuote: true,
   });
   assert.equal(fastTrack.status, "safe");
@@ -201,7 +178,6 @@ test("evaluateTokenRugRisk supports 24m accelerated age tier and cautions immatu
     holders: 60,
     fdvUsd: 6000,
     poolAgeHours: 0.5,
-    volCv5m: 0.9,
     hasTrustedQuote: true,
   });
   assert.equal(immature.status, "caution");
@@ -216,7 +192,6 @@ test("evaluateTokenRugRisk falls back to Meteora freezeAuthorityDisabledHint whe
     holders: 500,
     fdvUsd: 80000,
     poolAgeHours: 3,
-    volCv5m: 0.7,
     hasTrustedQuote: true,
   });
   assert.equal(fallbackDanger.status, "danger");
@@ -266,3 +241,17 @@ test("parseMintAccountRpc rejects non-mint Solana accounts (system wallets and t
 });
 
 
+
+test("real PYUSD / USDG mints are trusted quotes and their Paxos freeze authority is whitelisted", () => {
+  const PYUSD = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo";
+  const USDG = "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH";
+  assert.equal(M.TRUSTED_QUOTE_MINTS.has(PYUSD), true);
+  assert.equal(M.TRUSTED_QUOTE_MINTS.has(USDG), true);
+
+  const rug = M.evaluateTokenRugRisk({
+    mint: "Fake111111111111111111111111111111111111111",
+    mintMeta: { exists: true, freezeAuthority: "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk", transferFeePct: 0 },
+  });
+  assert.equal(rug.hardFlags.some((f) => f.code === "freeze_authority"), false);
+  assert.equal(rug.infoFlags.some((f) => f.code === "freeze_whitelisted"), true);
+});

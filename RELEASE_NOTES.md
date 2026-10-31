@@ -1,5 +1,15 @@
 # Release Notes
 
+## [v1.3.3] - 2026-10-31
+
+### 🧹 Removed
+- **5m Volume CV Wash-Trading Scanner**: Removed the 5-minute candle volume CV check and the 1h bot-volume detection. In practice they did not reliably separate wash-traded tokens from organic ones. The Stage 1 safety drawer now shows Freeze Auth, Transfer Tax, Holders, Pool Age and Mint Auth. MetAgent no longer calls GeckoTerminal, and its host permission was dropped.
+
+### ⚡ Improvements
+- **Faster Scans**: Without the candle fetch, the second scan phase only runs when Meteora pools still need detail enrichment.
+- **Faster Auto-Poll Backoff**: Failed polls now retry at 1.5s → 3s → 6s → 12s → 24s (3s → 48s on zero-pool pages) instead of up to 60s.
+- **Codebase Cleanup**: Simplified token navigation/scan reset, a single watchlist refresh path across tabs, shared pool display names, and removed defensive checks for helpers that always exist.
+
 ## [v1.3.2] - 2026-10-30
 
 ### 🚀 Improvements

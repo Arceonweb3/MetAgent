@@ -103,7 +103,6 @@ test("normalizePoolsPayload normalizes Phase 1/Phase 2 payloads and excludes DAM
       holders: 500,
       fdvUsd: 250_000,
       createdAtMs: Date.now() - 86_400_000,
-      volCv5m: 0.85,
     },
   };
   const out = M.normalizePoolsPayload(payload);
@@ -394,4 +393,26 @@ test("normalizePoolsPayload computes safety rating even when 0 Meteora pools exi
   });
   assert.equal(nonToken.pools.length, 0);
   assert.equal(nonToken.rugCheck, null);
+});
+
+test("pool names follow Meteora's on-chain token order (SOL / AAPLCAT), not the watched-token-first sides", () => {
+  // Direct pool from the Meteora datapi: background puts the watched token on the base side for the price math
+  const pair = {
+    chainId: "solana", dexId: "dlmm", labels: ["DLMM"], pairAddress: "9668bbdqZc4VHzaV23h3htnvbnaHXPzxbxjsVwotpwTf",
+    baseToken: { address: MINT, symbol: "AAPLCAT" }, quoteToken: { address: SOL, symbol: "SOL" },
+    priceUsd: "0.001", volume: { h24: 100 }, liquidity: { usd: 500 },
+    _meteoraData: { verifiedType: "DLMM", isExact: true, tvl: 500, tokenXSymbol: "SOL", tokenYSymbol: "AAPLCAT" },
+  };
+  const pool = M.normalizePair(pair, MINT, 0.001);
+  assert.equal(pool.name, "SOL / AAPLCAT");
+  assert.equal(pool.price, 0.001, "price math still uses the watched-token side");
+
+  // No Meteora data (estimated pool): falls back to DexScreener's sides
+  assert.equal(M.normalizePair({ ...pair, _meteoraData: { verifiedType: "DLMM" } }, MINT, 0.001).name, "AAPLCAT / SOL");
+
+  // Alerts from the datapi use the same order and format
+  const alert = M.findAlertPool({ mint: MINT, poolType: "dlmm" },
+    [{ address: pair.pairAddress, name: "SOL-AAPLCAT", token_x: { address: SOL, symbol: "SOL" }, token_y: { address: MINT, symbol: "AAPLCAT" } }], [], []);
+  assert.equal(alert.name, "SOL / AAPLCAT");
+  assert.equal(M.findAlertPool({ mint: MINT }, [], [], [pair]).name, "SOL / AAPLCAT");
 });

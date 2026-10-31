@@ -41,6 +41,9 @@ MetAgent.createNotificationsModal = function() {
   overlayEl.className = "metagent-modal-overlay";
   overlayEl.style.display = "none";
 
+  // Telegram logo, used by the header, tab, channel card, test button and guide
+  const tgIconPath = `<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .37z"/>`;
+
   overlayEl.innerHTML = `
     <div class="metagent-modal-card metagent-notifications-card" id="metagent-notifications-card">
       <!-- Modal Header -->
@@ -48,7 +51,7 @@ MetAgent.createNotificationsModal = function() {
         <div class="metagent-modal-title-wrap">
           <div class="metagent-modal-icon-badge">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .37z"/>
+              ${tgIconPath}
             </svg>
           </div>
           <div>
@@ -67,7 +70,7 @@ MetAgent.createNotificationsModal = function() {
       <div class="metagent-notif-nav">
         <button class="metagent-notif-tab active" id="metagent-tab-btn-channels" type="button">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .37z"/>
+            ${tgIconPath}
           </svg>
           Telegram Setup
         </button>
@@ -99,7 +102,7 @@ MetAgent.createNotificationsModal = function() {
               <div class="metagent-channel-info">
                 <div class="metagent-channel-icon is-telegram">
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .37z"/>
+                    ${tgIconPath}
                   </svg>
                 </div>
                 <div>
@@ -180,7 +183,7 @@ MetAgent.createNotificationsModal = function() {
               </span>
               <button class="metagent-channel-test-btn is-telegram" id="metagent-btn-test-telegram" type="button" title="Send a test ping to verify your bot">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .37z"/>
+                  ${tgIconPath}
                 </svg>
                 <span>Test Telegram</span>
               </button>
@@ -205,7 +208,7 @@ MetAgent.createNotificationsModal = function() {
             <div class="metagent-guide-card-header">
               <div class="metagent-channel-icon is-telegram">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .37z"/>
+                  ${tgIconPath}
                 </svg>
               </div>
               <div>
@@ -366,11 +369,8 @@ MetAgent.createNotificationsModal = function() {
   chatInputEl?.addEventListener("blur", () => triggerAutoSave(false));
   enabledInputEl?.addEventListener("change", () => triggerAutoSave(true));
 
-  // Done button
-  overlayEl.querySelector("#metagent-btn-save-notifications")?.addEventListener("click", () => {
-    triggerAutoSave(false);
-    MetAgent.closeNotificationsModal();
-  });
+  // Done button (closing saves the settings)
+  overlayEl.querySelector("#metagent-btn-save-notifications")?.addEventListener("click", MetAgent.closeNotificationsModal);
 
   // Test Telegram button
   overlayEl.querySelector("#metagent-btn-test-telegram")?.addEventListener("click", () => {
@@ -402,11 +402,7 @@ MetAgent.createNotificationsModal = function() {
   });
 
   // Clear Watchlist button
-  overlayEl.querySelector("#metagent-btn-clear-watchlist")?.addEventListener("click", () => {
-    if (MetAgent.clearWatchlist) {
-      MetAgent.clearWatchlist();
-    }
-  });
+  overlayEl.querySelector("#metagent-btn-clear-watchlist")?.addEventListener("click", () => MetAgent.clearWatchlist());
 
   return overlayEl;
 };
@@ -424,17 +420,14 @@ MetAgent.loadNotificationsData = function() {
 
     MetAgent.updateTgStatusChip(res.metagent_tg_token, res.metagent_tg_chat_id, res.metagent_tg_enabled !== false);
 
-    // Delegate watchlist rendering
-    if (MetAgent.renderWatchlist) {
-      MetAgent.renderWatchlist(res.metagent_pending_notifs || []);
-    }
+    MetAgent.renderWatchlist(res.metagent_pending_notifs || []);
   });
 };
 
 MetAgent.openNotificationsModal = function(tab) {
   const s = MetAgent.state;
-  if (s.isFilterMenuOpen && MetAgent.closeFilterModal) MetAgent.closeFilterModal();
-  if (s.isSettingsOpen && MetAgent.closeSettingsModal) MetAgent.closeSettingsModal();
+  if (s.isFilterMenuOpen) MetAgent.closeFilterModal();
+  if (s.isSettingsOpen) MetAgent.closeSettingsModal();
   s.isNotificationsOpen = true;
 
   const overlay = document.getElementById("metagent-notifications-overlay") || MetAgent.createNotificationsModal();
@@ -443,14 +436,14 @@ MetAgent.openNotificationsModal = function(tab) {
   overlay.style.display = "flex";
 
   const targetTab = (typeof tab === "string" ? tab : null) || s.notificationsActiveTab || "channels";
-  if (MetAgent.switchNotifTab) MetAgent.switchNotifTab(targetTab);
+  MetAgent.switchNotifTab(targetTab);
 };
 
 MetAgent.closeNotificationsModal = function() {
   const tokenInput = document.getElementById("metagent-tg-token");
   const chatInput = document.getElementById("metagent-tg-chatid");
   const enabledInput = document.getElementById("metagent-tg-enabled");
-  if (tokenInput && chatInput && MetAgent.saveNotificationSettings) {
+  if (tokenInput && chatInput) {
     MetAgent.saveNotificationSettings({
       tgToken: tokenInput.value.trim(),
       tgChatId: chatInput.value.trim(),

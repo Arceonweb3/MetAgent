@@ -856,6 +856,11 @@
   padding: 0 !important;
 }
 
+/* 5 tiles in 3 columns: the last one fills the second row */
+#metagent-widget .metagent-rug-grid > .metagent-tile:nth-child(5):last-child {
+  grid-column: span 2 !important;
+}
+
 #metagent-widget .metagent-rug-notes {
   display: flex !important;
   flex-direction: column !important;

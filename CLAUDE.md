@@ -22,7 +22,7 @@ There is no build step, linter, or runtime dependency. All code is plain JavaScr
 ## Architecture
 
 **Two execution contexts:**
-- `background.js` (service worker; also loaded as `background.scripts` for Firefox) makes **every** cross-origin request: DexScreener, the Meteora data APIs (`dlmm.datapi.meteora.ag`, `damm-v2.datapi.meteora.ag`), and Telegram. This avoids the page's CSP, for example on pump.fun. Content scripts never `fetch` external APIs directly. They send messages instead.
+- `background.js` (service worker; also loaded as `background.scripts` for Firefox) makes **every** cross-origin request: DexScreener, the Meteora data APIs (`dlmm.datapi.meteora.ag`, `damm-v2.datapi.meteora.ag`), the Solana RPCs, and Telegram. This avoids the page's CSP, for example on pump.fun. Content scripts never `fetch` external APIs directly. They send messages instead.
 - Content scripts (`src/**` + `content.js`) render the widget on the page.
 
 **Message router** (`api.runtime.onMessage` in `background.js`) dispatches on `msg.type || msg.action`: `METAGENT_FETCH_POOLS` (returns enriched pairs for an address), `METAGENT_PING`, `get_tab_id`, and `check_now` (runs a notification check right away). A new host to fetch from also needs an entry in `manifest.json` `host_permissions`.
@@ -41,7 +41,7 @@ There is no build step, linter, or runtime dependency. All code is plain JavaScr
 - In content scripts, every watchlist write goes through `MetAgent.updateWatchlist(mutate, callback)` (`src/notifications/storage.js`), which queues read-modify-writes. Don't `get`/`set` `metagent_pending_notifs` directly. The background check re-reads the list before removing alerted mints.
 - Widget position (`metagent_widget_pos`) and the collapsed state (`metagent_widget_collapsed`, synced live across tabs) are in `storage.local`.
 
-**Notifications:** a `pool_notifier` alarm runs every minute in `background.js` → `checkNotifications()` checks each pending watchlist token against the DLMM/DAMM v2 APIs and DexScreener, filtered by the token's chosen target (`DLMM`, `DAMM v2`, or both). It alerts through Telegram and/or the browser, then removes the alerted entries from `metagent_pending_notifs`.
+**Notifications:** two paths share `alertWatchlistEntry()` in `background.js`. (1) A `pool_notifier` alarm runs every minute → `checkNotifications()` checks each pending watchlist token against the DLMM/DAMM v2 APIs and DexScreener, filtered by the token's chosen target (`DLMM`, `DAMM v2`, or both). (2) `alertFromLiveData()` checks every fresh Phase 2 pool result from `getPoolsCached`, so a watched token open in a tab alerts within one poll. An entry leaves `metagent_pending_notifs` only after Telegram confirms delivery (or right away when Telegram is off); a failed send is kept and retried after ~55s (or Telegram's `retry_after`). An in-flight lock per mint plus a watchlist re-read prevent duplicate alerts.
 
 ## Conventions
 

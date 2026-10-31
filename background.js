@@ -21,13 +21,10 @@ const SOLANA_RPC_URLS = [
   "https://api.mainnet-beta.solana.com",
 ];
 
-// In-memory TTL caches so 5s live polling never spams RPC or OHLCV endpoints
+// In-memory TTL caches so the 1.5s live polling never spams the RPC endpoints
 const MINT_SECURITY_TTL_MS = 5 * 60 * 1000;
 const MINT_SECURITY_ERR_TTL_MS = 30 * 1000;
 const mintSecurityCache = new Map(); // mint -> { data, expiresAt, promise }
-
-const CANDLE_CV_TTL_MS = 60 * 1000;
-const candleCvCache = new Map(); // poolAddr -> { cv, expiresAt, promise }
 
 const POOL_DETAIL_TTL_MS = 4 * 1000;
 const poolDetailCache = new Map(); // poolAddr -> { data, expiresAt }
@@ -148,35 +145,8 @@ function fetchMintSecurityRpc(mint) {
 }
 
 /**
- * Fetches 4h of 5m OHLCV candles from Meteora Data API and computes volume CV (anti-wash-trading),
- * cached for 60 seconds per pool.
- */
-function fetchPoolCandleVolCv(poolAddr, isDlmm = true) {
-  if (!M.isBase58Address(poolAddr)) return Promise.resolve(null);
-  pruneExpired(candleCvCache);
-  const hit = candleCvCache.get(poolAddr);
-  if (hit) return hit.promise || Promise.resolve(hit.cv);
-
-  const entry = { cv: null, expiresAt: 0, promise: null };
-  entry.promise = (async () => {
-    const nowSec = Math.floor(Date.now() / 1000);
-    const sub = isDlmm ? "dlmm" : "damm-v2";
-    const url = `https://${sub}.datapi.meteora.ag/pools/${encodeURIComponent(poolAddr)}/ohlcv?timeframe=5m&start_time=${nowSec - 14400}&end_time=${nowSec}`;
-    const data = await fetchWithTimeout(url, 3000);
-    const cv = M.computeCandleVolCv(data?.data);
-    entry.cv = cv;
-    entry.expiresAt = Date.now() + CANDLE_CV_TTL_MS;
-    entry.promise = null;
-    return cv;
-  })();
-
-  candleCvCache.set(poolAddr, entry);
-  return entry.promise;
-}
-
-/**
  * Extracts token-level Stage 1 signals (holders, FDV, earliest pool timestamp, freeze hint,
- * blacklist status, and primary pool for 5m OHLCV check) from Meteora Data API + DexScreener pairs.
+ * and blacklist status) from Meteora Data API + DexScreener pairs.
  */
 function extractDatapiRugSignals(tokenMint, dlmmList, dammList, allPairs) {
   const mintLower = String(tokenMint || "").toLowerCase();
@@ -184,9 +154,6 @@ function extractDatapiRugSignals(tokenMint, dlmmList, dammList, allPairs) {
   let fdvUsd = null;
   let freezeAuthorityDisabledHint = null;
   let earliestCreatedMs = null;
-  let bestPoolAddr = null;
-  let bestPoolIsDlmm = true;
-  let bestPoolVol = -1;
   let matchedCount = 0;
   let blacklistedCount = 0;
 
@@ -215,13 +182,6 @@ function extractDatapiRugSignals(tokenMint, dlmmList, dammList, allPairs) {
       if (createdMs != null && (earliestCreatedMs == null || createdMs < earliestCreatedMs)) {
         earliestCreatedMs = createdMs;
       }
-
-      const vol24h = Number(p.volume?.["24h"]) || 0;
-      if (M.isBase58Address(p.address) && vol24h > bestPoolVol) {
-        bestPoolVol = vol24h;
-        bestPoolAddr = p.address;
-        bestPoolIsDlmm = isDlmm;
-      }
     }
   };
 
@@ -243,22 +203,17 @@ function extractDatapiRugSignals(tokenMint, dlmmList, dammList, allPairs) {
     createdAtMs: earliestCreatedMs,
     freezeAuthorityDisabledHint,
     isBlacklistedPool: matchedCount > 0 && blacklistedCount === matchedCount,
-    bestPoolAddr,
-    bestPoolIsDlmm,
   };
 }
 
 // Convert a Meteora datapi pool object to the _meteoraData shape used by normalizePair
 function meteoraDataFromDatapi(info, verifiedType, tokenMint = null) {
   const num = (v) => (v != null && !isNaN(parseFloat(v)) ? parseFloat(v) : null);
-  const rawTvl = num(info.tvl);
-  const { poolUsdPrice, tokenOracleUsd } = M.meteoraPoolUsdPrice
-    ? M.meteoraPoolUsdPrice(info, tokenMint)
-    : { poolUsdPrice: null, tokenOracleUsd: null };
+  const { poolUsdPrice, tokenOracleUsd } = M.meteoraPoolUsdPrice(info, tokenMint);
   return {
     fee24h: num(info.fees?.["24h"]),
     feeTvlRatio24h: num(info.fee_tvl_ratio?.["24h"]),
-    tvl: rawTvl != null ? (rawTvl < 0.001 ? 0 : rawTvl) : null,
+    tvl: num(info.tvl), // dust TVL (< $0.001) is zeroed in normalizePair
     baseFeePct: num(info.pool_config?.base_fee_pct),
     binStep: info.pool_config?.bin_step ?? info.bin_step ?? null,
     apr: num(info.apr),
@@ -268,6 +223,9 @@ function meteoraDataFromDatapi(info, verifiedType, tokenMint = null) {
     isDlmm: verifiedType === "DLMM",
     isDammV2: verifiedType === "DAMM v2",
     isExact: true,
+    // On-chain token order, for the pool name (see MetAgent.poolDisplayName)
+    tokenXSymbol: info.token_x?.symbol || null,
+    tokenYSymbol: info.token_y?.symbol || null,
   };
 }
 
@@ -306,7 +264,7 @@ async function enrichMeteoraPools(pairs, tokenMint = null) {
   pruneExpired(poolDetailCache);
 
   const meteoraPairs = pairs
-    .filter((p) => p.chainId === "solana" && M.isMeteoraDex(p.dexId) && !M.isDammV1(p) && !p._meteoraData?.isExact)
+    .filter((p) => M.isSupportedMeteoraPair(p) && !p._meteoraData?.isExact)
     .sort((a, b) => (b.volume?.h24 || 0) - (a.volume?.h24 || 0));
 
   const classifyLabels = (p) => {
@@ -386,12 +344,8 @@ function extractTargetMintFromPairData(pairData) {
   if (!pair) return { pair: null, mint: null };
   const baseAddr = (pair.baseToken?.address || "").toLowerCase();
   const quoteAddr = (pair.quoteToken?.address || "").toLowerCase();
-  const isBaseQuote = M.TRUSTED_QUOTE_MINTS_LOWER
-    ? M.TRUSTED_QUOTE_MINTS_LOWER.has(baseAddr)
-    : (baseAddr === "so11111111111111111111111111111111111111112" || baseAddr === "11111111111111111111111111111111");
-  const isQuoteQuote = M.TRUSTED_QUOTE_MINTS_LOWER
-    ? M.TRUSTED_QUOTE_MINTS_LOWER.has(quoteAddr)
-    : false;
+  const isBaseQuote = M.TRUSTED_QUOTE_MINTS_LOWER.has(baseAddr);
+  const isQuoteQuote = M.TRUSTED_QUOTE_MINTS_LOWER.has(quoteAddr);
 
   // If baseToken is a standard quote asset (SOL, USDC, USDT) and quoteToken is not, target the quoteToken
   const targetToken = (isBaseQuote && !isQuoteQuote && pair.quoteToken?.address)
@@ -405,7 +359,7 @@ function extractTargetMintFromPairData(pairData) {
  * Resolves address from URL (either token mint or pair address),
  * fires Round 1 (DexScreener + Meteora Data API + Solana RPC mint check) in parallel,
  * optionally emits Phase 1 immediately via `onPhase1` (~180-240ms), and completes Phase 2
- * (leftover pool detail enrichment + 5m OHLCV wash-trade CV).
+ * (leftover pool detail enrichment).
  */
 async function resolveAndFetchPools(addr, { addressKind = "unknown", onPhase1 = null } = {}) {
   const meta = { failed: false };
@@ -560,8 +514,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown", onPhase1 = 
     // Derive SOL price in USD from any active SOL pair if available
     let solPrice = null;
     for (const p of pairsList) {
-      const q = (p?.quoteToken?.address || "").toLowerCase();
-      if (q === "so11111111111111111111111111111111111111112" || q === "11111111111111111111111111111111") {
+      if (M.SOL_MINTS_LOWER.has((p?.quoteToken?.address || "").toLowerCase())) {
         const pusd = parseFloat(p.priceUsd);
         const pnat = parseFloat(p.priceNative);
         if (Number.isFinite(pusd) && pusd > 0 && Number.isFinite(pnat) && pnat > 0) {
@@ -651,7 +604,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown", onPhase1 = 
     mintMeta = await fetchMintSecurityRpc(tokenMint);
   }
 
-  const buildPayload = (pairsList, volCvVal, phase) => ({
+  const buildPayload = (pairsList, phase) => ({
     tokenMint,
     tokenSymbol,
     tokenName,
@@ -665,26 +618,18 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown", onPhase1 = 
       createdAtMs: datapiSignals.createdAtMs,
       freezeAuthorityDisabledHint: datapiSignals.freezeAuthorityDisabledHint,
       isBlacklistedPool: datapiSignals.isBlacklistedPool,
-      volCv5m: volCvVal ?? null,
     },
     partial: meta.failed,
     phase,
   });
 
-  // Check whether 5m OHLCV CV is already warm in memory and whether extra pool enrichment is needed
-  const cvHit = datapiSignals.bestPoolAddr ? candleCvCache.get(datapiSignals.bestPoolAddr) : null;
-  const syncVolCv = (cvHit && cvHit.expiresAt > Date.now() && !cvHit.promise) ? cvHit.cv : undefined;
-  const needsEnrich = allPairs.some(
-    (p) => p.chainId === "solana" && M.isMeteoraDex(p.dexId) && !M.isDammV1(p) && !p._meteoraData?.isExact
-  );
-  const phase2Needed = needsEnrich || (!!datapiSignals.bestPoolAddr && syncVolCv === undefined);
+  // Phase 2 is only needed when some Meteora pools still lack exact datapi details
+  const needsEnrich = allPairs.some((p) => M.isSupportedMeteoraPair(p) && !p._meteoraData?.isExact);
 
-  if (onPhase1 && phase2Needed) {
-    const isConfirmedMeteora = (p) => p.chainId === "solana" && M.isMeteoraDex(p.dexId) && !!M.classifyPoolType(p);
+  if (onPhase1 && needsEnrich) {
+    const isConfirmedMeteora = (p) => M.isSupportedMeteoraPair(p) && !!M.classifyPoolType(p);
     const hasConfirmedPool = allPairs.some(isConfirmedMeteora);
-    const hasUnlabeledMeteora = allPairs.some(
-      (p) => p.chainId === "solana" && M.isMeteoraDex(p.dexId) && !M.isDammV1(p) && !isConfirmedMeteora(p)
-    );
+    const hasUnlabeledMeteora = allPairs.some((p) => M.isSupportedMeteoraPair(p) && !isConfirmedMeteora(p));
 
     // Emit Phase 1 right away unless the ONLY Meteora pools are unlabeled (avoids flashing "No pools" before Phase 2 verifies them)
     if (hasConfirmedPool || !hasUnlabeledMeteora) {
@@ -692,36 +637,28 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown", onPhase1 = 
         .filter((p) => !(p.chainId === "solana" && M.isMeteoraDex(p.dexId) && M.isDammV1(p)))
         .map((p) => ({ ...p, _meteoraData: p._meteoraData ? { ...p._meteoraData } : undefined }));
       try {
-        onPhase1(buildPayload(phase1Pairs, syncVolCv ?? null, 1));
+        onPhase1(buildPayload(phase1Pairs, 1));
       } catch (e) {
         console.warn("[MetAgent Background] Phase 1 callback error:", e.message);
       }
     }
   }
 
-  // Phase 2: enrich remaining Meteora pools + fetch 5m OHLCV wash-trade CV in parallel
-  const [, volCv5m] = await Promise.all([
-    needsEnrich
-      ? enrichMeteoraPools(allPairs, tokenMint).catch((e) => console.warn("[MetAgent Background] Error enriching Meteora pools:", e.message))
-      : Promise.resolve(),
-    datapiSignals.bestPoolAddr
-      ? (syncVolCv !== undefined ? Promise.resolve(syncVolCv) : fetchPoolCandleVolCv(datapiSignals.bestPoolAddr, datapiSignals.bestPoolIsDlmm))
-      : Promise.resolve(null),
-  ]);
+  // Phase 2: enrich remaining Meteora pools
+  if (needsEnrich) {
+    await enrichMeteoraPools(allPairs, tokenMint).catch((e) => console.warn("[MetAgent Background] Error enriching Meteora pools:", e.message));
+  }
 
   // Filter out DAMM v1 and rejected pools from allPairs before returning Phase 2
-  const finalPairs = allPairs.filter((p) => {
-    if (p.chainId === "solana" && M.isMeteoraDex(p.dexId)) {
-      if (M.isDammV1(p) || p._meteoraData?.isRejected) return false;
-    }
-    return true;
-  });
+  const isDroppedMeteora = (p) => p.chainId === "solana" && M.isMeteoraDex(p.dexId) &&
+    (M.isDammV1(p) || p._meteoraData?.isRejected);
+  const finalPairs = allPairs.filter((p) => !isDroppedMeteora(p));
 
   if (needsEnrich) {
     ({ benchmarkPrice, marketCap } = computeBenchmarkPriceAndMc(finalPairs));
   }
 
-  return buildPayload(finalPairs, volCv5m, 2);
+  return buildPayload(finalPairs, 2);
 }
 
 // Short-lived deduplication cache (1.2s for 1.5s live auto-poll) + Stale-While-Revalidate cache (60s)
@@ -793,19 +730,21 @@ function getPoolsCached(addr, { addressKind = "unknown", onPhase1 = null, forceR
       entry.settledAt = Date.now();
       entry.data = data;
       entry.phase1Listeners = [];
-      // Don't keep incomplete results around: the next poll should retry
+      // Don't keep incomplete results around: the next poll should retry.
+      // Only delete our own entry: a forced refresh may already have replaced it.
       if (data.partial) {
-        poolCache.delete(addr);
+        if (poolCache.get(addr) === entry) poolCache.delete(addr);
       } else {
         saveSwrEntry(addr, data);
         if (data.tokenMint && data.tokenMint !== addr) {
           saveSwrEntry(data.tokenMint, data);
         }
       }
+      alertFromLiveData(data).catch((e) => console.warn("[MetAgent Background] Live alert check failed:", e.message));
       return data;
     },
     (err) => {
-      poolCache.delete(addr);
+      if (poolCache.get(addr) === entry) poolCache.delete(addr);
       throw err;
     }
   );
@@ -905,7 +844,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
     }
 
-    // 2. Atomic mode (silent 5s background auto-polls)
+    // 2. Atomic mode (silent 1.5s background auto-polls)
     if (!fast) {
       getPoolsCached(addr, { addressKind, forceRefresh: bypassSwr })
         .then((data) => sendResponse({ success: true, data }))
@@ -950,12 +889,8 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const tgToken = typeof msg.tgToken === "string" ? msg.tgToken.trim() : "";
     const tgChat = typeof msg.tgChat === "string" ? msg.tgChat.trim() : "";
 
+    // The content script already saved the credentials (and the enabled switch) before sending this
     if (tgToken && tgChat) {
-      // Auto-persist valid tested credentials so user never loses them
-      const creds = { metagent_tg_token: tgToken, metagent_tg_chat_id: tgChat, metagent_tg_enabled: true };
-      api.storage.sync?.set(creds).catch((e) => console.warn("[MetAgent] Sync storage unavailable:", e.message));
-      api.storage.local?.set(creds);
-
       const tgMsg = `✅ *MetAgent test alert*\nTelegram alerts are working. You'll get a message here when a watched token gets a Meteora pool.`;
       const testReplyMarkup = {
         inline_keyboard: [[{ text: "Trade on Meteora", url: "https://app.meteora.ag" }]],
@@ -1010,9 +945,142 @@ function escapeTgMarkdown(text) {
   return String(text ?? "").replace(/([_*`\[])/g, "\\$1");
 }
 
+// Mints (lowercased) whose alert is being delivered right now, so the alarm and live polls never send it twice
+const alertsInFlight = new Set();
+// Mint (lowercased) -> time before which a failed Telegram alert is not retried
+const alertRetryAt = new Map();
+const ALERT_RETRY_MS = 55 * 1000; // just under the 1-min alarm, so every alarm run retries once
+
+const sameMint = (a, b) => typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
+
+async function readWatchlist() {
+  const res = await api.storage.local.get(["metagent_pending_notifs"]);
+  return Array.isArray(res?.metagent_pending_notifs) ? res.metagent_pending_notifs : [];
+}
+
+// Telegram settings live in sync + local storage; local wins
+async function getTelegramSettings() {
+  const keys = ["metagent_tg_token", "metagent_tg_chat_id", "metagent_tg_enabled"];
+  const syncData = await api.storage.sync?.get(keys).catch(() => ({}));
+  const localData = await api.storage.local.get(keys);
+  const { metagent_tg_token: token, metagent_tg_chat_id: chatId, metagent_tg_enabled } = { ...(syncData || {}), ...(localData || {}) };
+  return { token, chatId, enabled: !!(token && chatId) && metagent_tg_enabled !== false };
+}
+
+// Fills a missing bin step / base fee from the pool detail endpoint (shown in the Telegram message)
+async function fillAlertPoolParams(foundPool) {
+  const isDlmmPool = foundPool.type === "DLMM";
+  const needsPoolDetail = M.isBase58Address(foundPool.address) && (foundPool.baseFeePct == null || (isDlmmPool && foundPool.binStep == null));
+  if (!needsPoolDetail) return;
+  const detailSub = isDlmmPool ? "dlmm" : "damm-v2";
+  const poolDetail = await fetchWithTimeout(`https://${detailSub}.datapi.meteora.ag/pools/${encodeURIComponent(foundPool.address)}`, 2800);
+  if (!poolDetail) return;
+  if (isDlmmPool && foundPool.binStep == null) {
+    const bs = parseFloat(poolDetail.pool_config?.bin_step ?? poolDetail.bin_step);
+    if (Number.isFinite(bs)) foundPool.binStep = bs;
+  }
+  if (foundPool.baseFeePct == null) {
+    const bf = parseFloat(poolDetail.pool_config?.base_fee_pct);
+    if (Number.isFinite(bf)) foundPool.baseFeePct = bf;
+  }
+}
+
+// rugInput: M.evaluateTokenRugRisk input without `mint`
+function buildPoolAlertMessage(notif, foundPool, rugInput) {
+  const rug = M.evaluateTokenRugRisk({ ...rugInput, mint: notif.mint });
+  let rugLine = "🛡️ Rug Check: Safe";
+  if (rug.status === "danger") {
+    rugLine = `🚨 HIGH RISK: ${escapeTgMarkdown(rug.hardFlags.map((f) => f.short).join(" · "))}`;
+  } else if (rug.status === "caution") {
+    rugLine = `⚠️ Caution: ${escapeTgMarkdown(rug.cautionFlags.map((f) => f.short).join(" · "))}`;
+  }
+
+  // Not bold: legacy Markdown ignores escapes inside *…*, so token-chosen text stays outside entities
+  const symbol = notif.symbol ? `$${escapeTgMarkdown(String(notif.symbol).toUpperCase())} · ` : "";
+  const paramsTxt = M.formatAlertPoolParams(foundPool);
+  const msgLines = [
+    `🚨 ${symbol}new ${foundPool.type} pool · ${escapeTgMarkdown(foundPool.name || "Meteora Pool")}`,
+  ];
+  if (paramsTxt) msgLines.push(`⚙️ ${escapeTgMarkdown(paramsTxt)}`);
+  msgLines.push(rugLine);
+  msgLines.push(`\`${notif.mint}\``);
+  return {
+    text: msgLines.join("\n"),
+    replyMarkup: { inline_keyboard: [[{ text: "Trade on Meteora", url: foundPool.url }]] },
+  };
+}
+
+/**
+ * Alerts one watchlist entry and removes it from the watchlist only once the alert was delivered:
+ * Telegram confirmed it, or Telegram is off and the browser alert is all there is.
+ * A failed Telegram send keeps the entry and is retried after ALERT_RETRY_MS (or Telegram's retry_after).
+ * Shared by the 1-min alarm and the live-poll hook; the in-flight lock plus the re-read stop duplicate alerts.
+ * getRugInput: async () => M.evaluateTokenRugRisk input without `mint` (only called when Telegram is on).
+ */
+async function alertWatchlistEntry(notif, foundPool, tg, getRugInput) {
+  const key = notif.mint.toLowerCase();
+  if (alertsInFlight.has(key) || (alertRetryAt.get(key) || 0) > Date.now()) return false;
+  alertsInFlight.add(key);
+  try {
+    // The other path may have alerted it meanwhile, or the user removed it or changed its target
+    const current = (await readWatchlist()).find((n) => sameMint(n?.mint, notif.mint));
+    const target = current ? M.normalizeAlertTarget(current.poolType) : null;
+    if (!current || (target === "dlmm" && foundPool.type !== "DLMM") || (target === "damm" && foundPool.type !== "DAMM v2")) {
+      return false;
+    }
+
+    if (tg.enabled) {
+      const [rugInput] = await Promise.all([getRugInput(), fillAlertPoolParams(foundPool)]);
+      const { text, replyMarkup } = buildPoolAlertMessage(current, foundPool, rugInput);
+      let res;
+      try {
+        res = await sendTelegram(tg.token, tg.chatId, text, replyMarkup);
+      } catch (e) {
+        res = { ok: false, description: e.message };
+      }
+      if (!res?.ok) {
+        const retryAfterMs = (Number(res?.parameters?.retry_after) || 0) * 1000;
+        alertRetryAt.set(key, Date.now() + Math.max(ALERT_RETRY_MS, retryAfterMs));
+        broadcastToTabs({ action: "metagent_tg_error", error: `${res?.description || "Unknown Telegram Error"} (alert kept, will retry)` });
+        return false;
+      }
+    }
+    alertRetryAt.delete(key);
+
+    // Notify open tabs to update status
+    broadcastToTabs({
+      action: "metagent_pool_created",
+      mint: current.mint,
+      tabId: current.tabId,
+      poolType: foundPool.type,
+      poolUrl: foundPool.url
+    });
+
+    // Re-read before writing: the user may have changed the watchlist meanwhile. Only remove this entry.
+    const remaining = (await readWatchlist()).filter((n) => !sameMint(n?.mint, notif.mint));
+    await api.storage.local.set({ metagent_pending_notifs: remaining });
+    return true;
+  } finally {
+    alertsInFlight.delete(key);
+  }
+}
+
+// Live-poll hook: every fresh pool result is checked against the watchlist, so a watched token
+// that is open in a tab alerts about 1.5s after its pool shows up instead of waiting for the alarm.
+// Uses only final (Phase 2) data, where unlabeled pools are verified and DAMM v1 / rejected ones are gone.
+async function alertFromLiveData(data) {
+  if (!data?.tokenMint || !Array.isArray(data.allPairs) || data.allPairs.length === 0) return;
+  const notif = (await readWatchlist()).find((n) => sameMint(n?.mint, data.tokenMint));
+  if (!notif || !M.isBase58Address(notif.mint)) return;
+  const foundPool = M.findAlertPool(notif, [], [], data.allPairs);
+  if (!foundPool) return;
+  const tg = await getTelegramSettings();
+  await alertWatchlistEntry(notif, foundPool, tg, async () => ({ ...(data.rugTelemetry || {}) }));
+}
+
 let isCheckingNotifications = false;
 
-// Single-flight wrapper: the 1-min alarm and "check_now" can fire together, which would send duplicate alerts
+// Single-flight wrapper: the 1-min alarm and "check_now" can fire together
 async function checkNotifications() {
   if (isCheckingNotifications) return;
   isCheckingNotifications = true;
@@ -1024,32 +1092,16 @@ async function checkNotifications() {
 }
 
 async function runNotificationCheck() {
-  const keys = [
-    "metagent_pending_notifs",
-    "metagent_tg_token",
-    "metagent_tg_chat_id",
-    "metagent_tg_enabled"
-  ];
-  const syncData = await api.storage.sync?.get(keys).catch(() => ({}));
-  const localData = await api.storage.local.get(keys);
-  const {
-    metagent_pending_notifs,
-    metagent_tg_token,
-    metagent_tg_chat_id,
-    metagent_tg_enabled
-  } = { ...(syncData || {}), ...(localData || {}) };
+  const pending = await readWatchlist();
+  if (pending.length === 0) return;
+  const tg = await getTelegramSettings();
 
-  if (!Array.isArray(metagent_pending_notifs) || metagent_pending_notifs.length === 0) return;
-
-  const isTgEnabled = metagent_tg_enabled !== false;
-  const hasTg = !!(metagent_tg_token && metagent_tg_chat_id) && isTgEnabled;
-
-  const alertedMints = new Set();
-
-  for (const notif of metagent_pending_notifs) {
+  for (const notif of pending) {
     try {
       const mint = notif?.mint;
       if (!M.isBase58Address(mint)) continue;
+      // A failed Telegram alert waits for its retry time: skip the lookups until then
+      if ((alertRetryAt.get(mint.toLowerCase()) || 0) > Date.now()) continue;
       const target = M.normalizeAlertTarget(notif.poolType);
       const checkDlmm = target === "all" || target === "dlmm";
       const checkDamm = target === "all" || target === "damm";
@@ -1062,96 +1114,19 @@ async function runNotificationCheck() {
       let foundPool = M.findAlertPool(notif, dlmmRes?.data, dammV2Res?.data, []);
 
       // 2. Fallback to DexScreener if Meteora Data API was slow to index
-      let fallbackPairs = [];
       if (!foundPool) {
         const res = await getPoolsCached(mint);
-        fallbackPairs = res.allPairs || [];
-        foundPool = M.findAlertPool(notif, [], [], fallbackPairs);
+        foundPool = M.findAlertPool(notif, [], [], res.allPairs || []);
       }
+      if (!foundPool) continue;
 
-          if (foundPool) {
-        if (hasTg) {
-          const datapiSignals = extractDatapiRugSignals(mint, dlmmRes?.data, dammV2Res?.data, fallbackPairs);
-          const isDlmmPool = foundPool.type === "DLMM";
-          const needsPoolDetail = M.isBase58Address(foundPool.address) && (foundPool.baseFeePct == null || (isDlmmPool && foundPool.binStep == null));
-          const detailSub = isDlmmPool ? "dlmm" : "damm-v2";
-
-          const [mintMeta, volCv5m, poolDetail] = await Promise.all([
-            fetchMintSecurityRpc(mint),
-            M.isBase58Address(foundPool.address) ? fetchPoolCandleVolCv(foundPool.address, isDlmmPool) : Promise.resolve(null),
-            needsPoolDetail ? fetchWithTimeout(`https://${detailSub}.datapi.meteora.ag/pools/${encodeURIComponent(foundPool.address)}`, 2800) : Promise.resolve(null),
-          ]);
-
-          if (poolDetail) {
-            if (isDlmmPool && foundPool.binStep == null) {
-              const bs = parseFloat(poolDetail.pool_config?.bin_step ?? poolDetail.bin_step);
-              if (Number.isFinite(bs)) foundPool.binStep = bs;
-            }
-            if (foundPool.baseFeePct == null) {
-              const bf = parseFloat(poolDetail.pool_config?.base_fee_pct);
-              if (Number.isFinite(bf)) foundPool.baseFeePct = bf;
-            }
-          }
-
-          const rug = M.evaluateTokenRugRisk({
-            mint,
-            mintMeta,
-            holders: datapiSignals.holders,
-            fdvUsd: datapiSignals.fdvUsd,
-            createdAtMs: datapiSignals.createdAtMs,
-            freezeAuthorityDisabledHint: datapiSignals.freezeAuthorityDisabledHint,
-            isBlacklistedPool: datapiSignals.isBlacklistedPool,
-            volCv5m,
-          });
-
-          let rugLine = "🛡️ Rug Check: Safe";
-          if (rug.status === "danger") {
-            rugLine = `🚨 HIGH RISK: ${escapeTgMarkdown(rug.hardFlags.map((f) => f.short).join(" · "))}`;
-          } else if (rug.status === "caution") {
-            rugLine = `⚠️ Caution: ${escapeTgMarkdown(rug.cautionFlags.map((f) => f.short).join(" · "))}`;
-          }
-
-          // Not bold: legacy Markdown ignores escapes inside *…*, so token-chosen text stays outside entities
-          const symbol = notif.symbol ? `$${escapeTgMarkdown(String(notif.symbol).toUpperCase())} · ` : "";
-          const paramsTxt = M.formatAlertPoolParams(foundPool);
-          const msgLines = [
-            `🚨 ${symbol}new ${foundPool.type} pool · ${escapeTgMarkdown(foundPool.name || "Meteora Pool")}`,
-          ];
-          if (paramsTxt) msgLines.push(`⚙️ ${escapeTgMarkdown(paramsTxt)}`);
-          msgLines.push(rugLine);
-          msgLines.push(`\`${mint}\``);
-          const msg = msgLines.join("\n");
-          const replyMarkup = {
-            inline_keyboard: [[{ text: "Trade on Meteora", url: foundPool.url }]],
-          };
-          sendTelegram(metagent_tg_token, metagent_tg_chat_id, msg, replyMarkup)
-            .then((data) => {
-              if (!data.ok) broadcastToTabs({ action: "metagent_tg_error", error: data.description || "Unknown Telegram Error" });
-            })
-            .catch((e) => broadcastToTabs({ action: "metagent_tg_error", error: e.message }));
-        }
-
-        // Notify open tabs to update status
-        broadcastToTabs({
-          action: "metagent_pool_created",
-          mint: mint,
-          tabId: notif.tabId,
-          poolType: foundPool.type,
-          poolUrl: foundPool.url
-        });
-        alertedMints.add(mint);
-      }
+      // Same token-level rug data as the widget; mostly served from cache.
+      // If it fails, the alert still goes out, just without rug details.
+      await alertWatchlistEntry(notif, foundPool, tg, () =>
+        getPoolsCached(mint).then((res) => ({ ...(res.rugTelemetry || {}) }), () => ({}))
+      );
     } catch (e) {
       console.warn("Error checking pending pool for", notif?.mint, e);
     }
-  }
-
-  if (alertedMints.size > 0) {
-    // Re-read before writing: the checks above take seconds, and the user may have
-    // added or changed watchlist entries meanwhile. Only remove what was alerted.
-    const fresh = await api.storage.local.get(["metagent_pending_notifs"]);
-    const current = fresh?.metagent_pending_notifs || [];
-    const remaining = current.filter((n) => !alertedMints.has(n.mint));
-    await api.storage.local.set({ metagent_pending_notifs: remaining });
   }
 }

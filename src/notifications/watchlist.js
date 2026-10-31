@@ -42,10 +42,10 @@ MetAgent.renderWatchlist = function(pending) {
   listEl.innerHTML = items.map((p, idx) => {
     const ticker = p.symbol ? `$${MetAgent.escapeHtml(String(p.symbol).toUpperCase())}` : "TOKEN";
     const coinName = MetAgent.escapeHtml(p.name || "");
-    const shortAddr = MetAgent.escapeHtml(MetAgent.truncateAddr ? MetAgent.truncateAddr(p.mint) : p.mint);
+    const shortAddr = MetAgent.escapeHtml(MetAgent.truncateAddr(p.mint));
     const safeMint = MetAgent.escapeHtml(p.mint);
-    const poolType = (p.poolType || "all").toLowerCase();
-    const typeLabel = poolType === "dlmm" ? "DLMM" : poolType === "damm" ? "DAMM v2" : "Both";
+    const poolType = MetAgent.normalizeAlertTarget(p.poolType); // also maps legacy "damm_v2"
+    const typeLabel = MetAgent.NOTIFY_TYPE_LABELS[poolType];
 
     return `
       <div class="metagent-watchlist-item" data-mint="${safeMint}">
@@ -120,7 +120,7 @@ MetAgent.renderWatchlist = function(pending) {
     });
   });
 
-  // Attach cycle listeners for pool type chips
+  // Attach cycle listeners for pool type chips (the list re-renders via storage.onChanged in content.js)
   listEl.querySelectorAll('.metagent-watchlist-type-chip').forEach(chip => {
     chip.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -133,12 +133,6 @@ MetAgent.renderWatchlist = function(pending) {
         const item = MetAgent.findWatchlistItem(currentPending, targetMint);
         if (!item) return false;
         item.poolType = nextType;
-      }, (currentPending, saved) => {
-        if (!saved) return;
-        MetAgent.renderWatchlist(currentPending);
-        if (MetAgent.syncNotifyButtonState) {
-          MetAgent.syncNotifyButtonState(currentPending);
-        }
       });
     });
   });
@@ -168,10 +162,6 @@ MetAgent.renderWatchlist = function(pending) {
               if (!target) return false;
               if (item.symbol) target.symbol = item.symbol;
               if (item.name) target.name = item.name;
-            }, (freshPending, saved) => {
-              if (saved && MetAgent.state.isNotificationsOpen && MetAgent.loadNotificationsData) {
-                MetAgent.loadNotificationsData();
-              }
             });
           }
         }
@@ -180,31 +170,14 @@ MetAgent.renderWatchlist = function(pending) {
   }
 };
 
-// Remove a single item from active watchlist
-MetAgent.removeWatchlistItem = function(targetMint, callback) {
+// Remove a single item from active watchlist (the UI updates via storage.onChanged in content.js)
+MetAgent.removeWatchlistItem = function(targetMint) {
   MetAgent.updateWatchlist(
-    (currentPending) => currentPending.filter((item) => !MetAgent.isSameMint(item.mint, targetMint)),
-    (updated) => {
-      if (MetAgent.loadNotificationsData) {
-        MetAgent.loadNotificationsData();
-      }
-      if (MetAgent.syncNotifyButtonState) {
-        MetAgent.syncNotifyButtonState(updated);
-      }
-      if (callback) callback(updated);
-    }
+    (currentPending) => currentPending.filter((item) => !MetAgent.isSameMint(item.mint, targetMint))
   );
 };
 
-// Clear all active watchlist items
-MetAgent.clearWatchlist = function(callback) {
-  MetAgent.updateWatchlist(() => [], () => {
-    if (MetAgent.loadNotificationsData) {
-      MetAgent.loadNotificationsData();
-    }
-    if (MetAgent.syncNotifyButtonState) {
-      MetAgent.syncNotifyButtonState([]);
-    }
-    if (callback) callback();
-  });
+// Clear all active watchlist items (the UI updates via storage.onChanged in content.js)
+MetAgent.clearWatchlist = function() {
+  MetAgent.updateWatchlist(() => []);
 };

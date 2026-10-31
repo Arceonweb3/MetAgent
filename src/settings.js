@@ -198,12 +198,8 @@ MetAgent.createSettingsModal = function() {
 
 MetAgent.openSettingsModal = function() {
   const s = MetAgent.state;
-  if (s.isFilterMenuOpen && MetAgent.closeFilterModal) {
-    MetAgent.closeFilterModal();
-  }
-  if (s.isNotificationsOpen && MetAgent.closeNotificationsModal) {
-    MetAgent.closeNotificationsModal();
-  }
+  if (s.isFilterMenuOpen) MetAgent.closeFilterModal();
+  if (s.isNotificationsOpen) MetAgent.closeNotificationsModal();
   s.isSettingsOpen = true;
   s.isRecordingHotkey = null;
   s.draftHotkeys = JSON.parse(JSON.stringify(s.hotkeys));

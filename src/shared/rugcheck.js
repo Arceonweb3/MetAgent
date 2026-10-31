@@ -1,6 +1,6 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Shared Anti-Rug Evaluator (Ported from Meteora DLMM AI)
-   Pure, stateless Stage 1 token safety & anti-wash-trading engine.
+   Pure, stateless Stage 1 token safety engine.
    Loaded by both background.js (for Telegram alerts) and content
    scripts (for the widget safety badge and protective pool gate).
    Keep free of DOM and window-only globals.
@@ -19,7 +19,6 @@ MetAgent.RUG_THRESHOLDS = {
   ACCEL_MIN_AGE_HOURS: 0.4,   // 24m fast-track for high-traction launches
   ACCEL_MIN_HOLDERS: 200,
   ACCEL_MIN_FDV_USD: 20000,
-  MIN_VOL_CV_5M: 0.35,        // < 0.35 indicates robotic wash-trading candles
   MAX_TRANSFER_FEE_PCT: 7.5,  // > 7.5% Token-2022 fee indicates honeypot tax risk
 };
 
@@ -28,8 +27,8 @@ MetAgent.INSTITUTIONAL_FREEZE_MINTS = new Set([
   "So11111111111111111111111111111111111111112",  // Wrapped SOL
   "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC (Circle)
   "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT (Tether)
-  "2b1kV6itusLRbb56whsqJUh1SZ5FxdVDVawFsGeG3AHx", // PYUSD (PayPal)
-  "2b1kV6eusvdBidQXioUMY5CbmKf7WPzkvPAWhbxpump",
+  "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo", // PYUSD (PayPal / Paxos)
+  "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH", // USDG (Global Dollar / Paxos)
   "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr", // EURC (Circle)
   "USDH1SM1ojwWUga67PGrgFWUHibbjqMvuMaDkRJTgkX",  // USDH (Hubble)
   "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",  // cbBTC (Coinbase)
@@ -38,7 +37,9 @@ MetAgent.INSTITUTIONAL_FREEZE_MINTS = new Set([
 // Regulated issuer freeze authority pubkeys (stablecoins, cbBTC, tokenized equities)
 MetAgent.INSTITUTIONAL_FREEZE_AUTHORITIES = new Set([
   "7dGbd2QZcCKcTndnHcTL8q7SMVXAkp688NTQYwrRCrar", // Circle (USDC)
+  "6FF2CPcL6fat16QVJH6W27DeBcX7TSqbwY3a5wtyVJLC", // Circle (EURC)
   "Q6XprfkF8RQQKoQVG33xT88H7wi8Uk1B1CC7YAs69Gi",  // Tether (USDT)
+  "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk", // Paxos (PYUSD, USDG)
   "DSFAkPhfrSR95J9oq9Sh8rUetbj5vgFmwiSuHw6rAVnz", // Coinbase (cbBTC)
   "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a", // Backed / xStocks tokenized equities
 ]);
@@ -105,34 +106,6 @@ MetAgent.parseMintAccountRpc = function(rpcValue) {
   };
 };
 
-/**
- * Computes 5m candle volume coefficient of variation (`pstdev(vols) / mean(vols)`).
- * Values < 0.35 indicate robotic uniform volume (wash-trading).
- * Returns null when fewer than 6 candles are available.
- */
-MetAgent.computeCandleVolCv = function(candles) {
-  if (!Array.isArray(candles) || candles.length < 6) return null;
-  const vols = [];
-  for (const c of candles) {
-    const v = Number(c?.volume);
-    if (Number.isFinite(v) && v >= 0) vols.push(v);
-  }
-  if (vols.length < 6) return null;
-
-  let sum = 0;
-  for (const v of vols) sum += v;
-  const mean = sum / vols.length;
-  if (mean <= 0.0001) return 0;
-
-  let sqDiffSum = 0;
-  for (const v of vols) {
-    const d = v - mean;
-    sqDiffSum += d * d;
-  }
-  const pstdev = Math.sqrt(sqDiffSum / vols.length);
-  return Math.round((pstdev / mean) * 1000) / 1000;
-};
-
 // Normalize epoch timestamps that may arrive in seconds or milliseconds
 MetAgent.normalizeEpochMs = function(ts) {
   const n = Number(ts);
@@ -177,10 +150,6 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
       ageHours = 0;
     }
   }
-
-  const volCv5m = input.volCv5m != null && Number.isFinite(Number(input.volCv5m))
-    ? Number(input.volCv5m)
-    : null;
 
   const isAccelerated =
     holders != null && holders >= T.ACCEL_MIN_HOLDERS &&
@@ -246,16 +215,7 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
     });
   }
 
-  // 4. Wash-trading 5m candle volume CV check (< 0.35)
-  if (volCv5m != null && volCv5m < T.MIN_VOL_CV_5M) {
-    hardFlags.push({
-      code: "wash_trading",
-      short: `Wash-trade Vol CV (${volCv5m.toFixed(2)})`,
-      detail: `Uniform 5m volume signature (CV ${volCv5m.toFixed(2)} < ${T.MIN_VOL_CV_5M}) indicates wash trading`,
-    });
-  }
-
-  // 5. Maturity / Caution checks (Holders, FDV, Pool Age with Accelerated 24m tier)
+  // 4. Maturity / Caution checks (Holders, FDV, Pool Age with Accelerated 24m tier)
   if (holders != null && holders < T.MIN_HOLDERS) {
     cautionFlags.push({
       code: "low_holders",
@@ -269,7 +229,7 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
     cautionFlags.push({
       code: "low_fdv",
       short: `Low FDV (${fdvTxt})`,
-      detail: `Market cap / FDV (${fdvTxt}) is below $8,000 minimum`,
+      detail: `Market cap / FDV (${fdvTxt}) is below $${T.MIN_FDV_USD.toLocaleString("en-US")} minimum`,
     });
   }
 
@@ -283,7 +243,7 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
     });
   }
 
-  // 7. Informational notes (Mint Authority is explicitly NOT penalized)
+  // 5. Informational notes (Mint Authority is explicitly NOT penalized)
   const mintAuthority = mintMeta?.exists ? (mintMeta.mintAuthority || null) : null;
   if (mintAuthority) {
     infoFlags.push({
@@ -316,7 +276,6 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
       poolAgeHours: ageHours != null ? Math.round(ageHours * 100) / 100 : null,
       effectiveMinAgeHours,
       isAccelerated,
-      volCv5m,
       freezeAuthority: freezeAddr,
       freezeActive,
       freezeKnown: !!(mintMeta && mintMeta.exists) || typeof input.freezeAuthorityDisabledHint === "boolean",

@@ -44,11 +44,10 @@ MetAgent.TRUSTED_QUOTE_MINTS = new Set([
   "11111111111111111111111111111111",             // Native SOL
   "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC (Circle)
   "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT (Tether)
-  "2b1kV6itusLRbb56whsqJUh1SZ5FxdVDVawFsGeG3AHx", // PYUSD (PayPal)
-  "2b1kV6eusvdBidQXioUMY5CbmKf7WPzkvPAWhbxpump",
-  "USDG111111111111111111111111111111111111111",  // USDG (Global Dollar)
+  "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo", // PYUSD (PayPal / Paxos)
+  "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH", // USDG (Global Dollar / Paxos)
   "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr", // EURC (Circle Euro)
-  "USDSwr9ApdRwWiMwAgdHxsQ7umWCcrspfdS84dSXjS5",  // USDS (Sky / Maker)
+  "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA",  // USDS (Sky / Maker)
   "jupSoLaHXQiZZTSfEWMTRRfpnygnwq8DgCvDVmgrWhD",  // JupSOL
   "bSo13r4TkiE4KumL71LsHTPpL2EuBYLFx6h9HP3piy1",  // bSOL
   "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",  // mSOL
@@ -58,6 +57,17 @@ MetAgent.TRUSTED_QUOTE_MINTS = new Set([
 MetAgent.TRUSTED_QUOTE_MINTS_LOWER = new Set(
   [...MetAgent.TRUSTED_QUOTE_MINTS].map((m) => m.toLowerCase())
 );
+
+// Wrapped + native SOL, lowercased (DexScreener pair URLs and some APIs lowercase addresses)
+MetAgent.SOL_MINTS_LOWER = new Set([
+  "so11111111111111111111111111111111111111112",
+  "11111111111111111111111111111111",
+]);
+
+// Solana Meteora pair that is not DAMM v1 (it may still be unlabeled until enrichment verifies it)
+MetAgent.isSupportedMeteoraPair = function(p) {
+  return !!p && p.chainId === "solana" && MetAgent.isMeteoraDex(p.dexId) && !MetAgent.isDammV1(p);
+};
 
 /**
  * Classifies a Meteora pair strictly as "DLMM" or "DAMM v2".
@@ -105,6 +115,19 @@ MetAgent.isTrustedQuotePool = function(p, tokenMint) {
     return isTrusted(addrB || addrA);
   }
   return isTrusted(addrB) || isTrusted(addrA);
+};
+
+/**
+ * Display name "X / Y" in the pool's on-chain token order, as Meteora shows it (e.g. "SOL / AAPLCAT").
+ * DexScreener (and our own direct-pool pairs) put the watched token first as baseToken, which flips
+ * SOL-first pools; the base/quote sides stay that way internally because the price math relies on them.
+ * Takes a pair with `_meteoraData.tokenXSymbol/tokenYSymbol`, or a Meteora datapi pool (`token_x`/`token_y`).
+ */
+MetAgent.poolDisplayName = function(p, fallbackBase = "?", fallbackQuote = "?") {
+  const x = p?._meteoraData?.tokenXSymbol ?? p?.token_x?.symbol;
+  const y = p?._meteoraData?.tokenYSymbol ?? p?.token_y?.symbol;
+  if (x && y) return `${x} / ${y}`;
+  return `${p?.baseToken?.symbol || fallbackBase} / ${p?.quoteToken?.symbol || fallbackQuote}`;
 };
 
 // type: "DLMM" | "DAMM v2"
@@ -156,7 +179,7 @@ MetAgent.findAlertPool = function(notif, dlmmList, dammList, dexPairs) {
     if (!match) return null;
     return {
       address: match.address,
-      name: match.name,
+      name: MetAgent.poolDisplayName(match, "Token", "SOL"),
       type,
       binStep: type === "DLMM" ? num(match.pool_config?.bin_step ?? match.bin_step) : null,
       baseFeePct: num(match.pool_config?.base_fee_pct),
@@ -168,14 +191,14 @@ MetAgent.findAlertPool = function(notif, dlmmList, dammList, dexPairs) {
   if (found) return found;
 
   for (const p of dexPairs || []) {
-    if (p.chainId !== "solana" || !MetAgent.isMeteoraDex(p.dexId) || p._meteoraData?.isRejected) continue;
+    if (!MetAgent.isSupportedMeteoraPair(p) || p._meteoraData?.isRejected) continue;
     const type = MetAgent.classifyPoolType(p);
     if (!type) continue;
     const isDlmm = type === "DLMM";
     if (isDlmm ? !wantDlmm : !wantDamm) continue;
     return {
       address: p.pairAddress,
-      name: `${p.baseToken?.symbol || "Token"} / ${p.quoteToken?.symbol || "SOL"}`,
+      name: MetAgent.poolDisplayName(p, "Token", "SOL"),
       type,
       binStep: isDlmm ? num(p._meteoraData?.binStep) : null,
       baseFeePct: num(p._meteoraData?.baseFeePct),
@@ -267,14 +290,11 @@ MetAgent.tokenUsdPrice = function(pair, tokenMint, solPriceUsd = null) {
     }
     // If priceUsd is missing but priceNative is in a stable USD asset (USDC, USDT, etc.)
     if (Number.isFinite(priceNative) && priceNative > 0) {
-      if (MetAgent.STABLE_USD_MINTS_LOWER && MetAgent.STABLE_USD_MINTS_LOWER.has(quoteAddr)) {
+      if (MetAgent.STABLE_USD_MINTS_LOWER.has(quoteAddr)) {
         return priceNative;
       }
       // If priceNative is in SOL and solPriceUsd is available
-      if (
-        (quoteAddr === "so11111111111111111111111111111111111111112" || quoteAddr === "11111111111111111111111111111111") &&
-        Number.isFinite(solPriceUsd) && solPriceUsd > 0
-      ) {
+      if (MetAgent.SOL_MINTS_LOWER.has(quoteAddr) && Number.isFinite(solPriceUsd) && solPriceUsd > 0) {
         return priceNative * solPriceUsd;
       }
     }

@@ -31,3 +31,7 @@ build/
 *wallet*.json
 *keypair*.json
 id.json
+
+# Local analysis dumps
+*_sigs.json
+target_window.json

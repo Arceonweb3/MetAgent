@@ -18,6 +18,14 @@ MetAgent.saveNotificationSettings = function(settings, callback) {
   if (settings.tgChatId !== undefined) toSave.metagent_tg_chat_id = settings.tgChatId;
   if (settings.tgEnabled !== undefined) toSave.metagent_tg_enabled = settings.tgEnabled;
 
+  // Autosave, blur and close all call this: skip the write when nothing changed since the last load/save
+  const fingerprint = JSON.stringify(toSave);
+  if (fingerprint === MetAgent._lastTgSettings) {
+    if (callback) callback();
+    return;
+  }
+  MetAgent._lastTgSettings = fingerprint;
+
   // Persist to sync storage (synced across browser profile/devices with zero servers)
   if (api.storage.sync) {
     try {
@@ -59,7 +67,16 @@ MetAgent.getNotificationSettings = function(callback) {
     return;
   }
 
-  const resolveWithDefaults = (data) => callback({ ...defaults, ...(data || {}) });
+  const resolveWithDefaults = (data) => {
+    const res = { ...defaults, ...(data || {}) };
+    // Same shape as saveNotificationSettings builds, so an unchanged close doesn't write again
+    MetAgent._lastTgSettings = JSON.stringify({
+      metagent_tg_token: res.metagent_tg_token,
+      metagent_tg_chat_id: res.metagent_tg_chat_id,
+      metagent_tg_enabled: res.metagent_tg_enabled,
+    });
+    callback(res);
+  };
 
   if (api.storage.sync) {
     try {

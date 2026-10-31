@@ -100,7 +100,7 @@ MetAgent.setupGlobalHotkeys = function() {
     if (MetAgent.eventMatchesHotkey(e, hk.copyTopPool)) {
       e.preventDefault();
       e.stopPropagation();
-      if (MetAgent.isRugGateBlocking?.()) {
+      if (MetAgent.isRugGateBlocking()) {
         MetAgent.flashStatusError("Blocked: High rug risk — click Show Pools Anyway first");
         return;
       }
@@ -114,17 +114,16 @@ MetAgent.setupGlobalHotkeys = function() {
       return;
     }
 
-    // 6. Open Top Pools
+    // 4. Open Top Pools
     const openPoolHotkey = (hkConfig, index) => {
       if (MetAgent.eventMatchesHotkey(e, hkConfig)) {
         e.preventDefault();
         e.stopPropagation();
-        if (MetAgent.isRugGateBlocking?.()) {
+        if (MetAgent.isRugGateBlocking()) {
           MetAgent.flashStatusError("Blocked: High rug risk — click Show Pools Anyway first");
           return true;
         }
-        const filtered = MetAgent.getFilteredAndSortedPools ? MetAgent.getFilteredAndSortedPools() : [];
-        const pool = filtered[index];
+        const pool = MetAgent.getFilteredAndSortedPools()[index];
         if (pool && pool.meteoraUrl) {
           window.open(pool.meteoraUrl, "_blank", "noopener,noreferrer");
         } else {
@@ -139,7 +138,7 @@ MetAgent.setupGlobalHotkeys = function() {
     if (openPoolHotkey(hk.openTop2Pool, 1)) return;
     if (openPoolHotkey(hk.openTop3Pool, 2)) return;
 
-    // 7. Toggle Notifications
+    // 5. Toggle Notifications
     if (MetAgent.eventMatchesHotkey(e, hk.toggleNotifications)) {
       e.preventDefault();
       e.stopPropagation();

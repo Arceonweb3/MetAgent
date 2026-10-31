@@ -165,7 +165,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     MetAgent.setStatus("Active", "success");
   };
 
-  /* ── Live Refresh & 5-Second Auto-Poll ──────────────────────── */
+  /* ── Live Refresh & 1.5-Second Auto-Poll ────────────────────── */
 
   // Returns true when fresh data was applied
   MetAgent.refreshLive = async function(isSilent = false) {
@@ -223,7 +223,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   }
 
   // Self-scheduling poll: the next refresh is only scheduled after the previous one finished,
-  // so requests never overlap. Failures back off 5s → 10s → 20s → 40s → 60s.
+  // so requests never overlap. Every 1.5s with pools (3s without); failures double the wait
+  // up to 4 times: 1.5s → 3s → 6s → 12s → 24s (3s → … → 48s without pools).
   MetAgent.startAutoPoll = function(delay) {
     MetAgent.stopAutoPoll();
     if (!canAutoPoll()) return;
@@ -369,32 +370,31 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
   }
 
-  MetAgent.scan = async function() {
+  // closeAllModals: also close settings/notifications when the token changes (URL navigation)
+  MetAgent.scan = async function({ closeAllModals = false } = {}) {
     const s = MetAgent.state;
-    const addrs = MetAgent.extractAddressesFromURL();
+    const mint = MetAgent.extractAddressesFromURL()[0] || null;
 
-    // Leaving a token must not wait for an in-flight scan; its result is dropped (currentMint is cleared)
-    if (s.isScanning && addrs.length > 0) return;
-
-    if (addrs.length === 0) {
+    // Switching or leaving a token: reset filters and cached pool data. Clearing currentMint
+    // also makes an in-flight scan drop its result (it no longer matches).
+    if (mint !== s.currentMint) {
       s.currentMint = null;
-      resetTokenSession();
+      resetTokenSession({ closeAllModals });
+    } else if (mint && s.cachedAllPools.length > 0 && s.widgetEl && document.getElementById("metagent-content")?.innerHTML) {
+      // Already rendered for this exact mint with cached pools: don't re-scan
+      return;
+    }
+
+    // Don't wait for the in-flight scan: its finally block starts the scan for the new token
+    if (s.isScanning && mint) return;
+
+    if (!mint) {
       if (s.widgetEl) {
         const otherChain = MetAgent.detectOtherChain();
         MetAgent.setStatus(otherChain ? `${otherChain.toUpperCase()} token` : "No token", "idle");
         MetAgent.showLoading(false);
         MetAgent.renderNoPools(null, null, null, otherChain);
       }
-      return;
-    }
-
-    const mint = addrs[0];
-
-    // If navigating to a different token, reset filter state to default
-    if (mint !== s.currentMint) {
-      resetTokenSession();
-    } else if (s.cachedAllPools.length > 0 && s.widgetEl && document.getElementById("metagent-content")?.innerHTML) {
-      // If already rendered for this exact mint and we have cached pools, don't re-scan
       return;
     }
 
@@ -432,7 +432,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       MetAgent.showLoading(false);
       // User moved to another token while this scan was running: start the new one right away
       const next = MetAgent.extractAddressesFromURL()[0];
-      if (next && next !== s.currentMint) setTimeout(MetAgent.scan, 0);
+      if (next && next !== s.currentMint) setTimeout(() => MetAgent.scan(), 0);
     }
   };
 
@@ -444,23 +444,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     MetAgent.createWidget();
     MetAgent.scan();
 
-    function handleTokenNavigation() {
-      const s = MetAgent.state;
-      const addrs = MetAgent.extractAddressesFromURL();
-      const newMint = addrs[0] || null;
-
-      // When switching to a different token (or navigating away from a token),
-      // reset filters to default and clear cached pool data
-      if (newMint !== s.currentMint) {
-        s.currentMint = null;
-        resetTokenSession({ closeAllModals: true });
-      }
-    }
-
-    // Initialize global keyboard shortcuts & drawer outside-click listener (defined in src/widget/hotkeys.js)
-    if (MetAgent.setupGlobalHotkeys) {
-      MetAgent.setupGlobalHotkeys();
-    }
+    // Global keyboard shortcuts (defined in src/widget/hotkeys.js)
+    MetAgent.setupGlobalHotkeys();
 
     // Keep widget clamped to viewport if browser window is resized
     window.addEventListener("resize", () => {
@@ -481,8 +466,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const onUrlMaybeChanged = () => {
       if (window.location.href === lastUrl) return;
       lastUrl = window.location.href;
-      handleTokenNavigation();
-      MetAgent.scan();
+      MetAgent.scan({ closeAllModals: true });
     };
 
     try {
@@ -546,7 +530,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           const s = MetAgent.state;
           if (!s.currentMint || msg.requestedAddr !== s.currentMint) return;
           if (s.isFilterMenuOpen) return;
-          const normalized = MetAgent.normalizePoolsPayload ? MetAgent.normalizePoolsPayload(msg.data) : null;
+          const normalized = MetAgent.normalizePoolsPayload(msg.data);
           if (!normalized) return;
           if (normalized.partial && normalized.pools.length < s.cachedAllPools.length) return;
           MetAgent.applyPoolsResult(normalized, s.currentMint);
@@ -563,10 +547,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         }
         if (msg.action === "metagent_tg_error") {
           MetAgent.flashStatusError(`Telegram error: ${msg.error}`, 5000);
-          MetAgent.flashTestTelegramButton?.("Failed ✕");
+          MetAgent.flashTestTelegramButton("Failed ✕");
         }
         if (msg.action === "metagent_tg_success") {
-          MetAgent.flashTestTelegramButton?.("Delivered ✓");
+          MetAgent.flashTestTelegramButton("Delivered ✓");
         }
       });
     }
@@ -581,13 +565,11 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           }
         }
         if ((area === "local" || area === "sync") && changes.metagent_pending_notifs) {
+          // Single place that refreshes watchlist UI after any watchlist write (this tab, other tabs, background).
+          // Only the list is re-rendered: reloading the Telegram inputs here would overwrite what the user is typing.
           const updated = changes.metagent_pending_notifs.newValue || [];
-          if (MetAgent.syncNotifyButtonState) {
-            MetAgent.syncNotifyButtonState(updated);
-          }
-          if (MetAgent.state.isNotificationsOpen && MetAgent.loadNotificationsData) {
-            MetAgent.loadNotificationsData();
-          }
+          MetAgent.syncNotifyButtonState(updated);
+          if (MetAgent.state.isNotificationsOpen) MetAgent.renderWatchlist(updated);
         }
       });
     }

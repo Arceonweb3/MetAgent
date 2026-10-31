@@ -99,7 +99,7 @@ MetAgent.detectAddressKindFromURL = function(addr) {
 
   if (hostname.includes("dexscreener.com")) {
     if (/\/solana\/[A-Za-z0-9]{32,44}/.test(pathname)) {
-      if (addr && MetAgent.isBase58Address && !MetAgent.isBase58Address(addr)) {
+      if (addr && !MetAgent.isBase58Address(addr)) {
         return "pair";
       }
     }
@@ -187,11 +187,9 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
     ? parseFloat(meteoraData.fee24h)
     : ((p.volume?.h24 || 0) * baseFeePct / 100);
 
-  // Safely parse TVL as numeric float
-  let rawTvl = meteoraData.tvl ?? p.liquidity?.usd ?? 0;
-  let tvl = parseFloat(rawTvl);
-  if (isNaN(tvl) || tvl < 0) tvl = 0;
-  if (tvl < 0.001) tvl = 0;
+  // Safely parse TVL as numeric float; dust (< $0.001) counts as empty
+  let tvl = parseFloat(meteoraData.tvl ?? p.liquidity?.usd ?? 0);
+  if (isNaN(tvl) || tvl < 0.001) tvl = 0;
 
   // 24h Fee/TVL yield percentage (the exact Fee/24h yield rate, e.g. 28.3% or 27%)
   let fee24hPct = meteoraData.feeTvlRatio24h != null ? parseFloat(meteoraData.feeTvlRatio24h) : null;
@@ -262,7 +260,7 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
 
   return {
     address: p.pairAddress,
-    name: `${p.baseToken?.symbol || "?"} / ${p.quoteToken?.symbol || "?"}`,
+    name: MetAgent.poolDisplayName(p),
     type: poolType,
     price: price,
     priceGapPct: priceGapPct,
@@ -289,11 +287,9 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
 MetAgent.normalizePoolsPayload = function(res) {
   if (!res) return null;
   const { tokenMint, allPairs } = res;
-  const mintLower = (tokenMint || "").toLowerCase();
-  const matchedBase = allPairs?.find((p) => p.baseToken?.address?.toLowerCase() === mintLower);
-  const matchedQuote = allPairs?.find((p) => p.quoteToken?.address?.toLowerCase() === mintLower);
-  const tokenSymbol = res.tokenSymbol || matchedBase?.baseToken?.symbol || matchedQuote?.quoteToken?.symbol || allPairs?.[0]?.baseToken?.symbol || null;
-  const tokenName = res.tokenName || matchedBase?.baseToken?.name || matchedQuote?.quoteToken?.name || allPairs?.[0]?.baseToken?.name || null;
+  // Symbol and name are resolved from the pairs by background.js (resolveAndFetchPools)
+  const tokenSymbol = res.tokenSymbol || null;
+  const tokenName = res.tokenName || null;
   const benchmarkPrice = res.benchmarkPrice || null;
   const marketCap = res.marketCap || null;
   const partial = !!res.partial;
@@ -309,7 +305,7 @@ MetAgent.normalizePoolsPayload = function(res) {
       rawTelemetry?.fdvUsd != null ||
       marketCap != null
     );
-    const rugCheck = hasTokenEvidence && MetAgent.evaluateTokenRugRisk
+    const rugCheck = hasTokenEvidence
       ? MetAgent.evaluateTokenRugRisk({ ...(rawTelemetry || {}), mint: tokenMint, fdvUsd: resolvedMc })
       : null;
     return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, partial, phase, stale };
@@ -317,22 +313,15 @@ MetAgent.normalizePoolsPayload = function(res) {
 
   // STRICTLY FILTER: Only include valid Solana pairs that classify as DLMM or DAMM v2.
   // Exclude all DAMM v1 pairs and unverified pools.
-  const meteoraPairs = allPairs.filter((p) => {
-    if (p.chainId !== "solana" || !MetAgent.isMeteoraDex(p.dexId)) return false;
-    if (MetAgent.isDammV1(p)) return false;
-    const type = MetAgent.classifyPoolType(p);
-    return type === "DLMM" || type === "DAMM v2";
-  });
+  const meteoraPairs = allPairs.filter((p) => MetAgent.isSupportedMeteoraPair(p) && !!MetAgent.classifyPoolType(p));
 
   // Benchmark price and market cap are computed by background.js (resolveAndFetchPools)
   const pools = meteoraPairs.map((p) => MetAgent.normalizePair(p, tokenMint, benchmarkPrice));
-  const rugCheck = MetAgent.evaluateTokenRugRisk
-    ? MetAgent.evaluateTokenRugRisk({
-        ...(rawTelemetry || {}),
-        mint: tokenMint,
-        fdvUsd: rawTelemetry?.fdvUsd ?? marketCap,
-      })
-    : null;
+  const rugCheck = MetAgent.evaluateTokenRugRisk({
+    ...(rawTelemetry || {}),
+    mint: tokenMint,
+    fdvUsd: rawTelemetry?.fdvUsd ?? marketCap,
+  });
   return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, partial, phase, stale };
 };
 

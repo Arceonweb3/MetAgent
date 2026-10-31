@@ -375,8 +375,8 @@ MetAgent.createFilterModal = function() {
 
 MetAgent.openFilterModal = function() {
   const s = MetAgent.state;
-  if (s.isSettingsOpen && MetAgent.closeSettingsModal) MetAgent.closeSettingsModal();
-  if (s.isNotificationsOpen && MetAgent.closeNotificationsModal) MetAgent.closeNotificationsModal();
+  if (s.isSettingsOpen) MetAgent.closeSettingsModal();
+  if (s.isNotificationsOpen) MetAgent.closeNotificationsModal();
   s.isFilterMenuOpen = true;
   s.draftFilterState = MetAgent.cloneFilterState(s.filterState);
   const overlay = document.getElementById("metagent-modal-overlay") || MetAgent.createFilterModal();
@@ -686,5 +686,5 @@ MetAgent.updateFilterModalUI = function() {
   const chkQuotes = document.getElementById("metagent-chk-quotes");
   if (chkQuotes) chkQuotes.checked = !!draftFilterState.onlyTrustedQuotes;
 
-  MetAgent.syncFilterDot?.();
+  MetAgent.syncFilterDot();
 };

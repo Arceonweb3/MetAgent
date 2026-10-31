@@ -12,7 +12,7 @@
 | **Live Refresh & 1.5s Auto-Polling (backoff, pause when hidden)** | [content.js](content.js) | `MetAgent.refreshLive`<br>`MetAgent.startAutoPoll`, `MetAgent.applyPoolsResult` | `content.js`: L150–L260 |
 | **Collapsed State (synced across tabs)** | [content.js](content.js) | `MetAgent.setCollapsed`, `storage.onChanged` (`metagent_widget_collapsed`) | `content.js`: L260–L320 |
 | **Shared Pool Helpers (content + background)** | [src/shared/pools.js](src/shared/pools.js) | `TRUSTED_QUOTE_MINTS`, `classifyPoolType`, `isTrustedQuotePool`, `isDammV1`, `isMeteoraDex`, `meteoraPoolUrl`, `findAlertPool`, `getMissingPoolTypes` | L1–L170 |
-| **Anti-Rug & Wash-Trading Engine (Stage 1)** | [src/shared/rugcheck.js](src/shared/rugcheck.js)<br>[background.js](background.js)<br>[src/cards.js](src/cards.js) | `evaluateTokenRugRisk`, `parseMintAccountRpc`, `computeCandleVolCv`<br>`fetchMintSecurityRpc`, `fetchPoolCandleVolCv`<br>`isRugGateBlocking`, `.metagent-rug-gate`, `.metagent-rug-drawer` | `rugcheck.js`: L1–L295<br>`background.js`: L65–L240 |
+| **Anti-Rug Engine (Stage 1)** | [src/shared/rugcheck.js](src/shared/rugcheck.js)<br>[background.js](background.js)<br>[src/cards.js](src/cards.js) | `evaluateTokenRugRisk`, `parseMintAccountRpc`<br>`fetchMintSecurityRpc`<br>`isRugGateBlocking`, `.metagent-rug-gate`, `.metagent-rug-drawer` | `rugcheck.js`: L1–L290<br>`background.js`: L60–L205 |
 | **Notify Card (missing pool types)** | [src/cards.js](src/cards.js) | `MetAgent.notifyTargetsFor`, `notifyCardHtml`, `bindNotifyCard` | L85–L220 |
 | **Hotkey Settings Modal & Shortcut Recorder** | [src/settings.js](src/settings.js)<br>[styles/settings.css](styles/settings.css) | `MetAgent.createSettingsModal`<br>`MetAgent.updateSettingsModalUI` | `settings.js`: L1–L280<br>`settings.css`: L8–L130 |
 | **Telegram Alerts & Watchlist Modal** | [src/notifications/modal.js](src/notifications/modal.js)<br>[styles/notifications.css](styles/notifications.css) | `MetAgent.createNotificationsModal`<br>`MetAgent.loadNotificationsData` | `modal.js`: L9–L330<br>`notifications.css`: L7–L650 |
@@ -80,7 +80,7 @@ graph TD
 ### 1. `manifest.json` (Manifest V3 Configuration)
 - **Role**: Declares MV3 background service worker, permissions, matching URL patterns, content scripts, and stylesheets in dependency order.
 - **Key Sections**:
-  - `host_permissions`: DexScreener, the two Meteora Data API hosts, and Telegram (bypasses page CSP).
+  - `host_permissions`: DexScreener, the two Meteora Data API hosts, the Solana RPCs, and Telegram (bypasses page CSP).
   - `background.scripts` (Firefox): `src/shared/pools.js` ➔ `background.js`. Chrome's service worker loads the shared file with `importScripts`.
   - `content_scripts[0].js`: Order: `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/config.js` ➔ `src/state.js` ➔ `src/formatters.js` ➔ `src/api.js` ➔ `src/modal.js` ➔ `src/settings.js` ➔ `src/notifications/storage.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/draggable.js` ➔ `src/widget/hotkeys.js` ➔ `src/cards.js` ➔ `content.js`.
   - `content_scripts[0].css`: `styles/widget.css`, `styles/cards.css`, `styles/modal.css`, `styles/settings.css`, `styles/notifications.css`.
@@ -95,6 +95,8 @@ graph TD
   - `getPoolsCached(addr)`: 4s cache + in-flight dedupe shared by all tabs and the notification check.
   - `sendTelegram(token, chat, text)`: Legacy-Markdown message, link preview disabled, 10s timeout. `broadcastToTabs(msg)`: message every tab.
   - `checkNotifications()`: Single-flight. Checks watchlist tokens with `MetAgent.findAlertPool` and sends a 3-line Telegram alert.
+  - `alertFromLiveData(data)`: Hooked into `getPoolsCached`; alerts a watched token from fresh Phase 2 pool data (≈1.5s latency while it is open in a tab).
+  - `alertWatchlistEntry(notif, foundPool, tg, getRugInput)`: Shared alert path. Per-mint in-flight lock, re-reads the watchlist (entry still there, target still matches), sends Telegram, and removes the entry only after delivery. Failed sends are kept and retried after `ALERT_RETRY_MS` (`alertRetryAt`).
   - `api.action.onClicked`: Injects scripts and CSS when user clicks the extension badge on an unsupported page (file list read from the manifest via `runtime.getManifest()`).
 
 ### 3. `src/config.js` (Brand Tokens & Regex Constants)
@@ -108,14 +110,13 @@ graph TD
 
 ### 3b. `src/shared/pools.js` (Shared Pool Helpers)
 - **Role**: Loaded by content scripts (`window`) and background (`self`). Pure functions, covered by `tests/alerts.test.js` and `tests/api.test.js`.
-- **Exports**: `TRUSTED_QUOTE_MINTS`, `TRUSTED_QUOTE_MINTS_LOWER`, `isBase58Address`, `isMeteoraDex`, `isDammV1`, `classifyPoolType(pair)`, `isTrustedQuotePool(pair, tokenMint)`, `meteoraPoolUrl(type, addr)`, `normalizeAlertTarget`, `getMissingPoolTypes(pools)`, `findAlertPool(notif, dlmmList, dammList, dexPairs)`.
+- **Exports**: `TRUSTED_QUOTE_MINTS`, `TRUSTED_QUOTE_MINTS_LOWER`, `SOL_MINTS_LOWER`, `isBase58Address`, `isMeteoraDex`, `isDammV1`, `isSupportedMeteoraPair(pair)` (Solana Meteora pair, not DAMM v1), `poolDisplayName(pair)` ("X / Y" in Meteora's on-chain token order from `_meteoraData.tokenXSymbol/tokenYSymbol`; base/quote stay watched-token-first for the price math), `classifyPoolType(pair)`, `isTrustedQuotePool(pair, tokenMint)`, `meteoraPoolUrl(type, addr)`, `normalizeAlertTarget`, `getMissingPoolTypes(pools)`, `findAlertPool(notif, dlmmList, dammList, dexPairs)`.
 
-### 3c. `src/shared/rugcheck.js` (Stage 1 Anti-Rug & Wash-Trading Engine)
+### 3c. `src/shared/rugcheck.js` (Stage 1 Anti-Rug Engine)
 - **Role**: Pure shared safety evaluator ported from `Meteora DLMM AI`, loaded in both `background.js` (Telegram watchlist risk lines) and content scripts (`src/api.js` + `src/cards.js`). Covered by `tests/rugcheck.test.js`.
 - **Exports**:
   - `parseMintAccountRpc(rpcValue)`: Extracts `freezeAuthority`, `mintAuthority`, and Token-2022 `transferFeeConfig` (`transferFeeBasisPoints`) from Solana JSON-RPC `getAccountInfo` (`jsonParsed`).
-  - `computeCandleVolCv(candles)`: Computes 5m candle volume coefficient of variation (`< 0.35` wash-trading signature).
-  - `evaluateTokenRugRisk(input)`: Classifies tokens as `"safe"`, `"caution"`, or `"danger"` (`hardFlags`: non-whitelisted freeze authority, Token-2022 tax `> 7.5%`, wash-trading CV `< 0.35`, Meteora blacklist, untrusted quote; `cautionFlags`: holders `< 100`, FDV `< $8K`, pool age `< 1.0h` or `< 0.4h` accelerated tier; `mintAuthority` logged as informational only).
+  - `evaluateTokenRugRisk(input)`: Classifies tokens as `"safe"`, `"caution"`, or `"danger"` (`hardFlags`: non-whitelisted freeze authority, Token-2022 tax `> 7.5%`, Meteora blacklist, untrusted quote; `cautionFlags`: holders `< 100`, FDV `< $8K`, pool age `< 1.0h` or `< 0.4h` accelerated tier; `mintAuthority` logged as informational only).
 - **Option B Protective Gate**: When `status === "danger"`, `MetAgent.isRugGateBlocking()` (`src/state.js`) hides pool cards behind `.metagent-rug-gate` (`Show Pools Anyway` button) and blocks `Alt+1/2/3/C` shortcuts until explicitly dismissed for that token.
 
 ### 4. `src/state.js` (Centralized Reactive State)
@@ -158,6 +159,7 @@ graph TD
 ### 7b. `src/notifications/` (Telegram Alerts & Watchlist Subsystem)
 - **Role**: Modularized notification system, opened via header bell (`#metagent-btn-notifications`) or hotkey `Alt+P`. Manages direct-to-phone Telegram Bot alerts, token credentials, and active/pending token watchlist.
 - **Files**:
+  - Watchlist UI refresh: every watchlist write (this tab, other tabs, background) reaches `storage.onChanged` in `content.js`, which syncs the notify button and re-renders only the watchlist list (never the Telegram inputs, so typing isn't overwritten).
   - `src/notifications/storage.js`: Dual-target persistence to `chrome.storage.sync` (cross-device profile sync) and `chrome.storage.local`. Manages Telegram bot token, chat ID, enable toggle, and pending pool notifications watchlist. `MetAgent.updateWatchlist(mutate, callback)` is the only way content scripts should write `metagent_pending_notifs` (queued read-modify-write).
   - `src/notifications/watchlist.js`: Watchlist DOM rendering (`renderWatchlist`, `removeWatchlistItem`, `clearAllWatchlist`). Enriches pending tokens with live tickers, names, and pairs, provides interactive pool-type chips (`Both`, `DLMM`, `DAMM v2`) for cycling alert targets on the fly, quick copy-address chips, and dispatches background pool checks.
   - `src/notifications/modal.js`: Redesigned modal shell (`createNotificationsModal`, `loadNotificationsData`, `switchNotifTab`). Houses segmented pill tabs (`Telegram Setup`, `Watchlist`, `How to setup`), dedicated Telegram Bot configuration card with connection badge, show/hide token toggle, chat ID input, instant test alert trigger, step-by-step setup guide, and open/close lifecycles.
@@ -169,7 +171,7 @@ graph TD
   - `MetAgent.notifyTargetsFor(pools)`: Alert targets to offer: `all`/`dlmm`/`damm` when there are no pools, otherwise only the missing type.
   - `MetAgent.notifyCardHtml(...)` / `MetAgent.bindNotifyCard(...)`: "Notify me" card markup and listeners, shared by both views. Unsaved pill choice lives in `state.notifyDraft`.
   - `MetAgent.renderPoolsView()`: Renders token summary bar, active filter strip notification, pool card stack with 4x2 bento metric tiles, or empty state, plus a compact notify strip when a pool type is missing. Skips the DOM swap when the markup is unchanged and keeps the scroll position.
-  - `MetAgent.renderNoPools(tokenMint, symbol, name)`: Empty state when no pools exist, with the full notify card.
+  - `MetAgent.renderNoPools(tokenMint, symbol, name)`: Empty state when no pools exist, with the full notify card. Like `renderPoolsView`, it skips the DOM write when the HTML is unchanged.
 
 ### 9. `content.js` (Widget Frame & Lifecycle Controller)
 - **Role**: Injects host container `#metagent-widget`, manages header controls, monitors URL transitions, scopes filters strictly per-token, and runs single-flight scans.
@@ -177,9 +179,9 @@ graph TD
   - `MetAgent.createWidget()`: Inserts floating widget HTML into page `<body>`.
   - `MetAgent.setCollapsed(collapsed, { persist })` / `MetAgent.toggleCollapse()`: Expands or minimizes the widget and writes `metagent_widget_collapsed` to `storage.local`; other tabs apply it live via `storage.onChanged`.
   - `MetAgent.applyPoolsResult(result, mint)`: Shared state update + render for scan and refresh.
-  - `MetAgent.refreshLive(isSilent)` / `MetAgent.startAutoPoll(delay)`: Self-scheduling 5s poll (no overlap), backoff up to 60s on failure, paused while collapsed or the tab is hidden, skipped while the filter modal is open. A `partial` result with fewer pools keeps the last good data.
-  - `MetAgent.scan()`: Checks URL, detects token transitions (`mint !== s.currentMint`) to reset filters, triggers fetch, prevents duplicate concurrent requests, and updates status pill.
-  - `init(startCollapsed)`: Runs after reading the shared collapsed state. Scopes token transitions with `handleTokenNavigation()`, hooks `window.navigation`, `popstate`, `history.pushState` and `history.replaceState`, runs a 400ms URL change fallback timer, and pauses polling on `visibilitychange`. Timers stop when the extension context is gone (`MetAgent.isContextAlive`).
+  - `MetAgent.refreshLive(isSilent)` / `MetAgent.startAutoPoll(delay)`: Self-scheduling 1.5s poll (3s without pools, no overlap), doubling backoff up to 24s / 48s on failure, paused while collapsed or the tab is hidden, skipped while the filter modal is open. A `partial` result with fewer pools keeps the last good data.
+  - `MetAgent.scan({ closeAllModals })`: Checks URL, detects token transitions (`mint !== s.currentMint`) and resets the token session (filters, cached data; `closeAllModals` also closes settings/notifications on URL navigation), triggers fetch, prevents duplicate concurrent requests, and updates status pill.
+  - `init(startCollapsed)`: Runs after reading the shared collapsed state. Calls `scan({ closeAllModals: true })` on URL changes, hooks `window.navigation`, `popstate`, `history.pushState` and `history.replaceState`, runs a 400ms URL change fallback timer, and pauses polling on `visibilitychange`. Timers stop when the extension context is gone (`MetAgent.isContextAlive`).
 
 ### 9b. `src/widget/` (Floating Widget Subsystem)
 - **Role**: Modular UI utilities decoupled from `content.js` to handle window geometry and shortcut listening.
