@@ -42,6 +42,7 @@ MetAgent.INSTITUTIONAL_FREEZE_AUTHORITIES = new Set([
   "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk", // Paxos (PYUSD, USDG)
   "DSFAkPhfrSR95J9oq9Sh8rUetbj5vgFmwiSuHw6rAVnz", // Coinbase (cbBTC)
   "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a", // Backed / xStocks tokenized equities
+  "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs", // Backed / xStocks (MSFTx, AAPLx, TSLAx, NVDAx, GOOGLx)
 ]);
 
 /**

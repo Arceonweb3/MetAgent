@@ -255,3 +255,12 @@ test("real PYUSD / USDG mints are trusted quotes and their Paxos freeze authorit
   assert.equal(rug.hardFlags.some((f) => f.code === "freeze_authority"), false);
   assert.equal(rug.infoFlags.some((f) => f.code === "freeze_whitelisted"), true);
 });
+
+test("xStocks (MSFTx) freeze authority held by Backed is whitelisted", () => {
+  const rug = M.evaluateTokenRugRisk({
+    mint: "XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX",
+    mintMeta: { exists: true, freezeAuthority: "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs", transferFeePct: 0, isToken2022: true },
+  });
+  assert.equal(rug.hardFlags.some((f) => f.code === "freeze_authority"), false);
+  assert.equal(rug.infoFlags.some((f) => f.code === "freeze_whitelisted"), true);
+});
