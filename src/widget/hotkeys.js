@@ -1,6 +1,6 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Keyboard Shortcut Preferences & Global Dispatcher
-   Manages user hotkey preferences, header action tooltips,
+   Manages user hotkey preferences, header button labels,
    and dispatches global shortcut commands.
    ────────────────────────────────────────────────────────────── */
 
@@ -8,16 +8,13 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 MetAgent.updateHeaderTooltips = function() {
   const hk = MetAgent.state.hotkeys || MetAgent.defaultHotkeys;
-  const header = document.getElementById("metagent-header");
   const btnFilter = document.getElementById("metagent-btn-filter");
   const btnSettings = document.getElementById("metagent-btn-settings");
   const btnNotifications = document.getElementById("metagent-btn-notifications");
 
-  // There is no collapse button, so the header names the hotkey
-  if (header) header.title = `Drag to move · ${hk.toggleWidget?.label || "Alt + M"} collapses / expands`;
-  if (btnFilter) btnFilter.title = `Filter & Sort Pools (${hk.toggleFilter?.label || "Alt + F"})`;
-  if (btnSettings) btnSettings.title = `Settings (${hk.openSettings?.label || "Alt + S"})`;
-  if (btnNotifications) btnNotifications.title = `Telegram Alerts & Watchlist (${hk.toggleNotifications?.label || "Alt + P"})`;
+  if (btnFilter) btnFilter.setAttribute("aria-label", `Filter & Sort Pools (${hk.toggleFilter?.label || "Alt + F"})`);
+  if (btnSettings) btnSettings.setAttribute("aria-label", `Settings (${hk.openSettings?.label || "Alt + S"})`);
+  if (btnNotifications) btnNotifications.setAttribute("aria-label", `Telegram Alerts & Watchlist (${hk.toggleNotifications?.label || "Alt + P"})`);
 };
 
 MetAgent.loadSavedHotkeys = function() {

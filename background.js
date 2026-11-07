@@ -34,6 +34,10 @@ const POOL_DETAIL_TIMEOUT_MS = 1500;
 // Pools the Data API doesn't know (unlabeled non-DLMM/DAMM v2 pools, or not indexed yet) are retried after 15s, not every poll
 const POOL_DETAIL_MISS_TTL_MS = 15 * 1000;
 const poolDetailCache = new Map(); // "poolAddr:mint" -> { data (null = miss), expiresAt }
+// Pools per Meteora `pools?query=<mint>` search. The API sorts by TVL, and many $0 pools tie, so their
+// order changes between requests: a page that cuts off inside that tail returns a different set each poll
+// (an empty SOL pool appearing and disappearing made the "missing DAMM v2" bar flicker). Ask for all of them.
+const DATAPI_SEARCH_PAGE_SIZE = 100;
 const QUICK_FILL_POOL_TTL_MS = 60 * 1000;
 const quickFillPoolCache = new Map(); // "kind:poolAddr" -> { data, expiresAt }
 
@@ -613,8 +617,8 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown", onUpdate = 
 
   const DS = "https://api.dexscreener.com/latest/dex";
   const meteoraSearch = (mint) => Promise.all([
-    fetchWithTimeout(`https://dlmm.datapi.meteora.ag/pools?query=${mint}&page_size=10`, 3000, meta),
-    fetchWithTimeout(`https://damm-v2.datapi.meteora.ag/pools?query=${mint}&page_size=10`, 3000, meta)
+    fetchWithTimeout(`https://dlmm.datapi.meteora.ag/pools?query=${mint}&page_size=${DATAPI_SEARCH_PAGE_SIZE}`, 3000, meta),
+    fetchWithTimeout(`https://damm-v2.datapi.meteora.ag/pools?query=${mint}&page_size=${DATAPI_SEARCH_PAGE_SIZE}`, 3000, meta)
   ]);
   const pairsOf = (data) => (data && Array.isArray(data.pairs) && data.pairs.length > 0 ? data.pairs : []);
 
@@ -1392,8 +1396,8 @@ async function runNotificationCheck() {
 
       // 1. Direct Meteora Data API query (Fastest & most immediate - no DexScreener lag!)
       const [dlmmRes, dammV2Res] = await Promise.all([
-        checkDlmm ? fetchWithTimeout(`https://dlmm.datapi.meteora.ag/pools?query=${mint}&page_size=5`, 3500) : null,
-        checkDamm ? fetchWithTimeout(`https://damm-v2.datapi.meteora.ag/pools?query=${mint}&page_size=5`, 3500) : null
+        checkDlmm ? fetchWithTimeout(`https://dlmm.datapi.meteora.ag/pools?query=${mint}&page_size=${DATAPI_SEARCH_PAGE_SIZE}`, 3500) : null,
+        checkDamm ? fetchWithTimeout(`https://damm-v2.datapi.meteora.ag/pools?query=${mint}&page_size=${DATAPI_SEARCH_PAGE_SIZE}`, 3500) : null
       ]);
       let foundPool = M.findAlertPool(notif, dlmmRes?.data, dammV2Res?.data, []);
 

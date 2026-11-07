@@ -34,8 +34,8 @@ test("default sets no variables, so the stylesheet fallbacks apply unchanged", (
 });
 
 // Outline/lift variables: only on the presets that need the extra definition
-const EMPHASIS_VARS = ["--metagent-ring", "--metagent-btn-ring", "--metagent-lift"];
 const OUTLINED = ["amethyst", "blaze", "candy", "midnight"];
+const EMPHASIS_VARS = ["--metagent-ring", "--metagent-btn-ring", "--metagent-lift"];
 
 test("every other preset sets the same complete set of valid variables", () => {
   const names = Object.keys(M.themeVars("amethyst")).filter((k) => !EMPHASIS_VARS.includes(k)).sort();
@@ -93,7 +93,9 @@ test("near-white secondaries build their shades from the glow, not grey", () => 
 test("outline and lift variables only on the presets that need them", () => {
   for (const p of M.themePresets) {
     const keys = Object.keys(M.themeVars(p.id));
-    for (const k of EMPHASIS_VARS) assert.equal(keys.includes(k), OUTLINED.includes(p.id), `${p.id} ${k}`);
+    for (const k of EMPHASIS_VARS) {
+      assert.equal(keys.includes(k), OUTLINED.includes(p.id), `${p.id} ${k}`);
+    }
   }
   // Amethyst carries every variable, so switching to Default/Jungle/Crimson clears the outlines
   const el = fakeEl();

@@ -52,9 +52,9 @@ MetAgent.renderWatchlist = function(pending) {
         <div style="min-width: 0; flex: 1;">
           <div style="display: flex; align-items: baseline; gap: 7px; margin-bottom: 4px; overflow: hidden;">
             <span class="metagent-watchlist-pill">${ticker}</span>
-            ${coinName ? `<span style="color: #E4E4E7; font-size: 11px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${coinName}">${coinName}</span>` : ""}
+            ${coinName ? `<span style="color: #E4E4E7; font-size: 11px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${coinName}</span>` : ""}
           </div>
-          <div class="metagent-copy-notif-addr" data-mint="${safeMint}" role="button" tabindex="0" style="display: inline-flex; align-items: center; gap: 5px; color: #71717A; font-family: monospace; font-size: 9.5px; cursor: pointer; user-select: text; max-width: 100%; transition: color 0.15s ease;" title="Click to copy full address (${safeMint})">
+          <div class="metagent-copy-notif-addr" data-mint="${safeMint}" role="button" tabindex="0" style="display: inline-flex; align-items: center; gap: 5px; color: #71717A; font-family: monospace; font-size: 9.5px; cursor: pointer; user-select: none; max-width: 100%; transition: color 0.15s ease;">
             <span class="metagent-notif-addr-text" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${shortAddr}</span>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.7; flex-shrink: 0; pointer-events: none;">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -63,10 +63,10 @@ MetAgent.renderWatchlist = function(pending) {
           </div>
         </div>
         <div style="display: flex; align-items: center; gap: 6px;">
-          <button class="metagent-watchlist-type-chip is-${poolType}" data-mint="${safeMint}" data-type="${poolType}" title="Click to cycle alert target: Both → DLMM → DAMM v2">
+          <button class="metagent-watchlist-type-chip is-${poolType}" data-mint="${safeMint}" data-type="${poolType}">
             ${typeLabel}
           </button>
-          <button class="metagent-watchlist-del-btn metagent-del-notif-btn" data-mint="${safeMint}" data-idx="${idx}" title="Remove from watchlist">
+          <button class="metagent-watchlist-del-btn metagent-del-notif-btn" data-mint="${safeMint}" data-idx="${idx}" aria-label="Remove from watchlist">
             ✕
           </button>
         </div>

@@ -56,7 +56,7 @@ MetAgent.createFilterModal = function() {
             <div class="metagent-modal-subtitle">Configure pool view and liquidity guards</div>
           </div>
         </div>
-        <button class="metagent-btn-icon metagent-modal-close-btn" id="metagent-close-modal" title="Close Filter Dialog">
+        <button class="metagent-btn-icon metagent-modal-close-btn" id="metagent-close-modal" aria-label="Close Filter Dialog">
           <svg width="8" height="8" viewBox="0 0 10 10" fill="none">
             <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
           </svg>
@@ -187,7 +187,7 @@ MetAgent.createFilterModal = function() {
               <button class="metagent-preset-btn metagent-chip" data-minvol="50000">$50K+</button>
               <button class="metagent-preset-btn metagent-chip" data-minvol="100000">$100K+</button>
             </div>
-            <div class="metagent-custom-input-wrap" title="Enter custom minimum volume in USD">
+            <div class="metagent-custom-input-wrap">
               <span class="metagent-custom-prefix">$</span>
               <input type="number" class="metagent-custom-input" id="metagent-input-minvol" placeholder="Custom" min="0" step="1000" />
             </div>
@@ -214,7 +214,7 @@ MetAgent.createFilterModal = function() {
                 <span>Filter &gt;${MetAgent.PRICE_GAP_WARN_PCT}% price diff</span>
               </span>
             </label>
-            <label class="metagent-condition-card metagent-condition-card-wide" id="metagent-card-quotes" title="Allow only pools paired with authentic SOL/WSOL, USDC, USDT or verified majors">
+            <label class="metagent-condition-card metagent-condition-card-wide" id="metagent-card-quotes">
               <input type="checkbox" id="metagent-chk-quotes" />
               <span class="metagent-check-custom"></span>
               <span class="metagent-condition-text">
@@ -459,7 +459,7 @@ MetAgent.updateFilterModalUI = function() {
     const isAllActive = curBins.includes("all") || curBins.length === 0;
 
     let html = `
-      <button class="metagent-binstep-chip metagent-chip metagent-binstep-all ${isAllActive ? 'active' : ''}" data-binstep="all" title="Show all bin steps (no filter)">
+      <button class="metagent-binstep-chip metagent-chip metagent-binstep-all ${isAllActive ? 'active' : ''}" data-binstep="all">
         <span class="metagent-checkbox-box ${isAllActive ? 'checked' : ''}">
           ${isAllActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
         </span>
@@ -476,12 +476,12 @@ MetAgent.updateFilterModalUI = function() {
         : `Bin Step ${b}${poolCount > 0 ? ` (${poolCount} active pool${poolCount === 1 ? '' : 's'})` : ''}`;
 
       html += `
-        <button class="metagent-binstep-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" data-binstep="${b}" title="${title}" ${isDisabled ? 'disabled' : ''}>
+        <button class="metagent-binstep-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" data-binstep="${b}" ${isDisabled ? 'disabled' : ''}>
           <span class="metagent-checkbox-box ${isActive ? 'checked' : ''}">
             ${isActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
           </span>
           <span class="metagent-binstep-val">${b}</span>
-          ${poolCount > 0 ? `<span class="metagent-binstep-pool-dot" title="${poolCount} active pool(s)"></span>` : ''}
+          ${poolCount > 0 ? `<span class="metagent-binstep-pool-dot"></span>` : ''}
         </button>
       `;
     });
@@ -544,7 +544,7 @@ MetAgent.updateFilterModalUI = function() {
     const isAllBaseFee = curBaseFees.includes("all") || curBaseFees.length === 0;
 
     let feeHtml = `
-      <button class="metagent-fee-chip metagent-chip metagent-fee-all ${isAllBaseFee ? 'active' : ''}" data-basefee="all" title="Show all base fees (no filter)">
+      <button class="metagent-fee-chip metagent-chip metagent-fee-all ${isAllBaseFee ? 'active' : ''}" data-basefee="all">
         <span class="metagent-checkbox-box ${isAllBaseFee ? 'checked' : ''}">
           ${isAllBaseFee ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
         </span>
@@ -561,12 +561,12 @@ MetAgent.updateFilterModalUI = function() {
         : `Base Fee ${fee}%${poolCount > 0 ? ` (${poolCount} active pool${poolCount === 1 ? '' : 's'})` : ''}`;
 
       feeHtml += `
-        <button class="metagent-fee-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" data-basefee="${fee}" title="${title}" ${isDisabled ? 'disabled' : ''}>
+        <button class="metagent-fee-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" data-basefee="${fee}" ${isDisabled ? 'disabled' : ''}>
           <span class="metagent-checkbox-box ${isActive ? 'checked' : ''}">
             ${isActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
           </span>
           <span class="metagent-fee-val">${fee}%</span>
-          ${poolCount > 0 ? `<span class="metagent-fee-pool-dot" title="${poolCount} active pool(s)"></span>` : ''}
+          ${poolCount > 0 ? `<span class="metagent-fee-pool-dot"></span>` : ''}
         </button>
       `;
     });

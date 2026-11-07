@@ -40,7 +40,6 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
     const typeLabel = MetAgent.NOTIFY_TYPE_LABELS[MetAgent.normalizeAlertTarget(poolType)];
 
     if (isScheduled) {
-      notifyBtn.title = "Click to cancel scheduled alert";
       notifyBtn.innerHTML = `
         <svg width="11" height="11" viewBox="0 0 16 16" fill="none" style="margin-right: 5px; flex-shrink: 0;">
           <path d="M13.5 4.5L6.5 11.5L3 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -48,7 +47,6 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
         <span>Scheduled (${typeLabel})</span>
       `;
     } else {
-      notifyBtn.title = `Schedule alert for ${typeLabel}`;
       notifyBtn.innerHTML = `
         <svg width="11" height="11" viewBox="0 0 16 16" fill="none" style="margin-right: 5px; flex-shrink: 0;">
           <path d="M8 15a2 2 0 002-2H6a2 2 0 002 2zM14 11V7a6 6 0 10-12 0v4l-2 2v1h16v-1l-2-2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -90,7 +88,7 @@ MetAgent.notifyCardHtml = function(tokenMint, tokenSymbol, tokenName, targets, {
   return `
     <div class="metagent-notify-card metagent-notify-card-embedded">
       ${showTypes ? `<div class="metagent-notify-pills" role="radiogroup" aria-label="Notification pool type">
-        ${targets.map((t) => `<button type="button" class="metagent-type-pill${t === selected ? " active" : ""}" data-type="${t}" title="${MetAgent.NOTIFY_TYPE_TITLES[t]}">${MetAgent.NOTIFY_TYPE_LABELS[t]}</button>`).join("")}
+        ${targets.map((t) => `<button type="button" class="metagent-type-pill${t === selected ? " active" : ""}" data-type="${t}">${MetAgent.NOTIFY_TYPE_LABELS[t]}</button>`).join("")}
       </div>` : ""}
       <button class="metagent-action-btn metagent-notify-btn" type="button" data-mint="${MetAgent.escapeHtml(tokenMint)}" data-symbol="${MetAgent.escapeHtml(tokenSymbol)}" data-name="${MetAgent.escapeHtml(tokenName)}" data-type="${selected}">
         <svg width="11" height="11" viewBox="0 0 16 16" fill="none" style="margin-right: 5px; flex-shrink: 0;">
@@ -105,7 +103,7 @@ MetAgent.notifyCardHtml = function(tokenMint, tokenSymbol, tokenName, targets, {
 function createPoolLinksHtml(types, tokenMint) {
   return types.map((t) => {
     const label = MetAgent.NOTIFY_TYPE_LABELS[t];
-    return `<a class="metagent-create-pool-btn" data-type="${t}" href="${MetAgent.escapeHtml(MetAgent.meteoraCreatePoolUrl(t === "dlmm" ? "DLMM" : "DAMM v2", tokenMint))}" target="_blank" rel="noopener noreferrer" title="No ${label} pool yet: create a standard ${label} pool on Meteora">Create ${label}</a>`;
+    return `<a class="metagent-create-pool-btn" data-type="${t}" href="${MetAgent.escapeHtml(MetAgent.meteoraCreatePoolUrl(t === "dlmm" ? "DLMM" : "DAMM v2", tokenMint))}" target="_blank" rel="noopener noreferrer">Create ${label}</a>`;
   }).join("");
 }
 
@@ -220,17 +218,17 @@ MetAgent.formatPoolAge = function(hours) {
 MetAgent.renderRugPillHtml = function(rugCheck, isOpen, isPending = false) {
   if (!rugCheck) {
     return isPending
-      ? `<span class="metagent-rug-pill metagent-rug-pending" title="Safety check still running">Checking…</span>`
+      ? `<span class="metagent-rug-pill metagent-rug-pending">Checking…</span>`
       : "";
   }
   const expanded = isOpen ? "true" : "false";
   if (rugCheck.status === "danger") {
-    return `<button type="button" class="metagent-rug-pill metagent-rug-danger ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}" title="High rug risk detected — click for details">Risk (${rugCheck.hardFlags.length})</button>`;
+    return `<button type="button" class="metagent-rug-pill metagent-rug-danger ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Risk (${rugCheck.hardFlags.length})</button>`;
   }
   if (rugCheck.status === "caution") {
-    return `<button type="button" class="metagent-rug-pill metagent-rug-caution ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}" title="Early maturity caution — click for details">Warn (${rugCheck.cautionFlags.length})</button>`;
+    return `<button type="button" class="metagent-rug-pill metagent-rug-caution ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Warn (${rugCheck.cautionFlags.length})</button>`;
   }
-  return `<button type="button" class="metagent-rug-pill metagent-rug-safe ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}" title="Passed Stage 1 Anti-Rug checks — click for breakdown">Safe ✓</button>`;
+  return `<button type="button" class="metagent-rug-pill metagent-rug-safe ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Safe ✓</button>`;
 };
 
 MetAgent.renderRugDrawerHtml = function(rugCheck) {
@@ -309,23 +307,23 @@ MetAgent.renderRugDrawerHtml = function(rugCheck) {
   return `
     <div class="metagent-rug-drawer" id="metagent-rug-drawer">
       <div class="metagent-rug-grid">
-        <div class="metagent-tile" title="Solana Freeze Authority status (active non-issuer freeze authority can lock LP tokens)">
+        <div class="metagent-tile">
           <span class="metagent-tile-lbl">FREEZE AUTH</span>
           <span class="metagent-tile-val ${freezeCls}">${MetAgent.escapeHtml(freezeVal)}</span>
         </div>
-        <div class="metagent-tile" title="Token-2022 transfer fee (> ${T.MAX_TRANSFER_FEE_PCT}% flagged as honeypot tax)">
+        <div class="metagent-tile">
           <span class="metagent-tile-lbl">TRANSFER TAX</span>
           <span class="metagent-tile-val ${taxCls}">${MetAgent.escapeHtml(taxVal)}</span>
         </div>
-        <div class="metagent-tile" title="Unique token holders (>= ${T.MIN_HOLDERS} recommended)">
+        <div class="metagent-tile">
           <span class="metagent-tile-lbl">HOLDERS</span>
           <span class="metagent-tile-val ${holdersCls}">${MetAgent.escapeHtml(holdersVal)}</span>
         </div>
-        <div class="metagent-tile" title="Pool age (>= ${Math.round(T.MIN_AGE_HOURS * 60)}m standard, or >= ${Math.round(T.ACCEL_MIN_AGE_HOURS * 60)}m fast-track with >= ${T.ACCEL_MIN_HOLDERS} holders & >= $${T.ACCEL_MIN_FDV_USD / 1000}K FDV)">
+        <div class="metagent-tile">
           <span class="metagent-tile-lbl">POOL AGE</span>
           <span class="metagent-tile-val ${ageCls}">${MetAgent.escapeHtml(ageVal)}</span>
         </div>
-        <div class="metagent-tile" title="Solana Mint Authority (informational only — common on LSTs, bridges, and emissions)">
+        <div class="metagent-tile">
           <span class="metagent-tile-lbl">MINT AUTH</span>
           <span class="metagent-tile-val ${mintAuthCls}">${MetAgent.escapeHtml(mintAuthVal)}</span>
         </div>
@@ -339,7 +337,7 @@ function renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen,
   const mintShort = MetAgent.truncateAddr(tokenMint);
   return `
     <div class="metagent-token-bar">
-      <span class="metagent-token-addr" id="metagent-copy-mint" title="Click to copy mint: ${MetAgent.escapeHtml(tokenMint)}">
+      <span class="metagent-token-addr" id="metagent-copy-mint">
         <span class="metagent-token-addr-label">${tokenSymbol ? `<strong>${MetAgent.escapeHtml(tokenSymbol)}</strong><span>·</span>` : ""}<span>${MetAgent.escapeHtml(mintShort)}</span></span>
         <svg class="metagent-token-copy-icon" width="9" height="9" viewBox="0 0 12 12" fill="none" opacity="0.6">
           <rect x="3.5" y="3.5" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.2"/>
@@ -348,7 +346,7 @@ function renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen,
       </span>
       <div class="metagent-token-bar-right">
         ${MetAgent.renderRugPillHtml(rugCheck, isRugDrawerOpen, MetAgent.state.cachedRugPending)}
-        ${marketCap != null ? `<span class="metagent-market-ref" title="Token Market Capitalization">mc: <strong>${MetAgent.formatUSD(marketCap)}</strong></span>` : ""}
+        ${marketCap != null ? `<span class="metagent-market-ref">mc: <strong>${MetAgent.formatUSD(marketCap)}</strong></span>` : ""}
         ${poolCount != null ? `<span class="metagent-pool-count">${poolCount} pool${poolCount !== 1 ? "s" : ""}</span>` : ""}
       </div>
     </div>
@@ -362,7 +360,7 @@ function renderTokenRugBannerHtml(rugCheck, { showRelock = false } = {}) {
       <div class="metagent-warning-banner metagent-warning-severe metagent-token-rug-banner" role="status">
         <span class="metagent-warning-level">High Risk</span>
         <span class="metagent-rug-banner-text">${MetAgent.escapeHtml(rugCheck.hardFlags.map((f) => f.short).join(" · "))}</span>
-        ${showRelock ? '<button type="button" class="metagent-rug-relock-btn" id="metagent-rug-relock" title="Hide pools behind warning screen again">Hide</button>' : ""}
+        ${showRelock ? '<button type="button" class="metagent-rug-relock-btn" id="metagent-rug-relock">Hide</button>' : ""}
       </div>
     `;
   }
@@ -600,13 +598,13 @@ MetAgent.renderPoolsView = function() {
             <div class="metagent-card-head">
               <div class="metagent-head-left">
                 <div class="metagent-head-title-row">
-                  <span class="metagent-pool-name" title="${MetAgent.escapeHtml(pool.name)}">${MetAgent.escapeHtml(pool.name)}</span>
+                  <span class="metagent-pool-name">${MetAgent.escapeHtml(pool.name)}</span>
                   <span class="metagent-type-badge metagent-badge-${badgeSlug}">${pool.type}</span>
                   ${isTop ? '<span class="metagent-top-badge">TOP</span>' : ""}
                 </div>
               </div>
               <div class="metagent-head-right">
-                <a class="metagent-quick-trade" href="${MetAgent.escapeHtml(pool.meteoraUrl)}" target="_blank" rel="noopener noreferrer" title="Open pool on Meteora">
+                <a class="metagent-quick-trade" href="${MetAgent.escapeHtml(pool.meteoraUrl)}" target="_blank" rel="noopener noreferrer">
                   <span>Trade</span>
                   <svg width="7.5" height="7.5" viewBox="0 0 10 10" fill="none">
                     <path d="M2 8L8 2M8 2H3.5M8 2V6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -618,37 +616,37 @@ MetAgent.renderPoolsView = function() {
             <!-- Bento Metric Tiles: 4 Columns x 2 Rows -->
             <div class="metagent-bento-grid">
               <!-- Row 1: Core Yield & Volume Performance -->
-              <div class="metagent-tile metagent-tile-yield" title="24h Fee to TVL ratio (Daily yield %)">
+              <div class="metagent-tile metagent-tile-yield">
                 <span class="metagent-tile-lbl">24H FEES/TVL</span>
                 <span class="metagent-tile-val metagent-yield-color">${feeRateStr}</span>
               </div>
-              <div class="metagent-tile" title="Total USD fees collected in past 24 hours">
+              <div class="metagent-tile">
                 <span class="metagent-tile-lbl">24H FEES</span>
                 <span class="metagent-tile-val metagent-fees-color">${feeUsdStr}</span>
               </div>
-              <div class="metagent-tile" title="24h Trading Volume">
+              <div class="metagent-tile">
                 <span class="metagent-tile-lbl">VOLUME</span>
                 <span class="metagent-tile-val">${volStr}</span>
               </div>
-              <div class="metagent-tile" title="Total Value Locked">
+              <div class="metagent-tile">
                 <span class="metagent-tile-lbl">TVL</span>
                 <span class="metagent-tile-val">${tvlStr}</span>
               </div>
 
               <!-- Row 2: Architecture & Market Dynamics -->
-              <div class="metagent-tile" title="Base pool fee tier">
+              <div class="metagent-tile">
                 <span class="metagent-tile-lbl">BASE FEE</span>
                 <span class="metagent-tile-val">${pool.feeTierPct != null ? `${MetAgent.escapeHtml(pool.feeTierPct)}%` : "—"}</span>
               </div>
-              <div class="metagent-tile metagent-tile-binstep" title="DLMM price bin step">
+              <div class="metagent-tile metagent-tile-binstep">
                 <span class="metagent-tile-lbl">BIN STEP</span>
                 <span class="metagent-tile-val metagent-bin-color">${pool.binStep != null ? MetAgent.escapeHtml(pool.binStep) : "—"}</span>
               </div>
-              <div class="metagent-tile" title="24h Price Change">
+              <div class="metagent-tile">
                 <span class="metagent-tile-lbl">24H CHANGE</span>
                 <span class="metagent-tile-val ${pool.priceChange24h > 0 ? "metagent-change-up" : pool.priceChange24h < 0 ? "metagent-red" : ""}">${changeStr || "—"}</span>
               </div>
-              <div class="metagent-tile ${priceDiffTileClass}" title="${MetAgent.escapeHtml(pool.priceWarningText || "Pool price difference vs market benchmark")}">
+              <div class="metagent-tile ${priceDiffTileClass}">
                 <span class="metagent-tile-lbl metagent-tile-lbl-row">
                   <span>PRICE DIFF</span>
                   ${pool.priceWarning !== "none" ? `<svg class="metagent-tile-warn-icon" width="7.5" height="7.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1L1 14h14L8 1zm0 3.5l4.5 8.5H3.5L8 4.5zM7.25 7h1.5v3h-1.5V7zm0 4h1.5v1.5h-1.5V11z"/></svg>` : ""}

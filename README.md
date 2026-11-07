@@ -17,7 +17,6 @@ A lightweight browser extension that automatically detects Solana token addresse
 - **Interactive Watchlist Target Cycling**: Manage active watched tokens in the Watchlist tab with colored pool target chips (`DLMM` in cyan, `DAMM v2` in orange, `Both` in purple). Tapping any chip cycles the alert target instantly (`Both` → `DLMM` → `DAMM v2` → `Both`) with real-time persistence.
 - **Target-Aware Background Polling**: Background monitoring checks specifically for the chosen pool architecture (DLMM vs DAMM v2) across Meteora Data APIs and DexScreener, sending alerts to Telegram and browser tabs only when the target pool type goes live.
 - **Reversible Notification Scheduling**: Cancel or switch alerts on the fly via the 1-click `Remove alert` link on empty states or manage/clear from the Watchlist tab.
-- **Draggable & Dockable Window**: Drag the header to position the widget anywhere on your chart; coordinates persist across reloads and stay clamped within viewport bounds.
 - **Customizable Terminal Hotkeys**: High-speed shortcuts for power users:
   - `Alt + M`: Expand / Collapse widget (the only way to collapse; there is no collapse button)
   - `Alt + S`: Open Settings
@@ -112,7 +111,7 @@ MetAgent/
 │   │   ├── storage.js     # Dual-target storage & Telegram credentials
 │   │   └── watchlist.js   # Watchlist state, removal & DEX enrichment
 │   └── widget/            # Floating Widget Subsystem
-│       ├── draggable.js   # Viewport dragging physics & position persistence
+│       ├── draggable.js   # Restores the saved widget position
 │       └── hotkeys.js     # Global hotkeys dispatcher & header tooltips
 └── styles/                # Modular Stylesheets
     ├── widget.css         # Floating frame, header & base styles

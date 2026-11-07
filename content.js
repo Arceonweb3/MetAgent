@@ -52,7 +52,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const el = document.createElement("div");
     el.id = "metagent-widget";
     el.innerHTML = `
-      <div class="metagent-header" id="metagent-header" title="Drag to reposition widget">
+      <div class="metagent-header" id="metagent-header">
         <div class="metagent-brand">
           <img class="metagent-logo-img" src="${MetAgent.METAGENT_LOGO_BASE64}" width="15" height="15" alt="MetAgent" />
           <span class="metagent-title">MetAgent</span>
@@ -60,20 +60,20 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         <div class="metagent-header-actions">
           <span class="metagent-status" id="metagent-status"></span>
           <!-- Separate Filter Menu Button with active dot -->
-          <button class="metagent-btn-icon" id="metagent-btn-filter" title="Filter &amp; Sort Pools">
+          <button class="metagent-btn-icon" id="metagent-btn-filter" aria-label="Filter &amp; Sort Pools">
             <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
               <path d="M2 3.5h10M3.5 7h7M5.5 10.5h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
             </svg>
             <span class="metagent-filter-dot" id="metagent-filter-dot" style="display:none;"></span>
           </button>
           <!-- Notifications Button -->
-          <button class="metagent-btn-icon" id="metagent-btn-notifications" title="Telegram Alerts &amp; Watchlist">
+          <button class="metagent-btn-icon" id="metagent-btn-notifications" aria-label="Telegram Alerts &amp; Watchlist">
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
               <path d="M8 15a2 2 0 002-2H6a2 2 0 002 2zM14 11V7a6 6 0 10-12 0v4l-2 2v1h16v-1l-2-2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
             </svg>
           </button>
           <!-- Settings: strategies, wallet, backup, hotkeys. Collapsing is by hotkey only. -->
-          <button class="metagent-btn-icon" id="metagent-btn-settings" title="Settings" aria-label="Settings">
+          <button class="metagent-btn-icon" id="metagent-btn-settings" aria-label="Settings">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="${MetAgent.GEAR_ICON_PATH}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
               <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/>
@@ -105,9 +105,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     // Restore saved widget coordinates if present
     MetAgent.restoreWidgetPosition(el);
 
-    // Initialize draggable window behavior
-    MetAgent.setupDraggable(el, el.querySelector("#metagent-header"));
-
     // The modals are built when the browser is idle, so they don't delay the first scan.
     // Opening one before that builds it on demand (see the open*Modal functions).
     const buildModals = () => {
@@ -132,7 +129,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     return el;
   };
 
-  // (Draggable geometry and hotkey settings are modularized in src/widget/*.js)
+  // (Widget position and hotkey settings are modularized in src/widget/*.js)
 
   /* ── Shared result handling ─────────────────────────────────── */
 
@@ -298,7 +295,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   };
 
   // The pill shows a short state, never a message: Scanning… / Active / Idle / Error.
-  // For errors the full text goes into the tooltip.
   const STATUS_LABELS = { active: "Scanning…", success: "Active", idle: "Idle", error: "Error" };
   let statusBase = { text: "", type: "idle" };
   let statusFlashTimer = null;
@@ -308,9 +304,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (!el) return;
     el.textContent = STATUS_LABELS[type] || STATUS_LABELS.idle;
     el.className = `metagent-status metagent-status-${STATUS_LABELS[type] ? type : "idle"}`;
-    if (type === "error" && text) el.title = text;
-    else el.removeAttribute("title");
-  }
+      }
 
   MetAgent.setStatus = function(text, type = "idle") {
     clearTimeout(statusFlashTimer);

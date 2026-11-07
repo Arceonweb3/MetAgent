@@ -8,7 +8,7 @@
 
 | If You Want To Edit / Fix... | Primary File | Key Functions / Selectors | Lines (Approx.) |
 | :--- | :--- | :--- | :--- |
-| **Draggable Window & Boundary Clamping** | [src/widget/draggable.js](src/widget/draggable.js)<br>[styles/widget.css](styles/widget.css) | `MetAgent.setupDraggable`<br>`MetAgent.restoreWidgetPosition` | `draggable.js`: L8–L108<br>`widget.css`: L80–L105 |
+| **Window Position & Boundary Clamping** (dragging removed) | [src/widget/draggable.js](src/widget/draggable.js) | `MetAgent.restoreWidgetPosition` | `draggable.js` |
 | **Live Refresh & 1.5s Auto-Polling (backoff, pause when hidden)** | [content.js](content.js) | `MetAgent.refreshLive`<br>`MetAgent.startAutoPoll`, `MetAgent.applyPoolsResult` | `content.js`: L150–L260 |
 | **Collapsed State (synced across tabs, hotkey only)** | [content.js](content.js) | `MetAgent.setCollapsed`, `storage.onChanged` (`metagent_widget_collapsed`) | `content.js`: L245–L300 |
 | **Shared Pool Helpers (content + background)** | [src/shared/pools.js](src/shared/pools.js) | `TRUSTED_QUOTE_MINTS`, `classifyPoolType`, `isTrustedQuotePool`, `isDammV1`, `isMeteoraDex`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `findAlertPool`, `getMissingPoolTypes` | L1–L170 |
@@ -207,8 +207,8 @@ graph TD
 ### 9b. `src/widget/` (Floating Widget Subsystem)
 - **Role**: Modular UI utilities decoupled from `content.js` to handle window geometry and shortcut listening.
 - **Files**:
-  - `src/widget/draggable.js`: Implements smooth pointer dragging (`setupDraggable`), viewport clamping, bottom-offset anchoring (preventing downward offscreen expansion), and coordinate restoration from `storage.local` key `metagent_widget_pos` (`restoreWidgetPosition`).
-  - `src/widget/hotkeys.js`: Dispatches global keyboard shortcuts (`setupGlobalHotkeys`, `eventMatchesHotkey`) and dynamically populates header button tooltips (`updateHeaderTooltips`) with active bindings. The Settings hotkey works while collapsed; while Settings is open, the other shortcuts pause.
+  - `src/widget/draggable.js`: Restores the saved position with viewport clamping, bottom-offset anchoring (preventing downward offscreen expansion) from `storage.local` key `metagent_widget_pos` (`restoreWidgetPosition`). The window can no longer be dragged; a replacement is planned.
+  - `src/widget/hotkeys.js`: Dispatches global keyboard shortcuts (`setupGlobalHotkeys`, `eventMatchesHotkey`) and sets the header buttons' screen-reader labels (`updateHeaderTooltips`, `aria-label`, no hover tooltip) with active bindings. The Settings hotkey works while collapsed; while Settings is open, the other shortcuts pause.
 
 ### 9c. `src/quickfill/` + `content-quickfill.js` (Quick Fill on Meteora)
 - **Role**: Hotkeys that fill Meteora's forms from saved strategies. It only fills: `dom.safeClick` refuses submit, wallet, swap and lock controls, so the wallet confirmation stays the last step. Runs on `app.meteora.ag` and `www.meteora.ag` (pages opened inside Meteora land on `www.`), separate from the scanner widget.
@@ -249,7 +249,7 @@ Accent and background colours are written as `var(--metagent-<token>, <default c
 
 ### 2. `styles/cards.css` (Card List & Metrics Grid)
 - `.metagent-token-bar`: Top banner displaying current token mint and pair count.
-- `.metagent-pool-card`: Dark violet card container with hover glow and border accents.
+- `.metagent-pool-card`: Dark violet card container with a permanent glow outline and shadow (no hover change).
 - `.metagent-metrics-row`: 4-column primary metric grid (`grid-template-columns: 1.15fr 1fr 1fr 1.15fr`).
 - `.metagent-secondary-strip`: 3-column lower bar for Base Fee, Bin Step, and APR.
 - `.metagent-warning-banner`: Level 1 `metagent-warning-mild` (amber, "Warning", > 10%) and level 2 `metagent-warning-severe` (red with accent bar, "Critical", > 20%).
@@ -274,7 +274,7 @@ Accent and background colours are written as `var(--metagent-<token>, <default c
 - `.metagent-sw-split`, `.metagent-sw-slot`, `.metagent-sw-form-grid`: Strategy slot list + two-column form (one column on narrow screens).
 - `.metagent-sw-select-*`: Custom dropdown; its list stays in the page flow so the scrolling pane can't clip it.
 - `.metagent-hotkeys-list`: Scrollable container of configurable shortcut actions.
-- `.metagent-hotkey-row`: Individual hotkey row with hover highlight and conflict styling (`.has-conflict`).
+- `.metagent-hotkey-row`: Individual hotkey row (no hover; only its button is clickable) with conflict styling (`.has-conflict`).
 - `.metagent-hotkey-btn`: Interactive key recorder button with pulsing state (`.is-recording`).
 - `.metagent-kbd`: Monospace keyboard badge styling (`SF Mono`, `Fira Code`).
 

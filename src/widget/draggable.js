@@ -1,87 +1,10 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Widget Draggable Window Physics & Geometry
-   Handles viewport clamping, bottom-anchored positioning,
-   and coordinates persistence across browser tabs.
+   MetAgent — Widget Position
+   Restores the saved widget position, clamped to the viewport.
+   Dragging was removed; a new way to move the window comes later.
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
-
-MetAgent.setupDraggable = function(widget, header) {
-  if (!widget || !header) return;
-
-  let isDragging = false;
-  let startX = 0;
-  let startY = 0;
-  let initLeft = 0;
-  let initTop = 0;
-
-  header.addEventListener("mousedown", (e) => {
-    // Don't drag if clicking buttons, links, or inputs
-    if (e.target.closest("button, a, input, select")) return;
-
-    isDragging = true;
-    startX = e.clientX;
-    startY = e.clientY;
-
-    const rect = widget.getBoundingClientRect();
-    initLeft = rect.left;
-    initTop = rect.top;
-
-    widget.classList.add("metagent-is-dragging");
-
-    const onMouseMove = (moveEvt) => {
-      if (!isDragging) return;
-      const dx = moveEvt.clientX - startX;
-      const dy = moveEvt.clientY - startY;
-
-      const pad = 8;
-      const maxLeft = Math.max(pad, window.innerWidth - widget.offsetWidth - pad);
-      const maxTop = Math.max(pad, window.innerHeight - widget.offsetHeight - pad);
-
-      const newLeft = Math.max(pad, Math.min(maxLeft, initLeft + dx));
-      const newTop = Math.max(pad, Math.min(maxTop, initTop + dy));
-
-      // Bottom anchoring calculation: keep bottom intact while dragging
-      const newBottom = Math.max(pad, window.innerHeight - (newTop + widget.offsetHeight));
-
-      widget.style.top = "auto";
-      widget.style.right = "auto";
-      widget.style.left = `${newLeft}px`;
-      widget.style.bottom = `${newBottom}px`;
-    };
-
-    const onMouseUp = () => {
-      isDragging = false;
-      widget.classList.remove("metagent-is-dragging");
-      document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
-
-      // Commit final coordinates
-      const rect = widget.getBoundingClientRect();
-      const bottom = Math.max(8, window.innerHeight - rect.bottom);
-      const left = Math.max(8, rect.left);
-
-      widget.style.top = "auto";
-      widget.style.right = "auto";
-      widget.style.left = `${left}px`;
-      widget.style.bottom = `${bottom}px`;
-
-      // Remember the wanted spot so a window resize can clamp it and later restore it
-      MetAgent.state.desiredPos = { right: Math.max(8, window.innerWidth - rect.right), bottom: bottom };
-
-      try {
-        const api = MetAgent.extApi;
-        api?.storage?.local?.set({
-          // Distance from the right edge (not left), so the widget stays flush right if its width changes
-          metagent_widget_pos: { right: Math.max(8, window.innerWidth - rect.right), bottom: bottom }
-        });
-      } catch {}
-    };
-
-    document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener("mouseup", onMouseUp);
-  });
-};
 
 MetAgent.restoreWidgetPosition = function(widget) {
   try {

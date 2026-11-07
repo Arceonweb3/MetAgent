@@ -87,8 +87,6 @@ MetAgent.qf = MetAgent.qf || {};
     if (el) applyStatus(el);
     const dot = ui.root?.querySelector(".metagent-qf-dot");
     if (dot) dot.className = dotClass();
-    const pill = ui.root?.querySelector(".metagent-qf-pill");
-    if (pill) pill.title = ui.status?.text || "Open Quick Fill";
   }
 
   function applyStatus(el) {
@@ -201,7 +199,6 @@ MetAgent.qf = MetAgent.qf || {};
       id: "metagent-qf-pill",
       class: "metagent-qf-pill",
       "aria-expanded": ui.expanded ? "true" : "false",
-      title: ui.status?.text || "Open Quick Fill",
       onclick: toggleExpanded,
     },
       h("span", { class: dotClass() }),
@@ -226,7 +223,6 @@ MetAgent.qf = MetAgent.qf || {};
           id: "metagent-qf-close",
           class: "metagent-qf-icon-btn metagent-qf-close",
           "aria-label": "Collapse Quick Fill",
-          title: "Collapse",
           onclick: toggleExpanded,
         }, closeIcon()),
       ),
@@ -266,7 +262,6 @@ MetAgent.qf = MetAgent.qf || {};
       list.append(h("button", {
         type: "button",
         class: "metagent-qf-strategy-run",
-        title: `Fill "${strategy.name}"`,
         onclick: () => qf.widget.triggerSlot(slot),
       },
         h("span", { class: "metagent-qf-slot", text: String(slot + 1) }),

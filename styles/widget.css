@@ -20,6 +20,30 @@
   font-family: inherit;
 }
 
+/* Interface text is not selectable and shows the arrow cursor; only fields take a text cursor.
+   !important because host pages sometimes force user-select globally. */
+#metagent-widget,
+.metagent-modal-overlay {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  cursor: default;
+}
+
+#metagent-widget :is(input, textarea, [contenteditable="true"]),
+.metagent-modal-overlay :is(input, textarea, [contenteditable="true"]) {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+
+/* Zero-specificity fallbacks: any element's own cursor rule still wins */
+:where(#metagent-widget, .metagent-modal-overlay) :where(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, [contenteditable="true"]) {
+  cursor: text;
+}
+
+:where(#metagent-widget, .metagent-modal-overlay) :where(button, [role="button"]):where(:not(:disabled)) {
+  cursor: pointer;
+}
+
 #metagent-widget {
   position: fixed;
   bottom: 14px;
@@ -66,14 +90,6 @@
   z-index: 30;
 }
 
-#metagent-widget:hover {
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 45%, transparent);
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.7),
-    0 16px 42px -6px rgba(0, 0, 0, 0.95),
-    0 3px 10px rgba(0, 0, 0, 0.45),
-    0 0 35px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent);
-}
 
 @keyframes metagent-slide-in {
   from {
@@ -101,17 +117,11 @@
   padding: 0 10px !important;
   background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 8%, transparent);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  cursor: grab;
   user-select: none;
   box-sizing: border-box;
   overflow: hidden;
   white-space: nowrap;
   flex-shrink: 0;
-}
-
-#metagent-widget.metagent-is-dragging,
-#metagent-widget.metagent-is-dragging .metagent-header {
-  cursor: grabbing !important;
 }
 
 .metagent-brand {

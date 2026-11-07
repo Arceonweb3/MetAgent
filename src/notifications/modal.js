@@ -59,7 +59,7 @@ MetAgent.createNotificationsModal = function() {
             <div class="metagent-modal-subtitle">Instant Meteora pool alerts sent to your phone</div>
           </div>
         </div>
-        <button class="metagent-btn-icon metagent-modal-close-btn" id="metagent-close-notifications" title="Close Notifications">
+        <button class="metagent-btn-icon metagent-modal-close-btn" id="metagent-close-notifications" aria-label="Close Notifications">
           <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
             <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
           </svg>
@@ -115,7 +115,7 @@ MetAgent.createNotificationsModal = function() {
                   <span class="metagent-chip-dot"></span>
                   <span class="metagent-chip-text">Setup Required</span>
                 </div>
-                <label class="metagent-switch" title="Toggle Telegram alerts">
+                <label class="metagent-switch">
                   <input type="checkbox" id="metagent-tg-enabled" class="metagent-switch-input" checked />
                   <span class="metagent-switch-track"><span class="metagent-switch-thumb"></span></span>
                 </label>
@@ -128,7 +128,7 @@ MetAgent.createNotificationsModal = function() {
               <div class="metagent-input-group">
                 <div class="metagent-input-label-row">
                   <span class="metagent-input-label">Bot Token</span>
-                  <button class="metagent-guide-link-btn" id="metagent-guide-toggle" type="button" title="View BotFather instructions">
+                  <button class="metagent-guide-link-btn" id="metagent-guide-toggle" type="button">
                     <span>From @BotFather</span>
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M7 17l9.2-9.2M17 17V8H8"/>
@@ -142,7 +142,7 @@ MetAgent.createNotificationsModal = function() {
                     </svg>
                   </div>
                   <input type="password" id="metagent-tg-token" class="metagent-input-field" placeholder="e.g. 7123456789:AAH_…" autocomplete="off" spellcheck="false" />
-                  <button class="metagent-input-eye-btn" id="metagent-tg-token-eye" type="button" title="Toggle token visibility">
+                  <button class="metagent-input-eye-btn" id="metagent-tg-token-eye" type="button" aria-label="Toggle token visibility">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                       <circle cx="12" cy="12" r="3"></circle>
@@ -155,7 +155,7 @@ MetAgent.createNotificationsModal = function() {
               <div class="metagent-input-group">
                 <div class="metagent-input-label-row">
                   <span class="metagent-input-label">Your Chat ID</span>
-                  <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" class="metagent-guide-link-btn" title="Open @userinfobot in Telegram">
+                  <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" class="metagent-guide-link-btn">
                     <span>From @userinfobot</span>
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M7 17l9.2-9.2M17 17V8H8"/>
@@ -181,7 +181,7 @@ MetAgent.createNotificationsModal = function() {
                 </svg>
                 <span>Auto-saves locally</span>
               </span>
-              <button class="metagent-channel-test-btn is-telegram" id="metagent-btn-test-telegram" type="button" title="Send a test ping to verify your bot">
+              <button class="metagent-channel-test-btn is-telegram" id="metagent-btn-test-telegram" type="button">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
                   ${tgIconPath}
                 </svg>
@@ -195,7 +195,7 @@ MetAgent.createNotificationsModal = function() {
         <div class="metagent-notif-pane is-hidden" id="metagent-notif-pane-watchlist">
           <div class="metagent-watchlist-header">
             <span class="metagent-watchlist-title" id="metagent-watchlist-header-text">Active Watchlist</span>
-            <button class="metagent-watchlist-clear-btn" id="metagent-btn-clear-watchlist" type="button" title="Clear all watchlist items">Clear All</button>
+            <button class="metagent-watchlist-clear-btn" id="metagent-btn-clear-watchlist" type="button">Clear All</button>
           </div>
           <div id="metagent-pending-notifs-list" style="display: flex; flex-direction: column; gap: 7px;">
             <!-- Pending items rendered here -->

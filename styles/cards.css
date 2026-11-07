@@ -145,10 +145,12 @@
   margin: 0 0 4px 0 !important;
   padding: 5px 6px 6px 6px !important;
   border-radius: 7px !important;
-  background: hsl(var(--metagent-bg-h, 253) 46.9% 9.6% / 0.72) !important;
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3) !important;
-  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+  /* Always lit (surface, glow outline, shadow); there is no hover change */
+  background: hsl(var(--metagent-bg-h, 253.5) 47.7% 12.7% / 0.88) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 38%, transparent) !important;
+  box-shadow:
+    0 5px 18px rgba(0, 0, 0, 0.5),
+    0 0 16px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent) !important;
   box-sizing: border-box !important;
   flex-shrink: 0 !important;
 }
@@ -157,22 +159,15 @@
   margin-bottom: 0 !important;
 }
 
-#metagent-widget .metagent-pool-card:hover {
-  z-index: 4 !important;
-  background: hsl(var(--metagent-bg-h, 253.5) 47.7% 12.7% / 0.88) !important;
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 38%, transparent) !important;
+/* Top pool: same surface as every card, only the outline marks it.
+   Above its neighbours so the next card doesn't cover its glow. */
+#metagent-widget .metagent-pool-top {
+  z-index: 2 !important;
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 60%, transparent) !important;
+  /* Stronger glow in the top colour so it stands out from the other lit cards */
   box-shadow:
     0 5px 18px rgba(0, 0, 0, 0.5),
-    0 0 16px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent) !important;
-}
-
-/* Top pool: same surface as every card, only the outline marks it */
-#metagent-widget .metagent-pool-top {
-  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 45%, transparent) !important;
-}
-
-#metagent-widget .metagent-pool-top:hover {
-  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 60%, transparent) !important;
+    0 0 18px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 24%, transparent) !important;
 }
 
 /* ── Card Header (Title, Type, Top Badge, Quick Trade) ─── */
@@ -397,34 +392,20 @@
   border: 1px solid rgba(255, 255, 255, 0.06) !important;
   border-radius: 4.5px !important;
   box-sizing: border-box !important;
-  transition: border-color 0.15s ease, background 0.15s ease !important;
   min-width: 0 !important;
   user-select: none !important;
 }
 
-#metagent-widget .metagent-tile:hover {
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 32%, transparent) !important;
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 5%, transparent) !important;
-}
+/* Data tiles are static: no hover effect */
 
 #metagent-widget .metagent-tile-yield {
   background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 3.5%, transparent) !important;
   border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 18%, transparent) !important;
 }
 
-#metagent-widget .metagent-tile-yield:hover {
-  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 40%, transparent) !important;
-  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 8%, transparent) !important;
-}
-
 #metagent-widget .metagent-tile-binstep {
   background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 3.5%, transparent) !important;
   border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent) !important;
-}
-
-#metagent-widget .metagent-tile-binstep:hover {
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent) !important;
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 8%, transparent) !important;
 }
 
 #metagent-widget .metagent-tile-warning-severe {
@@ -433,14 +414,6 @@
   box-shadow:
     0 0 10px color-mix(in srgb, var(--metagent-danger, #F43F5E) 28%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
-}
-
-#metagent-widget .metagent-tile-warning-severe:hover {
-  background: linear-gradient(145deg, color-mix(in srgb, var(--metagent-danger, #F43F5E) 36%, transparent) 0%, color-mix(in srgb, var(--metagent-danger-deep, #E11D48) 20%, transparent) 100%) !important;
-  border-color: var(--metagent-danger-text, #FDA4AF) !important;
-  box-shadow:
-    0 0 12px color-mix(in srgb, var(--metagent-danger, #F43F5E) 40%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 
 #metagent-widget .metagent-tile-warning-severe .metagent-tile-lbl {
@@ -453,11 +426,6 @@
   box-shadow:
     0 0 8px color-mix(in srgb, var(--metagent-warn, #F59E0B) 22%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-}
-
-#metagent-widget .metagent-tile-warning-mild:hover {
-  background: linear-gradient(145deg, color-mix(in srgb, var(--metagent-warn, #F59E0B) 30%, transparent) 0%, color-mix(in srgb, var(--metagent-warn-deep, #D97706) 16%, transparent) 100%) !important;
-  border-color: var(--metagent-warn-text, #FCD34D) !important;
 }
 
 #metagent-widget .metagent-tile-warning-mild .metagent-tile-lbl {

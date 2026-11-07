@@ -77,7 +77,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     "--metagent-btn-ring": "1px solid rgba(0, 0, 0, 0.35)",
     "--metagent-lift": "drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55))",
   });
-
   // Unknown or tampered ids fall back to the default preset
   MetAgent.findThemePreset = function(id) {
     return MetAgent.themePresets.find((p) => p.id === id) || MetAgent.themePresets[0];

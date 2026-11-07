@@ -176,7 +176,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           type: "button",
           id: "metagent-sw-close",
           class: "metagent-btn-icon metagent-modal-close-btn",
-          title: "Close Settings (Esc)",
           "aria-label": "Close Settings",
           onclick: () => MetAgent.closeSettingsModal(),
         }, closeIcon()),
@@ -230,7 +229,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       },
         h("span", { class: "metagent-sw-tab-label" },
           h("span", { text: tab.label }),
-          dirty && h("span", { class: "metagent-sw-dirty-dot", title: "Unsaved changes", "aria-label": "Unsaved changes" }),
+          dirty && h("span", { class: "metagent-sw-dirty-dot", "aria-label": "Unsaved changes" }),
         ),
         h("span", { class: "metagent-sw-tab-sub", text: tab.sub }),
       ));

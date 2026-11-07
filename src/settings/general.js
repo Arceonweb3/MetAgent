@@ -45,7 +45,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         "aria-checked": String(checked),
         tabindex: checked ? "0" : "-1",
         "data-theme": p.id,
-        title: `${p.primary} · ${p.secondary} · ${p.tertiary}`,
         onclick: () => selectTheme(p.id),
       },
         // Fixed preset constants, never user input

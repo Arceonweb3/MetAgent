@@ -63,7 +63,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       sw.root.querySelector(`#metagent-sw-tab-${kind} .metagent-sw-dirty-dot`)?.remove();
       if (pane.isDirty()) {
         sw.root.querySelector(`#metagent-sw-tab-${kind} .metagent-sw-tab-label`)
-          ?.append(h("span", { class: "metagent-sw-dirty-dot", title: "Unsaved changes", "aria-label": "Unsaved changes" }));
+          ?.append(h("span", { class: "metagent-sw-dirty-dot", "aria-label": "Unsaved changes" }));
       }
       for (const id of [`metagent-sw-${kind}-save`, `metagent-sw-${kind}-discard`]) {
         const btn = document.getElementById(id);
@@ -93,7 +93,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           },
             h("span", { class: "metagent-sw-slot-num", text: String(slot + 1) }),
             h("span", { class: "metagent-sw-slot-name", text: draft.name || "Unnamed" }),
-            h("span", { class: "metagent-sw-dirty-dot", hidden: !isSlotDirty(slot), title: "Unsaved changes", "aria-label": "Unsaved changes" }),
+            h("span", { class: "metagent-sw-dirty-dot", hidden: !isSlotDirty(slot), "aria-label": "Unsaved changes" }),
             h("span", { class: "metagent-kbd", text: sw.qf.hotkeys[slot].label }),
           ),
         ));

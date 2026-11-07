@@ -544,10 +544,6 @@
   transition: all 0.15s ease !important;
 }
 
-.metagent-hotkey-row:hover {
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 6%, transparent) !important;
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 28%, transparent) !important;
-}
 
 .metagent-hotkey-row.has-conflict {
   border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
