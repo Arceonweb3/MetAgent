@@ -253,7 +253,7 @@ MetAgent.createNotificationsModal = function() {
     </div>
   `;
 
-  MetAgent.paintTheme?.(overlayEl);
+  MetAgent.paintTheme(overlayEl);
   document.body.appendChild(overlayEl);
   MetAgent.state.notificationsOverlayEl = overlayEl;
 

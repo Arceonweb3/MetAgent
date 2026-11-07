@@ -9,7 +9,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 MetAgent.restoreWidgetPosition = function(widget) {
   try {
     const api = MetAgent.extApi;
-    api?.storage?.local?.get("metagent_widget_pos", (res) => {
+    api.storage.local.get("metagent_widget_pos", (res) => {
       const pos = res?.metagent_widget_pos;
       if (pos && (typeof pos.right === "number" || typeof pos.left === "number")) {
         const pad = 8;

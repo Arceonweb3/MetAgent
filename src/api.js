@@ -148,7 +148,6 @@ MetAgent.detectAddressKindFromURL = function(addr, href = window.location.href) 
 
 MetAgent.fetchPoolsViaBackground = function(addr, opts = {}) {
   const api = MetAgent.extApi;
-  if (!api) return Promise.reject(new Error("Browser extension API not available"));
 
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -163,7 +162,7 @@ MetAgent.fetchPoolsViaBackground = function(addr, opts = {}) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      const err = api.runtime?.lastError;
+      const err = api.runtime.lastError;
       if (err) return reject(new Error(err.message));
       if (!res) return reject(new Error("No response from extension background"));
       if (!res.success) return reject(new Error(res.error || "Failed to fetch pools"));

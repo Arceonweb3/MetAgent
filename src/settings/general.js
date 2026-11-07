@@ -29,7 +29,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   // ── Colour presets: a radio group, arrows move and select (WAI-ARIA radio pattern) ──
   function renderTheme() {
-    const current = MetAgent.getThemeId?.() || "default";
+    const current = MetAgent.getThemeId();
     const group = h("div", {
       class: "metagent-sw-theme-grid",
       role: "radiogroup",
@@ -177,7 +177,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         quickfill: sw.qf,
         hotkeys: MetAgent.state.hotkeys,
         telegram: { token: tg.metagent_tg_token, chatId: tg.metagent_tg_chat_id, enabled: tg.metagent_tg_enabled !== false },
-        theme: MetAgent.getThemeId?.(),
+        theme: MetAgent.getThemeId(),
       });
       const blob = new Blob([text], { type: "application/json" });
       const url = URL.createObjectURL(blob);
@@ -224,7 +224,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       // Quick Fill is written first: if that fails, nothing else changes
       if (candidate.hotkeys) {
         MetAgent.saveHotkeys(candidate.hotkeys);
-        MetAgent.updateHeaderTooltips?.();
+        MetAgent.updateHeaderTooltips();
       }
       if (candidate.telegram) {
         MetAgent.saveNotificationSettings({

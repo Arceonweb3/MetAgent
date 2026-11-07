@@ -20,7 +20,7 @@ MetAgent.updateHeaderTooltips = function() {
 MetAgent.loadSavedHotkeys = function() {
   try {
     const api = MetAgent.extApi;
-    api?.storage?.local?.get("metagent_hotkeys", (res) => {
+    api.storage.local.get("metagent_hotkeys", (res) => {
       if (res?.metagent_hotkeys && typeof res.metagent_hotkeys === "object") {
         const merged = { ...MetAgent.defaultHotkeys };
         for (const key of Object.keys(MetAgent.defaultHotkeys)) {
@@ -37,7 +37,7 @@ MetAgent.saveHotkeys = function(newHotkeys) {
   MetAgent.state.hotkeys = { ...newHotkeys };
   try {
     const api = MetAgent.extApi;
-    api?.storage?.local?.set({ metagent_hotkeys: newHotkeys });
+    api.storage.local.set({ metagent_hotkeys: newHotkeys });
   } catch (e) {
     console.warn("[MetAgent] Could not save hotkeys:", e);
   }
@@ -116,7 +116,7 @@ MetAgent.setupGlobalHotkeys = function() {
       // The #1 pool as displayed (filtered + sorted), not the raw API order
       const topPool = MetAgent.getFilteredAndSortedPools()[0];
       if (topPool?.address) {
-        navigator.clipboard?.writeText(topPool.address).catch(() => {
+        navigator.clipboard.writeText(topPool.address).catch(() => {
           MetAgent.flashStatusError("Could not copy to clipboard");
         });
       }

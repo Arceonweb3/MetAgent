@@ -15,9 +15,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   window.__METAGENT_INJECTED__ = true;
 
   // Remove widgets left behind by an older copy of the script (e.g. after the extension was reloaded)
-  try {
-    document.querySelectorAll("#metagent-widget, [id^='metagent-'][class~='metagent-modal-overlay']").forEach((el) => el.remove());
-  } catch {}
+  document.querySelectorAll("#metagent-widget, [id^='metagent-'][class~='metagent-modal-overlay']").forEach((el) => el.remove());
 
   const POLL_INTERVAL_MS = 1500;
   const POLL_MAX_INTERVAL_MS = 60000;
@@ -44,17 +42,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   }
 
   MetAgent.createWidget = function() {
-    try {
-      const existing = document.querySelectorAll("#metagent-widget, [id^='metagent-widget']");
-      existing.forEach((el) => el.remove());
-    } catch {}
+    document.querySelectorAll("#metagent-widget, [id^='metagent-widget']").forEach((el) => el.remove());
 
     const el = document.createElement("div");
     el.id = "metagent-widget";
     el.innerHTML = `
       <div class="metagent-header" id="metagent-header">
         <div class="metagent-brand">
-          <img class="metagent-logo-img" src="${MetAgent.METAGENT_LOGO_BASE64}" width="15" height="15" alt="MetAgent" />
+          <img class="metagent-logo-img" src="${MetAgent.themeLogo()}" width="15" height="15" alt="MetAgent" />
           <span class="metagent-title">MetAgent</span>
         </div>
         <div class="metagent-header-actions">
@@ -98,7 +93,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       </div>
     `;
 
-    MetAgent.paintTheme?.(el);
+    MetAgent.paintTheme(el);
     document.body.appendChild(el);
     MetAgent.state.widgetEl = el;
 
@@ -253,7 +248,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     if (persist) {
       try {
-        MetAgent.extApi?.storage?.local?.set({ [COLLAPSED_KEY]: s.isCollapsed });
+        MetAgent.extApi.storage.local.set({ [COLLAPSED_KEY]: s.isCollapsed });
       } catch {}
     }
 
@@ -539,72 +534,68 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     });
 
     // Get tab ID for scoped notifications
-    if (MetAgent.extApi && MetAgent.extApi.runtime) {
-      MetAgent.extApi.runtime.sendMessage({ action: "get_tab_id" }, (res) => {
-        if (MetAgent.extApi?.runtime?.lastError) return;
-        if (res && res.tabId) MetAgent.state.tabId = res.tabId;
-      });
-      
-      // Listen for runtime events (ping, progressive Phase 2 enrichment, notifications, tab blinking)
-      MetAgent.extApi.runtime.onMessage.addListener((msg, _, sendResponse) => {
-        if (msg.type === "METAGENT_PING" && sendResponse) {
-          sendResponse({ alive: true });
-          return false;
-        }
-        if (msg.action === "metagent_pools_enriched" && msg.data) {
-          const s = MetAgent.state;
-          if (!s.currentMint || msg.requestedAddr !== s.currentMint) return;
-          const normalized = MetAgent.normalizePoolsPayload(msg.data);
-          if (!normalized) return;
-          if (normalized.partial && normalized.pools.length < s.cachedAllPools.length) return;
-          // Don't re-render under the open filter modal: keep the update for when it closes
-          if (s.isFilterMenuOpen) {
-            s.deferredResult = { result: normalized, mint: s.currentMint };
-            return;
-          }
-          logScanTiming(normalized);
-          MetAgent.applyPoolsResult(normalized, s.currentMint);
-          if (!s.autoPollTimer) MetAgent.startAutoPoll();
+    MetAgent.extApi.runtime.sendMessage({ action: "get_tab_id" }, (res) => {
+      if (MetAgent.extApi.runtime.lastError) return;
+      if (res && res.tabId) MetAgent.state.tabId = res.tabId;
+    });
+
+    // Listen for runtime events (ping, progressive Phase 2 enrichment, notifications, tab blinking)
+    MetAgent.extApi.runtime.onMessage.addListener((msg, _, sendResponse) => {
+      if (msg.type === "METAGENT_PING" && sendResponse) {
+        sendResponse({ alive: true });
+        return false;
+      }
+      if (msg.action === "metagent_pools_enriched" && msg.data) {
+        const s = MetAgent.state;
+        if (!s.currentMint || msg.requestedAddr !== s.currentMint) return;
+        const normalized = MetAgent.normalizePoolsPayload(msg.data);
+        if (!normalized) return;
+        if (normalized.partial && normalized.pools.length < s.cachedAllPools.length) return;
+        // Don't re-render under the open filter modal: keep the update for when it closes
+        if (s.isFilterMenuOpen) {
+          s.deferredResult = { result: normalized, mint: s.currentMint };
           return;
         }
-        if (msg.action === "metagent_pool_created") {
-          // Only blink the tab that requested it (or fallback to all if tabId wasn't passed)
-          if (msg.tabId && MetAgent.state.tabId && msg.tabId !== MetAgent.state.tabId) {
-            return;
-          }
-          
-          startTitleBlink();
+        logScanTiming(normalized);
+        MetAgent.applyPoolsResult(normalized, s.currentMint);
+        if (!s.autoPollTimer) MetAgent.startAutoPoll();
+        return;
+      }
+      if (msg.action === "metagent_pool_created") {
+        // Only blink the tab that requested it (or fallback to all if tabId wasn't passed)
+        if (msg.tabId && MetAgent.state.tabId && msg.tabId !== MetAgent.state.tabId) {
+          return;
         }
-        if (msg.action === "metagent_tg_error") {
-          MetAgent.flashStatusError(`Telegram error: ${msg.error}`, 5000);
-          MetAgent.flashTestTelegramButton("Failed ✕");
-        }
-        if (msg.action === "metagent_tg_success") {
-          MetAgent.flashTestTelegramButton("Delivered ✓");
-        }
-      });
-    }
 
-    if (MetAgent.extApi?.storage?.onChanged) {
-      MetAgent.extApi.storage.onChanged.addListener((changes, area) => {
-        // Collapse / expand made in another tab
-        if (area === "local" && changes[COLLAPSED_KEY]) {
-          const collapsed = !!changes[COLLAPSED_KEY].newValue;
-          if (collapsed !== MetAgent.state.isCollapsed && MetAgent.state.widgetEl) {
-            MetAgent.setCollapsed(collapsed, { persist: false });
-          }
+        startTitleBlink();
+      }
+      if (msg.action === "metagent_tg_error") {
+        MetAgent.flashStatusError(`Telegram error: ${msg.error}`, 5000);
+        MetAgent.flashTestTelegramButton("Failed ✕");
+      }
+      if (msg.action === "metagent_tg_success") {
+        MetAgent.flashTestTelegramButton("Delivered ✓");
+      }
+    });
+
+    MetAgent.extApi.storage.onChanged.addListener((changes, area) => {
+      // Collapse / expand made in another tab
+      if (area === "local" && changes[COLLAPSED_KEY]) {
+        const collapsed = !!changes[COLLAPSED_KEY].newValue;
+        if (collapsed !== MetAgent.state.isCollapsed && MetAgent.state.widgetEl) {
+          MetAgent.setCollapsed(collapsed, { persist: false });
         }
-        // Hotkeys saved in Settings (this or another tab) apply right away
-        if (area === "local" && changes.metagent_hotkeys) MetAgent.loadSavedHotkeys();
-        if ((area === "local" || area === "sync") && changes.metagent_pending_notifs) {
-          // Single place that refreshes watchlist UI after any watchlist write (this tab, other tabs, background).
-          // Only the list is re-rendered: reloading the Telegram inputs here would overwrite what the user is typing.
-          const updated = changes.metagent_pending_notifs.newValue || [];
-          MetAgent.syncNotifyButtonState(updated);
-          if (MetAgent.state.isNotificationsOpen) MetAgent.renderWatchlist(updated);
-        }
-      });
-    }
+      }
+      // Hotkeys saved in Settings (this or another tab) apply right away
+      if (area === "local" && changes.metagent_hotkeys) MetAgent.loadSavedHotkeys();
+      if ((area === "local" || area === "sync") && changes.metagent_pending_notifs) {
+        // Single place that refreshes watchlist UI after any watchlist write (this tab, other tabs, background).
+        // Only the list is re-rendered: reloading the Telegram inputs here would overwrite what the user is typing.
+        const updated = changes.metagent_pending_notifs.newValue || [];
+        MetAgent.syncNotifyButtonState(updated);
+        if (MetAgent.state.isNotificationsOpen) MetAgent.renderWatchlist(updated);
+      }
+    });
   }
 
   // One shared title blinker, so overlapping alerts can't stack timers or lose the page title

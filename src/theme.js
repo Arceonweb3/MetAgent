@@ -133,6 +133,57 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   }
   MetAgent.themeGlow = (id) => glowOf(MetAgent.findThemePreset(id));
 
+  // ── Logo glow ──
+  // The glow takes the colour of the mascot's head/antenna in that preset's logo
+  // (sampled from icons/<Preset>.png), so it looks like light from the logo.
+  const LOGO_GLOW_ROLE = Object.freeze({
+    default: "tertiary", amethyst: "tertiary", blaze: "tertiary", crimson: "tertiary",
+    candy: "primary", jungle: "secondary", midnight: "secondary",
+  });
+  // Default's glow: tertiary at 35% on its header. Other presets get the alpha that
+  // gives the same perceived strength (OKLab distance from the header background),
+  // so pale or neon colours don't glow louder or fainter than the rest.
+  const LOGO_GLOW_ALPHA = 0.35;
+  function oklab(hex) {
+    const [r, g, b] = toRgb(hex).map((c) => {
+      const s = c / 255;
+      return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ];
+  }
+  function distance(a, b) {
+    const x = oklab(a), y = oklab(b);
+    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+  }
+  // Approximate header colour behind the logo: dark, in the primary's hue
+  function headerBg(p) {
+    const h = hue(p.primary) / 360, s = 0.5, l = 0.12;
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, k = 2 * l - q;
+    const ch = (t) => {
+      t = (t + 1) % 1;
+      if (t < 1 / 6) return k + (q - k) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return k + (q - k) * (2 / 3 - t) * 6;
+      return k;
+    };
+    return toHex([ch(h + 1 / 3), ch(h), ch(h - 1 / 3)].map((c) => c * 255));
+  }
+  function logoGlow(p) {
+    const base = MetAgent.findThemePreset(DEFAULT_ID);
+    const target = LOGO_GLOW_ALPHA * distance(base.tertiary, headerBg(base));
+    const colour = p[LOGO_GLOW_ROLE[p.id] || "tertiary"];
+    const alpha = Math.min(0.5, Math.max(0.2, target / distance(colour, headerBg(p))));
+    return { colour, alpha: Math.round(alpha * 1000) / 1000 };
+  }
+  MetAgent.themeLogoGlow = (id) => logoGlow(MetAgent.findThemePreset(id));
+
   // CSS variables for a preset; empty for the default (the stylesheets' fallbacks apply)
   MetAgent.themeVars = function(id) {
     const p = MetAgent.findThemePreset(id);
@@ -155,6 +206,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       damm: luminance(g) > 0.5 ? [mix(g, "#000000", 0.6), mix(g, WHITE, 0.8)] : [mix(g, WHITE, 0.4), mix(g, WHITE, 0.15)],
       top: [t, mix(t, WHITE, 0.6)],
     };
+    const lg = logoGlow(p);
     const statusVars = {};
     for (const role of MetAgent.STATUS_ROLES) {
       const [base, text] = status[role];
@@ -181,6 +233,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       "--metagent-accent": accent,
       "--metagent-on-secondary": readableOn([s, deep, deeper]),
       "--metagent-on-tertiary": readableOn([t, accent]),
+      "--metagent-logo-glow": `rgba(${toRgb(lg.colour).join(", ")}, ${lg.alpha})`,
       ...(OUTLINED.has(p.id) ? EMPHASIS : {}),
     };
   };
@@ -203,10 +256,20 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
   };
 
+  // The mascot in the preset's colours (Default: the original mark)
+  MetAgent.themeLogo = function(id = currentId) {
+    return MetAgent.PRESET_LOGOS?.[MetAgent.findThemePreset(id).id] || MetAgent.METAGENT_LOGO_BASE64;
+  };
+  const LOGO_SELECTOR = ".metagent-logo-img, .metagent-qf-logo";
+
   MetAgent.applyTheme = function(id) {
     currentId = MetAgent.findThemePreset(id).id;
     if (typeof document === "undefined") return; // test sandbox
     document.querySelectorAll(ROOTS.join(",")).forEach(MetAgent.paintTheme);
+    const logo = MetAgent.themeLogo();
+    document.querySelectorAll(LOGO_SELECTOR).forEach((img) => {
+      if (img.getAttribute("src") !== logo) img.setAttribute("src", logo);
+    });
   };
 
   // Saves the choice; every tab (and Meteora) re-applies it through storage.onChanged
@@ -214,7 +277,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const preset = MetAgent.findThemePreset(id);
     MetAgent.applyTheme(preset.id);
     try {
-      return MetAgent.extApi?.storage?.local?.set({ [STORAGE_KEY]: preset.id });
+      return MetAgent.extApi.storage.local.set({ [STORAGE_KEY]: preset.id });
     } catch (e) {
       return undefined;
     }

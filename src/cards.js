@@ -60,7 +60,7 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
     update(pendingList);
   } else {
     const api = MetAgent.extApi;
-    api?.storage?.local?.get(['metagent_pending_notifs'], (res) => {
+    api.storage.local.get(['metagent_pending_notifs'], (res) => {
       update(res?.metagent_pending_notifs || []);
     });
   }
@@ -202,7 +202,7 @@ MetAgent.bindNotifyCard = function(container, tokenMint, tokenSymbol, tokenName)
     }, (pending) => {
       MetAgent.syncNotifyButtonState(pending);
       if (added) {
-        api?.runtime?.sendMessage?.({ action: "check_now" });
+        api.runtime.sendMessage({ action: "check_now" });
       }
     });
   });
@@ -411,7 +411,7 @@ function bindTokenBarEvents(tokenMint, onDrawerToggle) {
   });
 
   onClickOnce(document.getElementById("metagent-copy-mint"), () => {
-    if (tokenMint && navigator.clipboard?.writeText) {
+    if (tokenMint) {
       navigator.clipboard.writeText(tokenMint).then(() => {
         const addrEl = document.getElementById("metagent-copy-mint");
         if (addrEl) {

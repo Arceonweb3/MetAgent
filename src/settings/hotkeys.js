@@ -206,7 +206,7 @@ MetAgent.checkHotkeyConflicts = function(draftHotkeys) {
     const result = await sw.saveQf((s) => ({ ...s, hotkeys: slots }));
     if (!result) return;
     MetAgent.saveHotkeys(clone(local.main));
-    MetAgent.updateHeaderTooltips?.();
+    MetAgent.updateHeaderTooltips();
     initDrafts();
     sw.message = { text: "Hotkeys saved.", kind: "ok" };
     sw.render();

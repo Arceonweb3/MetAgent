@@ -141,7 +141,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     sw.root.addEventListener("keyup", (e) => e.stopPropagation());
     sw.root.addEventListener("keypress", (e) => e.stopPropagation());
 
-    MetAgent.paintTheme?.(sw.root);
+    MetAgent.paintTheme(sw.root);
     document.body.appendChild(sw.root);
     appState().settingsOverlayEl = sw.root;
     return sw.root;
@@ -293,8 +293,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   MetAgent.openSettingsModal = async function(tabId) {
     const s = appState();
-    if (s.isFilterMenuOpen) MetAgent.closeFilterModal?.();
-    if (s.isNotificationsOpen) MetAgent.closeNotificationsModal?.();
+    if (s.isFilterMenuOpen) MetAgent.closeFilterModal();
+    if (s.isNotificationsOpen) MetAgent.closeNotificationsModal();
     const overlay = MetAgent.createSettingsModal();
     if (!s.isSettingsOpen) {
       sw.lastFocus = document.activeElement;

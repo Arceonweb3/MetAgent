@@ -23,6 +23,28 @@ test("seven presets with the user's colours, default first", () => {
   assert.deepEqual([m.primary, m.secondary, m.tertiary], ["#04183B", "#2C92E5", "#ED1F9E"]);
 });
 
+test("every preset has its own mascot logo; Default and unknown ids keep the original", () => {
+  assert.equal(M.themeLogo("default"), M.METAGENT_LOGO_BASE64);
+  assert.equal(M.themeLogo("nope"), M.METAGENT_LOGO_BASE64);
+  const logos = M.themePresets.filter((p) => p.id !== "default").map((p) => M.themeLogo(p.id));
+  for (const src of logos) assert.match(src, /^data:image\/png;base64,iVBOR/);
+  assert.equal(new Set([M.METAGENT_LOGO_BASE64, ...logos]).size, 7);
+});
+
+test("logo glow uses a preset colour with a bounded alpha; Default keeps the CSS fallback", () => {
+  assert.equal(M.themeVars("default")["--metagent-logo-glow"], undefined);
+  assert.deepEqual({ ...M.themeLogoGlow("default") }, { colour: "#FF5A1F", alpha: 0.35 });
+  for (const p of M.themePresets.filter((x) => x.id !== "default")) {
+    const { colour, alpha } = M.themeLogoGlow(p.id);
+    assert.ok([p.primary, p.secondary, p.tertiary].includes(colour), `${p.id} ${colour}`);
+    assert.ok(alpha >= 0.2 && alpha <= 0.5, `${p.id} alpha ${alpha}`);
+    assert.match(M.themeVars(p.id)["--metagent-logo-glow"], /^rgba\(\d+, \d+, \d+, 0\.\d+\)$/);
+  }
+  // Mascot head colours: candy is cyan (primary), jungle/midnight use the secondary
+  assert.equal(M.themeLogoGlow("candy").colour, "#7BDFF2");
+  assert.equal(M.themeLogoGlow("midnight").colour, "#2C92E5");
+});
+
 test("unknown or tampered ids fall back to the default preset", () => {
   for (const id of [undefined, null, "", "nope", "__proto__", "constructor", 3]) {
     assert.equal(M.findThemePreset(id).id, "default");
@@ -47,6 +69,7 @@ test("every other preset sets the same complete set of valid variables", () => {
       if (EMPHASIS_VARS.includes(k)) continue;
       if (k === "--metagent-bg-h") assert.ok(+v >= 0 && +v < 360, `${p.id} hue ${v}`);
       else if (k === "--metagent-bg-glow") assert.match(v, /^\d+(\.\d+)?%$/, `${p.id} glow ${v}`);
+      else if (k === "--metagent-logo-glow") assert.match(v, /^rgba\(/, `${p.id} logo glow ${v}`);
       else assert.match(v, HEX, `${p.id} ${k}`);
     }
     assert.equal(vars["--metagent-secondary"], p.secondary);

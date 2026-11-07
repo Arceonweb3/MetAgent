@@ -234,7 +234,7 @@ MetAgent.createFilterModal = function() {
     </div>
   `;
 
-  MetAgent.paintTheme?.(modalEl);
+  MetAgent.paintTheme(modalEl);
   document.body.appendChild(modalEl);
   MetAgent.state.modalOverlayEl = modalEl;
 
@@ -395,7 +395,7 @@ MetAgent.closeFilterModal = function() {
     overlay.classList.remove("metagent-modal-open");
     overlay.style.display = "none";
   }
-  MetAgent.applyDeferredResult?.();
+  MetAgent.applyDeferredResult();
 };
 
 MetAgent.toggleFilterModal = function() {

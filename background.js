@@ -9,7 +9,7 @@
    ────────────────────────────────────────────────────────────── */
 
 // Cross-browser namespace
-const api = typeof browser !== "undefined" ? browser : (typeof chrome !== "undefined" ? chrome : null);
+const api = typeof browser !== "undefined" ? browser : chrome;
 
 // Shared pool & anti-rug helpers. Chrome's service worker imports them here; Firefox lists them in background.scripts.
 if (typeof importScripts === "function") importScripts("src/shared/pools.js", "src/shared/rugcheck.js", "src/shared/solana.js");
@@ -707,11 +707,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown", onUpdate = 
     if (!onUpdate || finished) return;
     emitted = true;
     lastEmitAt = Date.now();
-    try {
-      onUpdate(payload);
-    } catch (e) {
-      console.warn("[MetAgent Background] Progress callback error:", e.message);
-    }
+    onUpdate(payload);
   };
 
   // Speed: DexScreener answers in ~50ms and already labels Meteora pools as DLMM / DAMM v2 (DYN2). The Meteora
@@ -1025,7 +1021,6 @@ function getPoolsCached(addr, { addressKind = "unknown", onUpdate = null } = {})
 }
 
 function broadcastToTabs(msg) {
-  if (!api.tabs) return;
   api.tabs.query({}).then((tabs) => {
     for (const t of tabs) api.tabs.sendMessage(t.id, msg).catch(() => {});
   }).catch(() => {});
@@ -1035,7 +1030,7 @@ function pushEnrichedToTab(sender, requestedAddr, data) {
   if (!data) return;
   const payload = { action: "metagent_pools_enriched", requestedAddr, data };
   const tabId = sender?.tab?.id;
-  if (tabId && api?.tabs?.sendMessage) {
+  if (tabId) {
     api.tabs.sendMessage(tabId, payload).catch(() => {});
   } else {
     broadcastToTabs(payload);
@@ -1218,15 +1213,13 @@ api.action.onClicked.addListener(async (tab) => {
 
 // Background Pool Notification Checker.
 // Only create the alarm if it is missing: re-creating it on every service worker start would reset its timer.
-if (api.alarms) {
-  api.alarms.get("pool_notifier").then((alarm) => {
-    if (!alarm) api.alarms.create("pool_notifier", { periodInMinutes: 1 });
-  });
-  api.alarms.clear("telegram_notifier"); // alarm name used by older versions
-  api.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === "pool_notifier") checkNotifications();
-  });
-}
+api.alarms.get("pool_notifier").then((alarm) => {
+  if (!alarm) api.alarms.create("pool_notifier", { periodInMinutes: 1 });
+});
+api.alarms.clear("telegram_notifier"); // alarm name used by older versions
+api.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "pool_notifier") checkNotifications();
+});
 
 // Escape characters that Telegram's legacy Markdown treats as formatting
 function escapeTgMarkdown(text) {
@@ -1249,7 +1242,7 @@ async function readWatchlist() {
 // Telegram settings live in sync + local storage; local wins
 async function getTelegramSettings() {
   const keys = ["metagent_tg_token", "metagent_tg_chat_id", "metagent_tg_enabled"];
-  const syncData = await api.storage.sync?.get(keys).catch(() => ({}));
+  const syncData = await api.storage.sync.get(keys).catch(() => ({}));
   const localData = await api.storage.local.get(keys);
   const { metagent_tg_token: token, metagent_tg_chat_id: chatId, metagent_tg_enabled } = { ...(syncData || {}), ...(localData || {}) };
   return { token, chatId, enabled: !!(token && chatId) && metagent_tg_enabled !== false };

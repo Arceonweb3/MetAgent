@@ -712,6 +712,15 @@
   font-size: 11px !important;
 }
 
+/* Backup buttons hover like the window's other buttons (glow wash),
+   not the coral hover of the shared reset button. */
+#metagent-settings-overlay #metagent-sw-export:hover,
+#metagent-settings-overlay #metagent-sw-import:hover {
+  color: var(--metagent-sw-text) !important;
+  background: var(--metagent-sw-hover) !important;
+  border-color: var(--metagent-sw-hover-border) !important;
+}
+
 /* ── Medium widths: hotkey groups stack ── */
 @media (max-width: 900px) {
   .metagent-sw-columns {

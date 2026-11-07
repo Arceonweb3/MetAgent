@@ -9,10 +9,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 // Persist Telegram notification settings to both sync and local storage
 MetAgent.saveNotificationSettings = function(settings, callback) {
   const api = MetAgent.extApi;
-  if (!api || !api.storage) {
-    if (callback) callback();
-    return;
-  }
   const toSave = {};
   if (settings.tgToken !== undefined) toSave.metagent_tg_token = settings.tgToken;
   if (settings.tgChatId !== undefined) toSave.metagent_tg_chat_id = settings.tgChatId;
@@ -27,23 +23,17 @@ MetAgent.saveNotificationSettings = function(settings, callback) {
   MetAgent._lastTgSettings = fingerprint;
 
   // Persist to sync storage (synced across browser profile/devices with zero servers)
-  if (api.storage.sync) {
-    try {
-      api.storage.sync.set(toSave, () => {
-        if (api.runtime?.lastError) console.warn("[MetAgent] Sync storage write failed:", api.runtime.lastError.message);
-      });
-    } catch (e) {
-      console.warn("[MetAgent] Sync storage unavailable:", e);
-    }
+  try {
+    api.storage.sync.set(toSave, () => {
+      if (api.runtime.lastError) console.warn("[MetAgent] Sync storage write failed:", api.runtime.lastError.message);
+    });
+  } catch (e) {
+    console.warn("[MetAgent] Sync storage unavailable:", e);
   }
   // Also persist to local storage
-  if (api.storage.local) {
-    api.storage.local.set(toSave, () => {
-      if (callback) callback();
-    });
-  } else if (callback) {
-    callback();
-  }
+  api.storage.local.set(toSave, () => {
+    if (callback) callback();
+  });
 };
 
 // Retrieve notification settings with fallback to defaults
@@ -62,11 +52,6 @@ MetAgent.getNotificationSettings = function(callback) {
     metagent_pending_notifs: []
   };
 
-  if (!api || !api.storage) {
-    callback(defaults);
-    return;
-  }
-
   const resolveWithDefaults = (data) => {
     const res = { ...defaults, ...(data || {}) };
     // Same shape as saveNotificationSettings builds, so an unchanged close doesn't write again
@@ -78,28 +63,14 @@ MetAgent.getNotificationSettings = function(callback) {
     callback(res);
   };
 
-  if (api.storage.sync) {
-    try {
-      api.storage.sync.get(keys, (syncData) => {
-        if (api.storage.local) {
-          api.storage.local.get(keys, (localData) => {
-            resolveWithDefaults({ ...(syncData || {}), ...(localData || {}) });
-          });
-        } else {
-          resolveWithDefaults(syncData || {});
-        }
-      });
-    } catch (e) {
-      if (api.storage.local) {
-        api.storage.local.get(keys, (localData) => resolveWithDefaults(localData || {}));
-      } else {
-        resolveWithDefaults({});
-      }
-    }
-  } else if (api.storage.local) {
-    api.storage.local.get(keys, (localData) => resolveWithDefaults(localData || {}));
-  } else {
-    resolveWithDefaults({});
+  // Sync first, local on top (local wins)
+  const readLocal = (syncData) => api.storage.local.get(keys, (localData) => {
+    resolveWithDefaults({ ...(syncData || {}), ...(localData || {}) });
+  });
+  try {
+    api.storage.sync.get(keys, readLocal);
+  } catch (e) {
+    readLocal({});
   }
 };
 
@@ -122,7 +93,6 @@ MetAgent._watchlistQueue = MetAgent._watchlistQueue || Promise.resolve();
 // callback(list, saved) receives the resulting list.
 MetAgent.updateWatchlist = function(mutate, callback) {
   const api = MetAgent.extApi;
-  if (!api?.storage?.local) return;
   const key = MetAgent.WATCHLIST_KEY;
 
   MetAgent._watchlistQueue = MetAgent._watchlistQueue.then(() => new Promise((resolve) => {

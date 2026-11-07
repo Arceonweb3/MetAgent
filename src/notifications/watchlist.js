@@ -83,23 +83,7 @@ MetAgent.renderWatchlist = function(pending) {
       const mintToCopy = el.getAttribute('data-mint');
       if (!mintToCopy) return;
 
-      const copyPromise = (navigator.clipboard && navigator.clipboard.writeText)
-        ? navigator.clipboard.writeText(mintToCopy)
-        : new Promise((resolve, reject) => {
-            try {
-              const ta = document.createElement("textarea");
-              ta.value = mintToCopy;
-              ta.style.position = "fixed";
-              ta.style.opacity = "0";
-              document.body.appendChild(ta);
-              ta.select();
-              document.execCommand("copy");
-              document.body.removeChild(ta);
-              resolve();
-            } catch (err) { reject(err); }
-          });
-
-      copyPromise.then(() => {
+      navigator.clipboard.writeText(mintToCopy).then(() => {
         const textSpan = el.querySelector('.metagent-notif-addr-text');
         const origText = textSpan ? textSpan.textContent : '';
         if (textSpan) {
@@ -149,7 +133,7 @@ MetAgent.renderWatchlist = function(pending) {
 
   // Asynchronously resolve missing ticker/name for older entries
   const missing = items.filter(item => !item.symbol && !item.name);
-  if (missing.length > 0 && api?.runtime) {
+  if (missing.length > 0) {
     missing.forEach(item => {
       api.runtime.sendMessage({ type: "METAGENT_FETCH_POOLS", address: item.mint }, (resp) => {
         if (resp?.success && (resp.data?.tokenSymbol || resp.data?.tokenName)) {

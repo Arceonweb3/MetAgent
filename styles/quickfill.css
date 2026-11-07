@@ -113,6 +113,8 @@
   flex: none;
   display: block;
   border-radius: 3px;
+  /* Same glow as the main window's logo (--metagent-logo-glow, theme.js) */
+  filter: drop-shadow(0 0 5px var(--metagent-logo-glow, color-mix(in srgb, #FF5A1F 35%, transparent)));
 }
 
 /* ── Collapsed pill (looks like the main window's header) ── */

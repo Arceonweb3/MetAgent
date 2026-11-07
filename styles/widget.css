@@ -138,7 +138,8 @@
   border-radius: 50%;
   object-fit: contain;
   flex-shrink: 0;
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 35%, transparent));
+  /* Glow in the mascot's own colour, equal strength on every preset (--metagent-logo-glow, theme.js) */
+  filter: drop-shadow(0 0 5px var(--metagent-logo-glow, color-mix(in srgb, #FF5A1F 35%, transparent)));
 }
 
 .metagent-title {
@@ -251,14 +252,6 @@
   border-radius: 50%;
   background: var(--metagent-tertiary, #FF5A1F);
   box-shadow: 0 0 5px var(--metagent-tertiary, #FF5A1F);
-}
-
-.metagent-btn-icon svg {
-  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-#metagent-btn-settings:hover svg {
-  transform: rotate(45deg);
 }
 
 .metagent-btn-icon:focus-visible {

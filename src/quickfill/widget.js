@@ -165,7 +165,7 @@ MetAgent.qf = MetAgent.qf || {};
     ui.root = h("div", { id: qf.WIDGET_ID, hidden: true });
     // Typing here must not reach Meteora's own shortcuts (such as / for search)
     ui.root.addEventListener("keydown", (e) => e.stopPropagation());
-    MetAgent.paintTheme?.(ui.root);
+    MetAgent.paintTheme(ui.root);
     document.body.append(ui.root);
     watchUserEdits();
   };
@@ -202,7 +202,7 @@ MetAgent.qf = MetAgent.qf || {};
       onclick: toggleExpanded,
     },
       h("span", { class: dotClass() }),
-      h("img", { class: "metagent-qf-logo", src: MetAgent.METAGENT_LOGO_BASE64, width: "14", height: "14", alt: "" }),
+      h("img", { class: "metagent-qf-logo", src: MetAgent.themeLogo(), width: "14", height: "14", alt: "" }),
       h("span", { class: "metagent-qf-pill-name", text: `Quick Fill · ${PAGE_NAMES[ui.route.kind]}` }),
       h("span", { class: "metagent-qf-pill-keys", text: ui.route.kind === "unsupportedCreate" ? "not supported" : keyRangeLabel() }),
     ));
@@ -216,7 +216,7 @@ MetAgent.qf = MetAgent.qf || {};
 
     return h("div", { class: "metagent-qf-panel", role: "region", "aria-label": "Quick Fill" },
       h("div", { class: "metagent-qf-header" },
-        h("img", { class: "metagent-qf-logo", src: MetAgent.METAGENT_LOGO_BASE64, width: "15", height: "15", alt: "" }),
+        h("img", { class: "metagent-qf-logo", src: MetAgent.themeLogo(), width: "15", height: "15", alt: "" }),
         h("h2", { class: "metagent-qf-title", text: `Quick Fill · ${PAGE_NAMES[ui.route.kind]}` }),
         h("button", {
           type: "button",
