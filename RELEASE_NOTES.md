@@ -1,5 +1,30 @@
 # Release Notes
 
+## [v1.4.0-beta] - In development
+
+> Beta: these features are still being tested and may change before the stable v1.4.0 release.
+
+### ⚡ Quick Fill on Meteora
+- **Fill forms by hotkey**: On Meteora pool and Standard create pages, hotkeys (`Alt + 1` to `Alt + 5` by default) fill the position and create-pool forms from your saved strategies.
+- **It only fills, it never submits**: Every click is checked first. Submit, wallet, swap and lock buttons are never pressed, and "Permanently lock" and Start Time are never touched.
+- **Balances**: Add your **public** wallet address to fill amounts as a % of your balance. Balances are read through public Solana RPCs and stored only in your browser.
+
+### ⚙️ New Settings Window
+- **One window for everything**: The gear button (or `Alt + S`) opens Settings: strategies, wallet address, colours, backup and every hotkey.
+- **Backup**: Export your strategies, wallet address, hotkeys, Telegram settings and colour preset to a file, and import it on another browser or computer.
+- **Collapse by hotkey**: The collapse button is gone; `Alt + M` collapses and expands the widget.
+
+### 🎨 Colour Presets
+- **7 presets**: Default, Amethyst, Blaze, Candy, Jungle, Crimson and Midnight, applied to every MetAgent window in all tabs.
+- **Clearer presets**: On Amethyst, Blaze and Candy, active buttons and value colours keep the preset's colour instead of turning grey. Amethyst, Blaze, Candy and Midnight get thin outlines on badges and chips and a subtle shadow under solid buttons.
+- **24h change**: A positive 24h change uses the same green as the 24h fees value.
+
+### 🌐 More Sites
+- **FOMO** and **Titan** token pages are now detected.
+
+### 🐞 Fixes
+- **Backup export**: Exporting no longer closes the Settings window or resets the scanner.
+
 ## [v1.3.4] - 2026-11-01
 
 ### ⚡ Faster Pool Display

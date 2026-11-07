@@ -30,7 +30,7 @@ function pruneMultiSelect(list, isValidFn) {
 
 function paintRatioSliderBg(el, val) {
   const pct = (Math.min(10, val) / 10) * 100;
-  el.style.background = `linear-gradient(90deg, #FF5A1F 0%, #D946EF ${pct}%, rgba(255, 255, 255, 0.1) ${pct}%)`;
+  el.style.background = `linear-gradient(90deg, var(--metagent-tertiary, #FF5A1F) 0%, var(--metagent-accent, #D946EF) ${pct}%, rgba(255, 255, 255, 0.1) ${pct}%)`;
 }
 
 MetAgent.createFilterModal = function() {
@@ -48,7 +48,7 @@ MetAgent.createFilterModal = function() {
         <div class="metagent-modal-title-wrap">
           <div class="metagent-modal-icon-badge">
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
-              <path d="M2.5 4h11M4.5 8h7M6.5 12h3" stroke="#FF5A1F" stroke-width="2" stroke-linecap="round"/>
+              <path d="M2.5 4h11M4.5 8h7M6.5 12h3" style="stroke: var(--metagent-tertiary, #FF5A1F)" stroke-width="2" stroke-linecap="round"/>
             </svg>
           </div>
           <div>
@@ -234,6 +234,7 @@ MetAgent.createFilterModal = function() {
     </div>
   `;
 
+  MetAgent.paintTheme?.(modalEl);
   document.body.appendChild(modalEl);
   MetAgent.state.modalOverlayEl = modalEl;
 
@@ -394,6 +395,7 @@ MetAgent.closeFilterModal = function() {
     overlay.classList.remove("metagent-modal-open");
     overlay.style.display = "none";
   }
+  MetAgent.applyDeferredResult?.();
 };
 
 MetAgent.toggleFilterModal = function() {
@@ -459,7 +461,7 @@ MetAgent.updateFilterModalUI = function() {
     let html = `
       <button class="metagent-binstep-chip metagent-chip metagent-binstep-all ${isAllActive ? 'active' : ''}" data-binstep="all" title="Show all bin steps (no filter)">
         <span class="metagent-checkbox-box ${isAllActive ? 'checked' : ''}">
-          ${isAllActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" stroke="#FFA066" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
+          ${isAllActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
         </span>
         <span class="metagent-binstep-val">All</span>
       </button>
@@ -476,7 +478,7 @@ MetAgent.updateFilterModalUI = function() {
       html += `
         <button class="metagent-binstep-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" data-binstep="${b}" title="${title}" ${isDisabled ? 'disabled' : ''}>
           <span class="metagent-checkbox-box ${isActive ? 'checked' : ''}">
-            ${isActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" stroke="#FFA066" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
+            ${isActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
           </span>
           <span class="metagent-binstep-val">${b}</span>
           ${poolCount > 0 ? `<span class="metagent-binstep-pool-dot" title="${poolCount} active pool(s)"></span>` : ''}
@@ -544,7 +546,7 @@ MetAgent.updateFilterModalUI = function() {
     let feeHtml = `
       <button class="metagent-fee-chip metagent-chip metagent-fee-all ${isAllBaseFee ? 'active' : ''}" data-basefee="all" title="Show all base fees (no filter)">
         <span class="metagent-checkbox-box ${isAllBaseFee ? 'checked' : ''}">
-          ${isAllBaseFee ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" stroke="#FFA066" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
+          ${isAllBaseFee ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
         </span>
         <span class="metagent-fee-val">All</span>
       </button>
@@ -561,7 +563,7 @@ MetAgent.updateFilterModalUI = function() {
       feeHtml += `
         <button class="metagent-fee-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" data-basefee="${fee}" title="${title}" ${isDisabled ? 'disabled' : ''}>
           <span class="metagent-checkbox-box ${isActive ? 'checked' : ''}">
-            ${isActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" stroke="#FFA066" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
+            ${isActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
           </span>
           <span class="metagent-fee-val">${fee}%</span>
           ${poolCount > 0 ? `<span class="metagent-fee-pool-dot" title="${poolCount} active pool(s)"></span>` : ''}

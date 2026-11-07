@@ -76,7 +76,7 @@ MetAgent.renderWatchlist = function(pending) {
 
   // Attach copy listeners for address chips
   listEl.querySelectorAll('.metagent-copy-notif-addr').forEach(el => {
-    el.addEventListener('mouseenter', () => { el.style.color = '#C4B5FD'; });
+    el.addEventListener('mouseenter', () => { el.style.color = 'var(--metagent-secondary-soft, #C4B5FD)'; });
     el.addEventListener('mouseleave', () => { el.style.color = '#71717A'; });
     el.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -104,7 +104,7 @@ MetAgent.renderWatchlist = function(pending) {
         const origText = textSpan ? textSpan.textContent : '';
         if (textSpan) {
           textSpan.textContent = 'Copied ✓';
-          textSpan.style.color = '#10B981';
+          textSpan.style.color = 'var(--metagent-ok, #10B981)';
           textSpan.style.fontWeight = 'bold';
         }
         setTimeout(() => {

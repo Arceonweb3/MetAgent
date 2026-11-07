@@ -2,7 +2,7 @@
 
 [![Discord](https://img.shields.io/badge/Discord-Join%20Support-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/FH5gyR6m7)
 
-> **Version**: `v1.3.4`  
+> **Version**: `v1.4.0-beta` (in development; latest stable: `v1.3.4`)  
 > ⚠️ **Disclaimer**: MetAgent is an independent community project. It is **in no way an official product of Meteora and is not affiliated with, endorsed by, or connected to the Meteora team**.
 
 A lightweight browser extension that automatically detects Solana token addresses across popular trading terminals and screeners, instantly surfacing the best Meteora liquidity pools for that token.
@@ -11,7 +11,7 @@ A lightweight browser extension that automatically detects Solana token addresse
 
 ## ⚡ What It Does
 
-- **Instant Auto-Detection**: Automatically detects Solana contract addresses from active URLs on DexScreener, Birdeye, GMGN, BullX, Photon, pump.fun, Solscan, Raydium, Jupiter, and Axiom.
+- **Instant Auto-Detection**: Automatically detects Solana contract addresses from active URLs on DexScreener, Birdeye, GMGN, BullX, Photon, pump.fun, Solscan, Raydium, Jupiter, Axiom, FOMO, and Titan.
 - **Top Meteora Pools**: Displays top DLMM and DAMM v2 pools with live 24h Yield (Fees/TVL), 24h Fees, Volume, TVL, Base Fee, Bin Step, and direct 1-click **Trade** links.
 - **DLMM vs. DAMM v2 Alert Choice**: When scheduling an alert for an unlaunched or newly created token, choose between **DLMM**, **DAMM v2**, or **Both (Any)** directly on the card with live button feedback (`Notify me (DLMM)` / `Notify me (DAMM v2)` / `Notify me (Both)`).
 - **Interactive Watchlist Target Cycling**: Manage active watched tokens in the Watchlist tab with colored pool target chips (`DLMM` in cyan, `DAMM v2` in orange, `Both` in purple). Tapping any chip cycles the alert target instantly (`Both` → `DLMM` → `DAMM v2` → `Both`) with real-time persistence.
@@ -19,16 +19,19 @@ A lightweight browser extension that automatically detects Solana token addresse
 - **Reversible Notification Scheduling**: Cancel or switch alerts on the fly via the 1-click `Remove alert` link on empty states or manage/clear from the Watchlist tab.
 - **Draggable & Dockable Window**: Drag the header to position the widget anywhere on your chart; coordinates persist across reloads and stay clamped within viewport bounds.
 - **Customizable Terminal Hotkeys**: High-speed shortcuts for power users:
-  - `Alt + M`: Expand / Collapse widget
+  - `Alt + M`: Expand / Collapse widget (the only way to collapse; there is no collapse button)
+  - `Alt + S`: Open Settings
   - `Alt + F`: Toggle Filter & Sort modal
   - `Alt + C`: Quick-copy top pool contract address
-- **Interactive Settings & Shortcut Editor**: Click the keyboard hotkey button in the widget header to record any key combination with live conflict detection and 1-click reset to defaults.
+- **Settings Window**: The gear button in the widget header (or `Alt + S`) opens one large window for all settings: Quick Fill strategies for every Meteora page, wallet address, backup export/import, and every hotkey (main window and strategies) with live conflict detection and 1-click reset to defaults.
+- **Colour Presets**: Settings → General has 7 colour presets (Default, Amethyst, Blaze, Candy, Jungle, Crimson, Midnight). The choice applies right away to every MetAgent window in all tabs, including the strategy window on Meteora, and is part of the backup file.
 - **Live Refresh & 1.5s Auto-Polling**: Silent real-time updates every 1.5 seconds while the widget is open and the tab is visible (slower after errors).
 - **Direct-to-Phone Telegram Alerts**: Instant push notifications sent straight to your Telegram bot with Markdown formatting, pool links, and 1-click setup verification.
 - **Dynamic Filter & Sort**: Filter pools by pool type (DLMM / DAMM v2), multi-select bin steps, fee tiers, minimum volume, and fee yield thresholds.
 - **Scam & Quote Token Guard**: Toggle **Verified Quotes Only** to restrict pools exclusively to authentic SOL, WSOL, USDC, USDT, and verified major assets, filtering out fake spoofed tokens and exotic pairs.
 - **Price Dislocation Alerts**: Automatically flags pools whose token price deviates from the market benchmark, preventing trading on displaced or out-of-range liquidity.
 - **Ultra-Compact Overlay**: Unobtrusive floating widget designed for DEX chart screens with quick copy actions and collapsible frame.
+- **Quick Fill on Meteora**: A collapsed window on Meteora pool and Standard create pages. Hotkeys (`Alt + 1` to `Alt + 5` by default) fill the form from saved strategies: 5 for DLMM positions, a balance % for DAMM v2 positions (also on page load), and 3 each for DLMM and DAMM v2 pool creation. **It only fills the form. It never submits, and your wallet still has to confirm.** The window on Meteora only runs strategies: you edit them in the Settings window of the main window, and open Meteora tabs pick up changes right away. Strategies stay in your browser, with export and import for backups.
 
 > ℹ️ **Supported Architectures**: MetAgent exclusively surfaces **DLMM** (Dynamic Liquidity Market Maker) and **DAMM v2** (Constant-Product AMM) pools. Legacy DAMM v1 pools are completely excluded.
 
@@ -62,6 +65,8 @@ MetAgent automatically detects tokens and mounts on:
 - **Jupiter** (`jup.ag/*`)
 - **Raydium** (`raydium.io/*`)
 - **Solscan** (`solscan.io/token/*`)
+- **FOMO** (`fomo.family/tokens/solana/*`, referral params ignored)
+- **Titan** (`titan.exchange/pro?...&<mint>`)
 
 *For unlisted sites, click the extension toolbar icon to manually trigger a scan.*
 
@@ -76,18 +81,32 @@ MetAgent/
 ├── manifest.json          # Manifest V3 (Chromium + Firefox)
 ├── background.js          # Background proxy fetcher, API enrichment & notifier
 ├── content.js             # Widget mount & single-flight scan lifecycle
+├── content-quickfill.js   # Quick Fill entry point (meteora.ag: app. and www.)
 ├── CODEMAP.md             # Fast developer reference & architecture index
 ├── src/                   # Modular JavaScript
 │   ├── shared/            # Shared pure modules (background + content)
 │   │   ├── pools.js       # Pool classification, trusted quotes & alert matching
-│   │   └── rugcheck.js    # Stage 1 anti-rug safety engine
+│   │   ├── rugcheck.js    # Stage 1 anti-rug safety engine
+│   │   └── solana.js      # Token account derivation & exact amount math
+│   ├── quickfill/         # Quick Fill on Meteora pages
+│   │   ├── validate.js    # Rules, input validation, form fields, settings & backups
+│   │   ├── store.js       # Queued reads/writes of the Quick Fill settings
+│   │   ├── selectors.js   # Meteora page lookups & the guarded click
+│   │   ├── fill.js        # Step-by-step form fill runner
+│   │   ├── widget.js      # Strategy window (runs strategies, no settings)
+│   │   └── hotkeys.js     # Strategy hotkey handling
 │   ├── api.js             # URL extraction, pair normalization & filters
 │   ├── cards.js           # Pool cards, bento metrics & safety banners
 │   ├── formatters.js      # USD, fee rate, percentage & address formatters
 │   ├── modal.js           # Filter modal & interactive controls
-│   ├── settings.js        # Hotkeys & shortcut settings modal
+│   ├── settings/          # Settings window (gear button)
+│   │   ├── window.js      # Shell, navigation, open/close, focus handling
+│   │   ├── general.js     # Colours, wallet & backup
+│   │   ├── strategies.js  # Strategy editors & DAMM v2 options
+│   │   └── hotkeys.js     # All hotkeys & the key recorder
 │   ├── state.js           # Reactive filter and widget state
 │   ├── config.js          # Constants and brand assets
+│   ├── theme.js           # Colour presets for all windows
 │   ├── notifications/     # Telegram Alerts & Watchlist Subsystem
 │   │   ├── modal.js       # Telegram modal markup, tabs & lifecycle
 │   │   ├── storage.js     # Dual-target storage & Telegram credentials
@@ -99,8 +118,9 @@ MetAgent/
     ├── widget.css         # Floating frame, header & base styles
     ├── cards.css          # Token bar, card layout & metric grid
     ├── modal.css          # Filter & sort modal dialog
-    ├── settings.css       # Hotkeys & shortcut settings modal
-    └── notifications.css  # Notifications & watchlist modal dialog
+    ├── settings.css       # Settings window layout & hotkey rows
+    ├── notifications.css  # Notifications & watchlist modal dialog
+    └── quickfill.css      # Quick Fill window on Meteora pages
 ```
 
 ---
@@ -127,6 +147,7 @@ Need assistance, want to report an issue, or have feature ideas? Join our Discor
 
 - **100% Local**: No telemetry, analytics, or remote tracking.
 - **Read-Only**: Fetches public pool data from DexScreener and Meteora Data APIs, plus mint info from public Solana RPCs. Only token and pool addresses are sent.
+- **Quick Fill Wallet**: If you add your **public** wallet address, it is stored only in your browser. To read your balance, your token account addresses (calculated from your wallet and the token) are sent to public Solana RPCs, which could link them to your IP address. Never enter a private key: MetAgent refuses anything shaped like one, and it never needs one.
 - **Minimal Permissions**: `activeTab`, `storage`, `scripting` (manual injection when you click the toolbar icon) and `alarms` (background pool-alert checks).
 
 ---

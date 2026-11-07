@@ -15,16 +15,19 @@ MetAgent.isValidSolanaAddress = function(addr) {
 };
 
 // On DexScreener, /<chain>/<address> for a non-Solana chain: returns the chain id (e.g. "bsc"), else null.
-MetAgent.detectOtherChain = function() {
-  if (!window.location.hostname.includes("dexscreener.com")) return null;
-  const m = window.location.pathname.match(/^\/([a-z0-9-]+)\/[A-Za-z0-9]{20,}/);
+// `href` defaults to the current page; scan() passes the Navigation API destination before the URL changes
+MetAgent.detectOtherChain = function(href = window.location.href) {
+  const loc = new URL(href);
+  if (!loc.hostname.includes("dexscreener.com")) return null;
+  const m = loc.pathname.match(/^\/([a-z0-9-]+)\/[A-Za-z0-9]{20,}/);
   return m && m[1] !== "solana" ? m[1] : null;
 };
 
-MetAgent.extractAddressesFromURL = function() {
-  const url = window.location.href;
-  const hostname = window.location.hostname;
-  const pathname = window.location.pathname;
+MetAgent.extractAddressesFromURL = function(href = window.location.href) {
+  const loc = new URL(href);
+  const url = loc.href;
+  const hostname = loc.hostname;
+  const pathname = loc.pathname;
   const addresses = new Set();
   const isValid = MetAgent.isValidSolanaAddress;
 
@@ -37,7 +40,7 @@ MetAgent.extractAddressesFromURL = function() {
     return [];
   } else if (hostname.includes("birdeye.so")) {
     const match = pathname.match(/\/token\/([A-Za-z0-9]{32,44})/);
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(loc.search);
     const chain = params.get("chain");
     if (match && (!chain || chain === "solana")) addresses.add(match[1]);
   } else if (hostname.includes("gmgn.ai")) {
@@ -48,15 +51,17 @@ MetAgent.extractAddressesFromURL = function() {
     if (match) addresses.add(match[1]);
   } else if (hostname.includes("bullx.io")) {
     const match = pathname.match(/\/([A-Za-z0-9]{32,44})/);
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(loc.search);
     const chain = params.get("chainId");
     if (match && (!chain || chain === "1399811149")) addresses.add(match[1]);
   } else if (hostname.includes("photon-sol")) {
     const match = pathname.match(/\/([A-Za-z0-9]{32,44})/);
     if (match) addresses.add(match[1]);
   } else if (hostname.includes("pump.fun")) {
-    const match = pathname.match(/\/(?:coin|coins)?\/?([A-Za-z0-9]{32,44})/i);
-    if (match && isValid(match[1])) addresses.add(match[1]);
+    // Only /<mint> or /coin(s)/<mint> are token pages. /profile/<wallet>, /board etc. are not,
+    // and the generic URL scan below must not pick up the wallet address, so return early.
+    const match = pathname.match(/^\/(?:coins?\/)?([A-Za-z0-9]{32,44})(?:\/|$)/);
+    return match && isValid(match[1]) ? [match[1]] : [];
   } else if (hostname.includes("solscan.io")) {
     const match = pathname.match(/\/token\/([A-Za-z0-9]{32,44})/);
     if (match) addresses.add(match[1]);
@@ -66,12 +71,38 @@ MetAgent.extractAddressesFromURL = function() {
   } else if (hostname.includes("raydium.io")) {
     const match = pathname.match(/\/([A-Za-z0-9]{32,44})/);
     if (match) addresses.add(match[1]);
+  } else if (hostname.includes("fomo.family")) {
+    // /tokens/solana/<mint>; the referral (?r=...) is ignored. Return early so the
+    // generic URL scan can't pick up anything else.
+    const match = pathname.match(/^\/tokens\/solana\/([A-Za-z0-9]{32,44})(?:\/|$)/);
+    return match && isValid(match[1]) ? [match[1]] : [];
+  } else if (hostname.includes("titan.exchange")) {
+    // /pro?type=1&<inputMint>-<outputMint>: the pair is a bare query key (no "=value"),
+    // joined by "-" (base58 has no "-"). Take every valid address among keys, values and
+    // their "-" parts; stable quote assets are dropped by the ignore list.
+    for (const [k, v] of new URLSearchParams(loc.search)) {
+      for (const part of `${k}-${v}`.split("-")) if (isValid(part)) addresses.add(part);
+    }
+    // Real tokens first: Titan keeps a quote asset (USDC) on one side, so [0] must be the other
+    const quotes = MetAgent.TRUSTED_QUOTE_MINTS;
+    return [...addresses].sort((a, b) => (quotes?.has(a) ? 1 : 0) - (quotes?.has(b) ? 1 : 0));
   } else if (hostname.includes("jup.ag")) {
-    const params = new URLSearchParams(window.location.search);
-    ["inputMint", "outputMint"].forEach((key) => {
-      const val = params.get(key);
-      if (val && isValid(val)) addresses.add(val);
-    });
+    // Only the trading app (jup.ag, www.jup.ag) shows tokens. Other subdomains
+    // (community., station., ...) have nothing to do with a token and must not
+    // fall through to the generic URL scan below.
+    if (hostname === "jup.ag" || hostname === "www.jup.ag") {
+      const params = new URLSearchParams(loc.search);
+      ["inputMint", "outputMint"].forEach((key) => {
+        const val = params.get(key);
+        if (val && isValid(val)) addresses.add(val);
+      });
+      // /swap/SOL-<mint> and /tokens/<mint>
+      const swap = pathname.match(/^\/swap\/([^/-]+)-([^/-]+)/);
+      if (swap) [swap[1], swap[2]].forEach((v) => { if (isValid(v)) addresses.add(v); });
+      const tok = pathname.match(/^\/tokens\/([A-Za-z0-9]{32,44})/);
+      if (tok && isValid(tok[1])) addresses.add(tok[1]);
+    }
+    return [...addresses].filter(isValid);
   }
 
   // Fallback: scan URL for base58 string
@@ -93,9 +124,10 @@ MetAgent.extractAddressesFromURL = function() {
  * guaranteed to be a DEX pair ("pair"), or ambiguous ("unknown").
  * Used to skip redundant Round-1 lookups and start Solana RPC mint checks at t=0ms.
  */
-MetAgent.detectAddressKindFromURL = function(addr) {
-  const hostname = window.location.hostname;
-  const pathname = window.location.pathname;
+MetAgent.detectAddressKindFromURL = function(addr, href = window.location.href) {
+  const loc = new URL(href);
+  const hostname = loc.hostname;
+  const pathname = loc.pathname;
 
   if (hostname.includes("dexscreener.com")) {
     if (/\/solana\/[A-Za-z0-9]{32,44}/.test(pathname)) {
@@ -110,6 +142,7 @@ MetAgent.detectAddressKindFromURL = function(addr) {
   if (hostname.includes("pump.fun")) return "mint";
   if (hostname.includes("solscan.io") && /\/token\/[A-Za-z0-9]{32,44}/.test(pathname)) return "mint";
   if (hostname.includes("jup.ag")) return "mint";
+  if (hostname.includes("fomo.family") || hostname.includes("titan.exchange")) return "mint";
   return "unknown";
 };
 
@@ -294,6 +327,7 @@ MetAgent.normalizePoolsPayload = function(res) {
   const partial = !!res.partial;
   const phase = res.phase || 2;
   const stale = !!res.stale;
+  const seq = res.seq || 0;
   const rawTelemetry = res.rugTelemetry || null;
   // Early Phase 1 (DexScreener only): the safety check hasn't run yet, so don't rate the token
   const rugPending = !!res.rugPending;
@@ -309,7 +343,7 @@ MetAgent.normalizePoolsPayload = function(res) {
     const rugCheck = hasTokenEvidence
       ? MetAgent.evaluateTokenRugRisk({ ...(rawTelemetry || {}), mint: tokenMint, fdvUsd: resolvedMc })
       : null;
-    return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, rugPending, partial, phase, stale };
+    return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, rugPending, partial, phase, stale, seq };
   }
 
   // STRICTLY FILTER: Only include valid Solana pairs that classify as DLMM or DAMM v2.
@@ -323,7 +357,7 @@ MetAgent.normalizePoolsPayload = function(res) {
     mint: tokenMint,
     fdvUsd: rawTelemetry?.fdvUsd ?? marketCap,
   });
-  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, rugPending, partial, phase, stale };
+  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, rugPending, partial, phase, stale, seq };
 };
 
 MetAgent.fetchAllMeteoraPools = async function(addr, opts = {}) {

@@ -66,6 +66,9 @@ MetAgent.setupDraggable = function(widget, header) {
       widget.style.left = `${left}px`;
       widget.style.bottom = `${bottom}px`;
 
+      // Remember the wanted spot so a window resize can clamp it and later restore it
+      MetAgent.state.desiredPos = { right: Math.max(8, window.innerWidth - rect.right), bottom: bottom };
+
       try {
         const api = MetAgent.extApi;
         api?.storage?.local?.set({
@@ -101,6 +104,12 @@ MetAgent.restoreWidgetPosition = function(widget) {
           const widgetH = widget.offsetHeight || 340;
           bottom = Math.max(pad, window.innerHeight - (pos.top + widgetH));
         }
+
+        // Wanted spot (before any clamping), so shrinking then growing the window moves the widget back
+        MetAgent.state.desiredPos = {
+          right: Math.max(pad, right),
+          bottom: typeof pos.bottom === "number" ? pos.bottom : bottom
+        };
 
         widget.style.top = "auto";
         widget.style.right = "auto";

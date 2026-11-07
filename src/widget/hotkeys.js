@@ -8,14 +8,15 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 MetAgent.updateHeaderTooltips = function() {
   const hk = MetAgent.state.hotkeys || MetAgent.defaultHotkeys;
-  const btnToggle = document.getElementById("metagent-toggle");
+  const header = document.getElementById("metagent-header");
   const btnFilter = document.getElementById("metagent-btn-filter");
   const btnSettings = document.getElementById("metagent-btn-settings");
   const btnNotifications = document.getElementById("metagent-btn-notifications");
 
-  if (btnToggle) btnToggle.title = `Collapse / Expand (${hk.toggleWidget?.label || "Alt + M"})`;
+  // There is no collapse button, so the header names the hotkey
+  if (header) header.title = `Drag to move · ${hk.toggleWidget?.label || "Alt + M"} collapses / expands`;
   if (btnFilter) btnFilter.title = `Filter & Sort Pools (${hk.toggleFilter?.label || "Alt + F"})`;
-  if (btnSettings) btnSettings.title = `Hotkey & Shortcut Settings`;
+  if (btnSettings) btnSettings.title = `Settings (${hk.openSettings?.label || "Alt + S"})`;
   if (btnNotifications) btnNotifications.title = `Telegram Alerts & Watchlist (${hk.toggleNotifications?.label || "Alt + P"})`;
 };
 
@@ -84,6 +85,17 @@ MetAgent.setupGlobalHotkeys = function() {
       }
       return;
     }
+
+    // 2. Open / Close Settings: also while collapsed, since the gear is the only header control left then
+    if (MetAgent.eventMatchesHotkey(e, hk.openSettings)) {
+      e.preventDefault();
+      e.stopPropagation();
+      MetAgent.toggleSettingsModal();
+      return;
+    }
+
+    // Settings covers the page: pool shortcuts would act on a view the user can't see
+    if (s.isSettingsOpen) return;
 
     // If widget is not mounted or collapsed, other in-widget shortcuts don't fire
     if (!s.widgetEl || s.isCollapsed) return;

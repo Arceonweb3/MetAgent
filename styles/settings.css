@@ -1,13 +1,531 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Hotkeys & Shortcut Settings Modal Stylesheet
-   Keyboard recorder, conflict chips, and shortcut rows
+   MetAgent — Settings Window Stylesheet
+   Frame, header, footer, buttons, cards, switches and hotkey rows
+   come from the shared classes in modal.css, notifications.css and
+   widget.css. This file only adds the large layout (navigation
+   rail, slot list, form grid) using the same palette, kept as
+   variables on the window.
    ────────────────────────────────────────────────────────────── */
 
-.metagent-settings-card {
-  width: 340px !important;
-  max-width: min(340px, calc(100vw - 24px)) !important;
+#metagent-settings-overlay {
+  --metagent-sw-text: hsl(var(--metagent-bg-h, 253.3) 39.1% 95.5%);
+  --metagent-sw-muted: hsl(var(--metagent-bg-h, 250.3) 15.8% 64.1%);
+  --metagent-sw-line: rgba(255, 255, 255, 0.08);
+  --metagent-sw-surface: rgba(255, 255, 255, 0.025);
+  --metagent-sw-surface-border: rgba(255, 255, 255, 0.07);
+  --metagent-sw-hover: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
+  --metagent-sw-hover-border: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent);
+  --metagent-sw-active: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent) 0%, color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 18%, transparent) 100%);
+  --metagent-sw-active-border: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent);
+  --metagent-sw-violet-soft: var(--metagent-secondary-soft, #C4B5FD);
+  --metagent-sw-coral: var(--metagent-tertiary, #FF5A1F);
+  --metagent-sw-input-bg: rgba(0, 0, 0, 0.42);
+  --metagent-sw-input-border: rgba(255, 255, 255, 0.12);
+  --metagent-sw-focus: var(--metagent-secondary-light, #38BDF8);
+  --metagent-sw-ok: #4ADE80;
+  --metagent-sw-error: var(--metagent-danger-text, #FB7185);
+  --metagent-sw-warn: var(--metagent-warn-text, #FBBF24);
+  --metagent-sw-rail-bg: rgba(0, 0, 0, 0.28);
+
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--metagent-sw-text);
+  -webkit-font-smoothing: antialiased;
 }
 
+#metagent-settings-overlay *,
+#metagent-settings-overlay *::before,
+#metagent-settings-overlay *::after {
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+#metagent-settings-overlay button,
+#metagent-settings-overlay input {
+  margin: 0;
+  font-family: inherit;
+}
+
+#metagent-settings-overlay button:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+#metagent-settings-overlay button:focus-visible,
+#metagent-settings-overlay input:focus-visible,
+#metagent-settings-overlay [tabindex]:focus-visible {
+  outline: 2px solid var(--metagent-sw-focus) !important;
+  outline-offset: 1px !important;
+}
+
+#metagent-settings-overlay .metagent-switch-input:focus-visible + .metagent-switch-track {
+  outline: 2px solid var(--metagent-sw-focus) !important;
+  outline-offset: 2px !important;
+}
+
+/* ── Frame: large, the size the content needs ── */
+#metagent-settings-overlay .metagent-settings-card {
+  width: min(960px, calc(100vw - 32px)) !important;
+  max-width: min(960px, calc(100vw - 32px)) !important;
+  height: min(720px, calc(100vh - 32px)) !important;
+  max-height: calc(100vh - 32px) !important;
+}
+
+#metagent-settings-overlay .metagent-modal-title {
+  margin: 0;
+  font-size: 14px;
+}
+
+#metagent-settings-overlay .metagent-modal-subtitle {
+  font-size: 10.5px;
+}
+
+#metagent-settings-overlay .metagent-sw-badge {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+}
+
+.metagent-sw-layout {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ── Navigation rail (same look as the Telegram window's tabs) ── */
+.metagent-sw-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 0 210px;
+  padding: 12px 10px;
+  overflow-y: auto;
+  background: var(--metagent-sw-rail-bg);
+  border-right: 1px solid var(--metagent-sw-line);
+}
+
+.metagent-sw-tab {
+  display: flex !important;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 11px !important;
+  text-align: left;
+  color: #94A3B8 !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.metagent-sw-tab:hover {
+  color: #FFFFFF !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+.metagent-sw-tab.active {
+  color: #FFFFFF !important;
+  background: var(--metagent-sw-active) !important;
+  border-color: var(--metagent-sw-active-border) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.metagent-sw-tab-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.metagent-sw-tab-sub {
+  font-size: 10px;
+  color: var(--metagent-sw-muted);
+}
+
+.metagent-sw-dirty-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--metagent-sw-coral);
+  box-shadow: 0 0 5px var(--metagent-sw-coral);
+}
+
+.metagent-sw-dirty-dot[hidden] {
+  display: none;
+}
+
+/* ── Content pane ── */
+.metagent-sw-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 16px 18px;
+  overflow-y: auto;
+  font-size: 11.5px;
+}
+
+.metagent-sw-intro {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--metagent-sw-muted);
+}
+
+#metagent-settings-overlay .metagent-sw-card {
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.metagent-sw-card-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: #FFFFFF;
+}
+
+.metagent-sw-hint {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--metagent-sw-muted);
+}
+
+.metagent-sw-error {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--metagent-sw-error);
+}
+
+.metagent-sw-warn {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--metagent-sw-warn);
+}
+
+.metagent-sw-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ── Colour presets (General pane) ── */
+.metagent-sw-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+
+.metagent-sw-theme {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px;
+  font: inherit;
+  text-align: left;
+  color: var(--metagent-sw-text);
+  background: var(--metagent-sw-surface);
+  border: 1px solid var(--metagent-sw-surface-border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.metagent-sw-theme:hover {
+  background: var(--metagent-sw-hover);
+  border-color: var(--metagent-sw-hover-border);
+}
+
+.metagent-sw-theme[aria-checked="true"] {
+  background: var(--metagent-sw-active);
+  border-color: var(--metagent-sw-active-border);
+  box-shadow: inset 0 0 0 1px var(--metagent-sw-active-border);
+}
+
+.metagent-sw-theme-stripe {
+  display: flex;
+  height: 22px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 5px;
+}
+
+.metagent-sw-theme-stripe > span {
+  flex: 1 1 0;
+}
+
+.metagent-sw-theme-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.metagent-sw-theme-num {
+  flex-shrink: 0;
+  min-width: 15px;
+  padding: 1px 3px;
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--metagent-sw-muted);
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 3px;
+}
+
+.metagent-sw-theme[aria-checked="true"] .metagent-sw-theme-num {
+  color: var(--metagent-sw-text);
+}
+
+.metagent-sw-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 11px;
+  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 30%, transparent);
+  border-radius: 8px;
+}
+
+.metagent-sw-confirm p {
+  margin: 0;
+}
+
+/* ── Fields ── */
+.metagent-sw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.metagent-sw-field-narrow {
+  max-width: 320px;
+}
+
+.metagent-sw-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--metagent-sw-muted);
+}
+
+.metagent-sw-label-inline {
+  font-size: 11.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--metagent-sw-text);
+}
+
+.metagent-sw-input {
+  width: 100%;
+  height: 33px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: #F8FAFC;
+  background: var(--metagent-sw-input-bg);
+  border: 1px solid var(--metagent-sw-input-border);
+  border-radius: 7.5px;
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.metagent-sw-input-mono {
+  font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace !important;
+  font-size: 11.5px;
+}
+
+.metagent-sw-input:focus {
+  border-color: var(--metagent-sw-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 25%, transparent);
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.metagent-sw-input[aria-invalid="true"],
+.metagent-sw-select-trigger[aria-invalid="true"] {
+  border-color: var(--metagent-sw-error) !important;
+}
+
+.metagent-sw-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 33px;
+  cursor: pointer;
+}
+
+.metagent-sw-switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Dropdown: the list stays in the page flow, so the scrolling pane can't clip it */
+.metagent-sw-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 33px;
+  padding: 0 10px;
+  font-size: 12px;
+  text-align: left;
+  color: #F8FAFC;
+  background: var(--metagent-sw-input-bg);
+  border: 1px solid var(--metagent-sw-input-border);
+  border-radius: 7.5px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.metagent-sw-select-trigger:hover {
+  border-color: var(--metagent-sw-hover-border);
+}
+
+.metagent-sw-select-trigger[aria-expanded="true"] {
+  border-color: var(--metagent-sw-focus);
+}
+
+.metagent-sw-select-arrow {
+  font-size: 8px;
+  color: var(--metagent-sw-muted);
+}
+
+.metagent-sw-select-list {
+  max-height: 190px;
+  margin: 0;
+  padding: 3px;
+  overflow-y: auto;
+  list-style: none;
+  background: hsl(var(--metagent-bg-h, 252.9) 51.9% 10.6%);
+  border: 1px solid var(--metagent-sw-active-border);
+  border-radius: 7.5px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.metagent-sw-select-option {
+  padding: 6px 9px;
+  font-size: 12px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.metagent-sw-select-option:hover,
+.metagent-sw-select-option:focus-visible {
+  background: var(--metagent-sw-hover);
+  outline: none !important;
+}
+
+.metagent-sw-select-option[aria-selected="true"] {
+  color: var(--metagent-tertiary-soft, #FFA066);
+  font-weight: 700;
+}
+
+/* ── Strategy panes: slot list + form ── */
+.metagent-sw-split {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.metagent-sw-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.metagent-sw-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 9px;
+  text-align: left;
+  color: var(--metagent-sw-text);
+  background: var(--metagent-sw-surface);
+  border: 1px solid var(--metagent-sw-surface-border);
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.metagent-sw-slot:hover {
+  background: var(--metagent-sw-hover);
+  border-color: var(--metagent-sw-hover-border);
+}
+
+.metagent-sw-slot.active {
+  background: var(--metagent-sw-active);
+  border-color: var(--metagent-sw-active-border);
+}
+
+.metagent-sw-slot-num {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--metagent-sw-violet-soft);
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent);
+  border-radius: 5px;
+}
+
+.metagent-sw-slot-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#metagent-settings-overlay .metagent-kbd {
+  font-size: 10px !important;
+  white-space: nowrap;
+}
+
+.metagent-sw-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.metagent-sw-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  align-items: start;
+}
+
+.metagent-sw-field-check {
+  justify-content: flex-end;
+}
+
+/* ── Hotkey rows, recorder button and key chips (shared look, from the old hotkey popup) ── */
 .metagent-hotkeys-list {
   display: flex !important;
   flex-direction: column !important;
@@ -27,13 +545,13 @@
 }
 
 .metagent-hotkey-row:hover {
-  background: rgba(139, 92, 246, 0.06) !important;
-  border-color: rgba(139, 92, 246, 0.28) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 6%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 28%, transparent) !important;
 }
 
 .metagent-hotkey-row.has-conflict {
-  border-color: rgba(244, 63, 94, 0.45) !important;
-  background: rgba(244, 63, 94, 0.06) !important;
+  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 6%, transparent) !important;
 }
 
 .metagent-hotkey-meta {
@@ -56,7 +574,7 @@
 
 .metagent-hotkey-desc {
   font-size: 8px !important;
-  color: #8E8BA4 !important;
+  color: hsl(var(--metagent-bg-h, 247.2) 12.1% 59.4%) !important;
   line-height: 1.2 !important;
 }
 
@@ -74,7 +592,7 @@
   gap: 4px !important;
   padding: 4px 10px !important;
   background: rgba(255, 255, 255, 0.04) !important;
-  border: 1px solid rgba(139, 92, 246, 0.3) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent) !important;
   border-radius: 6px !important;
   font-family: inherit !important;
   font-size: 9.5px !important;
@@ -86,16 +604,16 @@
 }
 
 .metagent-hotkey-btn:hover {
-  background: rgba(139, 92, 246, 0.16) !important;
-  border-color: rgba(139, 92, 246, 0.5) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 16%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent) !important;
   color: #FFFFFF !important;
 }
 
 .metagent-hotkey-btn.is-recording {
-  background: rgba(56, 189, 248, 0.16) !important;
-  border-color: #38BDF8 !important;
-  color: #38BDF8 !important;
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35) !important;
+  background: color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 16%, transparent) !important;
+  border-color: var(--metagent-secondary-light, #38BDF8) !important;
+  color: var(--metagent-secondary-light, #38BDF8) !important;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 35%, transparent) !important;
   animation: metagent-pulse 1s infinite alternate !important;
 }
 
@@ -105,9 +623,9 @@
   font-family: "SF Mono", "Fira Code", monospace !important;
   font-size: 8.5px !important;
   font-weight: 700 !important;
-  color: #C4B5FD !important;
-  background: rgba(139, 92, 246, 0.14) !important;
-  border: 1px solid rgba(139, 92, 246, 0.3) !important;
+  color: var(--metagent-secondary-soft, #C4B5FD) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 14%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent) !important;
   border-radius: 3.5px !important;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4) !important;
 }
@@ -115,9 +633,166 @@
 .metagent-hotkey-conflict-msg {
   font-size: 7px !important;
   font-weight: 600 !important;
-  color: #FDA4AF !important;
-  background: rgba(244, 63, 94, 0.15) !important;
-  border: 1px solid rgba(244, 63, 94, 0.3) !important;
+  color: var(--metagent-danger-text, #FDA4AF) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 15%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 30%, transparent) !important;
   padding: 1px 4px !important;
   border-radius: 3px !important;
+}
+
+/* ── Hotkeys pane ── */
+.metagent-sw-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+#metagent-settings-overlay .metagent-sw-hotkey-row {
+  gap: 10px;
+  padding: 8px 10px !important;
+}
+
+#metagent-settings-overlay .metagent-hotkey-title {
+  flex-wrap: wrap;
+  font-size: 11.5px !important;
+}
+
+#metagent-settings-overlay .metagent-hotkey-desc {
+  font-size: 10px !important;
+  line-height: 1.35 !important;
+}
+
+#metagent-settings-overlay .metagent-hotkey-conflict-msg {
+  font-size: 9.5px !important;
+}
+
+#metagent-settings-overlay .metagent-hotkey-btn {
+  gap: 3px !important;
+  min-width: 104px !important;
+  padding: 5px 9px !important;
+  font-size: 10.5px !important;
+}
+
+.metagent-sw-kbd-plus {
+  font-size: 9px;
+  color: var(--metagent-sw-muted);
+}
+
+/* ── Footer ── */
+#metagent-settings-overlay .metagent-sw-footer {
+  gap: 12px;
+  min-height: 48px;
+  padding: 9px 18px !important;
+}
+
+.metagent-sw-message {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 11px;
+  color: var(--metagent-sw-muted);
+}
+
+.metagent-sw-message-ok {
+  color: var(--metagent-sw-ok);
+}
+
+.metagent-sw-message-error {
+  color: var(--metagent-sw-error);
+}
+
+.metagent-sw-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#metagent-settings-overlay .metagent-btn-fapply,
+#metagent-settings-overlay .metagent-btn-freset {
+  height: 30px !important;
+  font-size: 11px !important;
+}
+
+/* ── Medium widths: hotkey groups stack ── */
+@media (max-width: 900px) {
+  .metagent-sw-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Narrow (phones, small windows): tabs on top, one column ── */
+@media (max-width: 680px) {
+  #metagent-settings-overlay {
+    padding: 8px !important;
+  }
+
+  #metagent-settings-overlay .metagent-settings-card {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    height: calc(100vh - 16px) !important;
+    max-height: calc(100vh - 16px) !important;
+  }
+
+  .metagent-sw-layout {
+    flex-direction: column;
+  }
+
+  .metagent-sw-nav {
+    flex: none;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 8px;
+    border-right: none;
+    border-bottom: 1px solid var(--metagent-sw-line);
+  }
+
+  .metagent-sw-tab {
+    flex: none;
+    width: auto;
+    padding: 6px 10px !important;
+  }
+
+  .metagent-sw-tab-sub {
+    display: none;
+  }
+
+  .metagent-sw-pane {
+    padding: 12px;
+  }
+
+  .metagent-sw-split,
+  .metagent-sw-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #metagent-settings-overlay .metagent-sw-footer {
+    flex-wrap: wrap;
+    padding: 8px 12px !important;
+  }
+
+  .metagent-sw-message {
+    flex-basis: 100%;
+  }
+
+  .metagent-sw-actions {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #metagent-settings-overlay,
+  #metagent-settings-overlay * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ── Preset emphasis (see the matching block in cards.css) ── */
+.metagent-sw-tab.active:not(:focus-visible) {
+  outline: var(--metagent-ring, none) !important;
+  outline-offset: -1px !important;
 }

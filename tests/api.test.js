@@ -33,11 +33,25 @@ test("extractAddressesFromURL finds the mint on supported sites", () => {
     `https://axiom.trade/t/${MINT}`,
     `https://pump.fun/coin/${MINT}`,
     `https://jup.ag/swap?inputMint=${MINT}`,
+    `https://fomo.family/tokens/solana/${MINT}?r=BundleUponYou`,
+    `https://titan.exchange/pro?type=1&${MINT}`,
   ];
   for (const url of cases) {
     const Mx = loadMetAgent(CORE, { url });
     assert.deepEqual([...Mx.extractAddressesFromURL()], [MINT], url);
   }
+});
+
+test("extractAddressesFromURL reads Titan pair keys (input-output)", () => {
+  const SOL = "So11111111111111111111111111111111111111112";
+  const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  for (const key of [`${MINT}-${SOL}`, `${SOL}-${MINT}`, `${USDC}-${MINT}`, `${MINT}-${USDC}`]) {
+    const Mx = loadMetAgent(CORE, { url: `https://titan.exchange/pro?type=1&${key}` });
+    assert.equal(Mx.extractAddressesFromURL()[0], MINT, key);
+  }
+  // Default Titan page USDC-SOL: SOL is ignored, so USDC is what gets scanned
+  const Mx = loadMetAgent(CORE, { url: `https://titan.exchange/pro?type=1&${USDC}-${SOL}` });
+  assert.deepEqual([...Mx.extractAddressesFromURL()], [USDC]);
 });
 
 test("extractAddressesFromURL accepts lowercased DexScreener pair addresses", () => {
@@ -67,6 +81,8 @@ test("detectAddressKindFromURL classifies mint, pair, and ambiguous URLs accurat
     `https://pump.fun/coin/${MINT}`,
     `https://solscan.io/token/${MINT}`,
     `https://jup.ag/swap?inputMint=${MINT}`,
+    `https://fomo.family/tokens/solana/${MINT}?r=BundleUponYou`,
+    `https://titan.exchange/pro?type=1&${MINT}`,
   ]) {
     const Mx = loadMetAgent(CORE, { url });
     assert.equal(Mx.detectAddressKindFromURL(MINT), "mint", url);

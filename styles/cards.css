@@ -18,7 +18,7 @@
   gap: 5px !important;
   padding: 4.5px 7px !important;
   margin: 0 0 4px 0 !important;
-  background: rgba(139, 92, 246, 0.05) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 5%, transparent) !important;
   border: 1px solid rgba(255, 255, 255, 0.07) !important;
   border-radius: 6px !important;
   box-sizing: border-box !important;
@@ -28,7 +28,7 @@
 #metagent-widget .metagent-token-addr {
   font-size: 8px !important;
   font-family: "SF Mono", "Fira Code", monospace !important;
-  color: #B4B1C7 !important;
+  color: hsl(var(--metagent-bg-h, 248.2) 16.4% 73.7%) !important;
   display: inline-flex !important;
   flex-wrap: nowrap !important;
   align-items: center !important;
@@ -58,7 +58,7 @@
   overflow: hidden !important;
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
-  color: #F1EFF8 !important;
+  color: hsl(var(--metagent-bg-h, 253.3) 39.1% 95.5%) !important;
   font-weight: 700 !important;
 }
 
@@ -67,7 +67,7 @@
 }
 
 #metagent-widget .metagent-token-addr:hover {
-  color: #FFA066 !important;
+  color: var(--metagent-tertiary-soft, #FFA066) !important;
 }
 
 #metagent-widget .metagent-token-bar-right {
@@ -84,7 +84,7 @@
   gap: 2px !important;
   font-size: 7px !important;
   line-height: 1.2 !important;
-  color: #8E8BA4 !important;
+  color: hsl(var(--metagent-bg-h, 247.2) 12.1% 59.4%) !important;
   background: rgba(255, 255, 255, 0.04) !important;
   padding: 1.5px 4px !important;
   border-radius: 3px !important;
@@ -93,7 +93,7 @@
 }
 
 #metagent-widget .metagent-market-ref strong {
-  color: #DFDCED !important;
+  color: hsl(var(--metagent-bg-h, 250.6) 32.1% 89.6%) !important;
 }
 
 #metagent-widget .metagent-pool-count {
@@ -122,7 +122,7 @@
   padding: 6px !important;
   margin: 0 !important;
   scrollbar-width: thin;
-  scrollbar-color: rgba(139, 92, 246, 0.3) transparent;
+  scrollbar-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent) transparent;
   box-sizing: border-box !important;
   display: flex !important;
   flex-direction: column !important;
@@ -133,7 +133,7 @@
 }
 
 #metagent-widget .metagent-content::-webkit-scrollbar-thumb {
-  background: rgba(139, 92, 246, 0.3);
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent);
   border-radius: 4px;
 }
 
@@ -145,8 +145,8 @@
   margin: 0 0 4px 0 !important;
   padding: 5px 6px 6px 6px !important;
   border-radius: 7px !important;
-  background: rgba(18, 13, 36, 0.72) !important;
-  border: 1px solid rgba(139, 92, 246, 0.18) !important;
+  background: hsl(var(--metagent-bg-h, 253) 46.9% 9.6% / 0.72) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent) !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3) !important;
   transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
   box-sizing: border-box !important;
@@ -159,26 +159,20 @@
 
 #metagent-widget .metagent-pool-card:hover {
   z-index: 4 !important;
-  background: rgba(24, 17, 48, 0.88) !important;
-  border-color: rgba(139, 92, 246, 0.38) !important;
+  background: hsl(var(--metagent-bg-h, 253.5) 47.7% 12.7% / 0.88) !important;
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 38%, transparent) !important;
   box-shadow:
     0 5px 18px rgba(0, 0, 0, 0.5),
-    0 0 16px rgba(139, 92, 246, 0.12) !important;
+    0 0 16px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent) !important;
 }
 
+/* Top pool: same surface as every card, only the outline marks it */
 #metagent-widget .metagent-pool-top {
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.12) 0%, rgba(255, 90, 31, 0.07) 100%), #140E2A !important;
-  border-color: rgba(255, 90, 31, 0.45) !important;
-  box-shadow:
-    0 3px 14px rgba(0, 0, 0, 0.4),
-    0 0 20px rgba(255, 90, 31, 0.12) !important;
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 45%, transparent) !important;
 }
 
 #metagent-widget .metagent-pool-top:hover {
-  border-color: rgba(255, 90, 31, 0.6) !important;
-  box-shadow:
-    0 5px 20px rgba(0, 0, 0, 0.5),
-    0 0 24px rgba(255, 90, 31, 0.18) !important;
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 60%, transparent) !important;
 }
 
 /* ── Card Header (Title, Type, Top Badge, Quick Trade) ─── */
@@ -232,15 +226,15 @@
 }
 
 #metagent-widget .metagent-badge-dlmm {
-  color: #C4B5FD !important;
-  background: rgba(139, 92, 246, 0.18) !important;
-  border: 1px solid rgba(139, 92, 246, 0.32) !important;
+  color: var(--metagent-dlmm-text, var(--metagent-secondary-soft, #C4B5FD)) !important;
+  background: color-mix(in srgb, var(--metagent-dlmm, var(--metagent-secondary, #8B5CF6)) 18%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-dlmm, var(--metagent-secondary, #8B5CF6)) 32%, transparent) !important;
 }
 
 #metagent-widget .metagent-badge-damm-v2 {
-  color: #7DD3FC !important;
-  background: rgba(56, 189, 248, 0.16) !important;
-  border: 1px solid rgba(56, 189, 248, 0.28) !important;
+  color: var(--metagent-damm-text, #7DD3FC) !important;
+  background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 16%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-damm, #38BDF8) 28%, transparent) !important;
 }
 
 #metagent-widget .metagent-top-badge {
@@ -248,9 +242,9 @@
   font-weight: 800 !important;
   letter-spacing: 0.35px !important;
   text-transform: uppercase !important;
-  color: #FFA066 !important;
-  background: rgba(255, 90, 31, 0.16) !important;
-  border: 1px solid rgba(255, 90, 31, 0.35) !important;
+  color: var(--metagent-top-text, #FFA066) !important;
+  background: color-mix(in srgb, var(--metagent-top, #FF5A1F) 16%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-top, #FF5A1F) 35%, transparent) !important;
   padding: 1px 3.5px !important;
   border-radius: 2.5px !important;
   line-height: 1 !important;
@@ -281,8 +275,8 @@
   font-size: 9px !important;
   font-weight: 700 !important;
   letter-spacing: 0.3px !important;
-  color: #FFFFFF !important;
-  background: linear-gradient(135deg, #FF5A1F 0%, #D946EF 100%) !important;
+  color: var(--metagent-on-tertiary, #FFFFFF) !important;
+  background: linear-gradient(135deg, var(--metagent-tertiary, #FF5A1F) 0%, var(--metagent-accent, #D946EF) 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.22) !important;
   border-radius: 7px !important;
   text-decoration: none !important;
@@ -291,7 +285,7 @@
   line-height: normal !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    0 2px 6px rgba(255, 90, 31, 0.28) !important;
+    0 2px 6px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 28%, transparent) !important;
   flex-shrink: 0 !important;
   box-sizing: border-box !important;
   outline: none !important;
@@ -311,10 +305,10 @@
   border-color: rgba(255, 255, 255, 0.45) !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 0 12px rgba(255, 90, 31, 0.45),
+    0 0 12px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 45%, transparent),
     0 3px 8px rgba(0, 0, 0, 0.4) !important;
   transform: translateY(-1px) !important;
-  color: #FFFFFF !important;
+  color: var(--metagent-on-tertiary, #FFFFFF) !important;
 }
 
 #metagent-widget .metagent-quick-trade:hover svg {
@@ -327,14 +321,14 @@
   transform: translateY(0) scale(0.96) !important;
   box-shadow:
     inset 0 1px 2px rgba(0, 0, 0, 0.25),
-    0 1px 3px rgba(255, 90, 31, 0.25) !important;
+    0 1px 3px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 25%, transparent) !important;
 }
 
 #metagent-widget .metagent-quick-trade:focus-visible {
   border-color: #FFFFFF !important;
   box-shadow:
-    0 0 0 2px #0E0A1E,
-    0 0 0 4px #FFA066 !important;
+    0 0 0 2px hsl(var(--metagent-bg-h, 252) 50% 7.8%),
+    0 0 0 4px var(--metagent-tertiary-soft, #FFA066) !important;
 }
 
 /* ── Price Dislocation Warning Banner ────────────────────────────── */
@@ -353,16 +347,16 @@
 
 /* Level 2 (critical, > PRICE_GAP_CRITICAL_PCT): soft rose tint, same shape as the warning level */
 #metagent-widget .metagent-warning-severe {
-  background: rgba(244, 63, 94, 0.09) !important;
-  border: 1px solid rgba(244, 63, 94, 0.28) !important;
-  color: #FDA4AF !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 9%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 28%, transparent) !important;
+  color: var(--metagent-danger-text, #FDA4AF) !important;
 }
 
 /* Level 1 (warning, > PRICE_GAP_WARN_PCT): soft amber */
 #metagent-widget .metagent-warning-mild {
-  background: rgba(245, 158, 11, 0.1) !important;
-  border: 1px solid rgba(245, 158, 11, 0.28) !important;
-  color: #FCD34D !important;
+  background: color-mix(in srgb, var(--metagent-warn, #F59E0B) 10%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-warn, #F59E0B) 28%, transparent) !important;
+  color: var(--metagent-warn-text, #FCD34D) !important;
 }
 
 #metagent-widget .metagent-warning-level {
@@ -375,11 +369,11 @@
 }
 
 #metagent-widget .metagent-warning-mild .metagent-warning-level {
-  background: rgba(245, 158, 11, 0.22) !important;
+  background: color-mix(in srgb, var(--metagent-warn, #F59E0B) 22%, transparent) !important;
 }
 
 #metagent-widget .metagent-warning-severe .metagent-warning-level {
-  background: rgba(244, 63, 94, 0.2) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 20%, transparent) !important;
 }
 
 /* ── Bento Metric Tiles: 4x2 Grid (Compact, Proportional Spacing) ── */
@@ -409,65 +403,65 @@
 }
 
 #metagent-widget .metagent-tile:hover {
-  border-color: rgba(139, 92, 246, 0.32) !important;
-  background: rgba(139, 92, 246, 0.05) !important;
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 32%, transparent) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 5%, transparent) !important;
 }
 
 #metagent-widget .metagent-tile-yield {
-  background: rgba(255, 90, 31, 0.035) !important;
-  border-color: rgba(255, 90, 31, 0.18) !important;
+  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 3.5%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 18%, transparent) !important;
 }
 
 #metagent-widget .metagent-tile-yield:hover {
-  border-color: rgba(255, 90, 31, 0.4) !important;
-  background: rgba(255, 90, 31, 0.08) !important;
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 40%, transparent) !important;
+  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 8%, transparent) !important;
 }
 
 #metagent-widget .metagent-tile-binstep {
-  background: rgba(139, 92, 246, 0.035) !important;
-  border-color: rgba(139, 92, 246, 0.18) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 3.5%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent) !important;
 }
 
 #metagent-widget .metagent-tile-binstep:hover {
-  border-color: rgba(139, 92, 246, 0.4) !important;
-  background: rgba(139, 92, 246, 0.08) !important;
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 8%, transparent) !important;
 }
 
 #metagent-widget .metagent-tile-warning-severe {
-  background: linear-gradient(145deg, rgba(244, 63, 94, 0.28) 0%, rgba(225, 29, 72, 0.14) 100%) !important;
-  border-color: rgba(251, 113, 133, 0.85) !important;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--metagent-danger, #F43F5E) 28%, transparent) 0%, color-mix(in srgb, var(--metagent-danger-deep, #E11D48) 14%, transparent) 100%) !important;
+  border-color: color-mix(in srgb, var(--metagent-danger-text, #FB7185) 85%, transparent) !important;
   box-shadow:
-    0 0 10px rgba(244, 63, 94, 0.28),
+    0 0 10px color-mix(in srgb, var(--metagent-danger, #F43F5E) 28%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
 }
 
 #metagent-widget .metagent-tile-warning-severe:hover {
-  background: linear-gradient(145deg, rgba(244, 63, 94, 0.36) 0%, rgba(225, 29, 72, 0.2) 100%) !important;
-  border-color: #FDA4AF !important;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--metagent-danger, #F43F5E) 36%, transparent) 0%, color-mix(in srgb, var(--metagent-danger-deep, #E11D48) 20%, transparent) 100%) !important;
+  border-color: var(--metagent-danger-text, #FDA4AF) !important;
   box-shadow:
-    0 0 12px rgba(244, 63, 94, 0.4),
+    0 0 12px color-mix(in srgb, var(--metagent-danger, #F43F5E) 40%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 
 #metagent-widget .metagent-tile-warning-severe .metagent-tile-lbl {
-  color: #FDA4AF !important;
+  color: var(--metagent-danger-text, #FDA4AF) !important;
 }
 
 #metagent-widget .metagent-tile-warning-mild {
-  background: linear-gradient(145deg, rgba(245, 158, 11, 0.22) 0%, rgba(217, 119, 6, 0.1) 100%) !important;
-  border-color: rgba(251, 191, 36, 0.72) !important;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--metagent-warn, #F59E0B) 22%, transparent) 0%, color-mix(in srgb, var(--metagent-warn-deep, #D97706) 10%, transparent) 100%) !important;
+  border-color: color-mix(in srgb, var(--metagent-warn-text, #FBBF24) 72%, transparent) !important;
   box-shadow:
-    0 0 8px rgba(245, 158, 11, 0.22),
+    0 0 8px color-mix(in srgb, var(--metagent-warn, #F59E0B) 22%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 #metagent-widget .metagent-tile-warning-mild:hover {
-  background: linear-gradient(145deg, rgba(245, 158, 11, 0.3) 0%, rgba(217, 119, 6, 0.16) 100%) !important;
-  border-color: #FCD34D !important;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--metagent-warn, #F59E0B) 30%, transparent) 0%, color-mix(in srgb, var(--metagent-warn-deep, #D97706) 16%, transparent) 100%) !important;
+  border-color: var(--metagent-warn-text, #FCD34D) !important;
 }
 
 #metagent-widget .metagent-tile-warning-mild .metagent-tile-lbl {
-  color: #FDE68A !important;
+  color: var(--metagent-warn-text, #FDE68A) !important;
 }
 
 #metagent-widget .metagent-tile-lbl-row {
@@ -484,7 +478,7 @@
 #metagent-widget .metagent-tile-lbl {
   font-size: 6px !important;
   font-weight: 700 !important;
-  color: #8E8BA4 !important;
+  color: hsl(var(--metagent-bg-h, 247.2) 12.1% 59.4%) !important;
   letter-spacing: 0.2px !important;
   text-transform: uppercase !important;
   white-space: nowrap !important;
@@ -506,36 +500,41 @@
 }
 
 #metagent-widget .metagent-yield-color {
-  color: #FFA066 !important;
+  color: var(--metagent-tertiary-soft, #FFA066) !important;
   font-weight: 800 !important;
 }
 
 #metagent-widget .metagent-fees-color {
-  color: #34D399 !important;
+  color: var(--metagent-ok-text, #34D399) !important;
   font-weight: 800 !important;
 }
 
 #metagent-widget .metagent-bin-color {
-  color: #C4B5FD !important;
+  color: var(--metagent-secondary-soft, #C4B5FD) !important;
   font-weight: 800 !important;
 }
 
 #metagent-widget .metagent-green {
-  color: #10B981 !important;
+  color: var(--metagent-ok, #10B981) !important;
+}
+
+/* 24h change (up): same green as the 24h fees value */
+#metagent-widget .metagent-change-up {
+  color: var(--metagent-ok-text, #34D399) !important;
 }
 
 #metagent-widget .metagent-red {
-  color: #F43F5E !important;
+  color: var(--metagent-danger, #F43F5E) !important;
 }
 
 #metagent-widget .metagent-gap-severe-text {
-  color: #FFE4E6 !important;
+  color: var(--metagent-danger-text, #FFE4E6) !important;
   font-weight: 800 !important;
-  text-shadow: 0 0 8px rgba(244, 63, 94, 0.45) !important;
+  text-shadow: 0 0 8px color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
 }
 
 #metagent-widget .metagent-gap-mild-text {
-  color: #FDE047 !important;
+  color: var(--metagent-warn-text, #FDE047) !important;
   font-weight: 800 !important;
 }
 
@@ -588,8 +587,8 @@
   gap: 7px !important;
   padding: 9px 11px !important;
   border-radius: 7px !important;
-  background: rgba(18, 13, 36, 0.72) !important;
-  border: 1px solid rgba(139, 92, 246, 0.2) !important;
+  background: hsl(var(--metagent-bg-h, 253) 46.9% 9.6% / 0.72) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 20%, transparent) !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28) !important;
   text-align: center !important;
   box-sizing: border-box !important;
@@ -633,8 +632,8 @@
   flex-shrink: 0 !important;
   margin: auto -6px -6px !important; /* auto: sits at the bottom even when the list is short */
   padding: 6px !important;
-  background: #0B0719 !important;
-  box-shadow: 0 -8px 10px -2px rgba(11, 7, 25, 0.95) !important;
+  background: hsl(var(--metagent-bg-h, 253.3) 56.3% 6.3%) !important;
+  box-shadow: 0 -8px 10px -2px hsl(var(--metagent-bg-h, 253.3) 56.3% 6.3% / 0.95) !important;
 }
 
 #metagent-widget .metagent-missing-pool-bar .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn {
@@ -668,7 +667,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
   background: rgba(255, 255, 255, 0.04) !important;
   box-shadow: none !important;
-  color: #CFCBE0 !important;
+  color: hsl(var(--metagent-bg-h, 251.4) 25.3% 83.7%) !important;
   font-size: 10px !important;
   font-weight: 600 !important;
   line-height: 1 !important;
@@ -716,23 +715,23 @@
 
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill.active {
   z-index: 2 !important;
-  background: rgba(139, 92, 246, 0.18) !important;
-  border-color: rgba(139, 92, 246, 0.6) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 60%, transparent) !important;
   box-shadow: none !important;
   color: #FFFFFF !important;
 }
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn.is-scheduled {
-  background: rgba(16, 185, 129, 0.12) !important;
-  border-color: rgba(16, 185, 129, 0.4) !important;
-  color: #34D399 !important;
+  background: color-mix(in srgb, var(--metagent-ok, #10B981) 12%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-ok, #10B981) 40%, transparent) !important;
+  color: var(--metagent-ok-text, #34D399) !important;
 }
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn.is-scheduled:hover {
   z-index: 1 !important;
-  background: rgba(244, 63, 94, 0.14) !important;
-  border-color: rgba(244, 63, 94, 0.45) !important;
-  color: #FDA4AF !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
+  color: var(--metagent-danger-text, #FDA4AF) !important;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill::before,
@@ -742,17 +741,17 @@
   height: 5px !important;
   border-radius: 50% !important;
   flex-shrink: 0 !important;
-  background: linear-gradient(90deg, #38BDF8 50%, #FB923C 50%) !important;
+  background: linear-gradient(90deg, var(--metagent-dlmm, #8B5CF6) 50%, var(--metagent-damm, #38BDF8) 50%) !important;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="dlmm"]::before,
 #metagent-widget .metagent-create-pool-btn[data-type="dlmm"]::before {
-  background: #38BDF8 !important;
+  background: var(--metagent-dlmm, #8B5CF6) !important;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="damm"]::before,
 #metagent-widget .metagent-create-pool-btn[data-type="damm"]::before {
-  background: #FB923C !important;
+  background: var(--metagent-damm, #38BDF8) !important;
 }
 
 #metagent-widget .metagent-create-pool-links {
@@ -768,7 +767,7 @@
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-btn:focus-visible,
 #metagent-widget .metagent-create-pool-btn:focus-visible {
   z-index: 3 !important;
-  outline: 2px solid #A78BFA !important;
+  outline: 2px solid var(--metagent-secondary-light, #A78BFA) !important;
   outline-offset: 1px !important;
 }
 
@@ -785,7 +784,7 @@
 
 #metagent-widget .metagent-empty-sub {
   font-size: 9.5px !important;
-  color: #8E8BA4 !important;
+  color: hsl(var(--metagent-bg-h, 247.2) 12.1% 59.4%) !important;
   font-family: "SF Mono", "Fira Code", monospace !important;
   margin-bottom: 6px !important;
 }
@@ -795,10 +794,10 @@
   align-items: center !important;
   justify-content: center !important;
   padding: 5px 12px !important;
-  background: rgba(139, 92, 246, 0.15) !important;
-  border: 1px solid rgba(139, 92, 246, 0.35) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 15%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent) !important;
   border-radius: 6px !important;
-  color: #FFA066 !important;
+  color: var(--metagent-tertiary-soft, #FFA066) !important;
   font-size: 10px !important;
   font-weight: 600 !important;
   text-decoration: none !important;
@@ -807,8 +806,8 @@
 }
 
 #metagent-widget .metagent-action-btn:hover {
-  background: rgba(139, 92, 246, 0.25) !important;
-  border-color: rgba(255, 90, 31, 0.5) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 50%, transparent) !important;
   color: #FFFFFF !important;
 }
 
@@ -819,8 +818,8 @@
   gap: 7px !important;
   width: 100% !important;
   padding: 8px 10px !important;
-  background: rgba(139, 92, 246, 0.07) !important;
-  border: 1px solid rgba(139, 92, 246, 0.22) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 7%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent) !important;
   border-radius: 8px !important;
   box-sizing: border-box !important;
 }
@@ -856,29 +855,29 @@
 }
 
 #metagent-widget .metagent-type-pill[data-type="dlmm"]:hover:not(.active) {
-  color: #38BDF8 !important;
+  color: var(--metagent-dlmm-text, #C4B5FD) !important;
 }
 
 #metagent-widget .metagent-type-pill[data-type="damm"]:hover:not(.active) {
-  color: #FB923C !important;
+  color: var(--metagent-damm-text, #7DD3FC) !important;
 }
 
 #metagent-widget .metagent-type-pill.active {
-  background: #8B5CF6 !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 1px 5px rgba(139, 92, 246, 0.45) !important;
+  background: var(--metagent-secondary, #8B5CF6) !important;
+  color: var(--metagent-on-secondary, #FFFFFF) !important;
+  box-shadow: 0 1px 5px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 45%, transparent) !important;
 }
 
 #metagent-widget .metagent-type-pill.active[data-type="dlmm"] {
-  background: #0284C7 !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 1px 5px rgba(56, 189, 248, 0.45) !important;
+  background: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 30%, transparent) !important;
+  color: var(--metagent-dlmm-text, #C4B5FD) !important;
+  box-shadow: inset 0 0 0 1px var(--metagent-dlmm, #8B5CF6), 0 1px 5px color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 45%, transparent) !important;
 }
 
 #metagent-widget .metagent-type-pill.active[data-type="damm"] {
-  background: #EA580C !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 1px 5px rgba(251, 146, 60, 0.45) !important;
+  background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 30%, transparent) !important;
+  color: var(--metagent-damm-text, #7DD3FC) !important;
+  box-shadow: inset 0 0 0 1px var(--metagent-damm, #38BDF8), 0 1px 5px color-mix(in srgb, var(--metagent-damm, #38BDF8) 45%, transparent) !important;
 }
 
 #metagent-widget .metagent-notify-btn {
@@ -887,15 +886,15 @@
 }
 
 #metagent-widget .metagent-notify-btn.is-scheduled {
-  background: rgba(16, 185, 129, 0.14) !important;
-  border-color: rgba(16, 185, 129, 0.42) !important;
-  color: #34D399 !important;
+  background: color-mix(in srgb, var(--metagent-ok, #10B981) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-ok, #10B981) 42%, transparent) !important;
+  color: var(--metagent-ok-text, #34D399) !important;
 }
 
 #metagent-widget .metagent-notify-btn.is-scheduled:hover {
-  background: rgba(244, 63, 94, 0.16) !important;
-  border-color: rgba(244, 63, 94, 0.45) !important;
-  color: #FDA4AF !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 16%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
+  color: var(--metagent-danger-text, #FDA4AF) !important;
 }
 
 /* ── Anti-Rug Safety Pill, Breakdown Drawer & Protective Gate ─── */
@@ -924,9 +923,9 @@
 }
 
 #metagent-widget .metagent-rug-safe {
-  color: #34D399 !important;
-  background: rgba(16, 185, 129, 0.12) !important;
-  border: 1px solid rgba(16, 185, 129, 0.32) !important;
+  color: var(--metagent-ok-text, #34D399) !important;
+  background: color-mix(in srgb, var(--metagent-ok, #10B981) 12%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-ok, #10B981) 32%, transparent) !important;
 }
 
 #metagent-widget .metagent-rug-pending {
@@ -937,16 +936,16 @@
 }
 
 #metagent-widget .metagent-rug-caution {
-  color: #FCD34D !important;
-  background: rgba(245, 158, 11, 0.14) !important;
-  border: 1px solid rgba(245, 158, 11, 0.36) !important;
+  color: var(--metagent-warn-text, #FCD34D) !important;
+  background: color-mix(in srgb, var(--metagent-warn, #F59E0B) 14%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-warn, #F59E0B) 36%, transparent) !important;
 }
 
 #metagent-widget .metagent-rug-danger {
-  color: #FDA4AF !important;
-  background: rgba(244, 63, 94, 0.18) !important;
-  border: 1px solid rgba(244, 63, 94, 0.5) !important;
-  box-shadow: 0 0 8px rgba(244, 63, 94, 0.22) !important;
+  color: var(--metagent-danger-text, #FDA4AF) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 18%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 50%, transparent) !important;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-danger, #F43F5E) 22%, transparent) !important;
 }
 
 #metagent-widget .metagent-rug-open {
@@ -957,8 +956,8 @@
   margin: 0 0 4px 0 !important;
   padding: 5px 6px !important;
   border-radius: 6px !important;
-  background: rgba(14, 10, 30, 0.92) !important;
-  border: 1px solid rgba(139, 92, 246, 0.24) !important;
+  background: hsl(var(--metagent-bg-h, 252) 50% 7.8% / 0.92) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 24%, transparent) !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 4px !important;
@@ -994,12 +993,12 @@
 }
 
 #metagent-widget .metagent-rug-note-danger {
-  color: #FDA4AF !important;
+  color: var(--metagent-danger-text, #FDA4AF) !important;
   font-weight: 600 !important;
 }
 
 #metagent-widget .metagent-rug-note-caution {
-  color: #FCD34D !important;
+  color: var(--metagent-warn-text, #FCD34D) !important;
 }
 
 #metagent-widget .metagent-rug-note-info {
@@ -1014,11 +1013,11 @@
   margin: 0 0 2px 0 !important;
   padding: 11px 10px !important;
   border-radius: 8px !important;
-  background: linear-gradient(155deg, rgba(244, 63, 94, 0.13) 0%, rgba(18, 13, 36, 0.95) 100%) !important;
-  border: 1px solid rgba(244, 63, 94, 0.45) !important;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--metagent-danger, #F43F5E) 13%, transparent) 0%, hsl(var(--metagent-bg-h, 253) 46.9% 9.6% / 0.95) 100%) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
   box-shadow:
     0 4px 16px rgba(0, 0, 0, 0.42),
-    0 0 18px rgba(244, 63, 94, 0.1) !important;
+    0 0 18px color-mix(in srgb, var(--metagent-danger, #F43F5E) 10%, transparent) !important;
   box-sizing: border-box !important;
   flex-shrink: 0 !important;
 }
@@ -1036,8 +1035,8 @@
   width: 28px !important;
   height: 28px !important;
   border-radius: 7px !important;
-  background: rgba(244, 63, 94, 0.14) !important;
-  border: 1px solid rgba(244, 63, 94, 0.3) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 14%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 30%, transparent) !important;
   flex-shrink: 0 !important;
 }
 
@@ -1052,7 +1051,7 @@
   margin: 0 !important;
   font-size: 11px !important;
   font-weight: 800 !important;
-  color: #FFE4E6 !important;
+  color: var(--metagent-danger-text, #FFE4E6) !important;
   letter-spacing: 0.15px !important;
   line-height: 1.2 !important;
 }
@@ -1060,7 +1059,7 @@
 #metagent-widget .metagent-rug-gate-sub {
   margin: 0 !important;
   font-size: 8px !important;
-  color: #FDA4AF !important;
+  color: var(--metagent-danger-text, #FDA4AF) !important;
   opacity: 0.9 !important;
   line-height: 1.2 !important;
 }
@@ -1071,7 +1070,7 @@
   padding: 6px 8px !important;
   border-radius: 6px !important;
   background: rgba(0, 0, 0, 0.32) !important;
-  border: 1px solid rgba(244, 63, 94, 0.2) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 20%, transparent) !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 4px !important;
@@ -1094,29 +1093,29 @@
 }
 
 #metagent-widget .metagent-rug-gate-hard {
-  color: #FECDD3 !important;
+  color: var(--metagent-danger-text, #FECDD3) !important;
   font-weight: 600 !important;
 }
 
 #metagent-widget .metagent-rug-gate-hard::before {
-  color: #F43F5E !important;
+  color: var(--metagent-danger, #F43F5E) !important;
 }
 
 #metagent-widget .metagent-rug-gate-caution {
-  color: #FDE68A !important;
+  color: var(--metagent-warn-text, #FDE68A) !important;
 }
 
 #metagent-widget .metagent-rug-gate-caution::before {
-  color: #F59E0B !important;
+  color: var(--metagent-warn, #F59E0B) !important;
 }
 
 #metagent-widget .metagent-rug-bypass-btn {
   width: 100% !important;
   padding: 5.5px 10px !important;
   border-radius: 6px !important;
-  background: rgba(244, 63, 94, 0.16) !important;
-  border: 1px solid rgba(244, 63, 94, 0.42) !important;
-  color: #FFE4E6 !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 16%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 42%, transparent) !important;
+  color: var(--metagent-danger-text, #FFE4E6) !important;
   font-size: 9px !important;
   font-weight: 700 !important;
   letter-spacing: 0.2px !important;
@@ -1126,8 +1125,8 @@
 }
 
 #metagent-widget .metagent-rug-bypass-btn:hover {
-  background: rgba(244, 63, 94, 0.28) !important;
-  border-color: rgba(251, 113, 133, 0.7) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 28%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-danger-text, #FB7185) 70%, transparent) !important;
   color: #FFFFFF !important;
 }
 
@@ -1149,9 +1148,9 @@
   margin-left: auto !important;
   padding: 1px 5px !important;
   border-radius: 3px !important;
-  background: rgba(244, 63, 94, 0.22) !important;
-  border: 1px solid rgba(244, 63, 94, 0.4) !important;
-  color: #FFE4E6 !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 22%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 40%, transparent) !important;
+  color: var(--metagent-danger-text, #FFE4E6) !important;
   font-size: 7px !important;
   font-weight: 700 !important;
   cursor: pointer !important;
@@ -1159,5 +1158,29 @@
 }
 
 #metagent-widget .metagent-rug-relock-btn:hover {
-  background: rgba(244, 63, 94, 0.38) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 38%, transparent) !important;
+}
+
+/* ── Preset emphasis (src/theme.js EMPHASIS; unset on Default, Jungle and Crimson) ──
+   A thin outline in the element's own colour on tinted badges and pills, and a dark
+   rim plus lift on solid buttons. Focused elements keep their focus ring. */
+#metagent-widget .metagent-type-badge:not(:focus-visible),
+#metagent-widget .metagent-top-badge:not(:focus-visible),
+#metagent-widget .metagent-tile-warning-severe:not(:focus-visible),
+#metagent-widget .metagent-tile-warning-mild:not(:focus-visible),
+#metagent-widget .metagent-rug-safe:not(:focus-visible),
+#metagent-widget .metagent-rug-caution:not(:focus-visible),
+#metagent-widget .metagent-rug-danger:not(:focus-visible),
+#metagent-widget .metagent-type-pill.active:not(:focus-visible) {
+  outline: var(--metagent-ring, none) !important;
+  outline-offset: -1px !important;
+}
+
+#metagent-widget .metagent-quick-trade {
+  filter: var(--metagent-lift, none);
+}
+
+#metagent-widget .metagent-quick-trade:not(:focus-visible) {
+  outline: var(--metagent-btn-ring, none) !important;
+  outline-offset: -1px !important;
 }

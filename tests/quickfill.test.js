@@ -1,0 +1,382 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { loadMetAgent } = require("./load");
+
+const M = loadMetAgent(["src/shared/solana.js", "src/quickfill/validate.js"]);
+const { qf } = M;
+
+const WALLET = "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY";
+const POOL = "FuEywnbx7JQSzxMxrMrQoxWkJETJAx5bp446qx3SoXM";
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const WSOL = "So11111111111111111111111111111111111111112";
+const BONK_MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"; // public BONK mint
+
+const clone = (value) => JSON.parse(JSON.stringify(value));
+
+test("parseRoute recognises the four supported pages", () => {
+  assert.equal(qf.parseRoute(`/dlmm/${POOL}`).kind, "dlmmPool");
+  assert.equal(qf.parseRoute(`/dlmm/${POOL}`).pool, POOL);
+  assert.equal(qf.parseRoute(`/dammv2/${POOL}/`).kind, "dammPool");
+  assert.equal(qf.parseRoute("/create/dlmm/standard").kind, "createDlmm");
+  assert.equal(qf.parseRoute("/create/dammv2/standard").kind, "createDamm");
+});
+
+// Pages opened inside Meteora (www.meteora.ag/...?referrer=portfolio), not from a MetAgent link
+test("parseRoute works on pool pages opened without a MetAgent link", () => {
+  const dlmm = "4PtV8FaEH861EEw3oTCBrTijyeSbwrJSZhHqW5jNh6oq";
+  const damm = "EgwPpoNB4ZAnTUDPPLKpiuUUwWoLReFyrh9L22FoAmqg";
+  const dlmmUrl = new URL(`https://www.meteora.ag/dlmm/${dlmm}?referrer=portfolio`);
+  const dammUrl = new URL(`https://www.meteora.ag/dammv2/${damm}?referrer=someone`);
+  assert.deepEqual({ ...qf.parseRoute(dlmmUrl.pathname) }, { kind: "dlmmPool", pool: dlmm });
+  assert.deepEqual({ ...qf.parseRoute(dammUrl.pathname) }, { kind: "dammPool", pool: damm });
+});
+
+test("Quick Fill is injected on every Meteora host", () => {
+  const manifest = require("../manifest.json");
+  const matches = manifest.content_scripts[1].matches;
+  for (const host of ["https://app.meteora.ag/*", "https://www.meteora.ag/*", "https://meteora.ag/*"]) {
+    assert.ok(matches.includes(host), `missing ${host}`);
+  }
+});
+
+test("parseRoute marks other create modes unsupported and ignores other pages", () => {
+  assert.equal(qf.parseRoute("/create/dlmm/launch").kind, "unsupportedCreate");
+  assert.equal(qf.parseRoute("/create/dammv2/quick").kind, "unsupportedCreate");
+  assert.equal(qf.parseRoute("/create"), null);
+  assert.equal(qf.parseRoute("/"), null);
+  assert.equal(qf.parseRoute("/portfolio"), null);
+  assert.equal(qf.parseRoute("/dlmm/not-an-address"), null);
+});
+
+test("amount validators reject negatives, exponents and text", () => {
+  for (const bad of ["-5", "1e5", "abc", "", " ", "0x10", "1,5", "Infinity", "NaN", null]) {
+    assert.ok(qf.checkSolAmount(bad), `SOL amount should reject ${bad}`);
+    assert.ok(qf.checkPercent(bad), `percent should reject ${bad}`);
+  }
+  assert.equal(qf.checkSolAmount("0"), null);
+  assert.equal(qf.checkSolAmount("0.123456789"), null);
+  assert.ok(qf.checkSolAmount("0.1234567891"));
+});
+
+test("percent limits", () => {
+  assert.equal(qf.checkPercent("0"), null);
+  assert.equal(qf.checkPercent("100"), null);
+  assert.ok(qf.checkPercent("100.01"));
+  assert.ok(qf.checkDammPercent("0"));
+  assert.equal(qf.checkDammPercent("0.01"), null);
+});
+
+test("checkWallet blocks private keys and never echoes the value", () => {
+  assert.equal(qf.checkWallet(WALLET), null);
+  assert.equal(qf.checkWallet(""), null);
+  const secret = "5".repeat(88);
+  const message = qf.checkWallet(secret);
+  assert.match(message, /private key/);
+  assert.ok(!message.includes(secret));
+  assert.match(qf.checkWallet("[12,34,56]"), /private key/);
+  assert.ok(qf.checkWallet("not a wallet"));
+});
+
+test("DLMM strategy limits", () => {
+  const good = qf.defaultStrategies("dlmm")[0];
+  assert.deepEqual(clone(qf.validateStrategy("dlmm", good)), {});
+  const bad = (patch) => qf.validateStrategy("dlmm", { ...good, ...patch });
+  assert.ok(bad({ rangeDown: "100" }).rangeDown);
+  assert.ok(bad({ rangeUp: "1000.5" }).rangeUp);
+  assert.ok(bad({ rangeDown: "0", rangeUp: "0" }).rangeUp);
+  assert.deepEqual(clone(bad({ rangeDown: "0", rangeUp: "50" })), {});
+  assert.ok(bad({ shape: "Zigzag" }).shape);
+  assert.ok(bad({ name: "x".repeat(25) }).name);
+  assert.ok(bad({ solAmount: "-1" }).solAmount);
+});
+
+test("every default strategy is valid", () => {
+  for (const kind of ["dlmm", "createDlmm", "createDamm"]) {
+    for (const strategy of qf.defaultStrategies(kind)) {
+      assert.deepEqual(clone(qf.validateStrategy(kind, strategy)), {}, `${kind}: ${strategy.name}`);
+    }
+  }
+});
+
+test("create DLMM only allows bin steps its base fee supports", () => {
+  const base = qf.defaultStrategies("createDlmm")[0];
+  assert.deepEqual(clone(qf.validateStrategy("createDlmm", { ...base, baseFee: "6", binStep: "300" })), {});
+  assert.ok(qf.validateStrategy("createDlmm", { ...base, baseFee: "6", binStep: "100" }).binStep);
+  assert.ok(qf.validateStrategy("createDlmm", { ...base, baseFee: "7", binStep: "100" }).baseFee);
+  assert.equal(qf.DLMM_BASE_FEES.length, 23);
+});
+
+test("reconcileStrategy clears a choice that a parent change made invalid", () => {
+  const dlmm = { ...qf.defaultStrategies("createDlmm")[0], baseFee: "6", binStep: "100" };
+  assert.equal(qf.reconcileStrategy("createDlmm", dlmm).binStep, "");
+  const damm = { ...qf.defaultStrategies("createDamm")[0], feeMode: "Market Cap Scheduler", feeTier: "0.25" };
+  assert.equal(qf.reconcileStrategy("createDamm", damm).feeTier, "");
+  assert.equal(qf.reconcileStrategy("createDamm", { ...damm, feeMode: "Fixed" }).feeTier, "0.25");
+});
+
+test("create DAMM fee tiers depend on the mode", () => {
+  assert.equal(qf.dammFeeTiers("Fixed").length, 6);
+  assert.equal(qf.dammFeeTiers("Time Scheduler").length, 6);
+  assert.deepEqual(Array.from(qf.dammFeeTiers("Market Cap Scheduler")), ["1", "2", "4", "6"]);
+  const base = qf.defaultStrategies("createDamm")[0];
+  assert.ok(qf.validateStrategy("createDamm", { ...base, feeMode: "Market Cap Scheduler", feeTier: "0.3" }).feeTier);
+  assert.ok(qf.validateStrategy("createDamm", { ...base, compoundPct: "35" }).compoundPct);
+});
+
+test("create DAMM follows Meteora's rule: compounding on Time Scheduler needs a 99% initial fee", () => {
+  const base = { ...qf.defaultStrategies("createDamm")[0], collection: "Quote + Compounding", feeMode: "Time Scheduler", feeTier: "2" };
+  assert.ok(qf.validateStrategy("createDamm", { ...base, initialFee: "50" }).initialFee);
+  assert.deepEqual(clone(qf.validateStrategy("createDamm", { ...base, initialFee: "99" })), {});
+  assert.deepEqual(Array.from(qf.dammInitialFees(base)), ["99"]);
+  assert.equal(qf.reconcileStrategy("createDamm", { ...base, initialFee: "50" }).initialFee, "99");
+
+  // The rule only applies to that exact pair
+  assert.deepEqual(clone(qf.validateStrategy("createDamm", { ...base, initialFee: "50", collection: "Quote" })), {});
+  assert.deepEqual(clone(qf.validateStrategy("createDamm", { ...base, initialFee: "50", feeMode: "Fixed" })), {});
+  assert.equal(qf.dammInitialFees({ ...base, collection: "Quote" }).length, 2);
+});
+
+test("checkHotkey requires a modifier and rejects clashes", () => {
+  const hk = (patch) => ({ code: "Digit1", alt: true, ctrl: false, shift: false, ...patch });
+  assert.equal(qf.checkHotkey(hk()), null);
+  assert.ok(qf.checkHotkey(hk({ alt: false })));
+  assert.ok(qf.checkHotkey(hk({ alt: false, shift: true })));
+  assert.ok(qf.checkHotkey(hk({ code: "KeyT" })));
+  assert.ok(qf.checkHotkey(hk({ code: "KeyE", alt: false, ctrl: true })));
+  assert.ok(qf.checkHotkey(hk(), [hk()]));
+  assert.equal(qf.checkHotkey(hk({ shift: true }), [hk()]), null);
+  assert.ok(qf.checkHotkey(null));
+});
+
+test("sanitizeSettings falls back per field and drops unknown keys", () => {
+  const stored = qf.defaultSettings();
+  stored.dlmm[1].solAmount = "-5";
+  stored.dlmm[2].name = "Kept";
+  stored.dlmm[2].evil = "<script>";
+  stored.wallet = "5".repeat(88);
+  stored.dammPercent = "abc";
+  const clean = qf.sanitizeSettings(stored);
+  assert.equal(clean.dlmm[1].solAmount, "0.1");
+  assert.equal(clean.dlmm[2].name, "Kept");
+  assert.equal(clean.dlmm[2].evil, undefined);
+  assert.equal(clean.wallet, "");
+  assert.equal(clean.dammPercent, "100");
+});
+
+test("sanitizeSettings handles missing or broken data", () => {
+  for (const input of [null, undefined, "text", 5, {}, { dlmm: "bad", hotkeys: "bad" }]) {
+    const clean = qf.sanitizeSettings(input);
+    assert.equal(clean.dlmm.length, 5);
+    assert.equal(clean.hotkeys.length, 5);
+    assert.equal(clean.autoTickRisk, false);
+  }
+});
+
+test("the risk checkbox setting defaults to off", () => {
+  assert.equal(qf.defaultSettings().autoTickRisk, false);
+});
+
+test("export then import restores the same settings", () => {
+  const settings = qf.defaultSettings();
+  settings.wallet = WALLET;
+  settings.autoTickRisk = true;
+  settings.dlmm[0].name = "Mine";
+  settings.dlmm[0].solAmount = "1.25";
+  settings.hotkeys[0] = { code: "KeyQ", keyChar: "", alt: true, ctrl: false, shift: true, label: "Alt + Shift + Q" };
+  const { settings: restored, error } = qf.parseImport(qf.exportSettings(settings));
+  assert.equal(error, undefined);
+  assert.deepEqual(clone(restored), clone(settings));
+});
+
+test("parseImport rejects malformed files without returning settings", () => {
+  const valid = () => JSON.parse(qf.exportSettings(qf.defaultSettings()));
+  const cases = {
+    "not json": "{oops",
+    "wrong format": JSON.stringify({ ...valid(), format: "other" }),
+    "array": "[]",
+    "null": "null",
+    "wrong version": JSON.stringify({ ...valid(), version: 99 }),
+    "private key": JSON.stringify({ ...valid(), wallet: "5".repeat(88) }),
+    "negative amount": (() => { const f = valid(); f.dlmm[0].solAmount = "-1"; return JSON.stringify(f); })(),
+    "bad bin step": (() => { const f = valid(); f.createDlmm[0].binStep = "9999"; return JSON.stringify(f); })(),
+    "too few strategies": (() => { const f = valid(); f.dlmm.pop(); return JSON.stringify(f); })(),
+    "bare hotkey": (() => { const f = valid(); f.hotkeys[0].alt = false; return JSON.stringify(f); })(),
+    "duplicate hotkeys": (() => { const f = valid(); f.hotkeys[1] = f.hotkeys[0]; return JSON.stringify(f); })(),
+    "non-boolean option": JSON.stringify({ ...valid(), autoTickRisk: "yes" }),
+  };
+  for (const [name, text] of Object.entries(cases)) {
+    const result = qf.parseImport(text);
+    assert.ok(result.error, `${name} should be rejected`);
+    assert.equal(result.settings, undefined, name);
+  }
+});
+
+test("parseImport error never contains a pasted secret", () => {
+  const file = JSON.parse(qf.exportSettings(qf.defaultSettings()));
+  const secret = "5".repeat(88);
+  file.wallet = secret;
+  assert.ok(!qf.parseImport(JSON.stringify(file)).error.includes(secret));
+});
+
+test("poolSides finds the token by mint in normal and flipped pools", () => {
+  const side = (mint, symbol) => ({ mint, symbol });
+  const trusted = new Set([WSOL, USDC]);
+  const normal = qf.poolSides({ tokenX: side(BONK_MINT, "BONK"), tokenY: side(WSOL, "SOL") }, trusted);
+  assert.equal(normal.tokenSide.symbol, "BONK");
+  assert.equal(normal.solSide.symbol, "SOL");
+  const flipped = qf.poolSides({ tokenX: side(WSOL, "SOL"), tokenY: side(BONK_MINT, "BONK") }, trusted);
+  assert.equal(flipped.tokenSide.symbol, "BONK");
+  assert.equal(flipped.solSide.symbol, "SOL");
+});
+
+test("poolSides handles pools without SOL", () => {
+  const side = (mint, symbol) => ({ mint, symbol });
+  const trusted = new Set([WSOL, USDC]);
+  const usdc = qf.poolSides({ tokenX: side(USDC, "USDC"), tokenY: side(BONK_MINT, "BONK") }, trusted);
+  assert.equal(usdc.tokenSide.symbol, "BONK");
+  assert.equal(usdc.solSide, null);
+  const stable = qf.poolSides({ tokenX: side(WSOL, "SOL"), tokenY: side(USDC, "USDC") }, trusted);
+  assert.equal(stable.tokenSide.symbol, "USDC");
+  assert.equal(stable.solSide.symbol, "SOL");
+});
+
+test("applyOffset keeps precision on tiny prices", () => {
+  assert.equal(qf.applyOffset("0.0000000302946095", "0"), "0.0000000302946095");
+  assert.equal(qf.applyOffset("0.00000002", "50"), "0.00000003");
+  assert.equal(qf.applyOffset("100", "-5"), "95");
+  assert.equal(qf.applyOffset("1,000.5", "10"), "1100.5");
+  assert.equal(qf.applyOffset("abc", "5"), null);
+  assert.equal(qf.applyOffset("1", "99"), null);
+});
+
+test("sameAmount ignores formatting only", () => {
+  assert.equal(qf.sameAmount("12,345.50", "12345.5"), true);
+  assert.equal(qf.sameAmount("0.5", ".5"), false);
+  assert.equal(qf.sameAmount("0.50", "0.5"), true);
+  assert.equal(qf.sameAmount("5", "-5"), false);
+  assert.equal(qf.sameAmount("", "1"), false);
+});
+
+test("rangeWithinSnap accepts bin snapping and catches a value that didn't apply", () => {
+  assert.equal(qf.rangeWithinSnap("-10.56%", -10), true);
+  assert.equal(qf.rangeWithinSnap("991.84%", 1000), true);
+  assert.equal(qf.rangeWithinSnap("-23.73%", -10), false);
+  assert.equal(qf.rangeWithinSnap("abc", -10), false);
+});
+
+test("isForbiddenControl blocks every submit, wallet and lock control", () => {
+  for (const label of ["Create Position", "create pool", "Connect Wallet", "Wallet Not Connected", "Add", "Swap",
+    "Permanently lock my liquidity", "Go to Pool →", "Ape In 0.1", "Now", "Custom", "Start Time"]) {
+    assert.equal(qf.isForbiddenControl(label), true, label);
+  }
+});
+
+test("isForbiddenControl allows the form options a fill needs", () => {
+  for (const label of ["Spot", "Curve", "Bid Ask", "Quote", "Base + Quote", "Quote + Compounding", "Yes", "No", "SOL", "USDC",
+    "Fixed", "Time Scheduler", "Market Cap Scheduler", "Linear", "Exponential", "50%", "99%", "1%", "100", "Select Bonk",
+    "0.0000000302 SOL per Bonk."]) {
+    assert.equal(qf.isForbiddenControl(label), false, label);
+  }
+});
+
+// ── Settings window forms ──
+const fieldNames = (kind, draft) => Array.from(qf.strategyFields(kind, draft), (f) => f.name);
+
+test("strategyFields lists every field of a DLMM position strategy", () => {
+  assert.deepEqual(fieldNames("dlmm", qf.defaultStrategies("dlmm")[0]), ["name", "tokenPct", "solAmount", "rangeDown", "rangeUp", "shape"]);
+});
+
+test("strategyFields offers only the bin steps of the chosen base fee", () => {
+  const draft = { ...qf.defaultStrategies("createDlmm")[0], baseFee: "0.5" };
+  const binStep = qf.strategyFields("createDlmm", draft).find((f) => f.name === "binStep");
+  assert.deepEqual(Array.from(binStep.options), ["50"]);
+  const baseFee = qf.strategyFields("createDlmm", draft).find((f) => f.name === "baseFee");
+  assert.equal(baseFee.percent, true);
+});
+
+test("strategyFields shows create DAMM fields only when they apply", () => {
+  const base = qf.defaultStrategies("createDamm")[0];
+  const fixed = fieldNames("createDamm", { ...base, feeMode: "Fixed", collection: "Base + Quote" });
+  assert.ok(!fixed.includes("compoundPct"));
+  assert.ok(!fixed.includes("schedulerType"));
+  assert.ok(!fixed.includes("initialFee"));
+
+  const time = fieldNames("createDamm", { ...base, feeMode: "Time Scheduler", collection: "Quote + Compounding" });
+  assert.ok(time.includes("compoundPct"));
+  assert.ok(time.includes("schedulerType"));
+  assert.ok(time.includes("initialFee"));
+
+  const marketCap = fieldNames("createDamm", { ...base, feeMode: "Market Cap Scheduler" });
+  assert.ok(marketCap.includes("schedulerType"));
+  assert.ok(!marketCap.includes("initialFee"));
+});
+
+test("strategyFields follows Meteora's rule: compounding on Time Scheduler only offers a 99% initial fee", () => {
+  const draft = { ...qf.defaultStrategies("createDamm")[1], collection: "Quote + Compounding" };
+  const initialFee = qf.strategyFields("createDamm", draft).find((f) => f.name === "initialFee");
+  assert.deepEqual(Array.from(initialFee.options), ["99"]);
+});
+
+test("every field strategyFields lists is one validateStrategy knows", () => {
+  for (const kind of ["dlmm", "createDlmm", "createDamm"]) {
+    const draft = { ...qf.defaultStrategies(kind)[0], feeMode: "Time Scheduler", collection: "Quote + Compounding" };
+    const known = Object.keys(qf.defaultStrategies(kind)[0]);
+    for (const name of fieldNames(kind, draft)) assert.ok(known.includes(name), `${kind}.${name}`);
+  }
+});
+
+// ── Store ──
+const { fakeStorage } = require("./load");
+
+function loadStore(initial) {
+  const fake = fakeStorage(initial);
+  const S = loadMetAgent(["src/shared/solana.js", "src/config.js", "src/quickfill/validate.js", "src/quickfill/store.js"], { extApi: { storage: fake.storage } });
+  return { qf: S.qf, data: fake.data };
+}
+
+test("store.load returns the defaults when nothing is saved", async () => {
+  const { qf: q } = loadStore();
+  const settings = await q.store.load();
+  assert.equal(settings.dammPercent, "100");
+  assert.equal(settings.dlmm.length, 5);
+});
+
+test("store.update keeps both of two quick edits", async () => {
+  const { qf: q, data } = loadStore();
+  await Promise.all([
+    q.store.update((s) => ({ ...s, dammPercent: "42" })),
+    q.store.update((s) => ({ ...s, wallet: WALLET })),
+  ]);
+  assert.equal(data[q.SETTINGS_KEY].dammPercent, "42");
+  assert.equal(data[q.SETTINGS_KEY].wallet, WALLET);
+});
+
+test("store.update sanitizes: an invalid value never reaches storage", async () => {
+  const { qf: q, data } = loadStore();
+  await q.store.update((s) => ({ ...s, dammPercent: "-5", wallet: "[1,2,3]", extra: "x" }));
+  const saved = data[q.SETTINGS_KEY];
+  assert.equal(saved.dammPercent, "100");
+  assert.equal(saved.wallet, "");
+  assert.equal("extra" in saved, false);
+});
+
+test("store.update changes one strategy and keeps the others", async () => {
+  const { qf: q, data } = loadStore();
+  const edited = { ...q.defaultStrategies("dlmm")[2], name: "Mine", solAmount: "0.5" };
+  await q.store.update((s) => {
+    const list = [...s.dlmm];
+    list[2] = edited;
+    return { ...s, dlmm: list };
+  });
+  const saved = data[q.SETTINGS_KEY].dlmm;
+  assert.equal(saved[2].name, "Mine");
+  assert.equal(saved[2].solAmount, "0.5");
+  assert.equal(saved[0].name, q.defaultStrategies("dlmm")[0].name);
+});
+
+test("a throwing mutator does not block later store updates", async () => {
+  const { qf: q, data } = loadStore();
+  await assert.rejects(q.store.update(() => { throw new Error("boom"); }));
+  await q.store.update((s) => ({ ...s, dammPercent: "7" }));
+  assert.equal(data[q.SETTINGS_KEY].dammPercent, "7");
+});

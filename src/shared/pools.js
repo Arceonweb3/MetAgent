@@ -58,6 +58,52 @@ MetAgent.TRUSTED_QUOTE_MINTS_LOWER = new Set(
   [...MetAgent.TRUSTED_QUOTE_MINTS].map((m) => m.toLowerCase())
 );
 
+/**
+ * Hedged request: runs `starters[0]`, and starts the next one if no result arrived within
+ * `hedgeMs` (or right away when the current one fails). Resolves with the first non-null
+ * result, or null when all fail. Each starter gets an AbortSignal; the losers are aborted.
+ */
+MetAgent.hedgedFirst = function(starters, hedgeMs) {
+  return new Promise((resolve) => {
+    const controllers = [];
+    let next = 0;
+    let running = 0;
+    let done = false;
+    let hedgeTimer = null;
+
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(hedgeTimer);
+      for (const c of controllers) c.abort();
+      resolve(value);
+    };
+
+    const startNext = () => {
+      clearTimeout(hedgeTimer);
+      if (done || next >= starters.length) {
+        if (!done && running === 0) finish(null);
+        return;
+      }
+      const starter = starters[next++];
+      const controller = new AbortController();
+      controllers.push(controller);
+      running++;
+      Promise.resolve()
+        .then(() => starter(controller.signal))
+        .catch(() => null)
+        .then((value) => {
+          running--;
+          if (value != null) finish(value);
+          else startNext();
+        });
+      if (next < starters.length) hedgeTimer = setTimeout(startNext, hedgeMs);
+    };
+
+    startNext();
+  });
+};
+
 // Wrapped + native SOL, lowercased (DexScreener pair URLs and some APIs lowercase addresses)
 MetAgent.SOL_MINTS_LOWER = new Set([
   "so11111111111111111111111111111111111111112",
@@ -137,11 +183,13 @@ MetAgent.meteoraPoolUrl = function(type, poolAddr) {
   return `https://app.meteora.ag/dammv2/${addr}`;
 };
 
-// Meteora's standard create-pool pages (not the launch-pool flows at /create/*/launch)
-MetAgent.meteoraCreatePoolUrl = function(type) {
-  return type === "DLMM"
-    ? "https://www.meteora.ag/create/dlmm/standard"
-    : "https://www.meteora.ag/create/dammv2/standard";
+// Meteora's standard create-pool pages (not the launch-pool flows at /create/*/launch).
+// `mint` tells Quick Fill which token to enter on that page.
+MetAgent.meteoraCreatePoolUrl = function(type, mint) {
+  const url = type === "DLMM"
+    ? "https://app.meteora.ag/create/dlmm/standard"
+    : "https://app.meteora.ag/create/dammv2/standard";
+  return mint ? `${url}?metagent_mint=${encodeURIComponent(mint)}` : url;
 };
 
 // ── Alert targets ──

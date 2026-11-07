@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const ROOT = path.join(__dirname, "..");
 
 function loadMetAgent(files, { url = "https://example.com/", extApi = null } = {}) {
-  const sandbox = { console, setTimeout, clearTimeout, URLSearchParams, Promise };
+  const sandbox = { console, setTimeout, clearTimeout, URL, URLSearchParams, AbortController, Promise, TextEncoder, crypto: globalThis.crypto };
   sandbox.window = sandbox;
   sandbox.location = new URL(url);
   if (extApi) sandbox.chrome = extApi;

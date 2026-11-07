@@ -22,6 +22,7 @@ const defaultFilterState = {
 // Default hotkeys configuration
 const defaultHotkeys = {
   toggleWidget: { id: "toggleWidget", code: "KeyM", keyChar: "M", alt: true, ctrl: false, shift: false, label: "Alt + M", name: "Toggle Widget", desc: "Expand or collapse the MetAgent window" },
+  openSettings: { id: "openSettings", code: "KeyS", keyChar: "S", alt: true, ctrl: false, shift: false, label: "Alt + S", name: "Open Settings", desc: "Strategies, wallet, backup and all hotkeys" },
   toggleFilter: { id: "toggleFilter", code: "KeyF", keyChar: "F", alt: true, ctrl: false, shift: false, label: "Alt + F", name: "Open Filters", desc: "Configure pool filters and sort rules" },
   copyTopPool:  { id: "copyTopPool", code: "KeyC", keyChar: "C", alt: true, ctrl: false, shift: false, label: "Alt + C", name: "Copy Top Pool CA", desc: "Copy the address of the #1 ranked Meteora pool" },
   openTop1Pool: { id: "openTop1Pool", code: "Digit1", keyChar: "1", alt: true, ctrl: false, shift: false, label: "Alt + 1", name: "Open #1 Pool", desc: "Open the #1 pool on Meteora" },
@@ -58,6 +59,7 @@ MetAgent.state = {
   settingsOverlayEl: null,
   notificationsOverlayEl: null,
   isCollapsed: false,
+  autoCollapsed: false, // folded by MetAgent itself (non-token page), not by the user
   isFilterMenuOpen: false,
   isSettingsOpen: false,
   isNotificationsOpen: false,
@@ -67,6 +69,8 @@ MetAgent.state = {
   scanInterval: null,
   autoPollTimer: null,
   pollFailures: 0,       // consecutive failed auto-polls (drives the backoff)
+  lastPayloadSeq: 0,     // `seq` of the background payload on screen (older ones arriving late are dropped)
+  deferredResult: null,  // { result, mint }: update that arrived while the filter modal was open
   notifyDraft: null,     // { mint, type }: alert type picked in the notify card but not saved yet
   filterState: MetAgent.cloneFilterState(defaultFilterState),
   draftFilterState: MetAgent.cloneFilterState(defaultFilterState),
@@ -101,7 +105,8 @@ MetAgent.resetFilterState = function() {
   MetAgent.state.filterState = MetAgent.cloneFilterState(defaultFilterState);
   MetAgent.state.draftFilterState = MetAgent.cloneFilterState(defaultFilterState);
   MetAgent.syncFilterDot();
-  if (typeof MetAgent.updateFilterModalUI === "function" && document.getElementById("metagent-modal-overlay")) {
+  // A closed modal is refreshed from the state when it opens, so only an open one is redrawn here
+  if (MetAgent.state.isFilterMenuOpen && typeof MetAgent.updateFilterModalUI === "function") {
     MetAgent.updateFilterModalUI();
   }
 };

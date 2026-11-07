@@ -253,6 +253,7 @@ MetAgent.createNotificationsModal = function() {
     </div>
   `;
 
+  MetAgent.paintTheme?.(overlayEl);
   document.body.appendChild(overlayEl);
   MetAgent.state.notificationsOverlayEl = overlayEl;
 
@@ -358,7 +359,7 @@ MetAgent.createNotificationsModal = function() {
     if (!tokenInputEl) return;
     const isPass = tokenInputEl.type === "password";
     tokenInputEl.type = isPass ? "text" : "password";
-    eyeBtn.style.color = isPass ? "#38BDF8" : "#71717A";
+    eyeBtn.style.color = isPass ? "var(--metagent-secondary-light, #38BDF8)" : "#71717A";
   });
 
   tokenInputEl?.addEventListener("input", debouncedAutoSave);

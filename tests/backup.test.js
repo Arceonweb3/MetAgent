@@ -1,0 +1,94 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { loadMetAgent, CORE } = require("./load");
+
+const M = loadMetAgent([...CORE, "src/theme.js", "src/shared/solana.js", "src/quickfill/validate.js", "src/settings/hotkeys.js", "src/settings/backup.js"]);
+const { backup, qf } = M;
+
+test("colour preset round-trips; missing or unknown presets leave the current one", () => {
+  assert.equal(backup.parse(backup.build({ ...parts(), theme: "midnight" })).theme, "midnight");
+  const noTheme = file();
+  delete noTheme.theme;
+  const old = backup.parse(JSON.stringify(noTheme));
+  assert.equal(old.error, undefined);
+  assert.equal("theme" in old, false);
+  const odd = backup.parse(JSON.stringify({ ...file(), theme: "<b>x</b>" }));
+  assert.equal(odd.error, undefined);
+  assert.equal("theme" in odd, false);
+  assert.equal(file({ ...parts(), theme: "nope" }).theme, "default");
+});
+
+// Fake token in the valid shape (not a real bot)
+const TOKEN = "123456789:FAKE_test_token_not_a_real_bot";
+const parts = () => ({
+  quickfill: qf.defaultSettings(),
+  hotkeys: JSON.parse(JSON.stringify(M.defaultHotkeys)),
+  telegram: { token: TOKEN, chatId: "-1001234567890", enabled: true },
+});
+const file = (p = parts()) => JSON.parse(backup.build(p));
+
+test("backup round-trips Quick Fill, main window hotkeys and Telegram", () => {
+  const p = parts();
+  p.hotkeys.toggleWidget = { ...p.hotkeys.toggleWidget, code: "KeyK", keyChar: "K", ctrl: true };
+  p.quickfill.wallet = "";
+  const result = backup.parse(backup.build(p));
+  assert.equal(result.error, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.quickfill)), JSON.parse(JSON.stringify(qf.sanitizeSettings(p.quickfill))));
+  assert.equal(result.hotkeys.toggleWidget.code, "KeyK");
+  assert.equal(result.hotkeys.toggleWidget.label, "Alt + Ctrl + K");
+  assert.equal(result.hotkeys.toggleWidget.name, "Toggle Widget");
+  assert.deepEqual({ ...result.telegram }, p.telegram);
+});
+
+test("backup without Telegram set up still round-trips", () => {
+  const p = parts();
+  p.telegram = { token: "", chatId: "", enabled: true };
+  const result = backup.parse(backup.build(p));
+  assert.equal(result.error, undefined);
+  assert.deepEqual({ ...result.telegram }, { token: "", chatId: "", enabled: true });
+});
+
+test("old Quick Fill-only file imports without hotkeys or Telegram", () => {
+  const result = backup.parse(qf.exportSettings(qf.defaultSettings()));
+  assert.equal(result.error, undefined);
+  assert.ok(result.quickfill);
+  assert.equal(result.hotkeys, undefined);
+  assert.equal(result.telegram, undefined);
+});
+
+test("names, descriptions and labels come from the defaults, not the file", () => {
+  const f = file();
+  f.hotkeys.openSettings = { code: "KeyS", keyChar: "<img>", alt: true, name: "<b>x</b>", label: "<script>" };
+  const { hotkeys } = backup.parse(JSON.stringify(f));
+  assert.equal(hotkeys.openSettings.name, M.defaultHotkeys.openSettings.name);
+  assert.equal(hotkeys.openSettings.keyChar, "S");
+  assert.equal(hotkeys.openSettings.label, "Alt + S");
+});
+
+test("invalid files are rejected as a whole", () => {
+  const cases = [
+    ["not json", "{"],
+    ["wrong format", JSON.stringify({ ...file(), format: "other" })],
+    ["future version", JSON.stringify({ ...file(), version: 3 })],
+    ["missing hotkey", (() => { const f = file(); delete f.hotkeys.copyTopPool; return JSON.stringify(f); })()],
+    ["bad key code", (() => { const f = file(); f.hotkeys.copyTopPool.code = "Key C"; return JSON.stringify(f); })()],
+    ["conflicting hotkeys", (() => { const f = file(); f.hotkeys.copyTopPool = { ...f.hotkeys.toggleWidget }; return JSON.stringify(f); })()],
+    ["bad chat id", (() => { const f = file(); f.telegram.chatId = "abc def"; return JSON.stringify(f); })()],
+    ["missing enabled", (() => { const f = file(); delete f.telegram.enabled; return JSON.stringify(f); })()],
+    ["missing quickfill", (() => { const f = file(); delete f.quickfill; return JSON.stringify(f); })()],
+    ["bad strategy", (() => { const f = file(); f.quickfill.dlmm = []; return JSON.stringify(f); })()],
+  ];
+  for (const [name, text] of cases) {
+    const result = backup.parse(text);
+    assert.ok(result.error, name);
+    assert.equal(result.quickfill, undefined, name);
+  }
+});
+
+test("an invalid token is rejected without echoing it", () => {
+  const f = file();
+  f.telegram.token = "not-a-token/../../secret";
+  const result = backup.parse(JSON.stringify(f));
+  assert.ok(result.error);
+  assert.ok(!result.error.includes("secret"));
+});

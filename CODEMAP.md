@@ -10,16 +10,23 @@
 | :--- | :--- | :--- | :--- |
 | **Draggable Window & Boundary Clamping** | [src/widget/draggable.js](src/widget/draggable.js)<br>[styles/widget.css](styles/widget.css) | `MetAgent.setupDraggable`<br>`MetAgent.restoreWidgetPosition` | `draggable.js`: L8–L108<br>`widget.css`: L80–L105 |
 | **Live Refresh & 1.5s Auto-Polling (backoff, pause when hidden)** | [content.js](content.js) | `MetAgent.refreshLive`<br>`MetAgent.startAutoPoll`, `MetAgent.applyPoolsResult` | `content.js`: L150–L260 |
-| **Collapsed State (synced across tabs)** | [content.js](content.js) | `MetAgent.setCollapsed`, `storage.onChanged` (`metagent_widget_collapsed`) | `content.js`: L260–L320 |
+| **Collapsed State (synced across tabs, hotkey only)** | [content.js](content.js) | `MetAgent.setCollapsed`, `storage.onChanged` (`metagent_widget_collapsed`) | `content.js`: L245–L300 |
 | **Shared Pool Helpers (content + background)** | [src/shared/pools.js](src/shared/pools.js) | `TRUSTED_QUOTE_MINTS`, `classifyPoolType`, `isTrustedQuotePool`, `isDammV1`, `isMeteoraDex`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `findAlertPool`, `getMissingPoolTypes` | L1–L170 |
 | **Anti-Rug Engine (Stage 1)** | [src/shared/rugcheck.js](src/shared/rugcheck.js)<br>[background.js](background.js)<br>[src/cards.js](src/cards.js) | `evaluateTokenRugRisk`, `parseMintAccountRpc`<br>`fetchMintSecurityRpc`<br>`isRugGateBlocking`, `.metagent-rug-gate`, `.metagent-rug-drawer` | `rugcheck.js`: L1–L290<br>`background.js`: L60–L205 |
 | **Notify Card (missing pool types)** | [src/cards.js](src/cards.js) | `MetAgent.notifyTargetsFor`, `notifyCardHtml`, `missingPoolCardHtml`, `missingPoolBarHtml`, `bindNotifyCard` | L85–L220 |
-| **Hotkey Settings Modal & Shortcut Recorder** | [src/settings.js](src/settings.js)<br>[styles/settings.css](styles/settings.css) | `MetAgent.createSettingsModal`<br>`MetAgent.updateSettingsModalUI` | `settings.js`: L1–L280<br>`settings.css`: L8–L130 |
+| **Settings Window (strategies, wallet, backup, hotkeys)** | [src/settings/](src/settings/)<br>[styles/settings.css](styles/settings.css) | `MetAgent.openSettingsModal(tab)`, `MetAgent.settingsUi` (`panes`, `render`, `saveQf`)<br>`MetAgent.checkHotkeyConflicts` | `window.js` shell, `backup.js` (backup file: `MetAgent.backup.build` / `parse`, Quick Fill + main window hotkeys + Telegram + colour preset; not filters or watchlist), `general.js`, `strategies.js`, `hotkeys.js` |
+| **Colour Presets (7 fixed themes, all windows)** | [src/theme.js](src/theme.js)<br>[src/settings/general.js](src/settings/general.js) | `MetAgent.themePresets`, `themeVars(id)`, `paintTheme(rootEl)`, `applyTheme(id)`, `saveTheme(id)`, `getThemeId()`; storage key `metagent_theme` (`storage.local`) | See "Colour presets" under Stylesheets Map |
 | **Telegram Alerts & Watchlist Modal** | [src/notifications/modal.js](src/notifications/modal.js)<br>[styles/notifications.css](styles/notifications.css) | `MetAgent.createNotificationsModal`<br>`MetAgent.loadNotificationsData` | `modal.js`: L9–L330<br>`notifications.css`: L7–L650 |
 | **Telegram Settings & Persistence** | [src/notifications/storage.js](src/notifications/storage.js) | `saveNotificationSettings`<br>`getNotificationSettings` | `storage.js`: L9–L95 |
 | **Watchlist Storage (queued writes)** | [src/notifications/storage.js](src/notifications/storage.js) | `MetAgent.updateWatchlist`<br>`findWatchlistItem`, `isSameMint` | `storage.js`: L96–L150 |
 | **Watchlist State & DOM Renderer** | [src/notifications/watchlist.js](src/notifications/watchlist.js) | `renderWatchlist`<br>`removeWatchlistItem` | `watchlist.js`: L9–L190 |
 | **Configurable Terminal Hotkeys Dispatcher** | [src/widget/hotkeys.js](src/widget/hotkeys.js)<br>[src/state.js](src/state.js) | `MetAgent.setupGlobalHotkeys`<br>`eventMatchesHotkey` | `hotkeys.js`: L9–L170<br>`state.js`: L20–L45 |
+| **Quick Fill: rules, validation, settings, backup** | [src/quickfill/validate.js](src/quickfill/validate.js) | `qf.validateStrategy`, `qf.strategyFields`, `qf.DLMM_FEE_BIN_STEPS`, `qf.dammInitialFees`, `qf.parseImport`, `qf.isForbiddenControl` | Pure logic |
+| **Quick Fill: settings storage** | [src/quickfill/store.js](src/quickfill/store.js) | `qf.store.load`, `qf.store.update` (queued), `qf.store.watch` | Shared by Settings + strategy window |
+| **Quick Fill: Meteora DOM lookups** | [src/quickfill/selectors.js](src/quickfill/selectors.js) | `qf.dom.safeClick`, `fieldButton`, `tokenField`, `dropdownOptions`, `qf.isOwnUi` | Fix here when Meteora's page changes |
+| **Quick Fill: form fill runner** | [src/quickfill/fill.js](src/quickfill/fill.js) | `qf.fillStrategy`, `qf.fillDamm`, `setRange`, `selectBaseToken` | One runner per page type |
+| **Quick Fill: strategy window (receiver) & hotkeys** | [src/quickfill/widget.js](src/quickfill/widget.js)<br>[src/quickfill/hotkeys.js](src/quickfill/hotkeys.js) | `qf.widget.triggerSlot`, `qf.setupHotkeys` | Built with `MetAgent.h` only, no settings |
+| **Wallet balance & token account math** | [src/shared/solana.js](src/shared/solana.js)<br>[background.js](background.js) | `solana.deriveTokenAccounts`, `solana.percentOfRaw`, `fetchWalletTokenBalance` | Shared (content + background) |
 | **Filter Modal Popup (Markup & Controls)** | [src/modal.js](src/modal.js) | `MetAgent.createFilterModal` | L10–L180 |
 | **Base Fee Tiers (Grid & Meteora Presets)** | [src/modal.js](src/modal.js) | `standardBaseFees`, `#metagent-chips-basefee` | L480–L540 |
 | **Min 24h Fees/TVL Slider & Match Badge** | [src/modal.js](src/modal.js) | `#metagent-slider-ratio`, `ratioMatchBadge` | L545–L615 |
@@ -36,7 +43,7 @@
 | **HTML Escaping (XSS guard)** | [src/formatters.js](src/formatters.js) | `MetAgent.escapeHtml` | L8–L18 |
 | **Unit Tests** | [tests/](tests/) | `load.js` sandbox loader, `*.test.js` (`npm test`) | — |
 | **Filter Modal Stylesheet** | [styles/modal.css](styles/modal.css) | `.metagent-modal-card`, `.metagent-fee-grid` | L38–L940 |
-| **Settings / Hotkeys Stylesheet** | [styles/settings.css](styles/settings.css) | `.metagent-settings-card`, `.metagent-hotkey-row` | L8–L130 |
+| **Settings Window Stylesheet** | [styles/settings.css](styles/settings.css) | `.metagent-settings-card`, `.metagent-sw-*`, `.metagent-hotkey-row`, `.metagent-kbd` | Layout + hotkey rows |
 | **Notifications Modal Stylesheet** | [styles/notifications.css](styles/notifications.css) | `.metagent-notifications-card` | L7–L840 |
 | **Card & Metric Grid Stylesheet** | [styles/cards.css](styles/cards.css) | `.metagent-pool-card`, `.metagent-bento-grid` | L50–L550 |
 | **Widget Sidebar Stylesheet** | [styles/widget.css](styles/widget.css) | `#metagent-widget`, `.metagent-header` | L10–L350 |
@@ -81,8 +88,9 @@ graph TD
 - **Role**: Declares MV3 background service worker, permissions, matching URL patterns, content scripts, and stylesheets in dependency order.
 - **Key Sections**:
   - `host_permissions`: DexScreener, the two Meteora Data API hosts, the Solana RPCs, and Telegram (bypasses page CSP).
-  - `background.scripts` (Firefox): `src/shared/pools.js` ➔ `background.js`. Chrome's service worker loads the shared file with `importScripts`.
-  - `content_scripts[0].js`: Order: `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/config.js` ➔ `src/state.js` ➔ `src/formatters.js` ➔ `src/api.js` ➔ `src/modal.js` ➔ `src/settings.js` ➔ `src/notifications/storage.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/draggable.js` ➔ `src/widget/hotkeys.js` ➔ `src/cards.js` ➔ `content.js`.
+  - `background.scripts` (Firefox): `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `background.js`. Chrome's service worker loads the shared files with `importScripts`.
+  - `content_scripts[1]` (`https://app.meteora.ag/*`, `https://www.meteora.ag/*`, `https://meteora.ag/*`, `document_start`): Quick Fill. Order: `src/shared/pools.js` ➔ `src/shared/solana.js` ➔ `src/config.js` ➔ `src/theme.js` ➔ `src/widget/hotkeys.js` ➔ `src/quickfill/validate.js` ➔ `store.js` ➔ `selectors.js` ➔ `fill.js` ➔ `widget.js` ➔ `hotkeys.js` ➔ `content-quickfill.js`. CSS: `styles/quickfill.css`.
+  - `content_scripts[0].js`: Order: `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `src/config.js` ➔ `src/theme.js` ➔ `src/state.js` ➔ `src/formatters.js` ➔ `src/api.js` ➔ `src/modal.js` ➔ `src/quickfill/validate.js` ➔ `src/quickfill/store.js` ➔ `src/settings/window.js` ➔ `backup.js` ➔ `general.js` ➔ `strategies.js` ➔ `hotkeys.js` ➔ `src/notifications/storage.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/draggable.js` ➔ `src/widget/hotkeys.js` ➔ `src/cards.js` ➔ `content.js`.
   - `content_scripts[0].css`: `styles/widget.css`, `styles/cards.css`, `styles/modal.css`, `styles/settings.css`, `styles/notifications.css`.
 
 ### 2. `background.js` (Background Service Worker)
@@ -90,11 +98,12 @@ graph TD
 - **Functions**:
   - `fetchWithTimeout(url, ms, meta)`: Fetch with abort timer. On HTTP 429 the host is paused (`Retry-After` or 30s); `meta.failed` marks timeouts/429/5xx.
   - `meteoraDataFromDatapi(info, type)`: Converts a datapi pool object to `_meteoraData`.
-  - `enrichMeteoraPools(pairs)`: Per-pool datapi requests (up to 15) only for pairs the `pools?query=` search did not already cover.
+  - `enrichMeteoraPools(pairs, mint, { meta, onPoolDone })`: Per-pool datapi requests (top 6 by volume, 1.5s timeout) only for pairs the `pools?query=` search did not already cover. `onPoolDone` fires per pool (progress updates). A timeout/429 sets `meta.failed` and is not cached as a 15s "not indexed" miss.
   - `resolveAndFetchPools(addr)`: Token mint or DexScreener pair URL → all pairs + direct Meteora search. Returns `partial: true` when a request that can drop pools failed.
-  - Early Phase 1 (`emitEarly`): as soon as DexScreener `/tokens` answers (~100ms) with a labeled DLMM/DAMM v2 pool, Phase 1 is sent without waiting for the Meteora search and RPC (~300-650ms). It carries `rugPending: true` and no `rugTelemetry`; the content side shows a "Checking…" pill (`state.cachedRugPending`) until the full result arrives. Fees are volume estimates, bin step is unknown.
-  - `mintAddrs` / `pairToMint` (address → mint resolution) are mirrored to `storage.session` (`metagent_addr_cache`, max 500 each) so a service-worker restart doesn't cost a resolution round trip. Content scripts ping the background (`METAGENT_PING`, max every 20s on pointer/key/scroll activity) to keep it awake.
-  - `getPoolsCached(addr)`: 4s cache + in-flight dedupe shared by all tabs and the notification check.
+  - Progressive updates (`onUpdate`): (1) `emitEarly` as soon as DexScreener `/tokens` (~50ms) or the Meteora search (~300ms, via `datapiPairsFor`) shows a DLMM/DAMM v2 pool: `rugPending: true`, no `rugTelemetry`. (2) `emitProgress` with the merged Round 1 data. (3) Throttled (`PROGRESS_THROTTLE_MS`) updates as each Phase 2 pool detail and the RPC safety result arrive. (4) The final result (return value). The RPC is started with Round 1 but never awaited before pools are shown; while it runs, updates carry `rugPending: true` and the content side shows a "Checking…" pill (`state.cachedRugPending`). Every payload has an increasing `seq` (`nextPayloadSeq`); the content side drops an older one that arrives late.
+  - `fetchMintSecurityRpc(mint)`: Hedged via `MetAgent.hedgedFirst` (`src/shared/pools.js`): publicnode first, mainnet-beta too after `RPC_HEDGE_MS` (350ms) or on failure. `peekMintSecurity` reads a settled cache entry without a request.
+  - `mintAddrs` / `pairToMint` (address → mint resolution) are mirrored to `storage.session` (`metagent_addr_cache`, max 500 each), and the SWR results (max 10) and mint security answers to `metagent_warm_cache`, so a service-worker restart neither costs a resolution round trip nor loses the instant answer for recent tokens (`whenWarmCacheReady` delays the fast path until they are restored). Content scripts ping the background (`METAGENT_PING`, max every 20s on pointer/key/scroll activity) to keep it awake.
+  - `getPoolsCached(addr, { onUpdate })`: 1.2s cache (`POOL_CACHE_TTL_MS`) + in-flight dedupe shared by all tabs and the notification check; a caller joining an in-flight request gets the latest update first. `swrPoolCache`: 60s stale-while-revalidate answers for the fast path.
   - `sendTelegram(token, chat, text)`: Legacy-Markdown message, link preview disabled, 10s timeout. `broadcastToTabs(msg)`: message every tab.
   - `checkNotifications()`: Single-flight. Checks watchlist tokens with `MetAgent.findAlertPool` and sends a 3-line Telegram alert.
   - `alertFromLiveData(data)`: Hooked into `getPoolsCached`; alerts a watched token from fresh Phase 2 pool data (≈1.5s latency while it is open in a tab).
@@ -109,9 +118,16 @@ graph TD
   - `MetAgent.IGNORE_ADDRESSES`: Set of common quote/system tokens (SOL, USDC, USDT, WSOL, Raydium program).
   - `MetAgent.extApi`: Cross-browser namespace adapter (`browser || chrome`).
   - `MetAgent.PRICE_GAP_WARN_PCT` / `PRICE_GAP_CRITICAL_PCT` + `MetAgent.priceGapLevel(gapPct)`: single source for the price-gap levels.
+  - `MetAgent.h(tag, props, ...children)`: DOM builder (textContent only) used by the Settings window and Quick Fill.
+  - `MetAgent.GEAR_ICON_PATH`: gear icon for the header Settings button and the Settings window.
+
+### 3a. `src/theme.js` (Colour Presets)
+- **Role**: Loaded by both content-script entries, right after `config.js`. Holds the 7 presets (primary ; secondary ; tertiary) and paints the chosen one onto every MetAgent root window. Covered by `tests/theme.test.js`.
+- **Exports**: `themePresets`, `findThemePreset(id)` (unknown id → Default), `themeVars(id)` (CSS variables for a preset; empty for Default), `paintTheme(rootEl)`, `applyTheme(id)`, `saveTheme(id)` (writes `metagent_theme` to `storage.local`), `getThemeId()`, `themeContrast(a, b)`, `themeGlow(id)`, `STATUS_ROLES`.
+- **Painting**: variables are set inline on each root (`el.style.setProperty`, CSSOM, so a strict page CSP can't block it). Every root calls `MetAgent.paintTheme?.(el)` before it is appended: `#metagent-widget` (`content.js`), `#metagent-modal-overlay` (`src/modal.js`), `#metagent-notifications-overlay` (`src/notifications/modal.js`), `#metagent-settings-overlay` (`src/settings/window.js`), `#metagent-qf` (`src/quickfill/widget.js`). A new root window needs the same call. `storage.onChanged` re-applies a change in every tab and on Meteora.
 
 ### 3b. `src/shared/pools.js` (Shared Pool Helpers)
-- **Role**: Loaded by content scripts (`window`) and background (`self`). Pure functions, covered by `tests/alerts.test.js` and `tests/api.test.js`.
+- **Role**: Loaded by content scripts (`window`) and background (`self`). Pure functions, covered by `tests/alerts.test.js`, `tests/api.test.js` and `tests/hedge.test.js` (`hedgedFirst`).
 - **Exports**: `TRUSTED_QUOTE_MINTS`, `TRUSTED_QUOTE_MINTS_LOWER`, `SOL_MINTS_LOWER`, `isBase58Address`, `isMeteoraDex`, `isDammV1`, `isSupportedMeteoraPair(pair)` (Solana Meteora pair, not DAMM v1), `poolDisplayName(pair)` ("X / Y" in Meteora's on-chain token order from `_meteoraData.tokenXSymbol/tokenYSymbol`; base/quote stay watched-token-first for the price math), `classifyPoolType(pair)`, `isTrustedQuotePool(pair, tokenMint)`, `meteoraPoolUrl(type, addr)`, `meteoraCreatePoolUrl(type)` (standard, non-launch create page; used by the no-pools card), `normalizeAlertTarget`, `getMissingPoolTypes(pools)`, `findAlertPool(notif, dlmmList, dammList, dexPairs)`.
 
 ### 3c. `src/shared/rugcheck.js` (Stage 1 Anti-Rug Engine)
@@ -125,7 +141,7 @@ graph TD
 - **Role**: Single source of truth for widget visibility, active filters, and modal draft state.
 - **Key Structures**:
   - `defaultFilterState` (L9–L20): Default filter configuration.
-  - `defaultHotkeys` (L23–L33): Default hotkey mapping.
+  - `defaultHotkeys` (L23–L34): Default hotkey mapping, including `openSettings` (Alt + S).
   - `MetAgent.state`: Contains `currentMint`, `currentTokenMint`, `currentTokenSymbol`, `currentTokenName`, `cachedAllPools`, `cachedBenchmarkPrice`, `filterState`, `draftFilterState`, `hotkeys`, etc.
   - `MetAgent.isFilterActive()`: Returns `true` if any setting differs from defaults (activates header dot).
   - `MetAgent.resetFilterState()`: Restores `filterState` and `draftFilterState` to default parameters.
@@ -142,7 +158,7 @@ graph TD
 ### 6. `src/api.js` (Address Extraction & Filtering Logic)
 - **Role**: Parses page URLs to detect tokens, normalizes raw DEX data, and executes filtering and sorting.
 - **Functions**:
-  - `MetAgent.extractAddressesFromURL()`: Extracts token mints across DexScreener, Birdeye, GMGN, Axiom, Photon, Solscan, Pump.fun, Raydium, and Jupiter.
+  - `MetAgent.extractAddressesFromURL()`: Extracts token mints across DexScreener, Birdeye, GMGN, Axiom, Photon, Solscan, Pump.fun, Raydium, Jupiter, FOMO, and Titan.
   - `MetAgent.isDammV1(pair)`: Identifies legacy DAMM v1 pools (`DYN`, `DAMM`, `Dynamic AMM`) to strictly exclude them.
   - `MetAgent.classifyPoolType(pair)`: Classifies pairs strictly as `"DLMM"` or `"DAMM v2"` (returns `null` for DAMM v1).
   - `MetAgent.buildMeteoraUrl(pair)`: Generates `https://app.meteora.ag/dlmm/${poolAddr}` for DLMM and `https://app.meteora.ag/dammv2/${poolAddr}` for DAMM v2.
@@ -173,28 +189,56 @@ graph TD
   - `MetAgent.notifyTargetsFor(pools)`: Alert targets to offer: `all`/`dlmm`/`damm` when there are no pools, otherwise only the missing type.
   - `MetAgent.notifyCardHtml(...)` / `MetAgent.bindNotifyCard(...)`: "Notify me" block (type buttons joined on top of the Notify button) and its listeners. Unsaved type choice lives in `state.notifyDraft`.
   - `MetAgent.missingPoolCardHtml(...)`: no-pools card (title, Notify block, Create DLMM / DAMM v2 links to Meteora's standard create pages). `MetAgent.missingPoolBarHtml(...)`: pool view with one type missing, a `[Notify me] [Create]` bar pinned (`position: sticky`) to the bottom of the scroll area.
-  - `MetAgent.renderPoolsView()`: Renders token summary bar, active filter strip notification, pool card stack with 4x2 bento metric tiles, or empty state, plus a compact notify strip when a pool type is missing. Skips the DOM swap when the markup is unchanged and keeps the scroll position.
+  - `MetAgent.renderPoolsView()`: Renders token summary bar, active filter strip notification, pool card stack with 4x2 bento metric tiles, or empty state, plus a compact notify strip when a pool type is missing. Skips the DOM swap when the markup is unchanged, otherwise replaces only the top-level blocks (token bar, each card, notify bar) whose markup changed (`patchContent`), and keeps the scroll position. Listeners are wired once per element (`onClickOnce`, and `bindNotifyCard` skips a kept notify card).
   - `MetAgent.renderNoPools(tokenMint, symbol, name)`: Empty state when no pools exist, with the full notify card. Like `renderPoolsView`, it skips the DOM write when the HTML is unchanged.
 
 ### 9. `content.js` (Widget Frame & Lifecycle Controller)
-- **Role**: Injects host container `#metagent-widget`, manages header controls, monitors URL transitions, scopes filters strictly per-token, and runs single-flight scans.
+- **Role**: Injects host container `#metagent-widget`, manages header controls, monitors URL transitions, scopes filters strictly per-token, and runs scans (a new token's scan replaces one still in flight).
 - **Functions**:
-  - `MetAgent.createWidget()`: Inserts floating widget HTML into page `<body>`.
-  - `MetAgent.setCollapsed(collapsed, { persist })` / `MetAgent.toggleCollapse()`: Expands or minimizes the widget and writes `metagent_widget_collapsed` to `storage.local`; other tabs apply it live via `storage.onChanged`.
-  - `MetAgent.applyPoolsResult(result, mint)`: Shared state update + render for scan and refresh.
+  - `MetAgent.createWidget()`: Inserts floating widget HTML into page `<body>`. The three modals are built at browser idle time (`requestIdleCallback`), or on demand by the `open*Modal` functions.
+  - Header buttons: filter, bell, gear (Settings). There is no collapse button and no double-click collapse.
+  - `MetAgent.setCollapsed(collapsed, { persist })` / `MetAgent.toggleCollapse()`: Expands or minimizes the widget (by the `toggleWidget` hotkey only) and writes `metagent_widget_collapsed` to `storage.local`; other tabs apply it live via `storage.onChanged`. Collapsing does not close Settings. Saved `metagent_hotkeys` are also re-applied live from `storage.onChanged`.
+  - `MetAgent.applyPoolsResult(result, mint)`: Shared state update + render for scan, refresh and pushed updates. Drops a payload whose `seq` is older than `state.lastPayloadSeq`.
+  - `MetAgent.applyDeferredResult()`: Renders the pushed update that arrived while the filter modal was open (`state.deferredResult`); called by `closeFilterModal`.
   - `MetAgent.refreshLive()` (silent; there is no manual refresh) / `MetAgent.startAutoPoll(delay)`: Self-scheduling 1.5s poll (3s without pools, no overlap), doubling backoff up to 24s / 48s on failure, paused while collapsed or the tab is hidden, skipped while the filter modal is open. A `partial` result with fewer pools keeps the last good data.
-  - `MetAgent.scan({ closeAllModals })`: Checks URL, detects token transitions (`mint !== s.currentMint`) and resets the token session (filters, cached data; `closeAllModals` also closes settings/notifications on URL navigation), triggers fetch, prevents duplicate concurrent requests, and updates status pill.
-  - `init(startCollapsed)`: Runs after reading the shared collapsed state. Calls `scan({ closeAllModals: true })` on URL changes, hooks `window.navigation`, `popstate`, `history.pushState` and `history.replaceState`, runs a 400ms URL change fallback timer, and pauses polling on `visibilitychange`. Timers stop when the extension context is gone (`MetAgent.isContextAlive`).
+  - `MetAgent.scan({ closeAllModals, url })`: Reads the token from `url` (default: the current page), detects token transitions (`mint !== s.currentMint`) and resets the token session (filters, cached data; `closeAllModals` also closes settings/notifications on URL navigation), sends the request before building the widget/skeleton, and updates the status pill. A scan for a new token starts immediately; `scanGeneration` makes the older scan drop its result. A repeat scan for the token already loading or shown does nothing.
+  - `init(startCollapsed)`: Runs after reading the shared collapsed state. Calls `scan({ closeAllModals: true, url })` on URL changes: the `window.navigation` `navigate` event passes its destination URL (before the page renders the new route), plus `popstate` and a 150ms URL polling fallback. (`history.pushState` is not patched: from the isolated world the page's router would never call the patched copy.) Pauses polling on `visibilitychange`. Timers stop when the extension context is gone (`MetAgent.isContextAlive`).
 
 ### 9b. `src/widget/` (Floating Widget Subsystem)
 - **Role**: Modular UI utilities decoupled from `content.js` to handle window geometry and shortcut listening.
 - **Files**:
   - `src/widget/draggable.js`: Implements smooth pointer dragging (`setupDraggable`), viewport clamping, bottom-offset anchoring (preventing downward offscreen expansion), and coordinate restoration from `storage.local` key `metagent_widget_pos` (`restoreWidgetPosition`).
-  - `src/widget/hotkeys.js`: Dispatches global keyboard shortcuts (`setupGlobalHotkeys`, `eventMatchesHotkey`) and dynamically populates header button tooltips (`updateHeaderTooltips`) with active bindings.
+  - `src/widget/hotkeys.js`: Dispatches global keyboard shortcuts (`setupGlobalHotkeys`, `eventMatchesHotkey`) and dynamically populates header button tooltips (`updateHeaderTooltips`) with active bindings. The Settings hotkey works while collapsed; while Settings is open, the other shortcuts pause.
+
+### 9c. `src/quickfill/` + `content-quickfill.js` (Quick Fill on Meteora)
+- **Role**: Hotkeys that fill Meteora's forms from saved strategies. It only fills: `dom.safeClick` refuses submit, wallet, swap and lock controls, so the wallet confirmation stays the last step. Runs on `app.meteora.ag` and `www.meteora.ag` (pages opened inside Meteora land on `www.`), separate from the scanner widget.
+- **Pages** (`qf.parseRoute`): `/dlmm/<pool>` (5 strategies), `/dammv2/<pool>` (one %, auto-fill on load), `/create/dlmm/standard` and `/create/dammv2/standard` (3 strategies each). Other create modes show "not supported"; other pages hide the window.
+- **Files**:
+  - `validate.js`: Pure rules. Limits, fee and bin step matrix, DAMM fee tiers, settings sanitizing, backup import/export, the forbidden-control list.
+  - `selectors.js`: All Meteora DOM lookups (`qf.dom`) and the only click path (`safeClick`).
+  - `fill.js`: Step runner. Polls for each control, reads values back where the page allows, stops and names the failed step. A new run or page change cancels the current one.
+  - `store.js`: `qf.store` (load, queued update, watch) for `metagent_quickfill`; also loaded by the main window for the Settings window.
+  - `widget.js`: Strategy window, a receiver only: collapsed pill and panel with clickable strategy rows, Fill now (DAMM v2), status line and the per-tab Token CA field. Settings changes arrive live through `qf.store.watch`. No `innerHTML`.
+  - Settings are edited in the main window's Settings window (`src/settings/`): General (wallet, backup), DLMM positions, DAMM v2 positions, Create DLMM, Create DAMM v2, Hotkeys.
+  - `hotkeys.js`: Capture-phase `keydown` on `window`; active while collapsed and in Meteora inputs, not in any MetAgent window (`qf.isOwnUi`) and not while Settings is open. Slots are shared across pages. Recording happens in Settings.
+- **Background messages**: `METAGENT_WALLET_BALANCE` (never cached), `METAGENT_POOL_INFO` (60s cache).
+- **Storage**: `metagent_quickfill` in `storage.local`. Create token per tab in `sessionStorage` (`metagent_qf_token`), set from the `?metagent_mint=` link parameter added by `MetAgent.meteoraCreatePoolUrl`.
 
 ---
 
 ## 🎨 Stylesheets Map (`styles/`)
+
+### Colour presets (all stylesheets)
+Accent and background colours are written as `var(--metagent-<token>, <default colour>)`. The Default preset sets no variables, so the fallbacks render the original look exactly; other presets set them via `src/theme.js`. Tokens:
+- `--metagent-glow` (violet #8B5CF6): every translucent border/glow/wash, `color-mix(in srgb, var(--metagent-glow, #8B5CF6) 32%, transparent)`. Presets set it to the secondary, or to a primary tint when the secondary is near-white.
+- `--metagent-secondary` (violet #8B5CF6; solid accents), `-soft` (#C4B5FD), `-light` (#A78BFA), `-pale` (#DDD6FE), `-deep` (#7C3AED / #9333EA), `-deeper` (#6D28D9 / #6366F1). On presets with a near-white secondary (Amethyst, Blaze, Candy) these shades are built from the glow, so they keep a hue instead of turning grey.
+- `--metagent-tertiary` (coral #FF5A1F), `--metagent-tertiary-soft` (#FFA066 / #FF8F6B), `--metagent-accent` (magenta #D946EF, secondary/tertiary mix in presets).
+- `--metagent-bg-h`: hue of the dark backgrounds, written as `hsl(var(--metagent-bg-h, <original hue>) S% L%)`; the preset's primary sets the hue.
+- Status & type roles `ok` (#10B981, text #34D399), `warn` (#F59E0B, text #FCD34D/#FDE047/#FDE68A/#FBBF24, deep #D97706), `danger` (#F43F5E, text #FDA4AF/#FFE4E6/#FB7185, deep #E11D48), `dlmm` (#8B5CF6 / #C4B5FD, falls back to the secondary), `damm` (#38BDF8 / #7DD3FC), `top` (tertiary): each as `--metagent-<role>` (fills, borders, dots; alpha via `color-mix`), `--metagent-<role>-text` and `--metagent-<role>-deep` (gradient second stop). Presets set ok/warn/danger from the `STATUS` table in `theme.js`; `dlmm` = glow, `damm` = a shade of the glow, `top` = tertiary. Type dots, type pills and watchlist type chips use `dlmm`/`damm` like the pool badges.
+- `--metagent-on-secondary` / `--metagent-on-tertiary`: text on accent-filled buttons, pills, the switch thumb and checkmarks (white by default; near-black on light accents).
+- Emphasis `--metagent-ring` (1px outline in the element's own colour on tinted badges, warning tiles, rug pills, active chips/tabs), `--metagent-btn-ring` + `--metagent-lift` (dark rim and drop-shadow on solid buttons: Quick Trade, Apply, Done, active filter buttons, Quick Fill primary). Set only by Amethyst, Blaze, Candy and Midnight (`EMPHASIS` in `theme.js`); read as `var(--metagent-ring, none)` in a "Preset emphasis" block at the end of each stylesheet, with `:not(:focus-visible)` so focus rings still win.
+- `.metagent-change-up` (24h change, positive): `--metagent-ok-text` (#34D399), the same green as the 24h fees value. The safety tiles keep `.metagent-green` (`--metagent-ok`).
+- Not themed on purpose: text greys, whites/blacks, status colours (green, red/rose, amber), the sky-blue focus ring.
 
 ### 1. `styles/widget.css` (Main Widget Container)
 - `#metagent-widget`: Fixed position flex column (`bottom: 14px; right: 14px; width: 290px; max-height: min(340px, 100vh - 30px)`; fixed `height: min(246px, 100vh - 30px)`; `z-index: 2147483647`).
@@ -223,8 +267,12 @@ graph TD
 - `.metagent-ratio-dist-hint`: Subtle token pool yield range and median readout.
 - `.metagent-btn-fapply`: Coral-to-magenta gradient action button.
 
-### 4. `styles/settings.css` (Hotkeys & Shortcut Settings Modal)
-- `.metagent-settings-card`: Modal card container for hotkey configuration dialog (`width: 340px`).
+### 4. `styles/settings.css` (Settings Window)
+- Reuses `.metagent-modal-*`, `.metagent-btn-fapply` / `-freset`, `.metagent-filter-card`, `.metagent-switch` from modal.css / notifications.css; palette as `--metagent-sw-*` variables on `#metagent-settings-overlay`.
+- `.metagent-settings-card`: Large card (`min(960px, 100vw - 32px)` × `min(720px, 100vh - 32px)`).
+- `.metagent-sw-nav` / `.metagent-sw-tab`: Left navigation rail; a horizontal scrolling tab row below 680px.
+- `.metagent-sw-split`, `.metagent-sw-slot`, `.metagent-sw-form-grid`: Strategy slot list + two-column form (one column on narrow screens).
+- `.metagent-sw-select-*`: Custom dropdown; its list stays in the page flow so the scrolling pane can't clip it.
 - `.metagent-hotkeys-list`: Scrollable container of configurable shortcut actions.
 - `.metagent-hotkey-row`: Individual hotkey row with hover highlight and conflict styling (`.has-conflict`).
 - `.metagent-hotkey-btn`: Interactive key recorder button with pulsing state (`.is-recording`).
@@ -237,6 +285,13 @@ graph TD
 - `.metagent-notif-switch`: Custom animated iOS-style toggle switches (`checked` state with smooth slide).
 - `.metagent-input-eye-btn`: Show/hide toggle button for Telegram Bot Token.
 - `.metagent-watchlist-item`: Token row with ticker, icon, copy chip, and removal button.
+
+### 6. `styles/quickfill.css` (Quick Fill Window on Meteora)
+- `#metagent-qf`: Fixed root holding the color variables. `data-side="right"` on create pages keeps it off the form and submit button.
+- Same look as the main window (violet gradient frame, gradient top line, coral-to-magenta primary button, `.metagent-kbd`-style chips), kept as `--metagent-qf-*` variables because entry `[1]` loads no other stylesheet.
+- `.metagent-qf-pill` / `.metagent-qf-panel`: Collapsed pill and expanded panel (290px, like the main window).
+- `.metagent-qf-strategy-run`, `.metagent-qf-slot`, `.metagent-qf-key`: Strategy rows with slot number and hotkey chip.
+- `.metagent-qf-status`: Status line (`-ok`, `-error`).
 
 ---
 
