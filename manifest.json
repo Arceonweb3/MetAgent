@@ -76,6 +76,7 @@
         "src/theme.js",
         "src/state.js",
         "src/formatters.js",
+        "src/ui/helpers.js",
         "src/api.js",
         "src/modal.js",
         "src/quickfill/validate.js",

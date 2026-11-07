@@ -260,7 +260,9 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
     if (Math.abs(rawGap) > MetAgent.PRICE_GAP_WARN_PCT) {
       const oracleGap = ((meteoraData.poolUsdPrice - meteoraData.tokenOracleUsd) / meteoraData.tokenOracleUsd) * 100;
       const baseAddr = p?.baseToken?.address;
-      const dsRaw = (!tokenMint || !baseAddr || baseAddr.toLowerCase() === String(tokenMint).toLowerCase())
+      // A pool built from the Meteora search has no DexScreener snapshot (its priceUsd is the pool's own price)
+      const dsRaw = !p._fromMeteoraSearch &&
+        (!tokenMint || !baseAddr || baseAddr.toLowerCase() === String(tokenMint).toLowerCase())
         ? parseFloat(p?.priceUsd)
         : NaN;
       const dsPrice = Number.isFinite(dsRaw) && dsRaw > 0 ? dsRaw : null;

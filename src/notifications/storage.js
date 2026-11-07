@@ -63,12 +63,14 @@ MetAgent.getNotificationSettings = function(callback) {
     callback(res);
   };
 
-  // Sync first, local on top (local wins)
+  // Telegram settings: sync first, local on top (local wins). The watchlist is local-only,
+  // so an old copy in sync storage is never read.
+  const syncKeys = keys.filter((k) => k !== MetAgent.WATCHLIST_KEY);
   const readLocal = (syncData) => api.storage.local.get(keys, (localData) => {
     resolveWithDefaults({ ...(syncData || {}), ...(localData || {}) });
   });
   try {
-    api.storage.sync.get(keys, readLocal);
+    api.storage.sync.get(syncKeys, readLocal);
   } catch (e) {
     readLocal({});
   }

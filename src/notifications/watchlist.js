@@ -84,19 +84,10 @@ MetAgent.renderWatchlist = function(pending) {
       if (!mintToCopy) return;
 
       navigator.clipboard.writeText(mintToCopy).then(() => {
-        const textSpan = el.querySelector('.metagent-notif-addr-text');
-        const origText = textSpan ? textSpan.textContent : '';
-        if (textSpan) {
-          textSpan.textContent = 'Copied ✓';
-          textSpan.style.color = 'var(--metagent-ok, #10B981)';
-          textSpan.style.fontWeight = 'bold';
-        }
-        setTimeout(() => {
-          if (textSpan) {
-            textSpan.textContent = origText;
-            textSpan.style.color = '';
-            textSpan.style.fontWeight = '';
-          }
+        MetAgent.flashLabel(el.querySelector('.metagent-notif-addr-text'), (span) => {
+          span.textContent = 'Copied ✓';
+          span.style.color = 'var(--metagent-ok, #10B981)';
+          span.style.fontWeight = 'bold';
         }, 1400);
       }).catch(() => {
         MetAgent.flashStatusError("Could not copy to clipboard");
@@ -135,7 +126,9 @@ MetAgent.renderWatchlist = function(pending) {
   const missing = items.filter(item => !item.symbol && !item.name);
   if (missing.length > 0) {
     missing.forEach(item => {
-      api.runtime.sendMessage({ type: "METAGENT_FETCH_POOLS", address: item.mint }, (resp) => {
+      // fast:false = one final answer, no progressive updates pushed to this tab
+      api.runtime.sendMessage({ type: "METAGENT_FETCH_POOLS", address: item.mint, addressKind: "mint", fast: false }, (resp) => {
+        if (api.runtime.lastError) return;
         if (resp?.success && (resp.data?.tokenSymbol || resp.data?.tokenName)) {
           let changed = false;
           if (resp.data.tokenSymbol && !item.symbol) { item.symbol = resp.data.tokenSymbol; changed = true; }

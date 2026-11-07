@@ -222,8 +222,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const saved = await sw.saveQf(() => candidate.quickfill);
     if (saved) {
       // Quick Fill is written first: if that fails, nothing else changes
+      let hotkeysStored = true;
       if (candidate.hotkeys) {
-        MetAgent.saveHotkeys(candidate.hotkeys);
+        hotkeysStored = await MetAgent.saveHotkeys(candidate.hotkeys);
         MetAgent.updateHeaderTooltips();
       }
       if (candidate.telegram) {
@@ -239,7 +240,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       sw.panes.createDlmm?.discardAll?.();
       sw.panes.createDamm?.discardAll?.();
       sw.panes.damm?.discardAll?.();
-      sw.setMessage("Backup restored.", "ok");
+      if (hotkeysStored) sw.setMessage("Backup restored.", "ok");
+      else sw.setMessage("Backup restored, but the main window hotkeys couldn't be saved.", "error");
     }
     sw.render();
     document.getElementById("metagent-sw-import")?.focus();

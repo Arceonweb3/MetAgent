@@ -243,6 +243,20 @@ test("tokenUsdPrice handles custom pairs and inverted quote-side pairs on PumpSw
   assert.equal(M.tokenUsdPrice(missingUsdPair, MINT, 200), 0.10);
 });
 
+test("the filter modal's Reset Defaults only resets the draft, not the applied filters", () => {
+  const Mx = loadMetAgent(CORE);
+  Mx.state.filterState.poolType = "dlmm";
+  Mx.state.filterState.binSteps = ["25"];
+  Mx.state.draftFilterState = Mx.cloneFilterState(Mx.state.filterState);
+
+  Mx.resetDraftFilterState();
+
+  assert.equal(Mx.state.draftFilterState.poolType, "all");
+  assert.deepEqual(Array.from(Mx.state.draftFilterState.binSteps), ["all"]);
+  assert.equal(Mx.state.filterState.poolType, "dlmm", "applied filters change only on Apply");
+  assert.deepEqual(Array.from(Mx.state.filterState.binSteps), ["25"]);
+});
+
 test("getFilteredAndSortedPools filters by type and sorts by the chosen metric", () => {
   const Mx = loadMetAgent(CORE);
   Mx.state.cachedAllPools = [
@@ -319,6 +333,20 @@ test("normalizePair prevents false -100% / +100% price gaps during heavy influx 
   );
   assert.equal(cacheSkew.priceWarning, "none");
   assert.equal(Math.round(cacheSkew.priceGapPct), 0);
+
+  // 2b. Same influx, but the pool is only known from the Meteora search: its priceUsd is the pool's own
+  // price, not a DexScreener snapshot, so it must not block the oracle correction
+  const searchOnly = M.normalizePair(
+    pair({
+      priceUsd: "0.002",
+      _fromMeteoraSearch: true,
+      _meteoraData: { fee24h: 200, tvl: 8_000, binStep: 100, baseFeePct: 1.0, poolUsdPrice: 0.002, tokenOracleUsd: 0.002 },
+    }),
+    MINT,
+    0.001
+  );
+  assert.equal(searchOnly.priceWarning, "none");
+  assert.equal(Math.round(searchOnly.priceGapPct), 0);
 
   // 3. Genuinely depleted / out-of-range pool (TVL = $0 or displaced vs both benchmarks) STILL flags severe!
   const depleted = M.normalizePair(

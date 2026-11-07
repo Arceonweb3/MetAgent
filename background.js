@@ -313,7 +313,7 @@ function estimateMeteoraFallback(p, isDlmm) {
     feeTvlRatio24h: estFeeTvlRatio24h,
     tvl: tvl,
     baseFeePct: baseFeePct,
-    binStep: p._meteoraData?.binStep ?? (isDlmm ? 80 : null),
+    binStep: p._meteoraData?.binStep ?? null, // unknown shows "—", never a guessed value
     apr: estFeeTvlRatio24h,
     verifiedType: poolType,
     isDlmm: isDlmm,
@@ -572,12 +572,14 @@ function datapiEntriesFor(resData, isDlmm, mint) {
         liquidity: { usd: rawTvl },
         marketCap: base?.market_cap || null,
         _tokenMint: mint,
+        // Built from the Meteora search, not listed by DexScreener: `priceUsd` is Meteora's own
+        // pool price, so normalizePair must not treat it as a DexScreener snapshot
+        _fromMeteoraSearch: true,
         _meteoraData: {
           ...exact,
           fee24h: exact.fee24h ?? 0,
           tvl: rawTvl,
           baseFeePct: exact.baseFeePct ?? (isDlmm ? 1.0 : 0.25),
-          binStep: exact.binStep ?? (isDlmm ? 80 : null),
         },
       },
     });
@@ -1026,15 +1028,15 @@ function broadcastToTabs(msg) {
   }).catch(() => {});
 }
 
+// Messages one tab, or every tab when the tab is unknown
+function sendToTab(tabId, msg) {
+  if (tabId) api.tabs.sendMessage(tabId, msg).catch(() => {});
+  else broadcastToTabs(msg);
+}
+
 function pushEnrichedToTab(sender, requestedAddr, data) {
   if (!data) return;
-  const payload = { action: "metagent_pools_enriched", requestedAddr, data };
-  const tabId = sender?.tab?.id;
-  if (tabId) {
-    api.tabs.sendMessage(tabId, payload).catch(() => {});
-  } else {
-    broadcastToTabs(payload);
-  }
+  sendToTab(sender?.tab?.id, { action: "metagent_pools_enriched", requestedAddr, data });
 }
 
 // Sends a legacy-Markdown Telegram message with optional InlineKeyboardMarkup.
@@ -1178,13 +1180,15 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const testReplyMarkup = {
         inline_keyboard: [[{ text: "Trade on Meteora", url: "https://app.meteora.ag" }]],
       };
+      // The result goes back only to the tab whose Test button was pressed
+      const tabId = sender.tab?.id;
       sendTelegram(tgToken, tgChat, tgMsg, testReplyMarkup)
         .then((data) => {
-          broadcastToTabs(data.ok
+          sendToTab(tabId, data.ok
             ? { action: "metagent_tg_success" }
             : { action: "metagent_tg_error", error: data.description || "Unknown Telegram Error" });
         })
-        .catch((e) => broadcastToTabs({ action: "metagent_tg_error", error: e.message }));
+        .catch((e) => sendToTab(tabId, { action: "metagent_tg_error", error: e.message }));
     }
     return false;
   }
@@ -1322,7 +1326,12 @@ async function alertWatchlistEntry(notif, foundPool, tg, getRugInput) {
       if (!res?.ok) {
         const retryAfterMs = (Number(res?.parameters?.retry_after) || 0) * 1000;
         alertRetryAt.set(key, Date.now() + Math.max(ALERT_RETRY_MS, retryAfterMs));
-        broadcastToTabs({ action: "metagent_tg_error", error: `${res?.description || "Unknown Telegram Error"} (alert kept, will retry)` });
+        // Only the tab that created the watch entry hears about it (retries run every ~55s)
+        sendToTab(current.tabId, {
+          action: "metagent_tg_error",
+          source: "alert",
+          error: `${res?.description || "Unknown Telegram Error"} (alert kept, will retry)`,
+        });
         return false;
       }
     }

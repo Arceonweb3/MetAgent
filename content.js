@@ -131,8 +131,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // Stores a fetchAllMeteoraPools() result in state and renders it (used by scan and the auto-poll)
   MetAgent.applyPoolsResult = function(result, requestedMint) {
     const s = MetAgent.state;
-    // An update older than the data on screen (it arrived late, on another channel) is dropped
-    if (result.seq && result.seq < s.lastPayloadSeq) return;
+    // An update older than the data on screen (it arrived late, on another channel) is dropped,
+    // and so is the same payload again (a poll answered from the 1.2s background cache)
+    if (result.seq && result.seq <= s.lastPayloadSeq) return;
     if (result.seq) s.lastPayloadSeq = result.seq;
     s.deferredResult = null;
     const { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck } = result;
@@ -299,7 +300,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (!el) return;
     el.textContent = STATUS_LABELS[type] || STATUS_LABELS.idle;
     el.className = `metagent-status metagent-status-${STATUS_LABELS[type] ? type : "idle"}`;
-      }
+  }
 
   MetAgent.setStatus = function(text, type = "idle") {
     clearTimeout(statusFlashTimer);
@@ -428,6 +429,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       console.error("[MetAgent] Scan error:", err);
       MetAgent.renderError(err.message || "Network error");
       MetAgent.setStatus(err.message || "Network error", "error");
+      // Keep polling (with backoff): a timed-out scan is often still running in the background,
+      // and the next poll joins it, so the error screen is replaced as soon as data arrives
+      s.pollFailures = Math.min(s.pollFailures + 1, 4);
+      MetAgent.startAutoPoll();
     } finally {
       if (gen === scanGeneration) {
         s.isScanning = false;
@@ -571,7 +576,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       }
       if (msg.action === "metagent_tg_error") {
         MetAgent.flashStatusError(`Telegram error: ${msg.error}`, 5000);
-        MetAgent.flashTestTelegramButton("Failed ✕");
+        // A failed background alert isn't a result of the Test button
+        if (msg.source !== "alert") MetAgent.flashTestTelegramButton("Failed ✕");
       }
       if (msg.action === "metagent_tg_success") {
         MetAgent.flashTestTelegramButton("Delivered ✓");
@@ -588,7 +594,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       }
       // Hotkeys saved in Settings (this or another tab) apply right away
       if (area === "local" && changes.metagent_hotkeys) MetAgent.loadSavedHotkeys();
-      if ((area === "local" || area === "sync") && changes.metagent_pending_notifs) {
+      if (area === "local" && changes.metagent_pending_notifs) {
         // Single place that refreshes watchlist UI after any watchlist write (this tab, other tabs, background).
         // Only the list is re-rendered: reloading the Telegram inputs here would overwrite what the user is typing.
         const updated = changes.metagent_pending_notifs.newValue || [];

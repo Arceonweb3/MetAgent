@@ -33,14 +33,22 @@ MetAgent.loadSavedHotkeys = function() {
   } catch {}
 };
 
+// Resolves to true once the hotkeys are stored, false when the write failed
 MetAgent.saveHotkeys = function(newHotkeys) {
   MetAgent.state.hotkeys = { ...newHotkeys };
-  try {
-    const api = MetAgent.extApi;
-    api.storage.local.set({ metagent_hotkeys: newHotkeys });
-  } catch (e) {
-    console.warn("[MetAgent] Could not save hotkeys:", e);
-  }
+  const api = MetAgent.extApi;
+  return new Promise((resolve) => {
+    try {
+      api.storage.local.set({ metagent_hotkeys: newHotkeys }, () => {
+        const err = api.runtime.lastError;
+        if (err) console.warn("[MetAgent] Could not save hotkeys:", err.message);
+        resolve(!err);
+      });
+    } catch (e) {
+      console.warn("[MetAgent] Could not save hotkeys:", e);
+      resolve(false);
+    }
+  });
 };
 
 MetAgent.eventMatchesHotkey = function(e, hk) {

@@ -111,6 +111,12 @@ MetAgent.resetFilterState = function() {
   }
 };
 
+// Filter modal's "Reset Defaults": resets only the draft. The applied filters change on Apply,
+// and closing the modal without Apply keeps them.
+MetAgent.resetDraftFilterState = function() {
+  MetAgent.state.draftFilterState = MetAgent.cloneFilterState(defaultFilterState);
+};
+
 // True when Option B's high-risk warning screen is actively hiding pool cards for the current token
 MetAgent.isRugGateBlocking = function() {
   const s = MetAgent.state;

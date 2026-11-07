@@ -41,6 +41,7 @@
 | **Widget Frame & Lifecycle (Scan, SPA)** | [content.js](content.js) | `MetAgent.createWidget`, `MetAgent.scan` | L21–L200 |
 | **Number & Price Formatters** | [src/formatters.js](src/formatters.js) | `formatUSD`, `formatFeeRate`, `formatPctChange`, `truncateAddr` | L19–L70 |
 | **HTML Escaping (XSS guard)** | [src/formatters.js](src/formatters.js) | `MetAgent.escapeHtml` | L8–L18 |
+| **Shared UI helpers (feedback labels)** | [src/ui/helpers.js](src/ui/helpers.js) | `MetAgent.flashLabel` ("Copied!" / "Delivered ✓", restores the original once) | — |
 | **Unit Tests** | [tests/](tests/) | `load.js` sandbox loader, `*.test.js` (`npm test`) | — |
 | **Filter Modal Stylesheet** | [styles/modal.css](styles/modal.css) | `.metagent-modal-card`, `.metagent-fee-grid` | L38–L940 |
 | **Settings Window Stylesheet** | [styles/settings.css](styles/settings.css) | `.metagent-settings-card`, `.metagent-sw-*`, `.metagent-hotkey-row`, `.metagent-kbd` | Layout + hotkey rows |
@@ -90,7 +91,7 @@ graph TD
   - `host_permissions`: DexScreener, the two Meteora Data API hosts, the Solana RPCs, and Telegram (bypasses page CSP).
   - `background.scripts` (Firefox): `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `background.js`. Chrome's service worker loads the shared files with `importScripts`.
   - `content_scripts[1]` (`https://app.meteora.ag/*`, `https://www.meteora.ag/*`, `https://meteora.ag/*`, `document_start`): Quick Fill. Order: `src/shared/pools.js` ➔ `src/shared/solana.js` ➔ `src/config.js` ➔ `src/theme.js` ➔ `src/widget/hotkeys.js` ➔ `src/quickfill/validate.js` ➔ `store.js` ➔ `selectors.js` ➔ `fill.js` ➔ `widget.js` ➔ `hotkeys.js` ➔ `content-quickfill.js`. CSS: `styles/quickfill.css`.
-  - `content_scripts[0].js`: Order: `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `src/config.js` ➔ `src/theme.js` ➔ `src/state.js` ➔ `src/formatters.js` ➔ `src/api.js` ➔ `src/modal.js` ➔ `src/quickfill/validate.js` ➔ `src/quickfill/store.js` ➔ `src/settings/window.js` ➔ `backup.js` ➔ `general.js` ➔ `strategies.js` ➔ `hotkeys.js` ➔ `src/notifications/storage.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/draggable.js` ➔ `src/widget/hotkeys.js` ➔ `src/cards.js` ➔ `content.js`.
+  - `content_scripts[0].js`: Order: `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `src/config.js` ➔ `src/theme.js` ➔ `src/state.js` ➔ `src/formatters.js` ➔ `src/ui/helpers.js` ➔ `src/api.js` ➔ `src/modal.js` ➔ `src/quickfill/validate.js` ➔ `src/quickfill/store.js` ➔ `src/settings/window.js` ➔ `backup.js` ➔ `general.js` ➔ `strategies.js` ➔ `hotkeys.js` ➔ `src/notifications/storage.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/draggable.js` ➔ `src/widget/hotkeys.js` ➔ `src/cards.js` ➔ `content.js`.
   - `content_scripts[0].css`: `styles/widget.css`, `styles/cards.css`, `styles/modal.css`, `styles/settings.css`, `styles/notifications.css`.
 
 ### 2. `background.js` (Background Service Worker)

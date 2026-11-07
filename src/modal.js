@@ -253,7 +253,8 @@ MetAgent.createFilterModal = function() {
   });
 
   modalEl.querySelector("#metagent-btn-freset")?.addEventListener("click", () => {
-    MetAgent.resetFilterState();
+    MetAgent.resetDraftFilterState();
+    MetAgent.updateFilterModalUI();
   });
 
   // Segmented button click listeners in filter modal

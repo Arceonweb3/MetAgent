@@ -774,8 +774,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Two rows here: lift the fixed 52px footer height (notifications.css) so the buttons aren't clipped */
   #metagent-settings-overlay .metagent-sw-footer {
     flex-wrap: wrap;
+    height: auto !important;
+    min-height: 52px;
     padding: 8px 12px !important;
   }
 

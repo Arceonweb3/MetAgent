@@ -413,15 +413,12 @@ function bindTokenBarEvents(tokenMint, onDrawerToggle) {
   onClickOnce(document.getElementById("metagent-copy-mint"), () => {
     if (tokenMint) {
       navigator.clipboard.writeText(tokenMint).then(() => {
-        const addrEl = document.getElementById("metagent-copy-mint");
-        if (addrEl) {
-          const original = addrEl.innerHTML;
-          addrEl.innerHTML = `<strong>Copied!</strong>`;
-          setTimeout(() => {
-            addrEl.innerHTML = original;
-          }, 1200);
-        }
-      }).catch(() => {});
+        MetAgent.flashLabel(document.getElementById("metagent-copy-mint"), (el) => {
+          el.innerHTML = "<strong>Copied!</strong>";
+        }, 1200);
+      }).catch(() => {
+        MetAgent.flashStatusError("Could not copy to clipboard");
+      });
     }
   });
 }

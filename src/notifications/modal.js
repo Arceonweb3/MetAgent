@@ -22,14 +22,7 @@ MetAgent.updateTgStatusChip = function(token, chatid, enabled) {
 
 // Shows a short result label on the Test Telegram button, then restores it
 MetAgent.flashTestTelegramButton = function(label, ms = 2500) {
-  const btn = document.getElementById("metagent-btn-test-telegram");
-  if (!btn) return;
-  if (!btn._metagentOrigHtml) btn._metagentOrigHtml = btn.innerHTML;
-  clearTimeout(btn._metagentResetTimer);
-  btn.textContent = label;
-  btn._metagentResetTimer = setTimeout(() => {
-    btn.innerHTML = btn._metagentOrigHtml;
-  }, ms);
+  MetAgent.flashLabel(document.getElementById("metagent-btn-test-telegram"), label, ms);
 };
 
 MetAgent.createNotificationsModal = function() {
