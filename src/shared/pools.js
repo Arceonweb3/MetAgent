@@ -142,22 +142,19 @@ MetAgent.classifyPoolType = function(pair) {
 
 /**
  * Evaluates whether a pool's counter-asset (quote token) is an authentic,
- * trusted asset (SOL, USDC, USDT, or verified majors/stables).
- * Supports both DexScreener pairs ({ baseToken, quoteToken }) and Meteora Data API pools ({ token_x, token_y }).
+ * trusted asset (SOL, USDC, USDT, or verified majors/stables), by address.
+ * Takes a DexScreener-style pair ({ baseToken, quoteToken }).
  */
 MetAgent.isTrustedQuotePool = function(p, tokenMint) {
   if (!p) return false;
   const target = String(tokenMint || p._tokenMint || "").toLowerCase();
-  const tokA = p.baseToken || p.token_x || {};
-  const tokB = p.quoteToken || p.token_y || {};
-  const addrA = tokA.address || "";
-  const addrB = tokB.address || "";
+  const addrA = p.baseToken?.address || "";
+  const addrB = p.quoteToken?.address || "";
   const isTrusted = (addr) => !!addr && MetAgent.TRUSTED_QUOTE_MINTS_LOWER.has(addr.toLowerCase());
 
   if (target) {
     if (addrA.toLowerCase() === target) return isTrusted(addrB);
     if (addrB.toLowerCase() === target) return isTrusted(addrA);
-    if (!p.baseToken && (p.token_x || p.token_y)) return false;
     return isTrusted(addrB || addrA);
   }
   return isTrusted(addrB) || isTrusted(addrA);

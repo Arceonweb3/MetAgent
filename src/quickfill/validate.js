@@ -11,7 +11,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 MetAgent.qf = MetAgent.qf || {};
 
 (function(qf) {
-  qf.SETTINGS_KEY = "metagent_quickfill";
+  qf.SETTINGS_KEY = MetAgent.KEYS.quickfill;
   qf.SETTINGS_VERSION = 1;
   qf.EXPORT_FORMAT = "metagent-quickfill";
 
@@ -356,10 +356,6 @@ MetAgent.qf = MetAgent.qf || {};
   };
 
   // ── Backup files ──
-  qf.exportSettings = function(settings) {
-    return JSON.stringify({ format: qf.EXPORT_FORMAT, ...settings, version: qf.SETTINGS_VERSION }, null, 2);
-  };
-
   // Strict: a file is all-or-nothing, so an invalid one changes nothing.
   // Returns { settings } or { error }.
   qf.parseImport = function(text) {

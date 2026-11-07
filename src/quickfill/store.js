@@ -68,11 +68,6 @@ MetAgent.qf = MetAgent.qf || {};
       return run;
     },
 
-    // Replaces everything (backup import). Same queue as update.
-    replace(settings) {
-      return qf.store.update(() => settings);
-    },
-
     // Calls `onChange(settings)` whenever another tab or window saves
     watch(onChange) {
       MetAgent.extApi?.storage?.onChanged?.addListener((changes, area) => {

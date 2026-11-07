@@ -27,7 +27,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 (function() {
   if (MetAgent.applyTheme) return;
 
-  const STORAGE_KEY = "metagent_theme";
+  const STORAGE_KEY = MetAgent.KEYS.theme;
   const DEFAULT_ID = "default";
   // Every top-level MetAgent window (each must call MetAgent.paintTheme when created)
   const ROOTS = [
@@ -40,7 +40,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   const WHITE = "#FFFFFF";
   const DARK = "#0B0718";
 
-  MetAgent.THEME_STORAGE_KEY = STORAGE_KEY;
   MetAgent.themePresets = Object.freeze([
     { id: DEFAULT_ID, name: "Default", primary: "#251648", secondary: "#8B5CF6", tertiary: "#FF5A1F" },
     { id: "amethyst", name: "Amethyst", primary: "#723CD6", secondary: "#FCFFFF", tertiary: "#EDB158" },
@@ -131,11 +130,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const nearWhite = luminance(p.secondary) > 0.8 && Math.max(...rgb) - Math.min(...rgb) < 26;
     return nearWhite ? mix(p.primary, WHITE, 0.6) : p.secondary;
   }
-  MetAgent.themeGlow = (id) => glowOf(MetAgent.findThemePreset(id));
 
   // ── Logo glow ──
   // The glow takes the colour of the mascot's head/antenna in that preset's logo
-  // (sampled from icons/<Preset>.png), so it looks like light from the logo.
+  // (sampled from design/logos/<Preset>.jpg), so it looks like light from the logo.
   const LOGO_GLOW_ROLE = Object.freeze({
     default: "tertiary", amethyst: "tertiary", blaze: "tertiary", crimson: "tertiary",
     candy: "primary", jungle: "secondary", midnight: "secondary",
@@ -238,8 +236,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     };
   };
 
-  // Every variable a preset can set, so switching back to Default clears them all
-  const VAR_NAMES = Object.keys(MetAgent.themeVars("amethyst"));
+  // Every variable any preset sets, so switching back to Default (or between presets) clears them all
+  const VAR_NAMES = [...new Set(MetAgent.themePresets.flatMap((p) => Object.keys(MetAgent.themeVars(p.id))))];
 
   let currentId = DEFAULT_ID;
   MetAgent.getThemeId = () => currentId;

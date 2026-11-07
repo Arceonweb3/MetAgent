@@ -16,7 +16,7 @@ MetAgent.updateTgStatusChip = function(token, chatid, enabled) {
   chip.className = `metagent-permission-chip ${cls}`;
   chip.innerHTML = `
     <span class="metagent-chip-dot"></span>
-    <span class="metagent-chip-text">${text}</span>
+    <span>${text}</span>
   `;
 };
 
@@ -106,7 +106,7 @@ MetAgent.createNotificationsModal = function() {
               <div class="metagent-channel-header-right">
                 <div id="metagent-tg-status-chip" class="metagent-permission-chip is-setup">
                   <span class="metagent-chip-dot"></span>
-                  <span class="metagent-chip-text">Setup Required</span>
+                  <span>Setup Required</span>
                 </div>
                 <label class="metagent-switch">
                   <input type="checkbox" id="metagent-tg-enabled" class="metagent-switch-input" checked />
@@ -213,11 +213,11 @@ MetAgent.createNotificationsModal = function() {
             <div class="metagent-guide-steps">
               <div class="metagent-guide-step-row">
                 <span class="metagent-guide-num">1</span>
-                <div>Open <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer" class="metagent-input-helper-link"><b>@BotFather</b> ↗</a> on Telegram, send <code>/newbot</code>, choose a display name &amp; username, then copy your <b>API Token</b>.</div>
+                <div>Open <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer"><b>@BotFather</b> ↗</a> on Telegram, send <code>/newbot</code>, choose a display name &amp; username, then copy your <b>API Token</b>.</div>
               </div>
               <div class="metagent-guide-step-row">
                 <span class="metagent-guide-num">2</span>
-                <div>Open <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" class="metagent-input-helper-link"><b>@userinfobot</b> ↗</a> on Telegram and send any message to get your numerical <b>Chat ID</b>.</div>
+                <div>Open <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer"><b>@userinfobot</b> ↗</a> on Telegram and send any message to get your numerical <b>Chat ID</b>.</div>
               </div>
               <div class="metagent-guide-step-row">
                 <span class="metagent-guide-num">3</span>
@@ -248,7 +248,6 @@ MetAgent.createNotificationsModal = function() {
 
   MetAgent.paintTheme(overlayEl);
   document.body.appendChild(overlayEl);
-  MetAgent.state.notificationsOverlayEl = overlayEl;
 
   // Backdrop click to close
   overlayEl.addEventListener("click", (e) => {
@@ -320,11 +319,7 @@ MetAgent.createNotificationsModal = function() {
 
     updateTgStatusChip(token, chatid, isEnabled);
 
-    MetAgent.saveNotificationSettings({
-      tgToken: token,
-      tgChatId: chatid,
-      tgEnabled: isEnabled
-    }, () => {
+    MetAgent.saveNotificationSettings({ token, chatId: chatid, enabled: isEnabled }, () => {
       if (showNotice) {
         const ind = document.getElementById("metagent-autosave-indicator");
         if (ind) {
@@ -386,8 +381,8 @@ MetAgent.createNotificationsModal = function() {
     triggerAutoSave(true);
 
     if (api && api.runtime) {
-      api.runtime.sendMessage({ 
-        action: "test_telegram_notification",
+      api.runtime.sendMessage({
+        type: MetAgent.MSG.TEST_TELEGRAM,
         tgToken,
         tgChat
       });
@@ -408,13 +403,13 @@ MetAgent.loadNotificationsData = function() {
     const chatInput = document.getElementById("metagent-tg-chatid");
     const enabledInput = document.getElementById("metagent-tg-enabled");
 
-    if (tokenInput) tokenInput.value = res.metagent_tg_token || "";
-    if (chatInput) chatInput.value = res.metagent_tg_chat_id || "";
-    if (enabledInput) enabledInput.checked = res.metagent_tg_enabled !== false;
+    if (tokenInput) tokenInput.value = res.token;
+    if (chatInput) chatInput.value = res.chatId;
+    if (enabledInput) enabledInput.checked = res.enabled;
 
-    MetAgent.updateTgStatusChip(res.metagent_tg_token, res.metagent_tg_chat_id, res.metagent_tg_enabled !== false);
+    MetAgent.updateTgStatusChip(res.token, res.chatId, res.enabled);
 
-    MetAgent.renderWatchlist(res.metagent_pending_notifs || []);
+    MetAgent.renderWatchlist(res.watchlist);
   });
 };
 
@@ -439,9 +434,9 @@ MetAgent.closeNotificationsModal = function() {
   const enabledInput = document.getElementById("metagent-tg-enabled");
   if (tokenInput && chatInput) {
     MetAgent.saveNotificationSettings({
-      tgToken: tokenInput.value.trim(),
-      tgChatId: chatInput.value.trim(),
-      tgEnabled: enabledInput ? enabledInput.checked : true
+      token: tokenInput.value.trim(),
+      chatId: chatInput.value.trim(),
+      enabled: enabledInput ? enabledInput.checked : true,
     });
   }
   MetAgent.state.isNotificationsOpen = false;

@@ -5,6 +5,9 @@
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
+// Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
+(function() {
+
 // Default filter parameters
 const defaultFilterState = {
   poolType: "all",      // "all" | "dlmm" | "damm_v2"
@@ -47,7 +50,6 @@ MetAgent.state = {
   currentTokenSymbol: null,
   currentTokenName: null,
   cachedAllPools: [],
-  cachedBenchmarkPrice: null,
   cachedMarketCap: null,
   cachedRugCheck: null,
   cachedRugPending: false, // pools shown before the safety check finished (early Phase 1)
@@ -55,9 +57,6 @@ MetAgent.state = {
   rugGateDismissedMint: null,
   isRugDrawerOpen: false,
   widgetEl: null,
-  modalOverlayEl: null,
-  settingsOverlayEl: null,
-  notificationsOverlayEl: null,
   isCollapsed: false,
   autoCollapsed: false, // folded by MetAgent itself (non-token page), not by the user
   isFilterMenuOpen: false,
@@ -75,7 +74,6 @@ MetAgent.state = {
   filterState: MetAgent.cloneFilterState(defaultFilterState),
   draftFilterState: MetAgent.cloneFilterState(defaultFilterState),
   hotkeys: JSON.parse(JSON.stringify(defaultHotkeys)),
-  draftHotkeys: JSON.parse(JSON.stringify(defaultHotkeys)),
 };
 
 MetAgent.isFilterActive = function() {
@@ -124,4 +122,4 @@ MetAgent.isRugGateBlocking = function() {
   const resolvedMint = s.currentTokenMint || s.cachedAllPools?.[0]?._tokenMint || s.currentMint;
   return !resolvedMint || s.rugGateDismissedMint !== resolvedMint;
 };
-
+})();

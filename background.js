@@ -12,7 +12,7 @@
 const api = typeof browser !== "undefined" ? browser : chrome;
 
 // Shared pool & anti-rug helpers. Chrome's service worker imports them here; Firefox lists them in background.scripts.
-if (typeof importScripts === "function") importScripts("src/shared/pools.js", "src/shared/rugcheck.js", "src/shared/solana.js");
+if (typeof importScripts === "function") importScripts("src/shared/protocol.js", "src/shared/pools.js", "src/shared/rugcheck.js", "src/shared/solana.js");
 const M = self.MetAgent;
 
 // Public Solana RPC rotation (PublicNode allows extension origins directly; mainnet-beta as fallback)
@@ -228,7 +228,7 @@ function extractDatapiRugSignals(tokenMint, dlmmList, dammList, allPairs) {
   let matchedCount = 0;
   let blacklistedCount = 0;
 
-  const inspectList = (list, isDlmm) => {
+  const inspectList = (list) => {
     if (!Array.isArray(list)) return;
     for (const p of list) {
       const matchX = p?.token_x?.address?.toLowerCase() === mintLower;
@@ -256,8 +256,8 @@ function extractDatapiRugSignals(tokenMint, dlmmList, dammList, allPairs) {
     }
   };
 
-  inspectList(dlmmList, true);
-  inspectList(dammList, false);
+  inspectList(dlmmList);
+  inspectList(dammList);
 
   if (Array.isArray(allPairs)) {
     for (const p of allPairs) {
@@ -421,11 +421,11 @@ const pairToMint = new Map();
 // Chrome stops the service worker after ~30s idle, which wipes the maps above. They are mirrored to
 // storage.session (memory-only, cleared when the browser closes) so the first click after idle
 // skips the pair/mint resolution round trip. storage.session needs Firefox 115+, so it's optional.
-const ADDR_CACHE_KEY = "metagent_addr_cache";
+const ADDR_CACHE_KEY = M.KEYS.addrCache;
 const ADDR_CACHE_MAX = 500;
 // Recent pool results and mint security answers, mirrored the same way so the first click after
 // idle still gets an instant (stale-while-revalidate) answer
-const WARM_CACHE_KEY = "metagent_warm_cache";
+const WARM_CACHE_KEY = M.KEYS.warmCache;
 const WARM_SWR_MAX = 10;
 const sessionStore = api.storage?.session || null;
 let warmCacheRestored = !sessionStore;
@@ -1036,7 +1036,7 @@ function sendToTab(tabId, msg) {
 
 function pushEnrichedToTab(sender, requestedAddr, data) {
   if (!data) return;
-  sendToTab(sender?.tab?.id, { action: "metagent_pools_enriched", requestedAddr, data });
+  sendToTab(sender?.tab?.id, { type: M.MSG.POOLS_ENRICHED, requestedAddr, data });
 }
 
 // Sends a legacy-Markdown Telegram message with optional InlineKeyboardMarkup.
@@ -1066,24 +1066,26 @@ async function sendTelegram(token, chatId, text, replyMarkup = null) {
 
 // Unified runtime message listener for content script requests
 api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  const MSG = M.MSG;
+  // Every sender uses `type`; `action` is still accepted from content scripts of older versions
   const action = msg.type || msg.action;
 
-  if (action === "METAGENT_PING") {
+  if (action === MSG.PING) {
     sendResponse({ alive: true });
     return false;
   }
 
-  if (action === "get_tab_id") {
+  if (action === MSG.GET_TAB_ID) {
     sendResponse({ tabId: sender.tab?.id });
     return false;
   }
 
-  if (action === "check_now") {
+  if (action === MSG.CHECK_NOW) {
     checkNotifications();
     return false;
   }
 
-  if (action === "METAGENT_WALLET_BALANCE") {
+  if (action === MSG.WALLET_BALANCE) {
     if (!M.solana.isPublicKey(msg.wallet) || !M.solana.isPublicKey(msg.mint)) {
       sendResponse({ success: false, error: "Invalid address" });
       return false;
@@ -1094,7 +1096,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  if (action === "METAGENT_POOL_INFO") {
+  if (action === MSG.POOL_INFO) {
     if (!M.solana.isPublicKey(msg.pool) || (msg.kind !== "dlmm" && msg.kind !== "damm")) {
       sendResponse({ success: false, error: "Invalid pool" });
       return false;
@@ -1105,7 +1107,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  if (action === "METAGENT_FETCH_POOLS") {
+  if (action === MSG.FETCH_POOLS) {
     const addr = msg.address;
     if (!M.isAddressLike(addr)) {
       console.warn("[MetAgent Background] Rejected address:", JSON.stringify(addr), "from", sender.tab?.url || sender.url);
@@ -1170,7 +1172,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true; // Keep message channel open for async sendResponse
   }
 
-  if (action === "test_telegram_notification") {
+  if (action === MSG.TEST_TELEGRAM) {
     const tgToken = typeof msg.tgToken === "string" ? msg.tgToken.trim() : "";
     const tgChat = typeof msg.tgChat === "string" ? msg.tgChat.trim() : "";
 
@@ -1185,10 +1187,10 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendTelegram(tgToken, tgChat, tgMsg, testReplyMarkup)
         .then((data) => {
           sendToTab(tabId, data.ok
-            ? { action: "metagent_tg_success" }
-            : { action: "metagent_tg_error", error: data.description || "Unknown Telegram Error" });
+            ? { type: MSG.TG_SUCCESS }
+            : { type: MSG.TG_ERROR, error: data.description || "Unknown Telegram Error" });
         })
-        .catch((e) => sendToTab(tabId, { action: "metagent_tg_error", error: e.message }));
+        .catch((e) => sendToTab(tabId, { type: MSG.TG_ERROR, error: e.message }));
     }
     return false;
   }
@@ -1201,7 +1203,7 @@ api.action.onClicked.addListener(async (tab) => {
 
   try {
     // Try to send a ping — if the content script is alive it will respond
-    await api.tabs.sendMessage(tab.id, { type: "METAGENT_PING" });
+    await api.tabs.sendMessage(tab.id, { type: M.MSG.PING });
   } catch {
     // Content script not injected yet — inject manually
     try {
@@ -1220,7 +1222,6 @@ api.action.onClicked.addListener(async (tab) => {
 api.alarms.get("pool_notifier").then((alarm) => {
   if (!alarm) api.alarms.create("pool_notifier", { periodInMinutes: 1 });
 });
-api.alarms.clear("telegram_notifier"); // alarm name used by older versions
 api.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "pool_notifier") checkNotifications();
 });
@@ -1239,17 +1240,19 @@ const ALERT_RETRY_MS = 55 * 1000; // just under the 1-min alarm, so every alarm 
 const sameMint = (a, b) => typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
 
 async function readWatchlist() {
-  const res = await api.storage.local.get(["metagent_pending_notifs"]);
-  return Array.isArray(res?.metagent_pending_notifs) ? res.metagent_pending_notifs : [];
+  const res = await api.storage.local.get([M.KEYS.watchlist]);
+  const list = res?.[M.KEYS.watchlist];
+  return Array.isArray(list) ? list : [];
 }
 
 // Telegram settings live in sync + local storage; local wins
 async function getTelegramSettings() {
-  const keys = ["metagent_tg_token", "metagent_tg_chat_id", "metagent_tg_enabled"];
+  const keys = [...M.TELEGRAM_KEYS];
   const syncData = await api.storage.sync.get(keys).catch(() => ({}));
   const localData = await api.storage.local.get(keys);
-  const { metagent_tg_token: token, metagent_tg_chat_id: chatId, metagent_tg_enabled } = { ...(syncData || {}), ...(localData || {}) };
-  return { token, chatId, enabled: !!(token && chatId) && metagent_tg_enabled !== false };
+  const tg = M.mergeTelegramSettings(syncData, localData);
+  // Alerts go out only with the switch on and both credentials set
+  return { ...tg, enabled: !!(tg.token && tg.chatId) && tg.enabled };
 }
 
 // Fills a missing bin step / base fee from the pool detail endpoint (shown in the Telegram message)
@@ -1328,7 +1331,7 @@ async function alertWatchlistEntry(notif, foundPool, tg, getRugInput) {
         alertRetryAt.set(key, Date.now() + Math.max(ALERT_RETRY_MS, retryAfterMs));
         // Only the tab that created the watch entry hears about it (retries run every ~55s)
         sendToTab(current.tabId, {
-          action: "metagent_tg_error",
+          type: M.MSG.TG_ERROR,
           source: "alert",
           error: `${res?.description || "Unknown Telegram Error"} (alert kept, will retry)`,
         });
@@ -1339,7 +1342,7 @@ async function alertWatchlistEntry(notif, foundPool, tg, getRugInput) {
 
     // Notify open tabs to update status
     broadcastToTabs({
-      action: "metagent_pool_created",
+      type: M.MSG.POOL_CREATED,
       mint: current.mint,
       tabId: current.tabId,
       poolType: foundPool.type,
@@ -1348,7 +1351,7 @@ async function alertWatchlistEntry(notif, foundPool, tg, getRugInput) {
 
     // Re-read before writing: the user may have changed the watchlist meanwhile. Only remove this entry.
     const remaining = (await readWatchlist()).filter((n) => !sameMint(n?.mint, notif.mint));
-    await api.storage.local.set({ metagent_pending_notifs: remaining });
+    await api.storage.local.set({ [M.KEYS.watchlist]: remaining });
     return true;
   } finally {
     alertsInFlight.delete(key);

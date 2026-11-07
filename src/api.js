@@ -172,7 +172,7 @@ MetAgent.fetchPoolsViaBackground = function(addr, opts = {}) {
     try {
       const maybePromise = api.runtime.sendMessage(
         {
-          type: "METAGENT_FETCH_POOLS",
+          type: MetAgent.MSG.FETCH_POOLS,
           address: addr,
           addressKind: opts.addressKind || "unknown",
           fast: opts.fast !== false,
@@ -201,13 +201,6 @@ MetAgent.fetchPoolsViaBackground = function(addr, opts = {}) {
 };
 
 // MetAgent.isDammV1, MetAgent.classifyPoolType, and MetAgent.isTrustedQuotePool live in src/shared/pools.js
-
-MetAgent.buildMeteoraUrl = function(pair) {
-  const poolAddr = pair.pairAddress || pair.address;
-  const type = MetAgent.classifyPoolType(pair) || pair.type;
-  // DAMM v2 (CP-AMM) pools use the /dammv2/ route on Meteora dApp
-  return MetAgent.meteoraPoolUrl(type === "DLMM" ? "DLMM" : "DAMM v2", poolAddr);
-};
 
 MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
   const poolType = MetAgent.classifyPoolType(p) || "DLMM";
@@ -245,7 +238,6 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
   // and Jupiter's live oracle agree AND DexScreener's own snapshot wasn't displaced.
   let priceGapPct = null;
   let priceWarning = "none"; // "none" | "mild" (warning) | "severe" (critical)
-  let priceWarningText = "";
 
   let effectiveBenchmark = benchmarkPrice;
   if (
@@ -280,13 +272,6 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
   if (price != null && effectiveBenchmark != null && effectiveBenchmark > 0) {
     priceGapPct = ((price - effectiveBenchmark) / effectiveBenchmark) * 100;
     priceWarning = MetAgent.priceGapLevel(priceGapPct);
-    const gapTxt = `${priceGapPct > 0 ? "+" : ""}${priceGapPct.toFixed(1)}%`;
-    const benchTxt = `$${effectiveBenchmark < 0.01 ? effectiveBenchmark.toFixed(6) : effectiveBenchmark.toFixed(4)}`;
-    if (priceWarning === "mild") {
-      priceWarningText = `Pool price diverges by ${gapTxt} from market benchmark (${benchTxt}). Active bins may be displaced.`;
-    } else if (priceWarning === "severe") {
-      priceWarningText = `Critical price gap! Pool deviates by ${gapTxt} from market benchmark (${benchTxt}). Active liquidity bins depleted or out-of-range.`;
-    }
   }
 
   const isTrustedQuote = MetAgent.isTrustedQuotePool(p, tokenMint);
@@ -298,7 +283,6 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
     price: price,
     priceGapPct: priceGapPct,
     priceWarning: priceWarning,
-    priceWarningText: priceWarningText,
     binStep: binStep,
     priceChange24h: p.priceChange?.h24 ?? null,
     volume24h: p.volume?.h24 || 0,
@@ -307,12 +291,9 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
     fee24hPct: fee24hPct,
     feeTierPct: baseFeePct,
     apr: aprAnnual,
-    meteoraUrl: MetAgent.buildMeteoraUrl(p),
+    meteoraUrl: MetAgent.meteoraPoolUrl(poolType, p.pairAddress),
     baseToken: p.baseToken,
-    quoteToken: p.quoteToken,
     isTrustedQuote: isTrustedQuote,
-    marketCap: p.marketCap || p.fdv || null,
-    fdv: p.fdv || p.marketCap || null,
     _tokenMint: tokenMint,
   };
 };

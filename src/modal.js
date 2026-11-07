@@ -6,6 +6,9 @@
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
+// Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
+(function() {
+
 function poolsForType(pools, poolType) {
   if (poolType === "damm_v2") return (pools || []).filter((p) => p.type === "DAMM v2");
   if (poolType === "dlmm") return (pools || []).filter((p) => p.type === "DLMM");
@@ -236,7 +239,6 @@ MetAgent.createFilterModal = function() {
 
   MetAgent.paintTheme(modalEl);
   document.body.appendChild(modalEl);
-  MetAgent.state.modalOverlayEl = modalEl;
 
   // Modal event listeners
   modalEl.querySelector("#metagent-close-modal")?.addEventListener("click", MetAgent.closeFilterModal);
@@ -460,7 +462,7 @@ MetAgent.updateFilterModalUI = function() {
     const isAllActive = curBins.includes("all") || curBins.length === 0;
 
     let html = `
-      <button class="metagent-binstep-chip metagent-chip metagent-binstep-all ${isAllActive ? 'active' : ''}" data-binstep="all">
+      <button class="metagent-binstep-chip metagent-chip ${isAllActive ? 'active' : ''}" data-binstep="all">
         <span class="metagent-checkbox-box ${isAllActive ? 'checked' : ''}">
           ${isAllActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
         </span>
@@ -472,10 +474,6 @@ MetAgent.updateFilterModalUI = function() {
       const isActive = !isAllActive && curBins.includes(String(b));
       const poolCount = liveBinCounts.get(b) || 0;
       const isDisabled = isDlmm && poolCount === 0;
-      const title = isDisabled
-        ? `Bin Step ${b} (No DLMM pools)`
-        : `Bin Step ${b}${poolCount > 0 ? ` (${poolCount} active pool${poolCount === 1 ? '' : 's'})` : ''}`;
-
       html += `
         <button class="metagent-binstep-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" data-binstep="${b}" ${isDisabled ? 'disabled' : ''}>
           <span class="metagent-checkbox-box ${isActive ? 'checked' : ''}">
@@ -545,7 +543,7 @@ MetAgent.updateFilterModalUI = function() {
     const isAllBaseFee = curBaseFees.includes("all") || curBaseFees.length === 0;
 
     let feeHtml = `
-      <button class="metagent-fee-chip metagent-chip metagent-fee-all ${isAllBaseFee ? 'active' : ''}" data-basefee="all">
+      <button class="metagent-fee-chip metagent-chip ${isAllBaseFee ? 'active' : ''}" data-basefee="all">
         <span class="metagent-checkbox-box ${isAllBaseFee ? 'checked' : ''}">
           ${isAllBaseFee ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
         </span>
@@ -557,10 +555,6 @@ MetAgent.updateFilterModalUI = function() {
       const isActive = !isAllBaseFee && curBaseFees.includes(String(fee));
       const poolCount = liveFeeCounts.get(fee) || 0;
       const isDisabled = (isDammV2 || isDlmm) && poolCount === 0;
-      const title = isDisabled
-        ? `Base Fee ${fee}% (No ${isDammV2 ? 'DAMM v2' : 'DLMM'} pools)`
-        : `Base Fee ${fee}%${poolCount > 0 ? ` (${poolCount} active pool${poolCount === 1 ? '' : 's'})` : ''}`;
-
       feeHtml += `
         <button class="metagent-fee-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" data-basefee="${fee}" ${isDisabled ? 'disabled' : ''}>
           <span class="metagent-checkbox-box ${isActive ? 'checked' : ''}">
@@ -691,3 +685,4 @@ MetAgent.updateFilterModalUI = function() {
 
   MetAgent.syncFilterDot();
 };
+})();

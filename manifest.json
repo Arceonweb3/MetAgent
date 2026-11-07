@@ -34,7 +34,7 @@
   },
   "background": {
     "service_worker": "background.js",
-    "scripts": ["src/shared/pools.js", "src/shared/rugcheck.js", "src/shared/solana.js", "background.js"]
+    "scripts": ["src/shared/protocol.js", "src/shared/pools.js", "src/shared/rugcheck.js", "src/shared/solana.js", "background.js"]
   },
   "content_scripts": [
     {
@@ -69,6 +69,7 @@
         "*://*.dextools.io/*"
       ],
       "js": [
+        "src/shared/protocol.js",
         "src/shared/pools.js",
         "src/shared/rugcheck.js",
         "src/shared/solana.js",
@@ -106,6 +107,7 @@
     {
       "matches": ["https://app.meteora.ag/*", "https://www.meteora.ag/*", "https://meteora.ag/*"],
       "js": [
+        "src/shared/protocol.js",
         "src/shared/pools.js",
         "src/shared/solana.js",
         "src/config.js",

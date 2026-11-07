@@ -12,7 +12,7 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox) that detects a 
 
 There is no build step, linter, or runtime dependency. All code is plain JavaScript loaded straight from the repo. `package.json` exists only for the test script.
 
-- **Tests**: `npm test` (Node's built-in `node:test`, Node 22+, no packages). Run one file with `node --test tests/api.test.js`, or one test with `node --test --test-name-pattern="normalizePair" tests/`. `tests/load.js` runs the content scripts in a `vm` sandbox with a fake `window`/`location`/`chrome.storage`. Arrays returned from the sandbox come from another realm, so wrap them in `Array.from()` before `assert.deepEqual`. `background.js` and DOM rendering are not covered.
+- **Tests**: `npm test` (Node's built-in `node:test`, Node 22+, no packages). Run one file with `node --test tests/api.test.js`, or one test with `node --test --test-name-pattern="normalizePair" tests/`. `tests/load.js` runs the content scripts in a `vm` sandbox with a fake `window`/`location`/`chrome.storage`. Arrays returned from the sandbox come from another realm, so wrap them in `Array.from()` before `assert.deepEqual`. `tests/structure.test.js` loads every manifest entry (and the background via `importScripts`) in a fake browser and checks that the script lists match and that every `MetAgent.x` / `qf.x` the code uses is defined somewhere; it fails on a load-order mistake or a typo in a namespace call. `background.js` logic and DOM rendering are not covered.
 
 - **Chromium**: `chrome://extensions` → Developer mode → Load unpacked → select the repo root. After a code change, click the reload icon on the extension card and refresh the target tab.
 - **Firefox**: `about:debugging#/runtime/this-firefox` → Load Temporary Add-on → pick `manifest.json`.
@@ -25,11 +25,13 @@ There is no build step, linter, or runtime dependency. All code is plain JavaScr
 - `background.js` (service worker; also loaded as `background.scripts` for Firefox) makes **every** cross-origin request: DexScreener, the Meteora data APIs (`dlmm.datapi.meteora.ag`, `damm-v2.datapi.meteora.ag`), the Solana RPCs, and Telegram. This avoids the page's CSP, for example on pump.fun. Content scripts never `fetch` external APIs directly. They send messages instead.
 - Content scripts (`src/**` + `content.js`) render the widget on the page.
 
-**Message router** (`api.runtime.onMessage` in `background.js`) dispatches on `msg.type || msg.action`: `METAGENT_FETCH_POOLS` (returns enriched pairs for an address), `METAGENT_PING`, `get_tab_id`, and `check_now` (runs a notification check right away). A new host to fetch from also needs an entry in `manifest.json` `host_permissions`.
+**Protocol** (`src/shared/protocol.js`, loaded first by the background and both content-script entries): every message name (`MetAgent.MSG`), every extension storage key (`MetAgent.KEYS`), the Telegram settings merge (`mergeTelegramSettings`) and a JSDoc typedef of the pools payload. Never write a message name or `metagent_*` key as a string literal; add it there. Messages carry their name in `type`.
+
+**Message router** (`api.runtime.onMessage` in `background.js`) dispatches on `msg.type` (`msg.action` is still accepted from older content scripts): `FETCH_POOLS` (returns enriched pairs for an address), `PING`, `GET_TAB_ID`, `CHECK_NOW` (runs a notification check right away), `TEST_TELEGRAM`, and Quick Fill's `WALLET_BALANCE` / `POOL_INFO`. The background pushes `POOLS_ENRICHED`, `POOL_CREATED`, `TG_SUCCESS` and `TG_ERROR` to tabs. A new host to fetch from also needs an entry in `manifest.json` `host_permissions`.
 
 **Shared namespace, no modules:** every content file starts with `var MetAgent = window.MetAgent = window.MetAgent || {};` and attaches functions and state to it. Load order matters and is defined only in `manifest.json` → `content_scripts[0].js` / `.css`. The toolbar-click injection in `background.js` reads that list through `runtime.getManifest()`. Top-level `const`/`let` in content scripts share one global scope across files, so put shared values on `MetAgent`, not in top-level bindings.
 
-`src/shared/pools.js` and `src/shared/rugcheck.js` are also loaded by the background (`importScripts` in Chrome, `background.scripts` in Firefox), so keep them free of DOM and `window`-only code.
+`src/shared/protocol.js`, `src/shared/pools.js`, `src/shared/rugcheck.js` and `src/shared/solana.js` are also loaded by the background (`importScripts` in Chrome, `background.scripts` in Firefox; the two lists must match, which the structure test checks), so keep them free of DOM and `window`-only code.
 
 `content.js` loads last and is guarded by `window.__METAGENT_INJECTED__` so a second injection does nothing.
 

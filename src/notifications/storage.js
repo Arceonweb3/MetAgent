@@ -6,80 +6,76 @@
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
-// Persist Telegram notification settings to both sync and local storage
-MetAgent.saveNotificationSettings = function(settings, callback) {
-  const api = MetAgent.extApi;
-  const toSave = {};
-  if (settings.tgToken !== undefined) toSave.metagent_tg_token = settings.tgToken;
-  if (settings.tgChatId !== undefined) toSave.metagent_tg_chat_id = settings.tgChatId;
-  if (settings.tgEnabled !== undefined) toSave.metagent_tg_enabled = settings.tgEnabled;
+(function() {
+  const K = MetAgent.KEYS;
+  // Fingerprint of the Telegram settings last loaded or saved, so autosave, blur and close
+  // don't write again when nothing changed
+  let lastSaved = null;
 
-  // Autosave, blur and close all call this: skip the write when nothing changed since the last load/save
-  const fingerprint = JSON.stringify(toSave);
-  if (fingerprint === MetAgent._lastTgSettings) {
-    if (callback) callback();
-    return;
+  // { token, chatId, enabled } → storage fields (only the given ones)
+  function toStorage(settings) {
+    const out = {};
+    if (settings.token !== undefined) out[K.tgToken] = settings.token;
+    if (settings.chatId !== undefined) out[K.tgChatId] = settings.chatId;
+    if (settings.enabled !== undefined) out[K.tgEnabled] = settings.enabled;
+    return out;
   }
-  MetAgent._lastTgSettings = fingerprint;
 
-  // Persist to sync storage (synced across browser profile/devices with zero servers)
-  try {
-    api.storage.sync.set(toSave, () => {
-      if (api.runtime.lastError) console.warn("[MetAgent] Sync storage write failed:", api.runtime.lastError.message);
+  // Saves Telegram settings ({ token, chatId, enabled }) to sync and local storage
+  MetAgent.saveNotificationSettings = function(settings, callback) {
+    const api = MetAgent.extApi;
+    const toSave = toStorage(settings);
+    const fingerprint = JSON.stringify(toSave);
+    if (fingerprint === lastSaved) {
+      if (callback) callback();
+      return;
+    }
+    lastSaved = fingerprint;
+
+    // Sync storage follows the browser profile across devices (no server involved)
+    try {
+      api.storage.sync.set(toSave, () => {
+        if (api.runtime.lastError) console.warn("[MetAgent] Sync storage write failed:", api.runtime.lastError.message);
+      });
+    } catch (e) {
+      console.warn("[MetAgent] Sync storage unavailable:", e);
+    }
+    api.storage.local.set(toSave, () => {
+      if (callback) callback();
     });
-  } catch (e) {
-    console.warn("[MetAgent] Sync storage unavailable:", e);
-  }
-  // Also persist to local storage
-  api.storage.local.set(toSave, () => {
-    if (callback) callback();
-  });
-};
-
-// Retrieve notification settings with fallback to defaults
-MetAgent.getNotificationSettings = function(callback) {
-  const api = MetAgent.extApi;
-  const keys = [
-    "metagent_tg_token",
-    "metagent_tg_chat_id",
-    "metagent_tg_enabled",
-    "metagent_pending_notifs"
-  ];
-  const defaults = {
-    metagent_tg_token: "",
-    metagent_tg_chat_id: "",
-    metagent_tg_enabled: true,
-    metagent_pending_notifs: []
   };
 
-  const resolveWithDefaults = (data) => {
-    const res = { ...defaults, ...(data || {}) };
-    // Same shape as saveNotificationSettings builds, so an unchanged close doesn't write again
-    MetAgent._lastTgSettings = JSON.stringify({
-      metagent_tg_token: res.metagent_tg_token,
-      metagent_tg_chat_id: res.metagent_tg_chat_id,
-      metagent_tg_enabled: res.metagent_tg_enabled,
+  // callback({ token, chatId, enabled, watchlist })
+  MetAgent.getNotificationSettings = function(callback) {
+    const api = MetAgent.extApi;
+    const tgKeys = [...MetAgent.TELEGRAM_KEYS];
+    // Telegram settings: sync first, local on top (local wins). The watchlist is local-only,
+    // so an old copy in sync storage is never read.
+    const readLocal = (syncData) => api.storage.local.get([...tgKeys, K.watchlist], (localData) => {
+      const tg = MetAgent.mergeTelegramSettings(syncData, localData);
+      lastSaved = JSON.stringify(toStorage(tg));
+      const watchlist = localData?.[K.watchlist];
+      callback({ ...tg, watchlist: Array.isArray(watchlist) ? watchlist : [] });
     });
-    callback(res);
+    try {
+      api.storage.sync.get(tgKeys, readLocal);
+    } catch (e) {
+      readLocal({});
+    }
   };
-
-  // Telegram settings: sync first, local on top (local wins). The watchlist is local-only,
-  // so an old copy in sync storage is never read.
-  const syncKeys = keys.filter((k) => k !== MetAgent.WATCHLIST_KEY);
-  const readLocal = (syncData) => api.storage.local.get(keys, (localData) => {
-    resolveWithDefaults({ ...(syncData || {}), ...(localData || {}) });
-  });
-  try {
-    api.storage.sync.get(syncKeys, readLocal);
-  } catch (e) {
-    readLocal({});
-  }
-};
+})();
 
 // ── Watchlist (pending pool alerts) ──
+// Reads the watchlist (local storage). callback(list)
+MetAgent.getWatchlist = function(callback) {
+  const key = MetAgent.KEYS.watchlist;
+  MetAgent.extApi.storage.local.get([key], (res) => {
+    callback(Array.isArray(res?.[key]) ? res[key] : []);
+  });
+};
+
 // All read-modify-write of the watchlist goes through updateWatchlist(), which
 // queues updates so quick successive clicks in this tab can't overwrite each other.
-MetAgent.WATCHLIST_KEY = "metagent_pending_notifs";
 
 MetAgent.isSameMint = function(a, b) {
   return !!a && !!b && (a === b || a.toLowerCase() === b.toLowerCase());
@@ -95,7 +91,7 @@ MetAgent._watchlistQueue = MetAgent._watchlistQueue || Promise.resolve();
 // callback(list, saved) receives the resulting list.
 MetAgent.updateWatchlist = function(mutate, callback) {
   const api = MetAgent.extApi;
-  const key = MetAgent.WATCHLIST_KEY;
+  const key = MetAgent.KEYS.watchlist;
 
   MetAgent._watchlistQueue = MetAgent._watchlistQueue.then(() => new Promise((resolve) => {
     try {

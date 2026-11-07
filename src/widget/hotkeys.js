@@ -20,11 +20,13 @@ MetAgent.updateHeaderTooltips = function() {
 MetAgent.loadSavedHotkeys = function() {
   try {
     const api = MetAgent.extApi;
-    api.storage.local.get("metagent_hotkeys", (res) => {
-      if (res?.metagent_hotkeys && typeof res.metagent_hotkeys === "object") {
+    const key = MetAgent.KEYS.hotkeys;
+    api.storage.local.get(key, (res) => {
+      const saved = res?.[key];
+      if (saved && typeof saved === "object") {
         const merged = { ...MetAgent.defaultHotkeys };
-        for (const key of Object.keys(MetAgent.defaultHotkeys)) {
-          if (res.metagent_hotkeys[key]) merged[key] = res.metagent_hotkeys[key];
+        for (const id of Object.keys(MetAgent.defaultHotkeys)) {
+          if (saved[id]) merged[id] = saved[id];
         }
         MetAgent.state.hotkeys = merged;
         MetAgent.updateHeaderTooltips();
@@ -39,7 +41,7 @@ MetAgent.saveHotkeys = function(newHotkeys) {
   const api = MetAgent.extApi;
   return new Promise((resolve) => {
     try {
-      api.storage.local.set({ metagent_hotkeys: newHotkeys }, () => {
+      api.storage.local.set({ [MetAgent.KEYS.hotkeys]: newHotkeys }, () => {
         const err = api.runtime.lastError;
         if (err) console.warn("[MetAgent] Could not save hotkeys:", err.message);
         resolve(!err);

@@ -176,7 +176,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       const text = MetAgent.backup.build({
         quickfill: sw.qf,
         hotkeys: MetAgent.state.hotkeys,
-        telegram: { token: tg.metagent_tg_token, chatId: tg.metagent_tg_chat_id, enabled: tg.metagent_tg_enabled !== false },
+        telegram: { token: tg.token, chatId: tg.chatId, enabled: tg.enabled },
         theme: MetAgent.getThemeId(),
       });
       const blob = new Blob([text], { type: "application/json" });
@@ -229,9 +229,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       }
       if (candidate.telegram) {
         MetAgent.saveNotificationSettings({
-          tgToken: candidate.telegram.token,
-          tgChatId: candidate.telegram.chatId,
-          tgEnabled: candidate.telegram.enabled,
+          token: candidate.telegram.token,
+          chatId: candidate.telegram.chatId,
+          enabled: candidate.telegram.enabled,
         });
       }
       if (candidate.theme) MetAgent.saveTheme(candidate.theme);

@@ -1,0 +1,82 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Protocol: message names, storage keys, payload shape
+   The one place for every name the background and the content
+   scripts share. Loaded first by the background and both content
+   script entries, so keep it free of DOM and `window`-only code.
+   ────────────────────────────────────────────────────────────── */
+
+var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
+  (typeof window !== "undefined" ? window : self).MetAgent || {};
+
+// Runtime message names. Every message carries its name in `type`.
+MetAgent.MSG = Object.freeze({
+  // content → background
+  FETCH_POOLS: "METAGENT_FETCH_POOLS",       // { address, addressKind, fast } → { success, data: PoolsPayload }
+  PING: "METAGENT_PING",                     // keeps the service worker awake → { alive }
+  GET_TAB_ID: "get_tab_id",                  // → { tabId }
+  CHECK_NOW: "check_now",                    // runs the watchlist check right away
+  TEST_TELEGRAM: "test_telegram_notification", // { tgToken, tgChat } → answered with TG_SUCCESS / TG_ERROR
+  WALLET_BALANCE: "METAGENT_WALLET_BALANCE", // Quick Fill: { wallet, mint } → { success, ...balance }
+  POOL_INFO: "METAGENT_POOL_INFO",           // Quick Fill: { kind, pool } → { success, data }
+  // background → tab
+  POOLS_ENRICHED: "metagent_pools_enriched", // { requestedAddr, data: PoolsPayload } (progressive update)
+  POOL_CREATED: "metagent_pool_created",     // { mint, tabId, poolType, poolUrl }: a watched token got a pool
+  TG_SUCCESS: "metagent_tg_success",
+  TG_ERROR: "metagent_tg_error",             // { error, source?: "alert" }
+});
+
+// Extension storage keys (storage.local unless noted)
+MetAgent.KEYS = Object.freeze({
+  watchlist: "metagent_pending_notifs",      // local only; write through MetAgent.updateWatchlist
+  tgToken: "metagent_tg_token",              // Telegram: sync + local, local wins
+  tgChatId: "metagent_tg_chat_id",
+  tgEnabled: "metagent_tg_enabled",
+  hotkeys: "metagent_hotkeys",
+  theme: "metagent_theme",
+  quickfill: "metagent_quickfill",
+  widgetPos: "metagent_widget_pos",
+  widgetCollapsed: "metagent_widget_collapsed",
+  addrCache: "metagent_addr_cache",          // storage.session (background)
+  warmCache: "metagent_warm_cache",          // storage.session (background)
+});
+
+MetAgent.TELEGRAM_KEYS = Object.freeze([MetAgent.KEYS.tgToken, MetAgent.KEYS.tgChatId, MetAgent.KEYS.tgEnabled]);
+
+// Telegram settings from storage.sync and storage.local (local wins), as { token, chatId, enabled }.
+// `enabled` is the user's switch; whether alerts can actually be sent also needs a token and chat id.
+MetAgent.mergeTelegramSettings = function(syncData, localData) {
+  const K = MetAgent.KEYS;
+  const d = { ...(syncData || {}), ...(localData || {}) };
+  return {
+    token: typeof d[K.tgToken] === "string" ? d[K.tgToken] : "",
+    chatId: typeof d[K.tgChatId] === "string" ? d[K.tgChatId] : "",
+    enabled: d[K.tgEnabled] !== false,
+  };
+};
+
+/**
+ * The pools payload the background sends for a token (FETCH_POOLS reply and POOLS_ENRICHED pushes).
+ * src/api.js normalizePoolsPayload turns it into the widget's pool objects.
+ *
+ * @typedef {Object} PoolsPayload
+ * @property {string} tokenMint
+ * @property {?string} tokenSymbol
+ * @property {?string} tokenName
+ * @property {Object[]} allPairs        DexScreener-style pairs (Meteora search pools are built in that shape)
+ * @property {?number} benchmarkPrice   weighted-median token price in USD
+ * @property {?number} marketCap
+ * @property {?RugTelemetry} rugTelemetry  null while the safety check hasn't run (early update)
+ * @property {boolean} rugPending        the RPC safety check is still running
+ * @property {boolean} partial           a request that can drop pools failed (keep the last good data)
+ * @property {number} phase              1 = before the per-pool details, 2 = final
+ * @property {number} seq                increases with every payload; older ones arriving late are dropped
+ * @property {boolean} [stale]           answered from the 60s cache while a fresh result is fetched
+ *
+ * @typedef {Object} RugTelemetry
+ * @property {?Object} mintMeta          parsed mint account (src/shared/rugcheck.js parseMintAccountRpc)
+ * @property {?number} holders
+ * @property {?number} fdvUsd
+ * @property {?number} createdAtMs
+ * @property {?boolean} freezeAuthorityDisabledHint
+ * @property {boolean} isBlacklistedPool
+ */

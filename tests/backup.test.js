@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { loadMetAgent, CORE } = require("./load");
+const { loadMetAgent, CORE, quickFillBackup } = require("./load");
 
 const M = loadMetAgent([...CORE, "src/theme.js", "src/shared/solana.js", "src/quickfill/validate.js", "src/settings/hotkeys.js", "src/settings/backup.js"]);
 const { backup, qf } = M;
@@ -49,7 +49,7 @@ test("backup without Telegram set up still round-trips", () => {
 });
 
 test("old Quick Fill-only file imports without hotkeys or Telegram", () => {
-  const result = backup.parse(qf.exportSettings(qf.defaultSettings()));
+  const result = backup.parse(quickFillBackup(qf, qf.defaultSettings()));
   assert.equal(result.error, undefined);
   assert.ok(result.quickfill);
   assert.equal(result.hotkeys, undefined);

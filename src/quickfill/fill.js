@@ -65,13 +65,13 @@ MetAgent.qf = MetAgent.qf || {};
   }
 
   async function poolInfo(kind, pool) {
-    const response = await ask({ type: "METAGENT_POOL_INFO", kind, pool });
+    const response = await ask({ type: MetAgent.MSG.POOL_INFO, kind, pool });
     if (!response?.success) throw new FillError("Couldn't look up this pool. Try again.");
     return response.data;
   }
 
   async function walletBalance(wallet, mint) {
-    const response = await ask({ type: "METAGENT_WALLET_BALANCE", wallet, mint });
+    const response = await ask({ type: MetAgent.MSG.WALLET_BALANCE, wallet, mint });
     if (!response?.success) throw new FillError("Couldn't read your wallet balance. Try again.");
     return response;
   }

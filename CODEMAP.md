@@ -11,6 +11,8 @@
 | **Window Position & Boundary Clamping** (dragging removed) | [src/widget/draggable.js](src/widget/draggable.js) | `MetAgent.restoreWidgetPosition` | `draggable.js` |
 | **Live Refresh & 1.5s Auto-Polling (backoff, pause when hidden)** | [content.js](content.js) | `MetAgent.refreshLive`<br>`MetAgent.startAutoPoll`, `MetAgent.applyPoolsResult` | `content.js`: L150–L260 |
 | **Collapsed State (synced across tabs, hotkey only)** | [content.js](content.js) | `MetAgent.setCollapsed`, `storage.onChanged` (`metagent_widget_collapsed`) | `content.js`: L245–L300 |
+| **Protocol: message names, storage keys, payload shape** | [src/shared/protocol.js](src/shared/protocol.js) | `MetAgent.MSG`, `MetAgent.KEYS`, `TELEGRAM_KEYS`, `mergeTelegramSettings`, `PoolsPayload` typedef | Loaded first everywhere |
+| **Structure checks (load order, script lists, namespace refs)** | [tests/structure.test.js](tests/structure.test.js) | fake browser sandbox, static `MetAgent.x` / `qf.x` scan | — |
 | **Shared Pool Helpers (content + background)** | [src/shared/pools.js](src/shared/pools.js) | `TRUSTED_QUOTE_MINTS`, `classifyPoolType`, `isTrustedQuotePool`, `isDammV1`, `isMeteoraDex`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `findAlertPool`, `getMissingPoolTypes` | L1–L170 |
 | **Anti-Rug Engine (Stage 1)** | [src/shared/rugcheck.js](src/shared/rugcheck.js)<br>[background.js](background.js)<br>[src/cards.js](src/cards.js) | `evaluateTokenRugRisk`, `parseMintAccountRpc`<br>`fetchMintSecurityRpc`<br>`isRugGateBlocking`, `.metagent-rug-gate`, `.metagent-rug-drawer` | `rugcheck.js`: L1–L290<br>`background.js`: L60–L205 |
 | **Notify Card (missing pool types)** | [src/cards.js](src/cards.js) | `MetAgent.notifyTargetsFor`, `notifyCardHtml`, `missingPoolCardHtml`, `missingPoolBarHtml`, `bindNotifyCard` | L85–L220 |
@@ -89,9 +91,9 @@ graph TD
 - **Role**: Declares MV3 background service worker, permissions, matching URL patterns, content scripts, and stylesheets in dependency order.
 - **Key Sections**:
   - `host_permissions`: DexScreener, the two Meteora Data API hosts, the Solana RPCs, and Telegram (bypasses page CSP).
-  - `background.scripts` (Firefox): `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `background.js`. Chrome's service worker loads the shared files with `importScripts`.
-  - `content_scripts[1]` (`https://app.meteora.ag/*`, `https://www.meteora.ag/*`, `https://meteora.ag/*`, `document_start`): Quick Fill. Order: `src/shared/pools.js` ➔ `src/shared/solana.js` ➔ `src/config.js` ➔ `src/theme.js` ➔ `src/widget/hotkeys.js` ➔ `src/quickfill/validate.js` ➔ `store.js` ➔ `selectors.js` ➔ `fill.js` ➔ `widget.js` ➔ `hotkeys.js` ➔ `content-quickfill.js`. CSS: `styles/quickfill.css`.
-  - `content_scripts[0].js`: Order: `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `src/config.js` ➔ `src/theme.js` ➔ `src/state.js` ➔ `src/formatters.js` ➔ `src/ui/helpers.js` ➔ `src/api.js` ➔ `src/modal.js` ➔ `src/quickfill/validate.js` ➔ `src/quickfill/store.js` ➔ `src/settings/window.js` ➔ `backup.js` ➔ `general.js` ➔ `strategies.js` ➔ `hotkeys.js` ➔ `src/notifications/storage.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/draggable.js` ➔ `src/widget/hotkeys.js` ➔ `src/cards.js` ➔ `content.js`.
+  - `background.scripts` (Firefox): `src/shared/protocol.js` ➔ `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `background.js`. Chrome's service worker loads the shared files with `importScripts`.
+  - `content_scripts[1]` (`https://app.meteora.ag/*`, `https://www.meteora.ag/*`, `https://meteora.ag/*`, `document_start`): Quick Fill. Order: `src/shared/protocol.js` ➔ `src/shared/pools.js` ➔ `src/shared/solana.js` ➔ `src/config.js` ➔ `src/theme.js` ➔ `src/widget/hotkeys.js` ➔ `src/quickfill/validate.js` ➔ `store.js` ➔ `selectors.js` ➔ `fill.js` ➔ `widget.js` ➔ `hotkeys.js` ➔ `content-quickfill.js`. CSS: `styles/quickfill.css`.
+  - `content_scripts[0].js`: Order: `src/shared/protocol.js` ➔ `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `src/config.js` ➔ `src/theme.js` ➔ `src/state.js` ➔ `src/formatters.js` ➔ `src/ui/helpers.js` ➔ `src/api.js` ➔ `src/modal.js` ➔ `src/quickfill/validate.js` ➔ `src/quickfill/store.js` ➔ `src/settings/window.js` ➔ `backup.js` ➔ `general.js` ➔ `strategies.js` ➔ `hotkeys.js` ➔ `src/notifications/storage.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/draggable.js` ➔ `src/widget/hotkeys.js` ➔ `src/cards.js` ➔ `content.js`.
   - `content_scripts[0].css`: `styles/widget.css`, `styles/cards.css`, `styles/modal.css`, `styles/settings.css`, `styles/notifications.css`.
 
 ### 2. `background.js` (Background Service Worker)
@@ -115,7 +117,7 @@ graph TD
 - **Role**: Global namespace setup (`window.MetAgent`), brand SVG icons, and regex patterns.
 - **Exports**:
   - `MetAgent.METAGENT_LOGO_BASE64`: High-res robot mascot brand mark (base64 PNG).
-  - `MetAgent.PRESET_LOGOS`: The mascot recoloured per non-Default preset (96px base64 PNGs, sources `icons/<Preset>.png`). `MetAgent.themeLogo(id)` picks one; `applyTheme` swaps the `src` of every `.metagent-logo-img` / `.metagent-qf-logo`. Both logos glow with `--metagent-logo-glow` (the mascot's head colour per preset, `LOGO_GLOW_ROLE` in `theme.js`; alpha scaled by OKLab distance from the header so every preset glows as strongly as Default's tertiary at 35%).
+  - `MetAgent.PRESET_LOGOS`: The mascot recoloured per non-Default preset (96px base64 PNGs, sources `design/logos/<Preset>.jpg`, not packaged). `MetAgent.themeLogo(id)` picks one; `applyTheme` swaps the `src` of every `.metagent-logo-img` / `.metagent-qf-logo`. Both logos glow with `--metagent-logo-glow` (the mascot's head colour per preset, `LOGO_GLOW_ROLE` in `theme.js`; alpha scaled by OKLab distance from the header so every preset glows as strongly as Default's tertiary at 35%).
   - `MetAgent.SOL_ADDR_RE`: Base58 Solana public key pattern (`[1-9A-HJ-NP-Za-km-z]{32,44}`).
   - `MetAgent.IGNORE_ADDRESSES`: Set of common quote/system tokens (SOL, USDC, USDT, WSOL, Raydium program).
   - `MetAgent.extApi`: Cross-browser namespace adapter (`browser || chrome`).
@@ -161,10 +163,7 @@ graph TD
 - **Role**: Parses page URLs to detect tokens, normalizes raw DEX data, and executes filtering and sorting.
 - **Functions**:
   - `MetAgent.extractAddressesFromURL()`: Extracts token mints across DexScreener, Birdeye, GMGN, Axiom, Photon, Solscan, Pump.fun, Raydium, Jupiter, FOMO, and Titan.
-  - `MetAgent.isDammV1(pair)`: Identifies legacy DAMM v1 pools (`DYN`, `DAMM`, `Dynamic AMM`) to strictly exclude them.
-  - `MetAgent.classifyPoolType(pair)`: Classifies pairs strictly as `"DLMM"` or `"DAMM v2"` (returns `null` for DAMM v1).
-  - `MetAgent.buildMeteoraUrl(pair)`: Generates `https://app.meteora.ag/dlmm/${poolAddr}` for DLMM and `https://app.meteora.ag/dammv2/${poolAddr}` for DAMM v2.
-  - `MetAgent.isTrustedQuotePool(pair, tokenMint)`: Validates quote asset against `TRUSTED_QUOTE_MINTS` by contract address to prevent fake spoofed quote tokens.
+  - Uses `isDammV1`, `classifyPoolType`, `isTrustedQuotePool` (quote checked by contract address, so a fake "USDC" doesn't pass) and `meteoraPoolUrl` from `src/shared/pools.js`.
   - `MetAgent.normalizePair(p, tokenMint, benchmarkPrice)`: Computes exact 24h fee/TVL ratios, annual APRs, price gap percentages vs benchmark, `isTrustedQuote` flag, and warnings (`mild` vs `severe`).
   - `MetAgent.fetchAllMeteoraPools(addr)`: Calls background service worker and returns normalized DLMM and DAMM v2 pools, completely excluding DAMM v1.
   - `MetAgent.getFilteredAndSortedPools()`: Filters by Architecture, Bin Steps, Base Fees, Volume, Yield %, TVL, Price Gap, and Quote Assets; sorts by selected metric.
@@ -180,7 +179,7 @@ graph TD
 - **Role**: Modularized notification system, opened via header bell (`#metagent-btn-notifications`) or hotkey `Alt+P`. Manages direct-to-phone Telegram Bot alerts, token credentials, and active/pending token watchlist.
 - **Files**:
   - Watchlist UI refresh: every watchlist write (this tab, other tabs, background) reaches `storage.onChanged` in `content.js`, which syncs the notify button and re-renders only the watchlist list (never the Telegram inputs, so typing isn't overwritten).
-  - `src/notifications/storage.js`: Dual-target persistence to `chrome.storage.sync` (cross-device profile sync) and `chrome.storage.local`. Manages Telegram bot token, chat ID, enable toggle, and pending pool notifications watchlist. `MetAgent.updateWatchlist(mutate, callback)` is the only way content scripts should write `metagent_pending_notifs` (queued read-modify-write).
+  - `src/notifications/storage.js`: Dual-target persistence to `chrome.storage.sync` (cross-device profile sync) and `chrome.storage.local`. Manages Telegram bot token, chat ID, enable toggle, and pending pool notifications watchlist. `getNotificationSettings(cb)` returns `{ token, chatId, enabled, watchlist }` and `saveNotificationSettings({ token, chatId, enabled })` takes the same shape. `MetAgent.getWatchlist(cb)` reads the watchlist; `MetAgent.updateWatchlist(mutate, callback)` is the only way content scripts should write it (queued read-modify-write).
   - `src/notifications/watchlist.js`: Watchlist DOM rendering (`renderWatchlist`, `removeWatchlistItem`, `clearAllWatchlist`). Enriches pending tokens with live tickers, names, and pairs, provides interactive pool-type chips (`Both`, `DLMM`, `DAMM v2`) for cycling alert targets on the fly, quick copy-address chips, and dispatches background pool checks.
   - `src/notifications/modal.js`: Redesigned modal shell (`createNotificationsModal`, `loadNotificationsData`, `switchNotifTab`). Houses segmented pill tabs (`Telegram Setup`, `Watchlist`, `How to setup`), dedicated Telegram Bot configuration card with connection badge, show/hide token toggle, chat ID input, instant test alert trigger, step-by-step setup guide, and open/close lifecycles.
 

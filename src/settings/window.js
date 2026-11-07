@@ -41,7 +41,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   const appState = () => MetAgent.state || {};
 
   // ── Helpers shared by the panes ──
-  sw.h = h;
 
   sw.setMessage = function(text, kind) {
     sw.message = text ? { text, kind: kind || "ok" } : null;
@@ -143,7 +142,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     MetAgent.paintTheme(sw.root);
     document.body.appendChild(sw.root);
-    appState().settingsOverlayEl = sw.root;
     return sw.root;
   }
 

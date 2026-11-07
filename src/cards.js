@@ -6,6 +6,9 @@
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
+// Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
+(function() {
+
 MetAgent.syncNotifyButtonState = function(pendingList) {
   const notifyBtn = document.querySelector('.metagent-notify-btn');
   if (!notifyBtn) return;
@@ -59,19 +62,11 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
   if (Array.isArray(pendingList)) {
     update(pendingList);
   } else {
-    const api = MetAgent.extApi;
-    api.storage.local.get(['metagent_pending_notifs'], (res) => {
-      update(res?.metagent_pending_notifs || []);
-    });
+    MetAgent.getWatchlist(update);
   }
 };
 
 MetAgent.NOTIFY_TYPE_LABELS = { all: "Both", dlmm: "DLMM", damm: "DAMM v2" };
-MetAgent.NOTIFY_TYPE_TITLES = {
-  all: "Notify on either DLMM or DAMM v2 pool",
-  dlmm: "Notify only when a DLMM pool is created",
-  damm: "Notify only when a DAMM v2 pool is created",
-};
 
 // Alert targets the notify card offers: all three when the token has no pools,
 // otherwise only the pool type it is still missing ("Both" makes no sense then).
@@ -94,7 +89,7 @@ MetAgent.notifyCardHtml = function(tokenMint, tokenSymbol, tokenName, targets, {
         <svg width="11" height="11" viewBox="0 0 16 16" fill="none" style="margin-right: 5px; flex-shrink: 0;">
           <path d="M8 15a2 2 0 002-2H6a2 2 0 002 2zM14 11V7a6 6 0 10-12 0v4l-2 2v1h16v-1l-2-2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
         </svg>
-        <span class="metagent-notify-btn-text">Notify me (${MetAgent.NOTIFY_TYPE_LABELS[selected]})</span>
+        <span>Notify me (${MetAgent.NOTIFY_TYPE_LABELS[selected]})</span>
       </button>
     </div>
   `;
@@ -202,7 +197,7 @@ MetAgent.bindNotifyCard = function(container, tokenMint, tokenSymbol, tokenName)
     }, (pending) => {
       MetAgent.syncNotifyButtonState(pending);
       if (added) {
-        api.runtime.sendMessage({ action: "check_now" });
+        api.runtime.sendMessage({ type: MetAgent.MSG.CHECK_NOW });
       }
     });
   });
@@ -717,3 +712,4 @@ MetAgent.renderError = function(err) {
     MetAgent.scan();
   });
 };
+})();

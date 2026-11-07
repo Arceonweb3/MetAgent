@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { loadMetAgent } = require("./load");
+const { loadMetAgent, quickFillBackup } = require("./load");
 
 const M = loadMetAgent(["src/shared/solana.js", "src/quickfill/validate.js"]);
 const { qf } = M;
@@ -183,13 +183,13 @@ test("export then import restores the same settings", () => {
   settings.dlmm[0].name = "Mine";
   settings.dlmm[0].solAmount = "1.25";
   settings.hotkeys[0] = { code: "KeyQ", keyChar: "", alt: true, ctrl: false, shift: true, label: "Alt + Shift + Q" };
-  const { settings: restored, error } = qf.parseImport(qf.exportSettings(settings));
+  const { settings: restored, error } = qf.parseImport(quickFillBackup(qf, settings));
   assert.equal(error, undefined);
   assert.deepEqual(clone(restored), clone(settings));
 });
 
 test("parseImport rejects malformed files without returning settings", () => {
-  const valid = () => JSON.parse(qf.exportSettings(qf.defaultSettings()));
+  const valid = () => JSON.parse(quickFillBackup(qf, qf.defaultSettings()));
   const cases = {
     "not json": "{oops",
     "wrong format": JSON.stringify({ ...valid(), format: "other" }),
@@ -212,7 +212,7 @@ test("parseImport rejects malformed files without returning settings", () => {
 });
 
 test("parseImport error never contains a pasted secret", () => {
-  const file = JSON.parse(qf.exportSettings(qf.defaultSettings()));
+  const file = JSON.parse(quickFillBackup(qf, qf.defaultSettings()));
   const secret = "5".repeat(88);
   file.wallet = secret;
   assert.ok(!qf.parseImport(JSON.stringify(file)).error.includes(secret));

@@ -5,6 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
+const PROTOCOL = "src/shared/protocol.js";
 
 function loadMetAgent(files, { url = "https://example.com/", extApi = null } = {}) {
   const sandbox = { console, setTimeout, clearTimeout, URL, URLSearchParams, AbortController, Promise, TextEncoder, crypto: globalThis.crypto };
@@ -12,7 +13,9 @@ function loadMetAgent(files, { url = "https://example.com/", extApi = null } = {
   sandbox.location = new URL(url);
   if (extApi) sandbox.chrome = extApi;
   vm.createContext(sandbox);
-  for (const file of files) {
+  // Every manifest entry loads the protocol (message names, storage keys) first
+  const all = files.includes(PROTOCOL) ? files : [PROTOCOL, ...files];
+  for (const file of all) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), sandbox, { filename: file });
   }
   return sandbox.MetAgent;
@@ -39,4 +42,9 @@ function fakeStorage(initial = {}) {
 
 const CORE = ["src/shared/pools.js", "src/shared/rugcheck.js", "src/config.js", "src/state.js", "src/formatters.js", "src/api.js"];
 
-module.exports = { loadMetAgent, fakeStorage, CORE };
+// A Quick Fill-only backup file (the older format the importer still reads)
+function quickFillBackup(qf, settings) {
+  return JSON.stringify({ format: qf.EXPORT_FORMAT, ...settings, version: qf.SETTINGS_VERSION }, null, 2);
+}
+
+module.exports = { loadMetAgent, fakeStorage, quickFillBackup, CORE };

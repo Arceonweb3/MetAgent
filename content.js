@@ -19,7 +19,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   const POLL_INTERVAL_MS = 1500;
   const POLL_MAX_INTERVAL_MS = 60000;
-  const COLLAPSED_KEY = "metagent_widget_collapsed";
+  const COLLAPSED_KEY = MetAgent.KEYS.widgetCollapsed;
   let pollGeneration = 0;
   // Increases with every scan, so only the newest one may touch the loading state
   let scanGeneration = 0;
@@ -141,7 +141,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     s.currentTokenSymbol = tokenSymbol || s.currentTokenSymbol || null;
     s.currentTokenName = tokenName || s.currentTokenName || null;
     s.cachedAllPools = pools;
-    s.cachedBenchmarkPrice = benchmarkPrice;
     s.cachedMarketCap = marketCap;
     s.cachedRugCheck = rugCheck || null;
     s.cachedRugPending = !rugCheck && !!result.rugPending;
@@ -337,7 +336,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     s.currentTokenSymbol = null;
     s.currentTokenName = null;
     s.cachedAllPools = [];
-    s.cachedBenchmarkPrice = null;
     s.cachedMarketCap = null;
     s.cachedRugCheck = null;
     s.cachedRugPending = false;
@@ -521,7 +519,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       if (now - lastWarmPing < 20000 || document.hidden || !MetAgent.isContextAlive()) return;
       lastWarmPing = now;
       try {
-        MetAgent.extApi.runtime.sendMessage({ type: "METAGENT_PING" })?.catch?.(() => {});
+        MetAgent.extApi.runtime.sendMessage({ type: MetAgent.MSG.PING })?.catch?.(() => {});
       } catch {}
     };
     warmBackground();
@@ -539,18 +537,19 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     });
 
     // Get tab ID for scoped notifications
-    MetAgent.extApi.runtime.sendMessage({ action: "get_tab_id" }, (res) => {
+    MetAgent.extApi.runtime.sendMessage({ type: MetAgent.MSG.GET_TAB_ID }, (res) => {
       if (MetAgent.extApi.runtime.lastError) return;
       if (res && res.tabId) MetAgent.state.tabId = res.tabId;
     });
 
     // Listen for runtime events (ping, progressive Phase 2 enrichment, notifications, tab blinking)
     MetAgent.extApi.runtime.onMessage.addListener((msg, _, sendResponse) => {
-      if (msg.type === "METAGENT_PING" && sendResponse) {
+      const MSG = MetAgent.MSG;
+      if (msg.type === MSG.PING && sendResponse) {
         sendResponse({ alive: true });
         return false;
       }
-      if (msg.action === "metagent_pools_enriched" && msg.data) {
+      if (msg.type === MSG.POOLS_ENRICHED && msg.data) {
         const s = MetAgent.state;
         if (!s.currentMint || msg.requestedAddr !== s.currentMint) return;
         const normalized = MetAgent.normalizePoolsPayload(msg.data);
@@ -566,7 +565,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         if (!s.autoPollTimer) MetAgent.startAutoPoll();
         return;
       }
-      if (msg.action === "metagent_pool_created") {
+      if (msg.type === MSG.POOL_CREATED) {
         // Only blink the tab that requested it (or fallback to all if tabId wasn't passed)
         if (msg.tabId && MetAgent.state.tabId && msg.tabId !== MetAgent.state.tabId) {
           return;
@@ -574,12 +573,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
         startTitleBlink();
       }
-      if (msg.action === "metagent_tg_error") {
+      if (msg.type === MSG.TG_ERROR) {
         MetAgent.flashStatusError(`Telegram error: ${msg.error}`, 5000);
         // A failed background alert isn't a result of the Test button
         if (msg.source !== "alert") MetAgent.flashTestTelegramButton("Failed ✕");
       }
-      if (msg.action === "metagent_tg_success") {
+      if (msg.type === MSG.TG_SUCCESS) {
         MetAgent.flashTestTelegramButton("Delivered ✓");
       }
     });
@@ -593,11 +592,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         }
       }
       // Hotkeys saved in Settings (this or another tab) apply right away
-      if (area === "local" && changes.metagent_hotkeys) MetAgent.loadSavedHotkeys();
-      if (area === "local" && changes.metagent_pending_notifs) {
+      if (area === "local" && changes[MetAgent.KEYS.hotkeys]) MetAgent.loadSavedHotkeys();
+      const watchlistChange = area === "local" && changes[MetAgent.KEYS.watchlist];
+      if (watchlistChange) {
         // Single place that refreshes watchlist UI after any watchlist write (this tab, other tabs, background).
         // Only the list is re-rendered: reloading the Telegram inputs here would overwrite what the user is typing.
-        const updated = changes.metagent_pending_notifs.newValue || [];
+        const updated = watchlistChange.newValue || [];
         MetAgent.syncNotifyButtonState(updated);
         if (MetAgent.state.isNotificationsOpen) MetAgent.renderWatchlist(updated);
       }
