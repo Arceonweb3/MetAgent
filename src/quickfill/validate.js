@@ -245,24 +245,13 @@ MetAgent.qf = MetAgent.qf || {};
   // ── Hotkeys ──
   const defaultHotkey = (n) => ({ code: `Digit${n}`, keyChar: "", alt: true, ctrl: false, shift: false, label: `Alt + ${n}` });
 
-  qf.hotkeyLabel = function(e) {
-    const parts = [];
-    if (e.ctrlKey || e.metaKey || e.ctrl) parts.push("Ctrl");
-    if (e.altKey || e.alt) parts.push("Alt");
-    if (e.shiftKey || e.shift) parts.push("Shift");
-    const code = String(e.code || "");
-    parts.push(code.replace(/^Key/, "").replace(/^Digit/, ""));
-    return parts.join(" + ");
-  };
-
   // Keys Meteora itself uses (/ search, Cmd+E swap, Alt+T notifications)
   qf.checkHotkey = function(hk, others) {
     if (!hk || !/^[A-Za-z0-9]+$/.test(String(hk.code || ""))) return "Press a key";
     if (!hk.alt && !hk.ctrl) return "Include Alt or Ctrl/Cmd, so normal typing can't trigger it";
     if (hk.ctrl && !hk.alt && hk.code === "KeyE") return "Meteora uses this for Swap";
     if (hk.alt && !hk.ctrl && hk.code === "KeyT") return "Meteora uses this for notifications";
-    const same = (other) => other.code === hk.code && !!other.alt === !!hk.alt && !!other.ctrl === !!hk.ctrl && !!other.shift === !!hk.shift;
-    return (others || []).some(same) ? "Another strategy hotkey already uses this" : null;
+    return (others || []).some((other) => MetAgent.hotkey.same(other, hk)) ? "Another strategy hotkey already uses this" : null;
   };
 
   // ── Defaults ──
@@ -345,7 +334,7 @@ MetAgent.qf = MetAgent.qf || {};
         const raw = input.hotkeys[i] || {};
         const hk = {
           code: String(raw.code || ""), keyChar: "", alt: !!raw.alt, ctrl: !!raw.ctrl, shift: !!raw.shift,
-          label: qf.hotkeyLabel({ code: raw.code, alt: raw.alt, ctrl: raw.ctrl, shift: raw.shift }),
+          label: MetAgent.hotkey.label({ code: String(raw.code || ""), alt: !!raw.alt, ctrl: !!raw.ctrl, shift: !!raw.shift }),
         };
         const chosen = qf.checkHotkey(hk, accepted) ? fallback : hk;
         accepted.push(chosen);

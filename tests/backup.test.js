@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadMetAgent, CORE, quickFillBackup } = require("./load");
 
-const M = loadMetAgent([...CORE, "src/theme.js", "src/shared/solana.js", "src/quickfill/validate.js", "src/settings/hotkeys.js", "src/settings/backup.js"]);
+const M = loadMetAgent([...CORE, "src/theme.js", "src/shared/solana.js", "src/quickfill/validate.js", "src/settings/backup.js"]);
 const { backup, qf } = M;
 
 test("colour preset round-trips; missing or unknown presets leave the current one", () => {
@@ -35,7 +35,7 @@ test("backup round-trips Quick Fill, main window hotkeys and Telegram", () => {
   assert.equal(result.error, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(result.quickfill)), JSON.parse(JSON.stringify(qf.sanitizeSettings(p.quickfill))));
   assert.equal(result.hotkeys.toggleWidget.code, "KeyK");
-  assert.equal(result.hotkeys.toggleWidget.label, "Alt + Ctrl + K");
+  assert.equal(result.hotkeys.toggleWidget.label, "Ctrl + Alt + K");
   assert.equal(result.hotkeys.toggleWidget.name, "Toggle Widget");
   assert.deepEqual({ ...result.telegram }, p.telegram);
 });

@@ -31,7 +31,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     qf: null,            // last saved Quick Fill settings (sanitized)
     loading: null,       // Promise while the first load runs
     message: null,       // { text, kind: "ok" | "error" } in the footer
-    lastFocus: null,
     root: null,
     card: null,
     panes: {},
@@ -82,67 +81,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   }
 
   // ── Build ──
-  function gearIcon(size, color) {
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("width", size);
-    svg.setAttribute("height", size);
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("aria-hidden", "true");
-    const path = document.createElementNS(ns, "path");
-    path.setAttribute("d", MetAgent.GEAR_ICON_PATH);
-    path.setAttribute("stroke", color);
-    path.setAttribute("stroke-width", "2");
-    path.setAttribute("stroke-linejoin", "round");
-    const circle = document.createElementNS(ns, "circle");
-    circle.setAttribute("cx", "12");
-    circle.setAttribute("cy", "12");
-    circle.setAttribute("r", "3");
-    circle.setAttribute("stroke", color);
-    circle.setAttribute("stroke-width", "2");
-    svg.append(path, circle);
-    return svg;
-  }
-
-  function closeIcon() {
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("width", "8");
-    svg.setAttribute("height", "8");
-    svg.setAttribute("viewBox", "0 0 10 10");
-    svg.setAttribute("aria-hidden", "true");
-    const path = document.createElementNS(ns, "path");
-    path.setAttribute("d", "M1 1L9 9M9 1L1 9");
-    path.setAttribute("stroke", "currentColor");
-    path.setAttribute("stroke-width", "1.6");
-    path.setAttribute("stroke-linecap", "round");
-    svg.append(path);
-    return svg;
-  }
-
-  function build() {
-    document.getElementById(OVERLAY_ID)?.remove();
-
-    sw.card = h("div", {
-      class: "metagent-modal-card metagent-settings-card",
-      role: "dialog",
-      "aria-modal": "true",
-      "aria-labelledby": "metagent-sw-title",
-    });
-    sw.root = h("div", { id: OVERLAY_ID, class: "metagent-modal-overlay", style: "display:none" }, sw.card);
-
-    sw.root.addEventListener("click", (e) => {
-      if (e.target === sw.root) MetAgent.closeSettingsModal();
-    });
-    // Typing here must not reach the host page's own shortcuts
-    sw.root.addEventListener("keydown", onKeyDown);
-    sw.root.addEventListener("keyup", (e) => e.stopPropagation());
-    sw.root.addEventListener("keypress", (e) => e.stopPropagation());
-
-    MetAgent.paintTheme(sw.root);
-    document.body.appendChild(sw.root);
-    return sw.root;
+  // Fills the overlay (created by MetAgent.overlayWindow); sw.render() draws the card's content
+  function build(overlay) {
+    sw.root = overlay;
+    sw.card = h("div", { class: "metagent-modal-card metagent-settings-card", "aria-labelledby": "metagent-sw-title" });
+    overlay.append(sw.card);
+    return sw.card;
   }
 
   // ── Render ──
@@ -164,7 +108,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     sw.card.replaceChildren(
       h("div", { class: "metagent-modal-header" },
         h("div", { class: "metagent-modal-title-wrap" },
-          h("div", { class: "metagent-modal-icon-badge metagent-sw-badge", style: "color: var(--metagent-secondary-soft, #C4B5FD)" }, gearIcon("13", "currentColor")),
+          h("div", { class: "metagent-modal-icon-badge metagent-sw-badge", style: "color: var(--metagent-secondary-soft, #C4B5FD)" }, MetAgent.icon("gear", { size: 13 })),
           h("div", {},
             h("h2", { id: "metagent-sw-title", class: "metagent-modal-title", text: "Settings" }),
             h("div", { class: "metagent-modal-subtitle", text: "Colours, Quick Fill strategies, wallet, backup and hotkeys" }),
@@ -176,7 +120,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           class: "metagent-btn-icon metagent-modal-close-btn",
           "aria-label": "Close Settings",
           onclick: () => MetAgent.closeSettingsModal(),
-        }, closeIcon()),
+        }, MetAgent.icon("close", { size: 8 })),
       ),
       h("div", { class: "metagent-sw-layout" },
         renderNav(),
@@ -258,76 +202,42 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (pane) pane.scrollTop = 0;
   };
 
-  // ── Keyboard: Esc, focus trap ──
-  const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([type="hidden"]), [tabindex]:not([tabindex="-1"])';
-
-  function onKeyDown(e) {
-    e.stopPropagation();
-    if (e.key === "Escape") {
-      e.preventDefault();
-      // The innermost thing closes first: recording, then an open dropdown, then the window
-      if (sw.panes[sw.tab]?.onEscape?.()) return;
-      MetAgent.closeSettingsModal();
-      return;
-    }
-    if (e.key !== "Tab") return;
-    const items = [...sw.card.querySelectorAll(FOCUSABLE)].filter((el) => !el.hidden && el.offsetParent !== null);
-    if (!items.length) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
+  // ── Window ──
+  const settingsWindow = MetAgent.overlayWindow({
+    id: OVERLAY_ID,
+    flag: "isSettingsOpen",
+    returnFocus: "#metagent-btn-settings",
+    build,
+    onOpen({ alreadyOpen }, tabId) {
+      if (!alreadyOpen) {
+        sw.message = null;
+        if (tabId) sw.tab = tabId;
+        sw.panes[sw.tab]?.onEnter?.();
+      }
+      sw.render();
+    },
+    onClose() {
+      sw.panes[sw.tab]?.onLeave?.();
+    },
+    // The innermost thing closes first: recording, then an open dropdown, then the window
+    onEscape: () => !!sw.panes[sw.tab]?.onEscape?.(),
+    initialFocus: (card) => card.querySelector(`#metagent-sw-tab-${sw.tab}`),
+  });
 
   // ── Public API (names kept from the old hotkey modal; callers in modal.js and notifications use them) ──
-  MetAgent.createSettingsModal = function() {
-    return sw.root && document.body.contains(sw.root) ? sw.root : build();
-  };
+  MetAgent.createSettingsModal = () => settingsWindow.element();
 
   MetAgent.openSettingsModal = async function(tabId) {
-    const s = appState();
-    if (s.isFilterMenuOpen) MetAgent.closeFilterModal();
-    if (s.isNotificationsOpen) MetAgent.closeNotificationsModal();
-    const overlay = MetAgent.createSettingsModal();
-    if (!s.isSettingsOpen) {
-      sw.lastFocus = document.activeElement;
-      s.isSettingsOpen = true;
-      sw.message = null;
-      if (tabId) sw.tab = tabId;
-      sw.panes[sw.tab]?.onEnter?.();
-    }
-    overlay.classList.add("metagent-modal-open");
-    overlay.style.display = "flex";
-    sw.render();
-    sw.card.querySelector(`#metagent-sw-tab-${sw.tab}`)?.focus();
+    settingsWindow.open(tabId);
     await ensureLoaded();
-    if (!s.isSettingsOpen) return;
+    if (!settingsWindow.isOpen()) return;
     sw.panes[sw.tab]?.onEnter?.();
     sw.render();
   };
 
-  MetAgent.closeSettingsModal = function() {
-    const s = appState();
-    if (!s.isSettingsOpen && sw.root?.style.display === "none") return;
-    s.isSettingsOpen = false;
-    sw.panes[sw.tab]?.onLeave?.();
-    if (sw.root) {
-      sw.root.classList.remove("metagent-modal-open");
-      sw.root.style.display = "none";
-    }
-    const usable = sw.lastFocus && sw.lastFocus !== document.body && document.contains(sw.lastFocus);
-    const back = usable ? sw.lastFocus : document.getElementById("metagent-btn-settings");
-    sw.lastFocus = null;
-    back?.focus?.({ preventScroll: true });
-  };
-
-  MetAgent.toggleSettingsModal = function() {
-    if (appState().isSettingsOpen) MetAgent.closeSettingsModal();
+  MetAgent.closeSettingsModal = () => settingsWindow.close();
+  MetAgent.toggleSettingsModal = () => {
+    if (settingsWindow.isOpen()) settingsWindow.close();
     else MetAgent.openSettingsModal();
   };
 })();

@@ -5,17 +5,6 @@
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
-// Escape untrusted text (token names/symbols from APIs, stored values) before inserting into innerHTML
-MetAgent.escapeHtml = function(val) {
-  if (val == null) return "";
-  return String(val)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-};
-
 MetAgent.formatUSD = function(val) {
   if (val == null || isNaN(val)) return "—";
   const num = Number(val);

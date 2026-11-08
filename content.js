@@ -63,16 +63,11 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           </button>
           <!-- Notifications Button -->
           <button class="metagent-btn-icon" id="metagent-btn-notifications" aria-label="Telegram Alerts &amp; Watchlist">
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
-              <path d="M8 15a2 2 0 002-2H6a2 2 0 002 2zM14 11V7a6 6 0 10-12 0v4l-2 2v1h16v-1l-2-2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
-            </svg>
+            ${MetAgent.iconHtml("bell", { size: 12, strokeWidth: 1.3 })}
           </button>
           <!-- Settings: strategies, wallet, backup, hotkeys. Collapsing is by hotkey only. -->
           <button class="metagent-btn-icon" id="metagent-btn-settings" aria-label="Settings">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="${MetAgent.GEAR_ICON_PATH}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-              <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/>
-            </svg>
+            ${MetAgent.iconHtml("gear", { size: 12 })}
           </button>
         </div>
       </div>

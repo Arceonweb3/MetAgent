@@ -6,6 +6,9 @@
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
+// Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
+(function() {
+
 // Telegram connection chip in the setup card
 MetAgent.updateTgStatusChip = function(token, chatid, enabled) {
   const chip = document.getElementById("metagent-tg-status-chip");
@@ -25,15 +28,8 @@ MetAgent.flashTestTelegramButton = function(label, ms = 2500) {
   MetAgent.flashLabel(document.getElementById("metagent-btn-test-telegram"), label, ms);
 };
 
-MetAgent.createNotificationsModal = function() {
-  const existing = document.getElementById("metagent-notifications-overlay");
-  if (existing) existing.remove();
-
-  const overlayEl = document.createElement("div");
-  overlayEl.id = "metagent-notifications-overlay";
-  overlayEl.className = "metagent-modal-overlay";
-  overlayEl.style.display = "none";
-
+// Fills the alerts window's overlay (created by MetAgent.overlayWindow) and returns its card
+function buildNotificationsWindow(overlayEl) {
   // Telegram logo, used by the header, tab, channel card, test button and guide
   const tgIconPath = `<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .37z"/>`;
 
@@ -53,9 +49,7 @@ MetAgent.createNotificationsModal = function() {
           </div>
         </div>
         <button class="metagent-btn-icon metagent-modal-close-btn" id="metagent-close-notifications" aria-label="Close Notifications">
-          <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
-            <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-          </svg>
+          ${MetAgent.iconHtml("close", { size: 9 })}
         </button>
       </div>
 
@@ -246,26 +240,8 @@ MetAgent.createNotificationsModal = function() {
     </div>
   `;
 
-  MetAgent.paintTheme(overlayEl);
-  document.body.appendChild(overlayEl);
-
-  // Backdrop click to close
-  overlayEl.addEventListener("click", (e) => {
-    if (e.target === overlayEl) MetAgent.closeNotificationsModal();
-  });
-
-  // Return / close button
-  overlayEl.querySelector("#metagent-close-notifications")?.addEventListener("click", MetAgent.closeNotificationsModal);
-
-  // Close on Escape key (bound once: the modal is re-created with the widget)
-  if (!MetAgent._notifEscBound) {
-    MetAgent._notifEscBound = true;
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && MetAgent.state.isNotificationsOpen) {
-        MetAgent.closeNotificationsModal();
-      }
-    });
-  }
+  // Close button
+  overlayEl.querySelector("#metagent-close-notifications")?.addEventListener("click", () => MetAgent.closeNotificationsModal());
 
   // Segmented Tabs switching
   const tabChannels = overlayEl.querySelector("#metagent-tab-btn-channels");
@@ -391,10 +367,10 @@ MetAgent.createNotificationsModal = function() {
   });
 
   // Clear Watchlist button
-  overlayEl.querySelector("#metagent-btn-clear-watchlist")?.addEventListener("click", () => MetAgent.clearWatchlist());
+  overlayEl.querySelector("#metagent-btn-clear-watchlist")?.addEventListener("click", () => MetAgent.watchlist.clear());
 
-  return overlayEl;
-};
+  return overlayEl.querySelector("#metagent-notifications-card");
+}
 
 // Load saved notifications data when opening
 MetAgent.loadNotificationsData = function() {
@@ -413,44 +389,33 @@ MetAgent.loadNotificationsData = function() {
   });
 };
 
-MetAgent.openNotificationsModal = function(tab) {
-  const s = MetAgent.state;
-  if (s.isFilterMenuOpen) MetAgent.closeFilterModal();
-  if (s.isSettingsOpen) MetAgent.closeSettingsModal();
-  s.isNotificationsOpen = true;
+const notificationsWindow = MetAgent.overlayWindow({
+  id: "metagent-notifications-overlay",
+  flag: "isNotificationsOpen",
+  label: "Telegram Alerts & Watchlist",
+  returnFocus: "#metagent-btn-notifications",
+  build: buildNotificationsWindow,
+  onOpen(_, tab) {
+    MetAgent.loadNotificationsData();
+    MetAgent.switchNotifTab((typeof tab === "string" ? tab : null) || MetAgent.state.notificationsActiveTab || "channels");
+  },
+  // Closing saves what is in the Telegram fields (the autosave may not have run yet)
+  onClose() {
+    const tokenInput = document.getElementById("metagent-tg-token");
+    const chatInput = document.getElementById("metagent-tg-chatid");
+    const enabledInput = document.getElementById("metagent-tg-enabled");
+    if (tokenInput && chatInput) {
+      MetAgent.saveNotificationSettings({
+        token: tokenInput.value.trim(),
+        chatId: chatInput.value.trim(),
+        enabled: enabledInput ? enabledInput.checked : true,
+      });
+    }
+  },
+});
 
-  const overlay = document.getElementById("metagent-notifications-overlay") || MetAgent.createNotificationsModal();
-  MetAgent.loadNotificationsData();
-  overlay.classList.add("metagent-modal-open");
-  overlay.style.display = "flex";
-
-  const targetTab = (typeof tab === "string" ? tab : null) || s.notificationsActiveTab || "channels";
-  MetAgent.switchNotifTab(targetTab);
-};
-
-MetAgent.closeNotificationsModal = function() {
-  const tokenInput = document.getElementById("metagent-tg-token");
-  const chatInput = document.getElementById("metagent-tg-chatid");
-  const enabledInput = document.getElementById("metagent-tg-enabled");
-  if (tokenInput && chatInput) {
-    MetAgent.saveNotificationSettings({
-      token: tokenInput.value.trim(),
-      chatId: chatInput.value.trim(),
-      enabled: enabledInput ? enabledInput.checked : true,
-    });
-  }
-  MetAgent.state.isNotificationsOpen = false;
-  const overlay = document.getElementById("metagent-notifications-overlay");
-  if (overlay) {
-    overlay.classList.remove("metagent-modal-open");
-    overlay.style.display = "none";
-  }
-};
-
-MetAgent.toggleNotificationsModal = function(tab) {
-  if (MetAgent.state.isNotificationsOpen) {
-    MetAgent.closeNotificationsModal();
-  } else {
-    MetAgent.openNotificationsModal(typeof tab === "string" ? tab : undefined);
-  }
-};
+MetAgent.createNotificationsModal = () => notificationsWindow.create();
+MetAgent.openNotificationsModal = (tab) => notificationsWindow.open(tab);
+MetAgent.closeNotificationsModal = () => notificationsWindow.close();
+MetAgent.toggleNotificationsModal = (tab) => notificationsWindow.toggle(tab);
+})();

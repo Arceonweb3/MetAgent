@@ -121,3 +121,58 @@ MetAgent.updateWatchlist = function(mutate, callback) {
     }
   }));
 };
+
+// ── Watchlist operations ──
+// The only ways the UI changes the watchlist. All go through the updateWatchlist queue;
+// open views refresh from storage.onChanged (content.js).
+MetAgent.watchlist = {
+  // Watches the token, or stops watching it when it is already on the list.
+  // callback(list, added)
+  toggle({ mint, symbol, name, poolType, tabId }, callback) {
+    if (!mint) return;
+    let added = false;
+    MetAgent.updateWatchlist((list) => {
+      const idx = list.findIndex((item) => MetAgent.isSameMint(item?.mint, mint));
+      if (idx !== -1) {
+        list.splice(idx, 1);
+        return;
+      }
+      added = true;
+      list.push({
+        mint,
+        symbol: symbol || "",
+        name: name || "",
+        poolType: MetAgent.normalizeAlertTarget(poolType),
+        addedAt: Date.now(),
+        tabId: tabId ?? null,
+      });
+    }, (list) => callback?.(list, added));
+  },
+
+  // Changes which pool type the alert waits for ("all" | "dlmm" | "damm"). callback(list)
+  setTarget(mint, poolType, callback) {
+    MetAgent.updateWatchlist((list) => {
+      const item = MetAgent.findWatchlistItem(list, mint);
+      if (!item) return false;
+      item.poolType = MetAgent.normalizeAlertTarget(poolType);
+    }, callback);
+  },
+
+  // Fills a missing symbol / name (never overwrites one that is already there)
+  fillMeta(mint, { symbol, name }) {
+    MetAgent.updateWatchlist((list) => {
+      const item = MetAgent.findWatchlistItem(list, mint);
+      if (!item || !((!item.symbol && symbol) || (!item.name && name))) return false;
+      item.symbol = item.symbol || symbol;
+      item.name = item.name || name;
+    });
+  },
+
+  remove(mint) {
+    MetAgent.updateWatchlist((list) => list.filter((item) => !MetAgent.isSameMint(item?.mint, mint)));
+  },
+
+  clear() {
+    MetAgent.updateWatchlist(() => []);
+  },
+};

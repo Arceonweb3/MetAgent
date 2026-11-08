@@ -16,13 +16,13 @@
 | **Shared Pool Helpers (content + background)** | [src/shared/pools.js](src/shared/pools.js) | `TRUSTED_QUOTE_MINTS`, `classifyPoolType`, `isTrustedQuotePool`, `isDammV1`, `isMeteoraDex`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `findAlertPool`, `getMissingPoolTypes` | L1–L170 |
 | **Anti-Rug Engine (Stage 1)** | [src/shared/rugcheck.js](src/shared/rugcheck.js)<br>[background.js](background.js)<br>[src/cards.js](src/cards.js) | `evaluateTokenRugRisk`, `parseMintAccountRpc`<br>`fetchMintSecurityRpc`<br>`isRugGateBlocking`, `.metagent-rug-gate`, `.metagent-rug-drawer` | `rugcheck.js`: L1–L290<br>`background.js`: L60–L205 |
 | **Notify Card (missing pool types)** | [src/cards.js](src/cards.js) | `MetAgent.notifyTargetsFor`, `notifyCardHtml`, `missingPoolCardHtml`, `missingPoolBarHtml`, `bindNotifyCard` | L85–L220 |
-| **Settings Window (strategies, wallet, backup, hotkeys)** | [src/settings/](src/settings/)<br>[styles/settings.css](styles/settings.css) | `MetAgent.openSettingsModal(tab)`, `MetAgent.settingsUi` (`panes`, `render`, `saveQf`)<br>`MetAgent.checkHotkeyConflicts` | `window.js` shell, `backup.js` (backup file: `MetAgent.backup.build` / `parse`, Quick Fill + main window hotkeys + Telegram + colour preset; not filters or watchlist), `general.js`, `strategies.js`, `hotkeys.js` |
+| **Settings Window (strategies, wallet, backup, hotkeys)** | [src/settings/](src/settings/)<br>[styles/settings.css](styles/settings.css) | `MetAgent.openSettingsModal(tab)`, `MetAgent.settingsUi` (`panes`, `render`, `saveQf`) | `window.js` shell (on `MetAgent.overlayWindow`), `backup.js` (backup file: `MetAgent.backup.build` / `parse`, Quick Fill + main window hotkeys + Telegram + colour preset; not filters or watchlist), `general.js`, `strategies.js`, `hotkeys.js` |
 | **Colour Presets (7 fixed themes, all windows)** | [src/theme.js](src/theme.js)<br>[src/settings/general.js](src/settings/general.js) | `MetAgent.themePresets`, `themeVars(id)`, `paintTheme(rootEl)`, `applyTheme(id)`, `saveTheme(id)`, `getThemeId()`, `themeLogo(id)`, `themeLogoGlow(id)`; storage key `metagent_theme` (`storage.local`) | See "Colour presets" under Stylesheets Map |
 | **Telegram Alerts & Watchlist Modal** | [src/notifications/modal.js](src/notifications/modal.js)<br>[styles/notifications.css](styles/notifications.css) | `MetAgent.createNotificationsModal`<br>`MetAgent.loadNotificationsData` | `modal.js`: L9–L330<br>`notifications.css`: L7–L650 |
 | **Telegram Settings & Persistence** | [src/notifications/storage.js](src/notifications/storage.js) | `saveNotificationSettings`<br>`getNotificationSettings` | `storage.js`: L9–L95 |
 | **Watchlist Storage (queued writes)** | [src/notifications/storage.js](src/notifications/storage.js) | `MetAgent.updateWatchlist`<br>`findWatchlistItem`, `isSameMint` | `storage.js`: L96–L150 |
-| **Watchlist State & DOM Renderer** | [src/notifications/watchlist.js](src/notifications/watchlist.js) | `renderWatchlist`<br>`removeWatchlistItem` | `watchlist.js`: L9–L190 |
-| **Configurable Terminal Hotkeys Dispatcher** | [src/widget/hotkeys.js](src/widget/hotkeys.js)<br>[src/state.js](src/state.js) | `MetAgent.setupGlobalHotkeys`<br>`eventMatchesHotkey` | `hotkeys.js`: L9–L170<br>`state.js`: L20–L45 |
+| **Watchlist State & DOM Renderer** | [src/notifications/watchlist.js](src/notifications/watchlist.js) | `renderWatchlist` (rows built with `MetAgent.h`); changes go through `MetAgent.watchlist.*` | `watchlist.js`: L9–L190 |
+| **Configurable Terminal Hotkeys Dispatcher** | [src/widget/hotkeys.js](src/widget/hotkeys.js)<br>[src/state.js](src/state.js) | `MetAgent.setupGlobalHotkeys`, `MetAgent.handleHotkey`<br>matching: `MetAgent.hotkey.matches` (`src/shared/hotkey.js`) | `state.js`: `defaultHotkeys` |
 | **Quick Fill: rules, validation, settings, backup** | [src/quickfill/validate.js](src/quickfill/validate.js) | `qf.validateStrategy`, `qf.strategyFields`, `qf.DLMM_FEE_BIN_STEPS`, `qf.dammInitialFees`, `qf.parseImport`, `qf.isForbiddenControl` | Pure logic |
 | **Quick Fill: settings storage** | [src/quickfill/store.js](src/quickfill/store.js) | `qf.store.load`, `qf.store.update` (queued), `qf.store.watch` | Shared by Settings + strategy window |
 | **Quick Fill: Meteora DOM lookups** | [src/quickfill/selectors.js](src/quickfill/selectors.js) | `qf.dom.safeClick`, `fieldButton`, `tokenField`, `dropdownOptions`, `qf.isOwnUi` | Fix here when Meteora's page changes |
@@ -42,8 +42,12 @@
 | **Price Divergence Warnings (Gap Check)** | [src/config.js](src/config.js)<br>[src/api.js](src/api.js)<br>[src/cards.js](src/cards.js) | `PRICE_GAP_WARN_PCT` (10), `PRICE_GAP_CRITICAL_PCT` (20), `priceGapLevel`<br>`priceWarning`, `metagent-warning-banner` | `config.js`: L54–L66 |
 | **Widget Frame & Lifecycle (Scan, SPA)** | [content.js](content.js) | `MetAgent.createWidget`, `MetAgent.scan` | L21–L200 |
 | **Number & Price Formatters** | [src/formatters.js](src/formatters.js) | `formatUSD`, `formatFeeRate`, `formatPctChange`, `truncateAddr` | L19–L70 |
-| **HTML Escaping (XSS guard)** | [src/formatters.js](src/formatters.js) | `MetAgent.escapeHtml` | L8–L18 |
-| **Shared UI helpers (feedback labels)** | [src/ui/helpers.js](src/ui/helpers.js) | `MetAgent.flashLabel` ("Copied!" / "Delivered ✓", restores the original once) | — |
+| **Safe markup (XSS guard)** | [src/config.js](src/config.js) | ``MetAgent.html`…` `` (escapes every value), `MetAgent.rawHtml`, `MetAgent.escapeHtml`, `MetAgent.h` | — |
+| **Shared UI helpers (feedback labels, clipboard)** | [src/ui/helpers.js](src/ui/helpers.js) | `MetAgent.flashLabel` ("Copied!" / "Delivered ✓", restores the original once), `MetAgent.copyText` | — |
+| **Overlay windows (filter, alerts, Settings)** | [src/ui/window.js](src/ui/window.js) | `MetAgent.overlayWindow({ id, flag, build, onOpen, onClose, onEscape, initialFocus })`: one open at a time, dialog + focus trap/restore, keys kept from the page | — |
+| **Icons** | [src/ui/icons.js](src/ui/icons.js) | `MetAgent.iconHtml(name, opts)` / `MetAgent.icon(name, opts)`: close, gear, bell, check, copy, tick | Both entries |
+| **Logos (base64)** | [src/logos.js](src/logos.js) | `METAGENT_LOGO_BASE64`, `PRESET_LOGOS` (data only) | Both entries |
+| **Hotkey helpers** | [src/shared/hotkey.js](src/shared/hotkey.js) | `MetAgent.hotkey.keyChar/label/fromEvent/same/matches/findConflicts` | Both entries |
 | **Unit Tests** | [tests/](tests/) | `load.js` sandbox loader, `*.test.js` (`npm test`) | — |
 | **Filter Modal Stylesheet** | [styles/modal.css](styles/modal.css) | `.metagent-modal-card`, `.metagent-fee-grid` | L38–L940 |
 | **Settings Window Stylesheet** | [styles/settings.css](styles/settings.css) | `.metagent-settings-card`, `.metagent-sw-*`, `.metagent-hotkey-row`, `.metagent-kbd` | Layout + hotkey rows |
@@ -92,8 +96,8 @@ graph TD
 - **Key Sections**:
   - `host_permissions`: DexScreener, the two Meteora Data API hosts, the Solana RPCs, and Telegram (bypasses page CSP).
   - `background.scripts` (Firefox): `src/shared/protocol.js` ➔ `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `background.js`. Chrome's service worker loads the shared files with `importScripts`.
-  - `content_scripts[1]` (`https://app.meteora.ag/*`, `https://www.meteora.ag/*`, `https://meteora.ag/*`, `document_start`): Quick Fill. Order: `src/shared/protocol.js` ➔ `src/shared/pools.js` ➔ `src/shared/solana.js` ➔ `src/config.js` ➔ `src/theme.js` ➔ `src/widget/hotkeys.js` ➔ `src/quickfill/validate.js` ➔ `store.js` ➔ `selectors.js` ➔ `fill.js` ➔ `widget.js` ➔ `hotkeys.js` ➔ `content-quickfill.js`. CSS: `styles/quickfill.css`.
-  - `content_scripts[0].js`: Order: `src/shared/protocol.js` ➔ `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `src/config.js` ➔ `src/theme.js` ➔ `src/state.js` ➔ `src/formatters.js` ➔ `src/ui/helpers.js` ➔ `src/api.js` ➔ `src/modal.js` ➔ `src/quickfill/validate.js` ➔ `src/quickfill/store.js` ➔ `src/settings/window.js` ➔ `backup.js` ➔ `general.js` ➔ `strategies.js` ➔ `hotkeys.js` ➔ `src/notifications/storage.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/draggable.js` ➔ `src/widget/hotkeys.js` ➔ `src/cards.js` ➔ `content.js`.
+  - `content_scripts[1]` (`https://app.meteora.ag/*`, `https://www.meteora.ag/*`, `https://meteora.ag/*`, `document_start`): Quick Fill. Order: `src/shared/protocol.js` ➔ `src/shared/pools.js` ➔ `src/shared/solana.js` ➔ `src/shared/hotkey.js` ➔ `src/config.js` ➔ `src/ui/icons.js` ➔ `src/logos.js` ➔ `src/theme.js` ➔ `src/quickfill/validate.js` ➔ `src/quickfill/store.js` ➔ `src/quickfill/selectors.js` ➔ `src/quickfill/fill.js` ➔ `src/quickfill/widget.js` ➔ `src/quickfill/hotkeys.js` ➔ `content-quickfill.js`. CSS: `styles/quickfill.css`.
+  - `content_scripts[0].js`: Order: `src/shared/protocol.js` ➔ `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `src/shared/hotkey.js` ➔ `src/config.js` ➔ `src/ui/icons.js` ➔ `src/logos.js` ➔ `src/theme.js` ➔ `src/state.js` ➔ `src/formatters.js` ➔ `src/ui/helpers.js` ➔ `src/ui/window.js` ➔ `src/api.js` ➔ `src/modal.js` ➔ `src/quickfill/validate.js` ➔ `src/quickfill/store.js` ➔ `src/settings/window.js` ➔ `src/settings/backup.js` ➔ `src/settings/general.js` ➔ `src/settings/strategies.js` ➔ `src/settings/hotkeys.js` ➔ `src/notifications/storage.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/draggable.js` ➔ `src/widget/hotkeys.js` ➔ `src/cards.js` ➔ `content.js`.
   - `content_scripts[0].css`: `styles/widget.css`, `styles/cards.css`, `styles/modal.css`, `styles/settings.css`, `styles/notifications.css`.
 
 ### 2. `background.js` (Background Service Worker)
@@ -116,14 +120,14 @@ graph TD
 ### 3. `src/config.js` (Brand Tokens & Regex Constants)
 - **Role**: Global namespace setup (`window.MetAgent`), brand SVG icons, and regex patterns.
 - **Exports**:
-  - `MetAgent.METAGENT_LOGO_BASE64`: High-res robot mascot brand mark (base64 PNG).
+  - Logos moved to `src/logos.js`: `MetAgent.METAGENT_LOGO_BASE64` (the mascot, base64 PNG).
   - `MetAgent.PRESET_LOGOS`: The mascot recoloured per non-Default preset (96px base64 PNGs, sources `design/logos/<Preset>.jpg`, not packaged). `MetAgent.themeLogo(id)` picks one; `applyTheme` swaps the `src` of every `.metagent-logo-img` / `.metagent-qf-logo`. Both logos glow with `--metagent-logo-glow` (the mascot's head colour per preset, `LOGO_GLOW_ROLE` in `theme.js`; alpha scaled by OKLab distance from the header so every preset glows as strongly as Default's tertiary at 35%).
   - `MetAgent.SOL_ADDR_RE`: Base58 Solana public key pattern (`[1-9A-HJ-NP-Za-km-z]{32,44}`).
   - `MetAgent.IGNORE_ADDRESSES`: Set of common quote/system tokens (SOL, USDC, USDT, WSOL, Raydium program).
   - `MetAgent.extApi`: Cross-browser namespace adapter (`browser || chrome`).
   - `MetAgent.PRICE_GAP_WARN_PCT` / `PRICE_GAP_CRITICAL_PCT` + `MetAgent.priceGapLevel(gapPct)`: single source for the price-gap levels.
-  - `MetAgent.h(tag, props, ...children)`: DOM builder (textContent only) used by the Settings window and Quick Fill.
-  - `MetAgent.GEAR_ICON_PATH`: gear icon for the header Settings button and the Settings window.
+  - `MetAgent.h(tag, props, ...children)`: DOM builder (textContent only) used by the Settings window, the watchlist and Quick Fill.
+  - ``MetAgent.html`…` ``: tagged template that escapes every value (nested `html` results, arrays of them and `MetAgent.rawHtml()` go in as markup); `MetAgent.escapeHtml(val)`.
 
 ### 3a. `src/theme.js` (Colour Presets)
 - **Role**: Loaded by both content-script entries, right after `config.js`. Holds the 7 presets (primary ; secondary ; tertiary) and paints the chosen one onto every MetAgent root window. Covered by `tests/theme.test.js`.
@@ -157,7 +161,6 @@ graph TD
   - `MetAgent.formatFeeRate(fee)`: Formats fee tier (e.g. `0.25%`).
   - `MetAgent.formatPctChange(pct)`: Color-coded percent changes with `+` or `-`.
   - `MetAgent.truncateAddr(addr)`: Abbreviates Solana addresses to `7xKX…3b4R`.
-  - `MetAgent.escapeHtml(val)`: Escapes `& < > " '`. Required for any API-sourced or stored value inserted via `innerHTML`.
 
 ### 6. `src/api.js` (Address Extraction & Filtering Logic)
 - **Role**: Parses page URLs to detect tokens, normalizes raw DEX data, and executes filtering and sorting.
@@ -180,7 +183,7 @@ graph TD
 - **Files**:
   - Watchlist UI refresh: every watchlist write (this tab, other tabs, background) reaches `storage.onChanged` in `content.js`, which syncs the notify button and re-renders only the watchlist list (never the Telegram inputs, so typing isn't overwritten).
   - `src/notifications/storage.js`: Dual-target persistence to `chrome.storage.sync` (cross-device profile sync) and `chrome.storage.local`. Manages Telegram bot token, chat ID, enable toggle, and pending pool notifications watchlist. `getNotificationSettings(cb)` returns `{ token, chatId, enabled, watchlist }` and `saveNotificationSettings({ token, chatId, enabled })` takes the same shape. `MetAgent.getWatchlist(cb)` reads the watchlist; `MetAgent.updateWatchlist(mutate, callback)` is the only way content scripts should write it (queued read-modify-write).
-  - `src/notifications/watchlist.js`: Watchlist DOM rendering (`renderWatchlist`, `removeWatchlistItem`, `clearAllWatchlist`). Enriches pending tokens with live tickers, names, and pairs, provides interactive pool-type chips (`Both`, `DLMM`, `DAMM v2`) for cycling alert targets on the fly, quick copy-address chips, and dispatches background pool checks.
+  - `src/notifications/watchlist.js`: Watchlist DOM rendering (`renderWatchlist`; remove/clear/target changes call `MetAgent.watchlist.*` in `storage.js`). Enriches pending tokens with live tickers, names, and pairs, provides interactive pool-type chips (`Both`, `DLMM`, `DAMM v2`) for cycling alert targets on the fly, quick copy-address chips, and dispatches background pool checks.
   - `src/notifications/modal.js`: Redesigned modal shell (`createNotificationsModal`, `loadNotificationsData`, `switchNotifTab`). Houses segmented pill tabs (`Telegram Setup`, `Watchlist`, `How to setup`), dedicated Telegram Bot configuration card with connection badge, show/hide token toggle, chat ID input, instant test alert trigger, step-by-step setup guide, and open/close lifecycles.
 
 ### 8. `src/cards.js` (Pool Card List View)
@@ -209,7 +212,7 @@ graph TD
 - **Role**: Modular UI utilities decoupled from `content.js` to handle window geometry and shortcut listening.
 - **Files**:
   - `src/widget/draggable.js`: Restores the saved position with viewport clamping, bottom-offset anchoring (preventing downward offscreen expansion) from `storage.local` key `metagent_widget_pos` (`restoreWidgetPosition`). The window can no longer be dragged; a replacement is planned.
-  - `src/widget/hotkeys.js`: Dispatches global keyboard shortcuts (`setupGlobalHotkeys`, `eventMatchesHotkey`) and sets the header buttons' screen-reader labels (`updateHeaderTooltips`, `aria-label`, no hover tooltip) with active bindings. The Settings hotkey works while collapsed; while Settings is open, the other shortcuts pause.
+  - `src/widget/hotkeys.js`: Dispatches global keyboard shortcuts (`setupGlobalHotkeys` → `MetAgent.handleHotkey`, which the overlay windows also call; matching via `MetAgent.hotkey.matches`) and sets the header buttons' screen-reader labels (`updateHeaderTooltips`, `aria-label`, no hover tooltip) with active bindings. The Settings hotkey works while collapsed; while Settings is open, the other shortcuts pause.
 
 ### 9c. `src/quickfill/` + `content-quickfill.js` (Quick Fill on Meteora)
 - **Role**: Hotkeys that fill Meteora's forms from saved strategies. It only fills: `dom.safeClick` refuses submit, wallet, swap and lock controls, so the wallet confirmation stays the last step. Runs on `app.meteora.ag` and `www.meteora.ag` (pages opened inside Meteora land on `www.`), separate from the scanner widget.

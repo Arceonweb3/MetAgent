@@ -22,3 +22,18 @@ MetAgent.flashLabel = function(el, show, ms = 1400) {
     el._metagentFlashTimer = null;
   }, ms);
 };
+
+// Copies text to the clipboard. On success, `el` (optional) shows `show` for `ms` (see flashLabel);
+// on failure the status pill flashes an error. Resolves to true when copied.
+MetAgent.copyText = function(text, { el, show, ms } = {}) {
+  return navigator.clipboard.writeText(text).then(
+    () => {
+      if (el) MetAgent.flashLabel(el, show, ms);
+      return true;
+    },
+    () => {
+      MetAgent.flashStatusError?.("Could not copy to clipboard");
+      return false;
+    }
+  );
+};

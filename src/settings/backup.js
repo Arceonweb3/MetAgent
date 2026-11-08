@@ -22,24 +22,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   const TG_TOKEN = /^\d{1,20}:[A-Za-z0-9_-]{20,80}$/;
   const TG_CHAT = /^(-?\d{1,20}|@[A-Za-z0-9_]{4,64})$/;
   const KEY_CODE = /^[A-Za-z0-9]{1,32}$/;
-  const KEY_CHAR = /^[^\u0000-\u001f<>&"']{1,12}$/;
-
-  function keyCharFor(code, keyChar) {
-    if (code.startsWith("Key")) return code.slice(3).toUpperCase();
-    if (code.startsWith("Digit")) return code.slice(5);
-    if (code.startsWith("Numpad")) return code.slice(6);
-    return typeof keyChar === "string" && KEY_CHAR.test(keyChar) ? keyChar.toUpperCase() : "";
-  }
-
-  // Same label shape as the Settings recorder ("Alt + Ctrl + Shift + M")
-  function labelFor(hk) {
-    const parts = [];
-    if (hk.alt) parts.push("Alt");
-    if (hk.ctrl) parts.push("Ctrl");
-    if (hk.shift) parts.push("Shift");
-    parts.push(hk.keyChar || hk.code);
-    return parts.join(" + ");
-  }
 
   // The colour preset is optional in the file: a missing or unknown id leaves the current one
   backup.checkTheme = function(input) {
@@ -75,11 +57,11 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       const raw = input[id];
       if (!raw || typeof raw !== "object" || typeof raw.code !== "string" || !KEY_CODE.test(raw.code)) return invalid;
       const hk = { ...def, code: raw.code, alt: raw.alt === true, ctrl: raw.ctrl === true, shift: raw.shift === true };
-      hk.keyChar = keyCharFor(raw.code, raw.keyChar);
-      hk.label = labelFor(hk);
+      hk.keyChar = MetAgent.hotkey.keyChar(raw.code, raw.keyChar);
+      hk.label = MetAgent.hotkey.label(hk);
       out[id] = hk;
     }
-    if (Object.keys(MetAgent.checkHotkeyConflicts(out)).length) return { error: "Two main window hotkeys in this backup use the same keys." };
+    if (Object.keys(MetAgent.hotkey.findConflicts(out)).length) return { error: "Two main window hotkeys in this backup use the same keys." };
     return { hotkeys: out };
   };
 

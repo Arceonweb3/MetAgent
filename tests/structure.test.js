@@ -106,21 +106,33 @@ test("every content-script entry starts with the protocol file", () => {
   assert.equal(manifest.background.scripts[0], "src/shared/protocol.js");
 });
 
-test("every MetAgent.x and qf.x used in the extension is defined somewhere", () => {
-  const files = [...new Set([...manifest.background.scripts, ...manifest.content_scripts.flatMap((e) => e.js)])];
+// Every MetAgent.x / qf.x that `files` use must be defined by one of them. References written as
+// optional (`MetAgent.state?.x`, `typeof MetAgent.x`) may come from another entry and are skipped.
+function undefinedRefs(files) {
   const defined = { MetAgent: new Set(), qf: new Set() };
   const used = [];
   for (const file of files) {
+    // Line comments don't count (a URL's "//" follows a ":", so strings with URLs stay)
+    const src = read(file).replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
     // `M.` is background.js's alias for MetAgent; `(?<![\w$.])` skips e.g. `sw.qf.wallet`
-    for (const m of read(file).matchAll(/(?<![\w$.])(MetAgent\.qf|MetAgent|qf|M)\??\.([A-Za-z_$][\w$]*)(\s*=(?!=))?/g)) {
-      const [, owner, name, assigns] = m;
+    for (const m of src.matchAll(/(?<![\w$.])(MetAgent\.qf|MetAgent|qf|M)\??\.([A-Za-z_$][\w$]*)(\s*=(?!=))?(\?\.)?/g)) {
+      const [, owner, name, assigns, optional] = m;
       if (owner === "M" && file !== "background.js") continue;
       if (owner === "MetAgent" && name === "qf") continue;
       const ns = owner === "qf" || owner === "MetAgent.qf" ? "qf" : "MetAgent";
       if (assigns) defined[ns].add(name);
-      else used.push(`${ns}.${name}  (${file})`);
+      else if (!optional && !/typeof\s+$/.test(src.slice(Math.max(0, m.index - 8), m.index))) used.push({ ns, name, file });
     }
   }
-  const missing = [...new Set(used.filter((u) => !defined[u.split(".")[0]].has(u.split(".")[1].split(" ")[0])))];
-  assert.deepEqual(missing, []);
+  return [...new Set(used.filter((u) => !defined[u.ns].has(u.name)).map((u) => `${u.ns}.${u.name}  (${u.file})`))];
+}
+
+test("every MetAgent.x and qf.x used in the extension is defined somewhere", () => {
+  const files = [...new Set([...manifest.background.scripts, ...manifest.content_scripts.flatMap((e) => e.js)])];
+  assert.deepEqual(undefinedRefs(files), []);
+});
+
+test("each entry (background, scanner, Quick Fill) defines everything its own files use", () => {
+  assert.deepEqual(undefinedRefs(manifest.background.scripts), [], "background");
+  manifest.content_scripts.forEach((entry, i) => assert.deepEqual(undefinedRefs(entry.js), [], `content_scripts[${i}]`));
 });

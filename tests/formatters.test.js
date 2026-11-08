@@ -28,3 +28,11 @@ test("formatUSD uses K/M/B suffixes", () => {
 test("truncateAddr keeps first and last 4 characters", () => {
   assert.equal(M.truncateAddr("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"), "EPjF...Dt1v");
 });
+
+test("html`` escapes every value but keeps nested html``, arrays of it and rawHtml", () => {
+  const evil = `<img src=x onerror="alert(1)">`;
+  const out = String(M.html`<b title="${evil}">${evil}</b>${[M.html`<i>${"a&b"}</i>`, "<u>"]}${M.rawHtml("<hr>")}${null}${false}${0}`);
+  assert.equal(out, `<b title="&lt;img src=x onerror=&quot;alert(1)&quot;&gt;">&lt;img src=x onerror=&quot;alert(1)&quot;&gt;</b><i>a&amp;b</i>&lt;u&gt;<hr>0`);
+  // Works like a string where one is expected
+  assert.equal(`${M.html`<p>${"x"}</p>`}`, "<p>x</p>");
+});

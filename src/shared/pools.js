@@ -191,6 +191,9 @@ MetAgent.meteoraCreatePoolUrl = function(type, mint) {
 
 // ── Alert targets ──
 // Watchlist entries store poolType "all" | "dlmm" | "damm" ("damm_v2" accepted for older entries).
+// Display names of the alert targets
+MetAgent.NOTIFY_TYPE_LABELS = Object.freeze({ all: "Both", dlmm: "DLMM", damm: "DAMM v2" });
+
 MetAgent.normalizeAlertTarget = function(poolType) {
   const t = String(poolType || "all").toLowerCase();
   if (t === "dlmm") return "dlmm";

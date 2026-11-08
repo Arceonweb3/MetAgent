@@ -9,6 +9,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 // Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
 (function() {
 
+// Every value in html`` is escaped (token names, symbols and URLs come from token creators)
+const html = MetAgent.html;
+
+// Icon in front of the Notify / Scheduled label
+const BUTTON_ICON = (name) => MetAgent.iconHtml(name, { size: 11, style: "margin-right: 5px; flex-shrink: 0;" });
+
 MetAgent.syncNotifyButtonState = function(pendingList) {
   const notifyBtn = document.querySelector('.metagent-notify-btn');
   if (!notifyBtn) return;
@@ -43,17 +49,13 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
     const typeLabel = MetAgent.NOTIFY_TYPE_LABELS[MetAgent.normalizeAlertTarget(poolType)];
 
     if (isScheduled) {
-      notifyBtn.innerHTML = `
-        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" style="margin-right: 5px; flex-shrink: 0;">
-          <path d="M13.5 4.5L6.5 11.5L3 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+      notifyBtn.innerHTML = html`
+        ${BUTTON_ICON("check")}
         <span>Scheduled (${typeLabel})</span>
       `;
     } else {
-      notifyBtn.innerHTML = `
-        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" style="margin-right: 5px; flex-shrink: 0;">
-          <path d="M8 15a2 2 0 002-2H6a2 2 0 002 2zM14 11V7a6 6 0 10-12 0v4l-2 2v1h16v-1l-2-2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-        </svg>
+      notifyBtn.innerHTML = html`
+        ${BUTTON_ICON("bell")}
         <span>Notify me (${typeLabel})</span>
       `;
     }
@@ -65,8 +67,6 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
     MetAgent.getWatchlist(update);
   }
 };
-
-MetAgent.NOTIFY_TYPE_LABELS = { all: "Both", dlmm: "DLMM", damm: "DAMM v2" };
 
 // Alert targets the notify card offers: all three when the token has no pools,
 // otherwise only the pool type it is still missing ("Both" makes no sense then).
@@ -80,15 +80,13 @@ MetAgent.notifyTargetsFor = function(pools) {
 MetAgent.notifyCardHtml = function(tokenMint, tokenSymbol, tokenName, targets, { showTypes = true } = {}) {
   const draft = MetAgent.state.notifyDraft;
   const selected = draft && MetAgent.isSameMint(draft.mint, tokenMint) && targets.includes(draft.type) ? draft.type : targets[0];
-  return `
+  return html`
     <div class="metagent-notify-card metagent-notify-card-embedded">
-      ${showTypes ? `<div class="metagent-notify-pills" role="radiogroup" aria-label="Notification pool type">
-        ${targets.map((t) => `<button type="button" class="metagent-type-pill${t === selected ? " active" : ""}" data-type="${t}">${MetAgent.NOTIFY_TYPE_LABELS[t]}</button>`).join("")}
+      ${showTypes ? html`<div class="metagent-notify-pills" role="radiogroup" aria-label="Notification pool type">
+        ${targets.map((t) => html`<button type="button" class="metagent-type-pill${t === selected ? " active" : ""}" data-type="${t}">${MetAgent.NOTIFY_TYPE_LABELS[t]}</button>`)}
       </div>` : ""}
-      <button class="metagent-action-btn metagent-notify-btn" type="button" data-mint="${MetAgent.escapeHtml(tokenMint)}" data-symbol="${MetAgent.escapeHtml(tokenSymbol)}" data-name="${MetAgent.escapeHtml(tokenName)}" data-type="${selected}">
-        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" style="margin-right: 5px; flex-shrink: 0;">
-          <path d="M8 15a2 2 0 002-2H6a2 2 0 002 2zM14 11V7a6 6 0 10-12 0v4l-2 2v1h16v-1l-2-2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-        </svg>
+      <button class="metagent-action-btn metagent-notify-btn" type="button" data-mint="${tokenMint}" data-symbol="${tokenSymbol}" data-name="${tokenName}" data-type="${selected}">
+        ${BUTTON_ICON("bell")}
         <span>Notify me (${MetAgent.NOTIFY_TYPE_LABELS[selected]})</span>
       </button>
     </div>
@@ -98,8 +96,8 @@ MetAgent.notifyCardHtml = function(tokenMint, tokenSymbol, tokenName, targets, {
 function createPoolLinksHtml(types, tokenMint) {
   return types.map((t) => {
     const label = MetAgent.NOTIFY_TYPE_LABELS[t];
-    return `<a class="metagent-create-pool-btn" data-type="${t}" href="${MetAgent.escapeHtml(MetAgent.meteoraCreatePoolUrl(t === "dlmm" ? "DLMM" : "DAMM v2", tokenMint))}" target="_blank" rel="noopener noreferrer">Create ${label}</a>`;
-  }).join("");
+    return html`<a class="metagent-create-pool-btn" data-type="${t}" href="${MetAgent.meteoraCreatePoolUrl(t === "dlmm" ? "DLMM" : "DAMM v2", tokenMint)}" target="_blank" rel="noopener noreferrer">Create ${label}</a>`;
+  });
 }
 
 // Card for a token without pools: title, Notify block (type choice + button) and create links
@@ -107,7 +105,7 @@ MetAgent.missingPoolCardHtml = function(tokenMint, tokenSymbol, tokenName, targe
   const createTypes = targets.length > 1 ? ["dlmm", "damm"] : targets;
   const title = targets.length > 1 ? "No Meteora pools yet" : `No ${MetAgent.NOTIFY_TYPE_LABELS[targets[0]]} pool yet`;
   const createLinks = createPoolLinksHtml(createTypes, tokenMint);
-  return `
+  return html`
     <div class="metagent-empty-card">
       <p class="metagent-empty-title">${title}</p>
       ${MetAgent.notifyCardHtml(tokenMint, tokenSymbol, tokenName, targets)}
@@ -119,7 +117,7 @@ MetAgent.missingPoolCardHtml = function(tokenMint, tokenSymbol, tokenName, targe
 // Slim bar pinned to the bottom of the pool list for the one pool type the token is missing:
 // [Notify me (DLMM)] [Create DLMM], visible without scrolling past the pool cards
 MetAgent.missingPoolBarHtml = function(tokenMint, tokenSymbol, tokenName, missingType) {
-  return `
+  return html`
     <div class="metagent-missing-pool-bar">
       ${MetAgent.notifyCardHtml(tokenMint, tokenSymbol, tokenName, [missingType], { showTypes: false })}
       ${createPoolLinksHtml([missingType], tokenMint)}
@@ -140,12 +138,7 @@ MetAgent.bindNotifyCard = function(container, tokenMint, tokenSymbol, tokenName)
   MetAgent.syncNotifyButtonState();
 
   // Backfill symbol/name in storage if missing
-  MetAgent.updateWatchlist((pending) => {
-    const existing = MetAgent.findWatchlistItem(pending, tokenMint);
-    if (!existing || !((!existing.symbol && tokenSymbol) || (!existing.name && tokenName))) return false;
-    existing.symbol = existing.symbol || tokenSymbol;
-    existing.name = existing.name || tokenName;
-  });
+  MetAgent.watchlist.fillMeta(tokenMint, { symbol: tokenSymbol, name: tokenName });
 
   // Pill click listeners (switch between Both, DLMM, and DAMM v2)
   pillButtons.forEach(btn => {
@@ -157,15 +150,8 @@ MetAgent.bindNotifyCard = function(container, tokenMint, tokenSymbol, tokenName)
       // Remember the choice so the 1.5s auto-refresh doesn't reset it
       MetAgent.state.notifyDraft = { mint: tokenMint, type: selectedType };
 
-      // If this token is already scheduled, update storage directly
-      MetAgent.updateWatchlist((pending) => {
-        const existing = MetAgent.findWatchlistItem(pending, tokenMint);
-        if (!existing) return false;
-        existing.poolType = selectedType;
-      }, (pending) => {
-        // Saved changes also reach the watchlist view via storage.onChanged (content.js)
-        MetAgent.syncNotifyButtonState(pending);
-      });
+      // If this token is already scheduled, its alert switches to the new type
+      MetAgent.watchlist.setTarget(tokenMint, selectedType, (pending) => MetAgent.syncNotifyButtonState(pending));
     });
   });
 
@@ -177,28 +163,12 @@ MetAgent.bindNotifyCard = function(container, tokenMint, tokenSymbol, tokenName)
     const targetType = notifyBtn.getAttribute('data-type') || 'all';
     if (!targetMint) return;
 
-    let added = false;
-    MetAgent.updateWatchlist((pending) => {
-      const idx = pending.findIndex((item) => MetAgent.isSameMint(item?.mint, targetMint));
-      if (idx !== -1) {
-        // Already scheduled: clicking the button again reverts/removes the alert
-        pending.splice(idx, 1);
-        return;
-      }
-      added = true;
-      pending.push({
-        mint: targetMint,
-        symbol: targetSymbol,
-        name: targetName,
-        poolType: targetType,
-        addedAt: Date.now(),
-        tabId: MetAgent.state.tabId
-      });
-    }, (pending) => {
+    // Click once to schedule, again to cancel
+    MetAgent.watchlist.toggle({
+      mint: targetMint, symbol: targetSymbol, name: targetName, poolType: targetType, tabId: MetAgent.state.tabId,
+    }, (pending, added) => {
       MetAgent.syncNotifyButtonState(pending);
-      if (added) {
-        api.runtime.sendMessage({ type: MetAgent.MSG.CHECK_NOW });
-      }
+      if (added) api.runtime.sendMessage({ type: MetAgent.MSG.CHECK_NOW });
     });
   });
 };
@@ -213,17 +183,17 @@ MetAgent.formatPoolAge = function(hours) {
 MetAgent.renderRugPillHtml = function(rugCheck, isOpen, isPending = false) {
   if (!rugCheck) {
     return isPending
-      ? `<span class="metagent-rug-pill metagent-rug-pending">Checking…</span>`
+      ? html`<span class="metagent-rug-pill metagent-rug-pending">Checking…</span>`
       : "";
   }
   const expanded = isOpen ? "true" : "false";
   if (rugCheck.status === "danger") {
-    return `<button type="button" class="metagent-rug-pill metagent-rug-danger ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Risk (${rugCheck.hardFlags.length})</button>`;
+    return html`<button type="button" class="metagent-rug-pill metagent-rug-danger ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Risk (${rugCheck.hardFlags.length})</button>`;
   }
   if (rugCheck.status === "caution") {
-    return `<button type="button" class="metagent-rug-pill metagent-rug-caution ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Warn (${rugCheck.cautionFlags.length})</button>`;
+    return html`<button type="button" class="metagent-rug-pill metagent-rug-caution ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Warn (${rugCheck.cautionFlags.length})</button>`;
   }
-  return `<button type="button" class="metagent-rug-pill metagent-rug-safe ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Safe ✓</button>`;
+  return html`<button type="button" class="metagent-rug-pill metagent-rug-safe ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Safe ✓</button>`;
 };
 
 MetAgent.renderRugDrawerHtml = function(rugCheck) {
@@ -294,46 +264,46 @@ MetAgent.renderRugDrawerHtml = function(rugCheck) {
   }
 
   const notes = [
-    ...rugCheck.hardFlags.map((f) => `<div class="metagent-rug-note metagent-rug-note-danger">• ${MetAgent.escapeHtml(f.detail)}</div>`),
-    ...rugCheck.cautionFlags.map((f) => `<div class="metagent-rug-note metagent-rug-note-caution">• ${MetAgent.escapeHtml(f.detail)}</div>`),
-    ...rugCheck.infoFlags.map((f) => `<div class="metagent-rug-note metagent-rug-note-info">• ${MetAgent.escapeHtml(f.detail)}</div>`),
-  ].join("");
+    ...rugCheck.hardFlags.map((f) => html`<div class="metagent-rug-note metagent-rug-note-danger">• ${f.detail}</div>`),
+    ...rugCheck.cautionFlags.map((f) => html`<div class="metagent-rug-note metagent-rug-note-caution">• ${f.detail}</div>`),
+    ...rugCheck.infoFlags.map((f) => html`<div class="metagent-rug-note metagent-rug-note-info">• ${f.detail}</div>`),
+  ];
 
-  return `
+  return html`
     <div class="metagent-rug-drawer" id="metagent-rug-drawer">
       <div class="metagent-rug-grid">
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">FREEZE AUTH</span>
-          <span class="metagent-tile-val ${freezeCls}">${MetAgent.escapeHtml(freezeVal)}</span>
+          <span class="metagent-tile-val ${freezeCls}">${freezeVal}</span>
         </div>
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">TRANSFER TAX</span>
-          <span class="metagent-tile-val ${taxCls}">${MetAgent.escapeHtml(taxVal)}</span>
+          <span class="metagent-tile-val ${taxCls}">${taxVal}</span>
         </div>
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">HOLDERS</span>
-          <span class="metagent-tile-val ${holdersCls}">${MetAgent.escapeHtml(holdersVal)}</span>
+          <span class="metagent-tile-val ${holdersCls}">${holdersVal}</span>
         </div>
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">POOL AGE</span>
-          <span class="metagent-tile-val ${ageCls}">${MetAgent.escapeHtml(ageVal)}</span>
+          <span class="metagent-tile-val ${ageCls}">${ageVal}</span>
         </div>
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">MINT AUTH</span>
-          <span class="metagent-tile-val ${mintAuthCls}">${MetAgent.escapeHtml(mintAuthVal)}</span>
+          <span class="metagent-tile-val ${mintAuthCls}">${mintAuthVal}</span>
         </div>
       </div>
-      ${notes ? `<div class="metagent-rug-notes">${notes}</div>` : ""}
+      ${notes.length ? html`<div class="metagent-rug-notes">${notes}</div>` : ""}
     </div>
   `;
 };
 
 function renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap, poolCount = null }) {
   const mintShort = MetAgent.truncateAddr(tokenMint);
-  return `
+  return html`
     <div class="metagent-token-bar">
       <span class="metagent-token-addr" id="metagent-copy-mint">
-        <span class="metagent-token-addr-label">${tokenSymbol ? `<strong>${MetAgent.escapeHtml(tokenSymbol)}</strong><span>·</span>` : ""}<span>${MetAgent.escapeHtml(mintShort)}</span></span>
+        <span class="metagent-token-addr-label">${tokenSymbol ? html`<strong>${tokenSymbol}</strong><span>·</span>` : ""}<span>${mintShort}</span></span>
         <svg class="metagent-token-copy-icon" width="9" height="9" viewBox="0 0 12 12" fill="none" opacity="0.6">
           <rect x="3.5" y="3.5" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.2"/>
           <path d="M2.5 8.5H2C1.44772 8.5 1 8.05228 1 7.5V2C1 1.44772 1.44772 1 2 1H7.5C8.05228 1 8.5 1.44772 8.5 2V2.5" stroke="currentColor" stroke-width="1.2"/>
@@ -341,8 +311,8 @@ function renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen,
       </span>
       <div class="metagent-token-bar-right">
         ${MetAgent.renderRugPillHtml(rugCheck, isRugDrawerOpen, MetAgent.state.cachedRugPending)}
-        ${marketCap != null ? `<span class="metagent-market-ref">mc: <strong>${MetAgent.formatUSD(marketCap)}</strong></span>` : ""}
-        ${poolCount != null ? `<span class="metagent-pool-count">${poolCount} pool${poolCount !== 1 ? "s" : ""}</span>` : ""}
+        ${marketCap != null ? html`<span class="metagent-market-ref">mc: <strong>${MetAgent.formatUSD(marketCap)}</strong></span>` : ""}
+        ${poolCount != null ? html`<span class="metagent-pool-count">${poolCount} pool${poolCount !== 1 ? "s" : ""}</span>` : ""}
       </div>
     </div>
     ${isRugDrawerOpen ? MetAgent.renderRugDrawerHtml(rugCheck) : ""}
@@ -351,19 +321,19 @@ function renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen,
 
 function renderTokenRugBannerHtml(rugCheck, { showRelock = false } = {}) {
   if (rugCheck?.status === "danger") {
-    return `
+    return html`
       <div class="metagent-warning-banner metagent-warning-severe metagent-token-rug-banner" role="status">
         <span class="metagent-warning-level">High Risk</span>
-        <span class="metagent-rug-banner-text">${MetAgent.escapeHtml(rugCheck.hardFlags.map((f) => f.short).join(" · "))}</span>
-        ${showRelock ? '<button type="button" class="metagent-rug-relock-btn" id="metagent-rug-relock">Hide</button>' : ""}
+        <span class="metagent-rug-banner-text">${rugCheck.hardFlags.map((f) => f.short).join(" · ")}</span>
+        ${showRelock ? html`<button type="button" class="metagent-rug-relock-btn" id="metagent-rug-relock">Hide</button>` : ""}
       </div>
     `;
   }
   if (rugCheck?.status === "caution") {
-    return `
+    return html`
       <div class="metagent-warning-banner metagent-warning-mild metagent-token-rug-banner" role="status">
         <span class="metagent-warning-level">Caution</span>
-        <span class="metagent-rug-banner-text">${MetAgent.escapeHtml(rugCheck.cautionFlags.map((f) => f.short).join(" · "))}</span>
+        <span class="metagent-rug-banner-text">${rugCheck.cautionFlags.map((f) => f.short).join(" · ")}</span>
       </div>
     `;
   }
@@ -406,15 +376,12 @@ function bindTokenBarEvents(tokenMint, onDrawerToggle) {
   });
 
   onClickOnce(document.getElementById("metagent-copy-mint"), () => {
-    if (tokenMint) {
-      navigator.clipboard.writeText(tokenMint).then(() => {
-        MetAgent.flashLabel(document.getElementById("metagent-copy-mint"), (el) => {
-          el.innerHTML = "<strong>Copied!</strong>";
-        }, 1200);
-      }).catch(() => {
-        MetAgent.flashStatusError("Could not copy to clipboard");
-      });
-    }
+    if (!tokenMint) return;
+    MetAgent.copyText(tokenMint, {
+      el: document.getElementById("metagent-copy-mint"),
+      show: (el) => { el.innerHTML = "<strong>Copied!</strong>"; },
+      ms: 1200,
+    });
   });
 }
 
@@ -428,9 +395,9 @@ MetAgent.renderNoPools = function(mint, symbol, name, otherChain) {
   const isRugDrawerOpen = !!(tokenMint && MetAgent.state.isRugDrawerOpen);
   const resolvedMarketCap = tokenMint ? (MetAgent.state.cachedMarketCap || null) : null;
 
-  let html = "";
+  let view;
   if (tokenMint) {
-    html = `
+    view = html`
       <div class="metagent-no-pools-view">
         ${renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap: resolvedMarketCap })}
         ${renderTokenRugBannerHtml(rugCheck)}
@@ -442,7 +409,7 @@ MetAgent.renderNoPools = function(mint, symbol, name, otherChain) {
       ? "No Meteora pool: Meteora only supports Solana"
       : "Navigate to a token or screener page";
 
-    html = `
+    view = html`
       <div class="metagent-empty">
         <div class="metagent-empty-icon">
           <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
@@ -450,9 +417,9 @@ MetAgent.renderNoPools = function(mint, symbol, name, otherChain) {
             <path d="M12 20L20 12M12 12L20 20" stroke="#5c5c5c" stroke-width="1.5" stroke-linecap="round"/>
           </svg>
         </div>
-        <p class="metagent-empty-title">${otherChain ? `${MetAgent.escapeHtml(otherChain.toUpperCase())} Token Detected` : "No Token Detected"}</p>
+        <p class="metagent-empty-title">${otherChain ? `${otherChain.toUpperCase()} Token Detected` : "No Token Detected"}</p>
         <p class="metagent-empty-sub">${emptySub}</p>
-        ${otherChain ? "" : `
+        ${otherChain ? "" : html`
         <a class="metagent-action-btn" href="https://app.meteora.ag" target="_blank" rel="noopener noreferrer">
           Explore Meteora ↗
         </a>
@@ -464,9 +431,10 @@ MetAgent.renderNoPools = function(mint, symbol, name, otherChain) {
   MetAgent.showLoading(false);
   MetAgent.syncFilterDot();
   // Auto-refresh of a token without pools returns the same view: keep the DOM (and its listeners) as is
-  if (content._metagentHtml === html) return;
-  content.innerHTML = html;
-  content._metagentHtml = html;
+  const markup = String(view);
+  if (content._metagentHtml === markup) return;
+  content.innerHTML = markup;
+  content._metagentHtml = markup;
 
   if (tokenMint) {
     MetAgent.bindNotifyCard(content, tokenMint, tokenSymbol, tokenName);
@@ -506,24 +474,22 @@ MetAgent.renderPoolsView = function() {
   const isRugDrawerOpen = !!MetAgent.state.isRugDrawerOpen;
   const isGated = MetAgent.isRugGateBlocking();
 
-  let html = renderTokenBarHtml({
+  const parts = [renderTokenBarHtml({
     tokenMint: resolvedMint,
     tokenSymbol,
     rugCheck,
     isRugDrawerOpen,
     marketCap: resolvedMarketCap,
     poolCount: totalCount,
-  });
+  })];
 
   if (isGated && rugCheck) {
     const hardItems = rugCheck.hardFlags
-      .map((f) => `<li class="metagent-rug-gate-flag metagent-rug-gate-hard">${MetAgent.escapeHtml(f.detail)}</li>`)
-      .join("");
+      .map((f) => html`<li class="metagent-rug-gate-flag metagent-rug-gate-hard">${f.detail}</li>`);
     const cautionItems = rugCheck.cautionFlags
-      .map((f) => `<li class="metagent-rug-gate-flag metagent-rug-gate-caution">${MetAgent.escapeHtml(f.detail)}</li>`)
-      .join("");
+      .map((f) => html`<li class="metagent-rug-gate-flag metagent-rug-gate-caution">${f.detail}</li>`);
 
-    html += `
+    parts.push(html`
       <div class="metagent-rug-gate" role="alert">
         <div class="metagent-rug-gate-head">
           <div class="metagent-rug-gate-icon" aria-hidden="true">
@@ -546,24 +512,25 @@ MetAgent.renderPoolsView = function() {
           Show ${totalCount} Pool${totalCount !== 1 ? "s" : ""} Anyway
         </button>
       </div>
-    `;
+    `);
   } else {
-    html += renderTokenRugBannerHtml(rugCheck, { showRelock: true });
+    parts.push(renderTokenRugBannerHtml(rugCheck, { showRelock: true }));
 
     if (displayPools.length === 0) {
-      html += `
+      parts.push(html`
         <div class="metagent-empty">
           <p class="metagent-empty-title">No pools match current filters</p>
           <p class="metagent-empty-sub">Try changing pool type or disabling filters</p>
           <button class="metagent-action-btn" id="metagent-clear-filters">Reset Filters</button>
         </div>
-      `;
+      `);
     } else {
       displayPools.forEach((pool, i) => {
         const feeRateStr = pool.fee24hPct != null && pool.fee24hPct > 0 ? MetAgent.formatFeeRate(pool.fee24hPct) : "—";
         const feeUsdStr = MetAgent.formatUSD(pool.fee24h);
         const volStr = MetAgent.formatUSD(pool.volume24h);
         const tvlStr = MetAgent.formatUSD(pool.tvl);
+        // formatPctChange returns its own <span> markup (a number with a fixed class)
         const changeStr = MetAgent.formatPctChange(pool.priceChange24h);
 
         const isTop = i === 0;
@@ -584,19 +551,19 @@ MetAgent.renderPoolsView = function() {
           priceDiffColorClass = "metagent-gap-mild-text";
         }
 
-        html += `
-          <div class="metagent-pool-card ${isTop ? "metagent-pool-top" : ""}" data-card-addr="${MetAgent.escapeHtml(pool.address)}">
+        parts.push(html`
+          <div class="metagent-pool-card ${isTop ? "metagent-pool-top" : ""}" data-card-addr="${pool.address}">
             <!-- Card Header: Title + Type + Top Badge + Trade Button -->
             <div class="metagent-card-head">
               <div class="metagent-head-left">
                 <div class="metagent-head-title-row">
-                  <span class="metagent-pool-name">${MetAgent.escapeHtml(pool.name)}</span>
+                  <span class="metagent-pool-name">${pool.name}</span>
                   <span class="metagent-type-badge metagent-badge-${badgeSlug}">${pool.type}</span>
-                  ${isTop ? '<span class="metagent-top-badge">TOP</span>' : ""}
+                  ${isTop ? html`<span class="metagent-top-badge">TOP</span>` : ""}
                 </div>
               </div>
               <div class="metagent-head-right">
-                <a class="metagent-quick-trade" href="${MetAgent.escapeHtml(pool.meteoraUrl)}" target="_blank" rel="noopener noreferrer">
+                <a class="metagent-quick-trade" href="${pool.meteoraUrl}" target="_blank" rel="noopener noreferrer">
                   <span>Trade</span>
                   <svg width="7.5" height="7.5" viewBox="0 0 10 10" fill="none">
                     <path d="M2 8L8 2M8 2H3.5M8 2V6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -628,35 +595,35 @@ MetAgent.renderPoolsView = function() {
               <!-- Row 2: Architecture & Market Dynamics -->
               <div class="metagent-tile">
                 <span class="metagent-tile-lbl">BASE FEE</span>
-                <span class="metagent-tile-val">${pool.feeTierPct != null ? `${MetAgent.escapeHtml(pool.feeTierPct)}%` : "—"}</span>
+                <span class="metagent-tile-val">${pool.feeTierPct != null ? `${pool.feeTierPct}%` : "—"}</span>
               </div>
               <div class="metagent-tile metagent-tile-binstep">
                 <span class="metagent-tile-lbl">BIN STEP</span>
-                <span class="metagent-tile-val metagent-bin-color">${pool.binStep != null ? MetAgent.escapeHtml(pool.binStep) : "—"}</span>
+                <span class="metagent-tile-val metagent-bin-color">${pool.binStep ?? "—"}</span>
               </div>
               <div class="metagent-tile">
                 <span class="metagent-tile-lbl">24H CHANGE</span>
-                <span class="metagent-tile-val ${pool.priceChange24h > 0 ? "metagent-change-up" : pool.priceChange24h < 0 ? "metagent-red" : ""}">${changeStr || "—"}</span>
+                <span class="metagent-tile-val ${pool.priceChange24h > 0 ? "metagent-change-up" : pool.priceChange24h < 0 ? "metagent-red" : ""}">${changeStr ? MetAgent.rawHtml(changeStr) : "—"}</span>
               </div>
               <div class="metagent-tile ${priceDiffTileClass}">
                 <span class="metagent-tile-lbl metagent-tile-lbl-row">
                   <span>PRICE DIFF</span>
-                  ${pool.priceWarning !== "none" ? `<svg class="metagent-tile-warn-icon" width="7.5" height="7.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1L1 14h14L8 1zm0 3.5l4.5 8.5H3.5L8 4.5zM7.25 7h1.5v3h-1.5V7zm0 4h1.5v1.5h-1.5V11z"/></svg>` : ""}
+                  ${pool.priceWarning !== "none" ? html`<svg class="metagent-tile-warn-icon" width="7.5" height="7.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1L1 14h14L8 1zm0 3.5l4.5 8.5H3.5L8 4.5zM7.25 7h1.5v3h-1.5V7zm0 4h1.5v1.5h-1.5V11z"/></svg>` : ""}
                 </span>
                 <span class="metagent-tile-val ${priceDiffColorClass}">${gapStr}</span>
               </div>
             </div>
           </div>
-        `;
+        `);
       });
     }
 
     // Offer an alert for pool types this token doesn't have yet (also when filters hide every pool)
     if (notifyTargets.length > 0 && resolvedMint) {
       const tokenName = MetAgent.state.currentTokenName || "";
-      html += notifyTargets.length === 1
+      parts.push(notifyTargets.length === 1
         ? MetAgent.missingPoolBarHtml(resolvedMint, tokenSymbol, tokenName, notifyTargets[0])
-        : MetAgent.missingPoolCardHtml(resolvedMint, tokenSymbol, tokenName, notifyTargets);
+        : MetAgent.missingPoolCardHtml(resolvedMint, tokenSymbol, tokenName, notifyTargets));
     }
   }
 
@@ -664,9 +631,10 @@ MetAgent.renderPoolsView = function() {
   const scrollTop = content.scrollTop;
   MetAgent.showLoading(false);
   // Auto-refresh often returns identical data: keep the DOM (hover, focus, copy feedback) untouched then
-  if (content._metagentHtml === html) return;
-  patchContent(content, html);
-  content._metagentHtml = html;
+  const markup = String(html`${parts}`);
+  if (content._metagentHtml === markup) return;
+  patchContent(content, markup);
+  content._metagentHtml = markup;
   if (content.scrollTop !== scrollTop) content.scrollTop = scrollTop;
 
   if (!isGated && notifyTargets.length > 0 && resolvedMint) {
@@ -698,10 +666,10 @@ MetAgent.renderError = function(err) {
   const content = document.getElementById("metagent-content");
   if (!content) return;
   content._metagentHtml = null;
-  content.innerHTML = `
+  content.innerHTML = html`
     <div class="metagent-empty">
       <p class="metagent-empty-title" style="color:var(--metagent-danger, #F43F5E);">Error</p>
-      <p class="metagent-empty-sub">${MetAgent.escapeHtml(err)}</p>
+      <p class="metagent-empty-sub">${err}</p>
       <button class="metagent-action-btn" id="metagent-retry">Retry Scan</button>
     </div>
   `;

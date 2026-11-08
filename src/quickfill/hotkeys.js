@@ -16,7 +16,7 @@ MetAgent.qf = MetAgent.qf || {};
     // The main window's Settings may be open on this page (toolbar icon): never fill under it
     if (MetAgent.state?.isSettingsOpen || MetAgent.state?.isRecordingHotkey) return;
 
-    const slot = qf.widget.activeHotkeys().findIndex((hk) => MetAgent.eventMatchesHotkey(e, hk));
+    const slot = qf.widget.activeHotkeys().findIndex((hk) => MetAgent.hotkey.matches(e, hk));
     if (slot < 0) return;
 
     // Runs first (capture on window), so neither Meteora nor another MetAgent widget also reacts

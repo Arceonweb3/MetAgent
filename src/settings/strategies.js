@@ -13,6 +13,25 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   const sw = MetAgent.settingsUi;
   if (!sw || sw.panes.dlmm) return;
   const h = MetAgent.h;
+
+  // A labelled on/off switch, optionally with a description under the label (warn: amber description)
+  function switchRow({ id, label, description, warn, checked, onChange }) {
+    const text = h("span", { class: "metagent-sw-label metagent-sw-label-inline", text: label });
+    return h("div", { class: "metagent-sw-field metagent-sw-field-check" },
+      h("label", { class: "metagent-sw-switch-row", for: id },
+        description
+          ? h("span", { class: "metagent-sw-switch-text" },
+            text,
+            h("span", { class: warn ? "metagent-sw-hint metagent-sw-warn" : "metagent-sw-hint", text: description }),
+          )
+          : text,
+        h("span", { class: "metagent-switch" },
+          h("input", { id, type: "checkbox", class: "metagent-switch-input", role: "switch", checked, onchange: (e) => onChange(e.target.checked) }),
+          h("span", { class: "metagent-switch-track", "aria-hidden": "true" }, h("span", { class: "metagent-switch-thumb" })),
+        ),
+      ),
+    );
+  }
   const { qf } = MetAgent;
 
   const PAGES = {
@@ -135,23 +154,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
 
     function renderCheck(field, draft) {
-      const id = fieldId(field.name);
-      return h("div", { class: "metagent-sw-field metagent-sw-field-check" },
-        h("label", { class: "metagent-sw-switch-row", for: id },
-          h("span", { class: "metagent-sw-label metagent-sw-label-inline", text: field.label }),
-          h("span", { class: "metagent-switch" },
-            h("input", {
-              id,
-              type: "checkbox",
-              class: "metagent-switch-input",
-              role: "switch",
-              checked: !!draft[field.name],
-              onchange: (e) => edit(field.name, e.target.checked),
-            }),
-            h("span", { class: "metagent-switch-track", "aria-hidden": "true" }, h("span", { class: "metagent-switch-thumb" })),
-          ),
-        ),
-      );
+      return switchRow({
+        id: fieldId(field.name),
+        label: field.label,
+        checked: !!draft[field.name],
+        onChange: (checked) => edit(field.name, checked),
+      });
     }
 
     // Custom dropdown in the extension's look. Fixed options only, so there's no free text to validate.
@@ -320,21 +328,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // ── DAMM v2 positions ──
   const damm = { percentDraft: null, percentError: null };
 
-  function switchRow(id, label, description, checked, onChange, warn) {
-    return h("div", { class: "metagent-sw-field metagent-sw-field-check" },
-      h("label", { class: "metagent-sw-switch-row", for: id },
-        h("span", { class: "metagent-sw-switch-text" },
-          h("span", { class: "metagent-sw-label metagent-sw-label-inline", text: label }),
-          h("span", { class: warn ? "metagent-sw-hint metagent-sw-warn" : "metagent-sw-hint", text: description }),
-        ),
-        h("span", { class: "metagent-switch" },
-          h("input", { id, type: "checkbox", class: "metagent-switch-input", role: "switch", checked, onchange: (e) => onChange(e.target.checked) }),
-          h("span", { class: "metagent-switch-track", "aria-hidden": "true" }, h("span", { class: "metagent-switch-thumb" })),
-        ),
-      ),
-    );
-  }
-
   sw.panes.damm = {
     render() {
       const id = "metagent-sw-damm-percent";
@@ -378,12 +371,21 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         ),
         h("div", { class: "metagent-filter-card metagent-sw-card" },
           h("h3", { class: "metagent-sw-card-title", text: "Behaviour" }),
-          switchRow("metagent-sw-damm-autofill", "Fill automatically when a pool page opens",
-            "Stops as soon as you type an amount yourself.",
-            sw.qf.dammAutoFill, (on) => sw.saveQf((s) => ({ ...s, dammAutoFill: on }))),
-          switchRow("metagent-sw-damm-risk", "Auto-tick Meteora's unverified-token warning",
-            "Removes a safety prompt. Only turn this on if you check tokens yourself.",
-            sw.qf.autoTickRisk, (on) => sw.saveQf((s) => ({ ...s, autoTickRisk: on })), true),
+          switchRow({
+            id: "metagent-sw-damm-autofill",
+            label: "Fill automatically when a pool page opens",
+            description: "Stops as soon as you type an amount yourself.",
+            checked: sw.qf.dammAutoFill,
+            onChange: (on) => sw.saveQf((s) => ({ ...s, dammAutoFill: on })),
+          }),
+          switchRow({
+            id: "metagent-sw-damm-risk",
+            label: "Auto-tick Meteora's unverified-token warning",
+            description: "Removes a safety prompt. Only turn this on if you check tokens yourself.",
+            warn: true,
+            checked: sw.qf.autoTickRisk,
+            onChange: (on) => sw.saveQf((s) => ({ ...s, autoTickRisk: on })),
+          }),
         ),
       ];
     },

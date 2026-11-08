@@ -9,6 +9,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 // Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
 (function() {
 
+// Checkmark inside an active chip's checkbox
+const TICK = MetAgent.iconHtml("tick", { size: 7.5 });
+
 function poolsForType(pools, poolType) {
   if (poolType === "damm_v2") return (pools || []).filter((p) => p.type === "DAMM v2");
   if (poolType === "dlmm") return (pools || []).filter((p) => p.type === "DLMM");
@@ -36,14 +39,52 @@ function paintRatioSliderBg(el, val) {
   el.style.background = `linear-gradient(90deg, var(--metagent-tertiary, #FF5A1F) 0%, var(--metagent-accent, #D946EF) ${pct}%, rgba(255, 255, 255, 0.1) ${pct}%)`;
 }
 
-MetAgent.createFilterModal = function() {
-  const existing = document.getElementById("metagent-modal-overlay");
-  if (existing) existing.remove();
+// One multi-select chip grid (bin steps or base fees): "All", the standard values and every value
+// the token's pools use, with a dot on values that have pools. restrict: values without a pool are
+// disabled and dropped from the selection. Returns the (possibly pruned) selection.
+function renderChipGrid(container, { kind, attr, standard, poolValues, selected, restrict, suffix = "" }) {
+  const values = new Set(standard);
+  const counts = new Map();
+  for (const v of poolValues) {
+    values.add(v);
+    counts.set(v, (counts.get(v) || 0) + 1);
+  }
+  if (restrict) selected = pruneMultiSelect(selected, (v) => (counts.get(Number(v)) || 0) > 0);
 
-  const modalEl = document.createElement("div");
-  modalEl.id = "metagent-modal-overlay";
-  modalEl.className = "metagent-modal-overlay";
-  modalEl.style.display = "none";
+  const cur = selected || ["all"];
+  cur.forEach((v) => {
+    if (v !== "all" && !isNaN(Number(v))) values.add(Number(v));
+  });
+  const isAll = cur.includes("all") || cur.length === 0;
+
+  let html = `
+      <button class="metagent-${kind}-chip metagent-chip ${isAll ? 'active' : ''}" ${attr}="all">
+        <span class="metagent-checkbox-box ${isAll ? 'checked' : ''}">
+          ${isAll ? `${TICK}` : ''}
+        </span>
+        <span class="metagent-${kind}-val">All</span>
+      </button>
+    `;
+  Array.from(values).sort((a, b) => a - b).forEach((v) => {
+    const isActive = !isAll && cur.includes(String(v));
+    const poolCount = counts.get(v) || 0;
+    const isDisabled = restrict && poolCount === 0;
+    html += `
+        <button class="metagent-${kind}-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" ${attr}="${v}" ${isDisabled ? 'disabled' : ''}>
+          <span class="metagent-checkbox-box ${isActive ? 'checked' : ''}">
+            ${isActive ? `${TICK}` : ''}
+          </span>
+          <span class="metagent-${kind}-val">${v}${suffix}</span>
+          ${poolCount > 0 ? `<span class="metagent-${kind}-pool-dot"></span>` : ''}
+        </button>
+      `;
+  });
+  container.innerHTML = html;
+  return selected;
+}
+
+// Fills the filter window's overlay (created by MetAgent.overlayWindow) and returns its card
+function buildFilterWindow(modalEl) {
   modalEl.innerHTML = `
     <div class="metagent-modal-card" id="metagent-modal-card">
       <!-- Modal Header -->
@@ -60,9 +101,7 @@ MetAgent.createFilterModal = function() {
           </div>
         </div>
         <button class="metagent-btn-icon metagent-modal-close-btn" id="metagent-close-modal" aria-label="Close Filter Dialog">
-          <svg width="8" height="8" viewBox="0 0 10 10" fill="none">
-            <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-          </svg>
+          ${MetAgent.iconHtml("close", { size: 8 })}
         </button>
       </div>
 
@@ -237,15 +276,8 @@ MetAgent.createFilterModal = function() {
     </div>
   `;
 
-  MetAgent.paintTheme(modalEl);
-  document.body.appendChild(modalEl);
-
   // Modal event listeners
-  modalEl.querySelector("#metagent-close-modal")?.addEventListener("click", MetAgent.closeFilterModal);
-
-  modalEl.addEventListener("click", (e) => {
-    if (e.target === modalEl) MetAgent.closeFilterModal();
-  });
+  modalEl.querySelector("#metagent-close-modal")?.addEventListener("click", () => MetAgent.closeFilterModal());
 
   modalEl.querySelector("#metagent-btn-fapply")?.addEventListener("click", () => {
     const s = MetAgent.state;
@@ -364,50 +396,32 @@ MetAgent.createFilterModal = function() {
     MetAgent.state.draftFilterState.onlyTrustedQuotes = e.target.checked;
   });
 
-  // Close on Escape key (bound once: the modal is re-created with the widget)
-  if (!MetAgent._filterEscBound) {
-    MetAgent._filterEscBound = true;
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && MetAgent.state.isFilterMenuOpen) {
-        MetAgent.closeFilterModal();
-      }
-    });
-  }
+  return modalEl.querySelector("#metagent-modal-card");
+}
 
-  return modalEl;
-};
+// Edits go to draftFilterState; Apply copies it to filterState, closing without Apply drops it
+const filterWindow = MetAgent.overlayWindow({
+  id: "metagent-modal-overlay",
+  flag: "isFilterMenuOpen",
+  label: "Filter & Sort Pools",
+  returnFocus: "#metagent-btn-filter",
+  build: buildFilterWindow,
+  onOpen() {
+    const s = MetAgent.state;
+    s.draftFilterState = MetAgent.cloneFilterState(s.filterState);
+    MetAgent.updateFilterModalUI();
+  },
+  onClose() {
+    const s = MetAgent.state;
+    s.draftFilterState = MetAgent.cloneFilterState(s.filterState);
+    MetAgent.applyDeferredResult();
+  },
+});
 
-MetAgent.openFilterModal = function() {
-  const s = MetAgent.state;
-  if (s.isSettingsOpen) MetAgent.closeSettingsModal();
-  if (s.isNotificationsOpen) MetAgent.closeNotificationsModal();
-  s.isFilterMenuOpen = true;
-  s.draftFilterState = MetAgent.cloneFilterState(s.filterState);
-  const overlay = document.getElementById("metagent-modal-overlay") || MetAgent.createFilterModal();
-  MetAgent.updateFilterModalUI();
-  overlay.classList.add("metagent-modal-open");
-  overlay.style.display = "flex";
-};
-
-MetAgent.closeFilterModal = function() {
-  const s = MetAgent.state;
-  s.isFilterMenuOpen = false;
-  s.draftFilterState = MetAgent.cloneFilterState(s.filterState);
-  const overlay = document.getElementById("metagent-modal-overlay");
-  if (overlay) {
-    overlay.classList.remove("metagent-modal-open");
-    overlay.style.display = "none";
-  }
-  MetAgent.applyDeferredResult();
-};
-
-MetAgent.toggleFilterModal = function() {
-  if (MetAgent.state.isFilterMenuOpen) {
-    MetAgent.closeFilterModal();
-  } else {
-    MetAgent.openFilterModal();
-  }
-};
+MetAgent.createFilterModal = () => filterWindow.create();
+MetAgent.openFilterModal = () => filterWindow.open();
+MetAgent.closeFilterModal = () => filterWindow.close();
+MetAgent.toggleFilterModal = () => filterWindow.toggle();
 
 MetAgent.updateFilterModalUI = function() {
   const overlay = document.getElementById("metagent-modal-overlay");
@@ -429,63 +443,17 @@ MetAgent.updateFilterModalUI = function() {
     binStepHint.textContent = isDammV2 ? "DLMM Only" : (isDlmm ? "Active DLMM" : "Multi-select");
   }
 
-  // Populate bin steps dynamically with 5-column checkbox tiles + live pool indicators
+  // Bin steps (DLMM only): 5-column checkbox tiles + live pool indicators
   const binChipsContainer = document.getElementById("metagent-chips-binstep");
   if (binChipsContainer) {
-    const standardBins = [10, 20, 25, 50, 80, 100, 125, 200, 400];
-    const poolBins = new Set(standardBins);
-    const liveBinCounts = new Map();
-
-    const binPools = isDammV2 ? [] : scopedPools;
-
-    binPools.forEach((p) => {
-      if (p.binStep != null && !isNaN(p.binStep)) {
-        const num = Number(p.binStep);
-        poolBins.add(num);
-        liveBinCounts.set(num, (liveBinCounts.get(num) || 0) + 1);
-      }
+    draftFilterState.binSteps = renderChipGrid(binChipsContainer, {
+      kind: "binstep",
+      attr: "data-binstep",
+      standard: [10, 20, 25, 50, 80, 100, 125, 200, 400],
+      poolValues: (isDammV2 ? [] : scopedPools).filter((p) => p.binStep != null && !isNaN(p.binStep)).map((p) => Number(p.binStep)),
+      selected: draftFilterState.binSteps,
+      restrict: isDlmm,
     });
-
-    // Auto-prune draft bin steps if any selected bin step is now invalid under DLMM
-    if (isDlmm) {
-      draftFilterState.binSteps = pruneMultiSelect(
-        draftFilterState.binSteps,
-        (b) => (liveBinCounts.get(Number(b)) || 0) > 0
-      );
-    }
-
-    const curBins = draftFilterState.binSteps || ["all"];
-    curBins.forEach((b) => {
-      if (b !== "all" && !isNaN(Number(b))) poolBins.add(Number(b));
-    });
-    const sortedBins = Array.from(poolBins).sort((a, b) => a - b);
-    const isAllActive = curBins.includes("all") || curBins.length === 0;
-
-    let html = `
-      <button class="metagent-binstep-chip metagent-chip ${isAllActive ? 'active' : ''}" data-binstep="all">
-        <span class="metagent-checkbox-box ${isAllActive ? 'checked' : ''}">
-          ${isAllActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
-        </span>
-        <span class="metagent-binstep-val">All</span>
-      </button>
-    `;
-
-    sortedBins.forEach((b) => {
-      const isActive = !isAllActive && curBins.includes(String(b));
-      const poolCount = liveBinCounts.get(b) || 0;
-      const isDisabled = isDlmm && poolCount === 0;
-      html += `
-        <button class="metagent-binstep-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" data-binstep="${b}" ${isDisabled ? 'disabled' : ''}>
-          <span class="metagent-checkbox-box ${isActive ? 'checked' : ''}">
-            ${isActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
-          </span>
-          <span class="metagent-binstep-val">${b}</span>
-          ${poolCount > 0 ? `<span class="metagent-binstep-pool-dot"></span>` : ''}
-        </button>
-      `;
-    });
-
-    binChipsContainer.innerHTML = html;
   }
 
   const binStepTxt = document.getElementById("metagent-binstep-active-txt");
@@ -507,66 +475,18 @@ MetAgent.updateFilterModalUI = function() {
     }
   }
 
-  // Base Fee multi-select grid with Meteora DLMM official standard tiers
+  // Base fees: Meteora's standard DLMM tiers + the token's own
   const baseFeeContainer = document.getElementById("metagent-chips-basefee");
   if (baseFeeContainer) {
-    // Official Meteora DLMM standard base fee tiers
-    const standardBaseFees = [
-      0.01, 0.02, 0.03, 0.04, 0.05,
-      0.1, 0.15, 0.2, 0.25, 0.3,
-      0.4, 0.5, 0.8, 1, 1.5, 2, 3, 5
-    ];
-    const poolBaseFees = new Set(standardBaseFees);
-    const liveFeeCounts = new Map();
-
-    scopedPools.forEach((p) => {
-      if (p.feeTierPct != null && !isNaN(p.feeTierPct)) {
-        const num = Number(parseFloat(p.feeTierPct).toFixed(4));
-        poolBaseFees.add(num);
-        liveFeeCounts.set(num, (liveFeeCounts.get(num) || 0) + 1);
-      }
+    draftFilterState.baseFees = renderChipGrid(baseFeeContainer, {
+      kind: "fee",
+      attr: "data-basefee",
+      standard: [0.01, 0.02, 0.03, 0.04, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.8, 1, 1.5, 2, 3, 5],
+      poolValues: scopedPools.filter((p) => p.feeTierPct != null && !isNaN(p.feeTierPct)).map((p) => Number(parseFloat(p.feeTierPct).toFixed(4))),
+      selected: draftFilterState.baseFees,
+      restrict: isDammV2 || isDlmm,
+      suffix: "%",
     });
-
-    // Auto-prune draft base fees if any selected fee is now invalid under DAMM v2 or DLMM
-    if (isDammV2 || isDlmm) {
-      draftFilterState.baseFees = pruneMultiSelect(
-        draftFilterState.baseFees,
-        (f) => (liveFeeCounts.get(Number(f)) || 0) > 0
-      );
-    }
-
-    const curBaseFees = draftFilterState.baseFees || ["all"];
-    curBaseFees.forEach((f) => {
-      if (f !== "all" && !isNaN(Number(f))) poolBaseFees.add(Number(f));
-    });
-    const sortedBaseFees = Array.from(poolBaseFees).sort((a, b) => a - b);
-    const isAllBaseFee = curBaseFees.includes("all") || curBaseFees.length === 0;
-
-    let feeHtml = `
-      <button class="metagent-fee-chip metagent-chip ${isAllBaseFee ? 'active' : ''}" data-basefee="all">
-        <span class="metagent-checkbox-box ${isAllBaseFee ? 'checked' : ''}">
-          ${isAllBaseFee ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
-        </span>
-        <span class="metagent-fee-val">All</span>
-      </button>
-    `;
-
-    sortedBaseFees.forEach((fee) => {
-      const isActive = !isAllBaseFee && curBaseFees.includes(String(fee));
-      const poolCount = liveFeeCounts.get(fee) || 0;
-      const isDisabled = (isDammV2 || isDlmm) && poolCount === 0;
-      feeHtml += `
-        <button class="metagent-fee-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" data-basefee="${fee}" ${isDisabled ? 'disabled' : ''}>
-          <span class="metagent-checkbox-box ${isActive ? 'checked' : ''}">
-            ${isActive ? `<svg width="7.5" height="7.5" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}
-          </span>
-          <span class="metagent-fee-val">${fee}%</span>
-          ${poolCount > 0 ? `<span class="metagent-fee-pool-dot"></span>` : ''}
-        </button>
-      `;
-    });
-
-    baseFeeContainer.innerHTML = feeHtml;
   }
 
   // Base Fee card header hint & active label

@@ -42,3 +42,47 @@ test("findWatchlistItem matches mints", () => {
   assert.equal(M.findWatchlistItem(list, "AbC"), list[0]);
   assert.equal(M.findWatchlistItem(list, "nope"), undefined);
 });
+
+const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+test("watchlist.toggle adds a token, and removes it on the second call", async () => {
+  const fake = fakeStorage({ metagent_pending_notifs: [] });
+  const M = loadMetAgent(FILES, { extApi: fake });
+
+  const added = await new Promise((r) => M.watchlist.toggle({ mint: "MintA", symbol: "AAA", poolType: "damm_v2", tabId: 3 }, (_, a) => r(a)));
+  assert.equal(added, true);
+  const [entry] = fake.data.metagent_pending_notifs;
+  assert.equal(entry.mint, "MintA");
+  assert.equal(entry.poolType, "damm", "legacy damm_v2 is stored as damm");
+  assert.equal(entry.tabId, 3);
+  assert.equal(typeof entry.addedAt, "number");
+
+  const addedAgain = await new Promise((r) => M.watchlist.toggle({ mint: "minta" }, (_, a) => r(a)));
+  assert.equal(addedAgain, false, "same mint in another case counts as watched");
+  assert.deepEqual(fake.data.metagent_pending_notifs, []);
+});
+
+test("watchlist.setTarget, fillMeta, remove and clear change only what they name", async () => {
+  const fake = fakeStorage({ metagent_pending_notifs: [
+    { mint: "A", symbol: "", name: "Kept", poolType: "all" },
+    { mint: "B", symbol: "BBB", name: "", poolType: "dlmm" },
+  ] });
+  const M = loadMetAgent(FILES, { extApi: fake });
+
+  M.watchlist.setTarget("A", "dlmm");
+  M.watchlist.fillMeta("A", { symbol: "AAA", name: "Overwritten?" });
+  M.watchlist.setTarget("missing", "damm");
+  await wait();
+  const [a, b] = fake.data.metagent_pending_notifs;
+  assert.equal(a.poolType, "dlmm");
+  assert.equal(a.symbol, "AAA");
+  assert.equal(a.name, "Kept", "an existing name is never overwritten");
+  assert.equal(b.poolType, "dlmm");
+
+  M.watchlist.remove("a");
+  await wait();
+  assert.deepEqual(fake.data.metagent_pending_notifs.map((n) => n.mint), ["B"]);
+  M.watchlist.clear();
+  await wait();
+  assert.deepEqual(fake.data.metagent_pending_notifs, []);
+});

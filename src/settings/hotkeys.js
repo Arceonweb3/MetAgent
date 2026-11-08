@@ -11,24 +11,6 @@
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
-// Pairs of main-window actions that use the same key combination. Returns { actionId: otherActionId }.
-MetAgent.checkHotkeyConflicts = function(draftHotkeys) {
-  const conflicts = {};
-  const entries = Object.entries(draftHotkeys);
-  for (let i = 0; i < entries.length; i++) {
-    const [idA, hkA] = entries[i];
-    for (let j = i + 1; j < entries.length; j++) {
-      const [idB, hkB] = entries[j];
-      const sameKey = (hkA.code && hkA.code === hkB.code) || (hkA.keyChar && hkA.keyChar === hkB.keyChar);
-      if (sameKey && !!hkA.alt === !!hkB.alt && !!hkA.ctrl === !!hkB.ctrl && !!hkA.shift === !!hkB.shift) {
-        conflicts[idA] = idB;
-        conflicts[idB] = idA;
-      }
-    }
-  }
-  return conflicts;
-};
-
 (function() {
   const sw = MetAgent.settingsUi;
   if (!sw || sw.panes.hotkeys) return;
@@ -71,19 +53,6 @@ MetAgent.checkHotkeyConflicts = function(draftHotkeys) {
     appState().isRecordingHotkey = next ? `${next.group}:${next.id}` : null;
   }
 
-  function mainLabel(e, code) {
-    let keyChar = e.key ? e.key.toUpperCase() : "";
-    if (code.startsWith("Key")) keyChar = code.slice(3).toUpperCase();
-    else if (code.startsWith("Digit")) keyChar = code.slice(5);
-    else if (code.startsWith("Numpad")) keyChar = code.slice(6);
-    const parts = [];
-    if (e.altKey) parts.push("Alt");
-    if (e.ctrlKey || e.metaKey) parts.push("Ctrl");
-    if (e.shiftKey) parts.push("Shift");
-    parts.push(keyChar);
-    return { keyChar, label: parts.join(" + ") };
-  }
-
   // Capture phase on window, so the key never reaches the page or the global dispatcher while recording
   window.addEventListener("keydown", (e) => {
     const rec = local.recording;
@@ -98,16 +67,13 @@ MetAgent.checkHotkeyConflicts = function(draftHotkeys) {
       return;
     }
     if (MODIFIER.test(e.code) || ["Alt", "Control", "Shift", "Meta"].includes(e.key)) return; // wait for the actual key
-    const code = e.code || "";
-    const alt = e.altKey;
-    const ctrl = e.ctrlKey || e.metaKey;
-    const shift = e.shiftKey;
+    const pressed = MetAgent.hotkey.fromEvent(e);
 
     if (rec.group === "main") {
-      const { keyChar, label } = mainLabel(e, code);
-      local.main[rec.id] = { ...local.main[rec.id], code, keyChar, alt, ctrl, shift, label };
+      local.main[rec.id] = { ...local.main[rec.id], ...pressed };
     } else {
-      const hk = { code, keyChar: "", alt, ctrl, shift, label: qf.hotkeyLabel({ code, alt, ctrl, shift }) };
+      // Slots match by code only (Meteora's layout may differ), so they store no key character
+      const hk = { ...pressed, keyChar: "", label: MetAgent.hotkey.label({ ...pressed, keyChar: "" }) };
       const others = local.slots.filter((_, i) => i !== rec.id);
       const error = qf.checkHotkey(hk, others);
       if (error) local.slotErrors[rec.id] = error;
@@ -155,7 +121,7 @@ MetAgent.checkHotkeyConflicts = function(draftHotkeys) {
   }
 
   function renderMain() {
-    const conflicts = MetAgent.checkHotkeyConflicts(local.main);
+    const conflicts = MetAgent.hotkey.findConflicts(local.main);
     const rows = Object.keys(local.main).map((id) => {
       const hk = local.main[id];
       const partner = conflicts[id];
@@ -199,7 +165,7 @@ MetAgent.checkHotkeyConflicts = function(draftHotkeys) {
   }
 
   async function save() {
-    const conflicts = MetAgent.checkHotkeyConflicts(local.main);
+    const conflicts = MetAgent.hotkey.findConflicts(local.main);
     if (Object.keys(conflicts).length) return;
     setRecording(null);
     const slots = clone(local.slots);
@@ -232,7 +198,7 @@ MetAgent.checkHotkeyConflicts = function(draftHotkeys) {
       ];
     },
     actions() {
-      const hasConflict = local.main && Object.keys(MetAgent.checkHotkeyConflicts(local.main)).length > 0;
+      const hasConflict = local.main && Object.keys(MetAgent.hotkey.findConflicts(local.main)).length > 0;
       return [
         hasConflict && h("span", { class: "metagent-sw-error", text: "Resolve the conflicts first" }),
         h("button", { type: "button", id: "metagent-sw-hk-reset", class: "metagent-btn-freset", text: "Reset Defaults", onclick: resetDefaults }),

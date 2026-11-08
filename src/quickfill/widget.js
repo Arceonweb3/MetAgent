@@ -224,27 +224,11 @@ MetAgent.qf = MetAgent.qf || {};
           class: "metagent-qf-icon-btn metagent-qf-close",
           "aria-label": "Collapse Quick Fill",
           onclick: toggleExpanded,
-        }, closeIcon()),
+        }, MetAgent.icon("close", { size: 8 })),
       ),
       h("div", { class: "metagent-qf-body" }, renderList()),
       status,
     );
-  }
-
-  function closeIcon() {
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("width", "8");
-    svg.setAttribute("height", "8");
-    svg.setAttribute("viewBox", "0 0 10 10");
-    svg.setAttribute("aria-hidden", "true");
-    const path = document.createElementNS(ns, "path");
-    path.setAttribute("d", "M1 1L9 9M9 1L1 9");
-    path.setAttribute("stroke", "currentColor");
-    path.setAttribute("stroke-width", "1.6");
-    path.setAttribute("stroke-linecap", "round");
-    svg.append(path);
-    return svg;
   }
 
   function renderList() {

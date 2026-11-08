@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadMetAgent, fakeStorage } = require("./load");
 
-const M = loadMetAgent(["src/config.js", "src/theme.js"]);
+const M = loadMetAgent(["src/config.js", "src/logos.js", "src/theme.js"]);
 const HEX = /^#[0-9A-F]{6}$/;
 
 // Minimal element with the CSSOM calls paintTheme uses
@@ -259,7 +259,7 @@ test("glow is the secondary, or a primary tint when the secondary is near-white"
 });
 
 test("paintTheme sets a preset's variables and clears them again for default", () => {
-  const T = loadMetAgent(["src/config.js", "src/theme.js"]);
+  const T = loadMetAgent(["src/config.js", "src/logos.js", "src/theme.js"]);
   const el = fakeEl();
   T.paintTheme(el);
   assert.equal(el.props.size, 0);
@@ -274,7 +274,7 @@ test("paintTheme sets a preset's variables and clears them again for default", (
 
 test("saved preset is read from storage on load", async () => {
   const { storage } = fakeStorage({ metagent_theme: "jungle" });
-  const T = loadMetAgent(["src/config.js", "src/theme.js"], { extApi: { storage } });
+  const T = loadMetAgent(["src/config.js", "src/logos.js", "src/theme.js"], { extApi: { storage } });
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(T.getThemeId(), "jungle");
 });
