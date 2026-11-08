@@ -1,6 +1,9 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — State Management
-   Centralized reactive filter, draft, and widget state
+   MetAgent — State
+   The main window's in-memory state and defaults. Every field is
+   declared here (tests/structure.test.js checks it). No DOM code
+   and no calls into other files: whoever changes the state
+   updates the view.
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
@@ -45,6 +48,7 @@ MetAgent.cloneFilterState = function(fs = defaultFilterState) {
 };
 
 MetAgent.state = {
+  tabId: null,           // this tab's id (asked once from the background), scopes alerts to the tab that set them
   currentMint: null,
   currentTokenMint: null,
   currentTokenSymbol: null,
@@ -57,15 +61,16 @@ MetAgent.state = {
   rugGateDismissedMint: null,
   isRugDrawerOpen: false,
   widgetEl: null,
+  desiredPos: null,      // { right, bottom }: where the widget should sit before clamping to the viewport
   isCollapsed: false,
   autoCollapsed: false, // folded by MetAgent itself (non-token page), not by the user
   isFilterMenuOpen: false,
   isSettingsOpen: false,
   isNotificationsOpen: false,
+  notificationsActiveTab: null, // last tab of the alerts window ("channels" | "watchlist" | "guide")
   isRecordingHotkey: null,
   isScanning: false,
   isRefreshing: false,
-  scanInterval: null,
   autoPollTimer: null,
   pollFailures: 0,       // consecutive failed auto-polls (drives the backoff)
   lastPayloadSeq: 0,     // `seq` of the background payload on screen (older ones arriving late are dropped)
@@ -92,21 +97,11 @@ MetAgent.isFilterActive = function() {
   );
 };
 
-MetAgent.syncFilterDot = function() {
-  const filterDot = document.getElementById("metagent-filter-dot");
-  if (filterDot) {
-    filterDot.style.display = MetAgent.isFilterActive() ? "block" : "none";
-  }
-};
-
+// Back to the default filters. The caller updates the view (the filter dot comes with the next render;
+// the filter window reads the state each time it opens).
 MetAgent.resetFilterState = function() {
   MetAgent.state.filterState = MetAgent.cloneFilterState(defaultFilterState);
   MetAgent.state.draftFilterState = MetAgent.cloneFilterState(defaultFilterState);
-  MetAgent.syncFilterDot();
-  // A closed modal is refreshed from the state when it opens, so only an open one is redrawn here
-  if (MetAgent.state.isFilterMenuOpen && typeof MetAgent.updateFilterModalUI === "function") {
-    MetAgent.updateFilterModalUI();
-  }
 };
 
 // Filter modal's "Reset Defaults": resets only the draft. The applied filters change on Apply,

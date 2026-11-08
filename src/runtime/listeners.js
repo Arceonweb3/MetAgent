@@ -1,0 +1,90 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Messages and storage changes from the extension
+   MetAgent.listenToExtension() (called once by content.js) hooks
+   the main window up to everything that arrives from outside the
+   page: background pushes (pool updates, alerts, Telegram results),
+   storage changes made in any tab (collapsed state, hotkeys,
+   watchlist), and the tab id. It also keeps the background awake
+   while the user is active, so the next token click is fast.
+   ────────────────────────────────────────────────────────────── */
+
+var MetAgent = window.MetAgent = window.MetAgent || {};
+
+(function() {
+  // Chrome stops the background service worker after ~30s idle; restarting it delays the next token click
+  const WARM_PING_MS = 20000;
+
+  function onMessage(msg, _, sendResponse) {
+    const MSG = MetAgent.MSG;
+    switch (msg?.type) {
+      case MSG.PING:
+        sendResponse?.({ alive: true });
+        return false;
+      case MSG.POOLS_ENRICHED:
+        MetAgent.receivePoolsPush(msg);
+        return false;
+      case MSG.POOL_CREATED:
+        // Only the tab that set the alert blinks (every tab when the entry has no tab id)
+        if (!msg.tabId || !MetAgent.state.tabId || msg.tabId === MetAgent.state.tabId) MetAgent.startTitleBlink();
+        return false;
+      case MSG.TG_ERROR:
+        MetAgent.flashStatusError(`Telegram error: ${msg.error}`, 5000);
+        // A failed background alert isn't a result of the Test button
+        if (msg.source !== "alert") MetAgent.flashTestTelegramButton("Failed ✕");
+        return false;
+      case MSG.TG_SUCCESS:
+        MetAgent.flashTestTelegramButton("Delivered ✓");
+        return false;
+      default:
+        return false;
+    }
+  }
+
+  function onStorageChanged(changes, area) {
+    if (area !== "local") return;
+    const K = MetAgent.KEYS;
+    const s = MetAgent.state;
+    // Collapse / expand made in another tab
+    if (changes[K.widgetCollapsed]) {
+      const collapsed = !!changes[K.widgetCollapsed].newValue;
+      if (collapsed !== s.isCollapsed && s.widgetEl) MetAgent.setCollapsed(collapsed, { persist: false });
+    }
+    // Hotkeys saved in Settings (this or another tab) apply right away
+    if (changes[K.hotkeys]) MetAgent.loadSavedHotkeys().then(MetAgent.updateHeaderTooltips);
+    // The one place that refreshes the watchlist UI after any write (this tab, other tabs, the background).
+    // Only the list is redrawn: reloading the Telegram inputs here would overwrite what the user is typing.
+    if (changes[K.watchlist]) {
+      const updated = changes[K.watchlist].newValue || [];
+      MetAgent.syncNotifyButtonState(updated);
+      if (s.isNotificationsOpen) MetAgent.renderWatchlist(updated);
+    }
+  }
+
+  MetAgent.listenToExtension = function() {
+    const api = MetAgent.extApi;
+
+    // This tab's id scopes alerts to the tab that set them
+    api.runtime.sendMessage({ type: MetAgent.MSG.GET_TAB_ID }, (res) => {
+      if (api.runtime.lastError) return;
+      if (res?.tabId) MetAgent.state.tabId = res.tabId;
+    });
+
+    api.runtime.onMessage.addListener(onMessage);
+    api.storage.onChanged.addListener(onStorageChanged);
+
+    // Keep the background awake while the user is active here
+    let lastPing = 0;
+    const warmBackground = () => {
+      const now = Date.now();
+      if (now - lastPing < WARM_PING_MS || document.hidden || !MetAgent.isContextAlive()) return;
+      lastPing = now;
+      try {
+        api.runtime.sendMessage({ type: MetAgent.MSG.PING })?.catch?.(() => {});
+      } catch {}
+    };
+    warmBackground();
+    for (const ev of ["pointermove", "pointerdown", "keydown", "scroll"]) {
+      window.addEventListener(ev, warmBackground, { passive: true, capture: true });
+    }
+  };
+})();

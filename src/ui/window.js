@@ -40,11 +40,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
    *   onClose()                 runs when an open window closes
    *   onEscape()                return true when Escape was handled inside (e.g. a dropdown closed)
    *   initialFocus(card)        element to focus on open (default: the card itself)
+   * A later file that needs to know when the window closes adds win.addCloseListener(fn),
+   * so this window never has to call into it.
    */
   MetAgent.overlayWindow = function(opts) {
     let overlay = null;
     let card = null;
     let lastFocus = null;
+    const closeListeners = [];
 
     const win = {
       isOpen: () => !!appState()[opts.flag],
@@ -97,6 +100,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         if (!win.isOpen()) return;
         appState()[opts.flag] = false;
         opts.onClose?.();
+        for (const fn of closeListeners) fn();
         overlay?.classList.remove("metagent-modal-open");
         // Only take focus back if it was in the window (not if the user is already somewhere else)
         const active = document.activeElement;
@@ -116,6 +120,11 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
       escape() {
         if (!opts.onEscape?.()) win.close();
+      },
+
+      // fn() runs every time the window closes, after opts.onClose
+      addCloseListener(fn) {
+        closeListeners.push(fn);
       },
     };
 

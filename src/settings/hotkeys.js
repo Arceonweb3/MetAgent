@@ -171,8 +171,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const slots = clone(local.slots);
     const result = await sw.saveQf((s) => ({ ...s, hotkeys: slots }));
     if (!result) return;
+    // The header tooltips follow through storage.onChanged (src/runtime/listeners.js)
     const stored = await MetAgent.saveHotkeys(clone(local.main));
-    MetAgent.updateHeaderTooltips();
     initDrafts();
     sw.message = stored
       ? { text: "Hotkeys saved.", kind: "ok" }

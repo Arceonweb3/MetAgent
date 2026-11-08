@@ -414,10 +414,12 @@ const filterWindow = MetAgent.overlayWindow({
   onClose() {
     const s = MetAgent.state;
     s.draftFilterState = MetAgent.cloneFilterState(s.filterState);
-    MetAgent.applyDeferredResult();
   },
 });
 
+// The window itself, for files loaded later (the scan shows updates that arrived while it was open
+// once it closes: filterWindow.addCloseListener in content.js)
+MetAgent.filterWindow = filterWindow;
 MetAgent.createFilterModal = () => filterWindow.create();
 MetAgent.openFilterModal = () => filterWindow.open();
 MetAgent.closeFilterModal = () => filterWindow.close();

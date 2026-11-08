@@ -1,57 +1,12 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Keyboard Shortcut Preferences & Global Dispatcher
-   Manages user hotkey preferences, header button labels,
-   and dispatches global shortcut commands.
+   MetAgent — Main window hotkeys: the dispatcher
+   Turns a key press into a command (collapse, Settings, filters,
+   copy / open the top pools, alerts). Loaded late, because the
+   commands live in the files before it. Saved keys:
+   src/widget/hotkey-store.js.
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
-
-MetAgent.updateHeaderTooltips = function() {
-  const hk = MetAgent.state.hotkeys || MetAgent.defaultHotkeys;
-  const btnFilter = document.getElementById("metagent-btn-filter");
-  const btnSettings = document.getElementById("metagent-btn-settings");
-  const btnNotifications = document.getElementById("metagent-btn-notifications");
-
-  if (btnFilter) btnFilter.setAttribute("aria-label", `Filter & Sort Pools (${hk.toggleFilter?.label || "Alt + F"})`);
-  if (btnSettings) btnSettings.setAttribute("aria-label", `Settings (${hk.openSettings?.label || "Alt + S"})`);
-  if (btnNotifications) btnNotifications.setAttribute("aria-label", `Telegram Alerts & Watchlist (${hk.toggleNotifications?.label || "Alt + P"})`);
-};
-
-MetAgent.loadSavedHotkeys = function() {
-  try {
-    const api = MetAgent.extApi;
-    const key = MetAgent.KEYS.hotkeys;
-    api.storage.local.get(key, (res) => {
-      const saved = res?.[key];
-      if (saved && typeof saved === "object") {
-        const merged = { ...MetAgent.defaultHotkeys };
-        for (const id of Object.keys(MetAgent.defaultHotkeys)) {
-          if (saved[id]) merged[id] = saved[id];
-        }
-        MetAgent.state.hotkeys = merged;
-        MetAgent.updateHeaderTooltips();
-      }
-    });
-  } catch {}
-};
-
-// Resolves to true once the hotkeys are stored, false when the write failed
-MetAgent.saveHotkeys = function(newHotkeys) {
-  MetAgent.state.hotkeys = { ...newHotkeys };
-  const api = MetAgent.extApi;
-  return new Promise((resolve) => {
-    try {
-      api.storage.local.set({ [MetAgent.KEYS.hotkeys]: newHotkeys }, () => {
-        const err = api.runtime.lastError;
-        if (err) console.warn("[MetAgent] Could not save hotkeys:", err.message);
-        resolve(!err);
-      });
-    } catch (e) {
-      console.warn("[MetAgent] Could not save hotkeys:", e);
-      resolve(false);
-    }
-  });
-};
 
 // Main window shortcuts. The page's keydown reaches it through window; the MetAgent
 // windows (src/ui/window.js) pass their keys here directly, since they keep keys from the page.
@@ -147,8 +102,4 @@ MetAgent.handleHotkey = function(e) {
     MetAgent.toggleNotificationsModal();
     return;
   }
-};
-
-MetAgent.setupGlobalHotkeys = function() {
-  window.addEventListener("keydown", MetAgent.handleHotkey);
 };

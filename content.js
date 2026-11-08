@@ -1,7 +1,13 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Main Content Script & Lifecycle Controller
-   Assembles the modular components, mounts the floating widget,
-   monitors URL changes, and coordinates single-flight scans.
+   MetAgent — Main window bootstrap (loaded last in
+   content_scripts[0])
+   The other files only define functions; this one starts them:
+   the widget, the first scan, page events (keys, resize, tab
+   visibility, URL changes) and the extension listeners.
+     src/widget/shell.js         the widget frame
+     src/scan/controller.js      scan, live poll, results, collapse
+     src/runtime/listeners.js    background messages, storage changes
+     src/widget/hotkeys.js       key → command
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
@@ -17,465 +23,35 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // Remove widgets left behind by an older copy of the script (e.g. after the extension was reloaded)
   document.querySelectorAll("#metagent-widget, [id^='metagent-'][class~='metagent-modal-overlay']").forEach((el) => el.remove());
 
-  const POLL_INTERVAL_MS = 1500;
-  const POLL_MAX_INTERVAL_MS = 60000;
-  const COLLAPSED_KEY = MetAgent.KEYS.widgetCollapsed;
-  let pollGeneration = 0;
-  // Increases with every scan, so only the newest one may touch the loading state
-  let scanGeneration = 0;
-
-  // False once the extension was reloaded or removed: this copy of the script is orphaned
-  MetAgent.isContextAlive = function() {
-    try {
-      return !!MetAgent.extApi?.runtime?.id;
-    } catch {
-      return false;
-    }
-  };
-
-  function stopAllTimers() {
-    MetAgent.stopAutoPoll();
-    if (MetAgent.state.scanInterval) {
-      clearInterval(MetAgent.state.scanInterval);
-      MetAgent.state.scanInterval = null;
-    }
-  }
-
-  MetAgent.createWidget = function() {
-    document.querySelectorAll("#metagent-widget, [id^='metagent-widget']").forEach((el) => el.remove());
-
-    const el = document.createElement("div");
-    el.id = "metagent-widget";
-    el.innerHTML = `
-      <div class="metagent-header" id="metagent-header">
-        <div class="metagent-brand">
-          <img class="metagent-logo-img" src="${MetAgent.themeLogo()}" width="15" height="15" alt="MetAgent" />
-          <span class="metagent-title">MetAgent</span>
-        </div>
-        <div class="metagent-header-actions">
-          <span class="metagent-status" id="metagent-status"></span>
-          <!-- Separate Filter Menu Button with active dot -->
-          <button class="metagent-btn-icon" id="metagent-btn-filter" aria-label="Filter &amp; Sort Pools">
-            <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
-              <path d="M2 3.5h10M3.5 7h7M5.5 10.5h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-            </svg>
-            <span class="metagent-filter-dot" id="metagent-filter-dot" style="display:none;"></span>
-          </button>
-          <!-- Notifications Button -->
-          <button class="metagent-btn-icon" id="metagent-btn-notifications" aria-label="Telegram Alerts &amp; Watchlist">
-            ${MetAgent.iconHtml("bell", { size: 12, strokeWidth: 1.3 })}
-          </button>
-          <!-- Settings: strategies, wallet, backup, hotkeys. Collapsing is by hotkey only. -->
-          <button class="metagent-btn-icon" id="metagent-btn-settings" aria-label="Settings">
-            ${MetAgent.iconHtml("gear", { size: 12 })}
-          </button>
-        </div>
-      </div>
-
-      <!-- Main Widget Body -->
-      <div class="metagent-body" id="metagent-body">
-        <div class="metagent-loading" id="metagent-loading" role="status" aria-label="Scanning for Meteora pools" style="display:none;">
-          <div class="metagent-skel-card">
-            <div class="metagent-skel-head"><span class="metagent-skel metagent-skel-title"></span><span class="metagent-skel metagent-skel-btn"></span></div>
-            <div class="metagent-skel-grid">${"<span class=\"metagent-skel metagent-skel-tile\"></span>".repeat(8)}</div>
-          </div>
-          <div class="metagent-skel-card">
-            <div class="metagent-skel-head"><span class="metagent-skel metagent-skel-title"></span><span class="metagent-skel metagent-skel-btn"></span></div>
-            <div class="metagent-skel-grid">${"<span class=\"metagent-skel metagent-skel-tile\"></span>".repeat(8)}</div>
-          </div>
-        </div>
-        <div class="metagent-content" id="metagent-content"></div>
-      </div>
-    `;
-
-    MetAgent.paintTheme(el);
-    document.body.appendChild(el);
-    MetAgent.state.widgetEl = el;
-
-    // Restore saved widget coordinates if present
-    MetAgent.restoreWidgetPosition(el);
-
-    // The modals are built when the browser is idle, so they don't delay the first scan.
-    // Opening one before that builds it on demand (see the open*Modal functions).
-    const buildModals = () => {
-      if (!document.getElementById("metagent-modal-overlay")) MetAgent.createFilterModal();
-      if (!document.getElementById("metagent-settings-overlay")) MetAgent.createSettingsModal();
-      if (!document.getElementById("metagent-notifications-overlay")) MetAgent.createNotificationsModal();
-    };
-    if (typeof requestIdleCallback === "function") requestIdleCallback(buildModals, { timeout: 2000 });
-    else setTimeout(buildModals, 300);
-
-    // Attach header action listeners
-    document.getElementById("metagent-btn-notifications")?.addEventListener("click", MetAgent.toggleNotificationsModal);
-    document.getElementById("metagent-btn-filter")?.addEventListener("click", MetAgent.toggleFilterModal);
-    document.getElementById("metagent-btn-settings")?.addEventListener("click", MetAgent.toggleSettingsModal);
-
-    // Refresh tooltips with active shortcut keys
-    MetAgent.updateHeaderTooltips();
-
-    // Re-created widgets keep the shared collapsed state
-    if (MetAgent.state.isCollapsed) MetAgent.setCollapsed(true, { persist: false });
-
-    return el;
-  };
-
-  // (Widget position and hotkey settings are modularized in src/widget/*.js)
-
-  /* ── Shared result handling ─────────────────────────────────── */
-
-  // Stores a fetchAllMeteoraPools() result in state and renders it (used by scan and the auto-poll)
-  MetAgent.applyPoolsResult = function(result, requestedMint) {
-    const s = MetAgent.state;
-    // An update older than the data on screen (it arrived late, on another channel) is dropped,
-    // and so is the same payload again (a poll answered from the 1.2s background cache)
-    if (result.seq && result.seq <= s.lastPayloadSeq) return;
-    if (result.seq) s.lastPayloadSeq = result.seq;
-    s.deferredResult = null;
-    const { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck } = result;
-    s.currentTokenMint = tokenMint || requestedMint;
-    s.currentTokenSymbol = tokenSymbol || s.currentTokenSymbol || null;
-    s.currentTokenName = tokenName || s.currentTokenName || null;
-    s.cachedAllPools = pools;
-    s.cachedMarketCap = marketCap;
-    s.cachedRugCheck = rugCheck || null;
-    s.cachedRugPending = !rugCheck && !!result.rugPending;
-
-    if (pools.length === 0) {
-      MetAgent.renderNoPools(s.currentTokenMint, s.currentTokenSymbol, s.currentTokenName);
-      MetAgent.setStatus("No pools", "idle");
-      return;
-    }
-    MetAgent.renderPoolsView();
-    MetAgent.setStatus("Active", "success");
-  };
-
-  // Shows the update that arrived while the filter modal was open (called when the modal closes)
-  MetAgent.applyDeferredResult = function() {
-    const s = MetAgent.state;
-    const deferred = s.deferredResult;
-    s.deferredResult = null;
-    if (!deferred || deferred.mint !== s.currentMint) return;
-    logScanTiming(deferred.result);
-    MetAgent.applyPoolsResult(deferred.result, s.currentMint);
-    if (!s.autoPollTimer) MetAgent.startAutoPoll();
-  };
-
-  /* ── Live Refresh & 1.5-Second Auto-Poll ────────────────────── */
-
-  // Silent background refresh of the active token (driven by the auto-poll below)
-  MetAgent.refreshLive = async function() {
-    const s = MetAgent.state;
-    if (s.isScanning || s.isRefreshing || !s.currentMint) return;
-
-    s.isRefreshing = true;
-
-    const targetAddr = s.currentMint;
-    const urlAddr = MetAgent.extractAddressesFromURL()[0];
-    const addressKind = urlAddr === targetAddr
-      ? MetAgent.detectAddressKindFromURL(targetAddr)
-      : (s.currentTokenMint === targetAddr ? "mint" : "unknown");
-    try {
-      const result = await MetAgent.fetchAllMeteoraPools(targetAddr, { addressKind, fast: false });
-      // Abort if user navigated to a different token while request was in-flight
-      if (targetAddr !== s.currentMint) return;
-
-      // A rate-limited or failed request returns fewer pools: keep showing the last good data
-      if (result.partial && result.pools.length < s.cachedAllPools.length) {
-        throw new Error("Incomplete data (rate limited or offline)");
-      }
-
-      s.pollFailures = 0;
-      MetAgent.applyPoolsResult(result, targetAddr);
-    } catch (err) {
-      s.pollFailures = Math.min(s.pollFailures + 1, 4);
-      console.warn("[MetAgent] Refresh failed:", err.message);
-      // One failed poll is noise (the old data stays on screen); repeated failures are worth showing
-      if (s.pollFailures >= 2) MetAgent.setStatus(`Auto-refresh failing: ${err.message}`, "error");
-    } finally {
-      s.isRefreshing = false;
-    }
-  };
-
-  function canAutoPoll() {
-    const s = MetAgent.state;
-    return !s.isCollapsed && !document.hidden && !!s.currentMint;
-  }
-
-  // Self-scheduling poll: the next refresh is only scheduled after the previous one finished,
-  // so requests never overlap. Every 1.5s with pools (3s without); failures double the wait
-  // up to 4 times: 1.5s → 3s → 6s → 12s → 24s (3s → … → 48s without pools).
-  MetAgent.startAutoPoll = function(delay) {
-    MetAgent.stopAutoPoll();
-    if (!canAutoPoll()) return;
-    const s = MetAgent.state;
-    const gen = pollGeneration;
-    const baseInterval = s.cachedAllPools.length > 0 ? POLL_INTERVAL_MS : 3000;
-    const wait = delay ?? Math.min(POLL_MAX_INTERVAL_MS, baseInterval * 2 ** s.pollFailures);
-
-    s.autoPollTimer = setTimeout(async () => {
-      s.autoPollTimer = null;
-      if (!MetAgent.isContextAlive()) {
-        stopAllTimers();
-        return;
-      }
-      // Don't refresh under an open filter modal or during a scan, but keep the loop alive
-      if (!s.isFilterMenuOpen && !s.isScanning) {
-        await MetAgent.refreshLive();
-      }
-      if (gen === pollGeneration) MetAgent.startAutoPoll();
-    }, wait);
-  };
-
-  MetAgent.stopAutoPoll = function() {
-    pollGeneration++;
-    if (MetAgent.state.autoPollTimer) {
-      clearTimeout(MetAgent.state.autoPollTimer);
-      MetAgent.state.autoPollTimer = null;
-    }
-  };
-
-  // Collapsed state is shared by every tab through extension storage (see storage.onChanged in init)
-  MetAgent.setCollapsed = function(collapsed, { persist = true } = {}) {
-    const s = MetAgent.state;
-    s.isCollapsed = !!collapsed;
-    const widget = s.widgetEl || document.getElementById("metagent-widget");
-    const body = document.getElementById("metagent-body");
-
-    if (persist) {
-      try {
-        MetAgent.extApi.storage.local.set({ [COLLAPSED_KEY]: s.isCollapsed });
-      } catch {}
-    }
-
-    // Ensure widget is anchored to bottom so it always compresses downwards to the bottom!
-    if (widget) {
-      const rect = widget.getBoundingClientRect();
-      const bottom = Math.max(8, window.innerHeight - rect.bottom);
-      widget.style.top = "auto";
-      widget.style.bottom = `${bottom}px`;
-    }
-
-    if (s.isCollapsed) {
-      if (body) body.style.display = "none";
-      if (widget) widget.classList.add("metagent-is-collapsed");
-      if (s.isFilterMenuOpen) MetAgent.closeFilterModal();
-      // Settings stays open: it doesn't depend on the pool view, and the gear works while collapsed
-      if (s.isNotificationsOpen) MetAgent.closeNotificationsModal();
-      MetAgent.stopAutoPoll();
-    } else {
-      if (body) body.style.display = "";
-      if (widget) {
-        widget.classList.remove("metagent-is-collapsed");
-        // When expanding, make sure expanded widget stays within top viewport boundary
-        const pad = 8;
-        const currentBottom = parseFloat(widget.style.bottom) || 14;
-        const maxBottom = Math.max(pad, window.innerHeight - widget.offsetHeight - pad);
-        if (currentBottom > maxBottom) {
-          widget.style.bottom = `${maxBottom}px`;
-        }
-      }
-      // Data may be stale after being collapsed: refresh right away, then keep polling
-      MetAgent.startAutoPoll(0);
-    }
-  };
-
-  MetAgent.toggleCollapse = function() {
-    MetAgent.state.autoCollapsed = false; // a manual choice wins over the automatic one
-    MetAgent.setCollapsed(!MetAgent.state.isCollapsed);
-  };
-
-  // The pill shows a short state, never a message: Scanning… / Active / Idle / Error.
-  const STATUS_LABELS = { active: "Scanning…", success: "Active", idle: "Idle", error: "Error" };
-  let statusBase = { text: "", type: "idle" };
-  let statusFlashTimer = null;
-
-  function paintStatus(text, type) {
-    const el = document.getElementById("metagent-status");
-    if (!el) return;
-    el.textContent = STATUS_LABELS[type] || STATUS_LABELS.idle;
-    el.className = `metagent-status metagent-status-${STATUS_LABELS[type] ? type : "idle"}`;
-  }
-
-  MetAgent.setStatus = function(text, type = "idle") {
-    clearTimeout(statusFlashTimer);
-    statusBase = { text, type };
-    paintStatus(text, type);
-  };
-
-  // Short-lived error for a failed user action: shows "Error", then returns to the previous state
-  MetAgent.flashStatusError = function(detail, ms = 2500) {
-    clearTimeout(statusFlashTimer);
-    paintStatus(detail, "error");
-    statusFlashTimer = setTimeout(() => paintStatus(statusBase.text, statusBase.type), ms);
-  };
-
-  MetAgent.showLoading = function(show) {
-    const loading = document.getElementById("metagent-loading");
-    const content = document.getElementById("metagent-content");
-    if (loading) loading.style.display = show ? "flex" : "none";
-    if (content) {
-      // cards.css sets display:flex !important on the content, so a plain inline value would lose
-      if (!show && content.firstChild) content.style.setProperty("display", "flex", "important");
-      else if (show) content.style.setProperty("display", "none", "important");
-    }
-  };
-
-  /* ── Main Scan Loop (Single-Flight Protected) ───────────────── */
-
-  function resetTokenSession({ closeAllModals = false } = {}) {
-    const s = MetAgent.state;
-    MetAgent.stopAutoPoll();
-    s.pollFailures = 0;
-    s.notifyDraft = null;
-    s.currentTokenMint = null;
-    s.currentTokenSymbol = null;
-    s.currentTokenName = null;
-    s.cachedAllPools = [];
-    s.cachedMarketCap = null;
-    s.cachedRugCheck = null;
-    s.cachedRugPending = false;
-    s.rugGateDismissedMint = null;
-    s.isRugDrawerOpen = false;
-    s.lastPayloadSeq = 0;
-    s.deferredResult = null;
-    MetAgent.resetFilterState();
-    if (s.isFilterMenuOpen) MetAgent.closeFilterModal();
-    if (closeAllModals) {
-      if (s.isSettingsOpen) MetAgent.closeSettingsModal();
-      if (s.isNotificationsOpen) MetAgent.closeNotificationsModal();
-    }
-  }
-
-  // closeAllModals: also close settings/notifications when the token changes (URL navigation).
-  // url: the address to scan (the Navigation API knows it before window.location changes).
-  MetAgent.scan = async function({ closeAllModals = false, url } = {}) {
-    const s = MetAgent.state;
-    const href = url || window.location.href;
-    const mint = MetAgent.extractAddressesFromURL(href)[0] || null;
-
-    // Switching or leaving a token: reset filters and cached pool data. Clearing currentMint
-    // also makes an in-flight scan drop its result (it no longer matches).
-    if (mint !== s.currentMint) {
-      s.currentMint = null;
-      resetTokenSession({ closeAllModals });
-    } else if (mint && (s.isScanning || (s.cachedAllPools.length > 0 && s.widgetEl && document.getElementById("metagent-content")?.firstChild))) {
-      // Same token: already being scanned, or already rendered with cached pools
-      return;
-    }
-
-    // A new scan replaces any scan still in flight (its result is dropped when it arrives)
-    const gen = ++scanGeneration;
-
-    if (!mint) {
-      s.isScanning = false;
-      if (s.widgetEl) {
-        const otherChain = MetAgent.detectOtherChain(href);
-        MetAgent.setStatus(otherChain ? `${otherChain.toUpperCase()} token` : "No token", "idle");
-        MetAgent.showLoading(false);
-        MetAgent.renderNoPools(null, null, null, otherChain);
-      }
-      // Not a token page: fold the widget away (this tab only, not saved)
-      if (!s.isCollapsed) {
-        s.autoCollapsed = true;
-        MetAgent.setCollapsed(true, { persist: false });
-      }
-      return;
-    }
-
-    s.isScanning = true;
-    s.currentMint = mint;
-    s.scanStartedAt = performance.now();
-
-    // Send the request first; building the widget and the skeleton happens while it travels
-    const request = MetAgent.fetchAllMeteoraPools(mint, {
-      addressKind: MetAgent.detectAddressKindFromURL(mint, href),
-      fast: true,
-    });
-
-    if (!s.widgetEl || !document.getElementById("metagent-widget")) {
-      MetAgent.createWidget();
-    }
-
-    // Only show loading if no pools are currently displayed
-    if (!s.cachedAllPools || s.cachedAllPools.length === 0) {
-      MetAgent.showLoading(true);
-    }
-    MetAgent.setStatus("Scanning…", "active");
-
-    // Token page again: reopen the widget if we were the ones who folded it
-    if (s.autoCollapsed) {
-      s.autoCollapsed = false;
-      MetAgent.setCollapsed(false, { persist: false });
-    }
-
-    try {
-      const result = await request;
-
-      // If user navigated away during fetch, ignore results
-      if (gen !== scanGeneration || mint !== s.currentMint) return;
-      logScanTiming(result);
-
-      MetAgent.applyPoolsResult(result, mint);
-      MetAgent.startAutoPoll();
-    } catch (err) {
-      if (gen !== scanGeneration || mint !== s.currentMint) return;
-      console.error("[MetAgent] Scan error:", err);
-      MetAgent.renderError(err.message || "Network error");
-      MetAgent.setStatus(err.message || "Network error", "error");
-      // Keep polling (with backoff): a timed-out scan is often still running in the background,
-      // and the next poll joins it, so the error screen is replaced as soon as data arrives
-      s.pollFailures = Math.min(s.pollFailures + 1, 4);
-      MetAgent.startAutoPoll();
-    } finally {
-      if (gen === scanGeneration) {
-        s.isScanning = false;
-        MetAgent.showLoading(false);
-      }
-    }
-  };
-
-  // Time from the token click (scan start) to each result, in the page console (Verbose level)
-  function logScanTiming(result) {
-    const s = MetAgent.state;
-    if (!s.scanStartedAt) return;
-    const ms = Math.round(performance.now() - s.scanStartedAt);
-    const kind = result.stale ? "cached" : result.rugPending ? "early" : `phase ${result.phase}`;
-    console.debug(`[MetAgent] ${result.pools.length} pools in ${ms}ms (${kind})`);
-    if (!result.stale && !result.rugPending && result.phase !== 1) s.scanStartedAt = 0;
-  }
-
-  /* ── Initialization ────────────────────────────────────────── */
+  const URL_POLL_MS = 150;
 
   function init(startCollapsed) {
     MetAgent.state.isCollapsed = !!startCollapsed;
-    MetAgent.loadSavedHotkeys();
+    MetAgent.loadSavedHotkeys().then(MetAgent.updateHeaderTooltips);
     MetAgent.createWidget();
     MetAgent.scan();
 
-    // Global keyboard shortcuts (defined in src/widget/hotkeys.js)
-    MetAgent.setupGlobalHotkeys();
+    // Global keyboard shortcuts
+    window.addEventListener("keydown", MetAgent.handleHotkey);
+    // Keep the widget inside the viewport when the window is resized
+    window.addEventListener("resize", MetAgent.keepWidgetInView);
+    // An update that arrived while the filter window was open is shown when it closes
+    MetAgent.filterWindow.addCloseListener(MetAgent.applyDeferredResult);
 
-    // Keep widget clamped to viewport if browser window is resized
-    window.addEventListener("resize", () => {
-      const w = MetAgent.state.widgetEl;
-      if (!w || !w.style.left || w.style.left === "auto") return;
-      const pad = 8;
-      // Clamp the wanted position (not the current one), so the widget drifts back when the window grows again
-      const want = MetAgent.state.desiredPos || {
-        right: Math.max(pad, window.innerWidth - w.getBoundingClientRect().right),
-        bottom: Math.max(pad, window.innerHeight - w.getBoundingClientRect().bottom)
-      };
-      MetAgent.state.desiredPos = want;
-      const maxLeft = Math.max(pad, window.innerWidth - w.offsetWidth - pad);
-      const left = Math.max(pad, Math.min(maxLeft, window.innerWidth - w.offsetWidth - want.right));
-      const bottom = Math.max(pad, Math.min(window.innerHeight - pad - w.offsetHeight, want.bottom));
-      w.style.left = `${left}px`;
-      w.style.top = "auto";
-      w.style.bottom = `${bottom}px`;
+    watchUrl();
+    MetAgent.listenToExtension();
+
+    // Pause polling while the tab is in the background
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) MetAgent.stopAutoPoll();
+      else MetAgent.startAutoPoll(0);
     });
+  }
 
-    // SPA navigation: Navigation API + popstate + a 150ms polling fallback. (Patching history.pushState
-    // wouldn't help: content scripts run in an isolated world, so the page's router never calls our copy.)
+  // These sites are single-page apps: a token click changes the URL without loading a page.
+  // Navigation API + popstate + a 150ms polling fallback. (Patching history.pushState wouldn't
+  // help: content scripts run in an isolated world, so the page's router never calls our copy.)
+  function watchUrl() {
     let lastUrl = window.location.href;
     const onUrlMaybeChanged = (href = window.location.href) => {
       if (href === lastUrl) return;
@@ -498,132 +74,22 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     window.addEventListener("popstate", () => onUrlMaybeChanged());
 
-    // Fallback for browsers without the Navigation API: poll the URL every 150ms
-    MetAgent.state.scanInterval = setInterval(() => {
+    // Fallback for browsers without the Navigation API. Stops once the extension was reloaded
+    // (this copy is orphaned then; the live poll stops on its own too).
+    const urlPoll = setInterval(() => {
       if (!MetAgent.isContextAlive()) {
-        stopAllTimers();
+        clearInterval(urlPoll);
+        MetAgent.stopAutoPoll();
         return;
       }
       onUrlMaybeChanged();
-    }, 150);
-    // Keep the background service worker awake while the user is active here: Chrome stops it
-    // after ~30s idle, and restarting it delays the next token click
-    let lastWarmPing = 0;
-    const warmBackground = () => {
-      const now = Date.now();
-      if (now - lastWarmPing < 20000 || document.hidden || !MetAgent.isContextAlive()) return;
-      lastWarmPing = now;
-      try {
-        MetAgent.extApi.runtime.sendMessage({ type: MetAgent.MSG.PING })?.catch?.(() => {});
-      } catch {}
-    };
-    warmBackground();
-    for (const ev of ["pointermove", "pointerdown", "keydown", "scroll"]) {
-      window.addEventListener(ev, warmBackground, { passive: true, capture: true });
-    }
-
-    // Pause polling while the tab is in the background
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) {
-        MetAgent.stopAutoPoll();
-      } else {
-        MetAgent.startAutoPoll(0);
-      }
-    });
-
-    // Get tab ID for scoped notifications
-    MetAgent.extApi.runtime.sendMessage({ type: MetAgent.MSG.GET_TAB_ID }, (res) => {
-      if (MetAgent.extApi.runtime.lastError) return;
-      if (res && res.tabId) MetAgent.state.tabId = res.tabId;
-    });
-
-    // Listen for runtime events (ping, progressive Phase 2 enrichment, notifications, tab blinking)
-    MetAgent.extApi.runtime.onMessage.addListener((msg, _, sendResponse) => {
-      const MSG = MetAgent.MSG;
-      if (msg.type === MSG.PING && sendResponse) {
-        sendResponse({ alive: true });
-        return false;
-      }
-      if (msg.type === MSG.POOLS_ENRICHED && msg.data) {
-        const s = MetAgent.state;
-        if (!s.currentMint || msg.requestedAddr !== s.currentMint) return;
-        const normalized = MetAgent.normalizePoolsPayload(msg.data);
-        if (!normalized) return;
-        if (normalized.partial && normalized.pools.length < s.cachedAllPools.length) return;
-        // Don't re-render under the open filter modal: keep the update for when it closes
-        if (s.isFilterMenuOpen) {
-          s.deferredResult = { result: normalized, mint: s.currentMint };
-          return;
-        }
-        logScanTiming(normalized);
-        MetAgent.applyPoolsResult(normalized, s.currentMint);
-        if (!s.autoPollTimer) MetAgent.startAutoPoll();
-        return;
-      }
-      if (msg.type === MSG.POOL_CREATED) {
-        // Only blink the tab that requested it (or fallback to all if tabId wasn't passed)
-        if (msg.tabId && MetAgent.state.tabId && msg.tabId !== MetAgent.state.tabId) {
-          return;
-        }
-
-        startTitleBlink();
-      }
-      if (msg.type === MSG.TG_ERROR) {
-        MetAgent.flashStatusError(`Telegram error: ${msg.error}`, 5000);
-        // A failed background alert isn't a result of the Test button
-        if (msg.source !== "alert") MetAgent.flashTestTelegramButton("Failed ✕");
-      }
-      if (msg.type === MSG.TG_SUCCESS) {
-        MetAgent.flashTestTelegramButton("Delivered ✓");
-      }
-    });
-
-    MetAgent.extApi.storage.onChanged.addListener((changes, area) => {
-      // Collapse / expand made in another tab
-      if (area === "local" && changes[COLLAPSED_KEY]) {
-        const collapsed = !!changes[COLLAPSED_KEY].newValue;
-        if (collapsed !== MetAgent.state.isCollapsed && MetAgent.state.widgetEl) {
-          MetAgent.setCollapsed(collapsed, { persist: false });
-        }
-      }
-      // Hotkeys saved in Settings (this or another tab) apply right away
-      if (area === "local" && changes[MetAgent.KEYS.hotkeys]) MetAgent.loadSavedHotkeys();
-      const watchlistChange = area === "local" && changes[MetAgent.KEYS.watchlist];
-      if (watchlistChange) {
-        // Single place that refreshes watchlist UI after any watchlist write (this tab, other tabs, background).
-        // Only the list is re-rendered: reloading the Telegram inputs here would overwrite what the user is typing.
-        const updated = watchlistChange.newValue || [];
-        MetAgent.syncNotifyButtonState(updated);
-        if (MetAgent.state.isNotificationsOpen) MetAgent.renderWatchlist(updated);
-      }
-    });
-  }
-
-  // One shared title blinker, so overlapping alerts can't stack timers or lose the page title
-  let blinkTimer = null;
-  function startTitleBlink() {
-    if (blinkTimer) return;
-    const originalTitle = document.title;
-    let blinkCount = 0;
-    const stop = () => {
-      clearInterval(blinkTimer);
-      blinkTimer = null;
-      document.title = originalTitle;
-      document.removeEventListener("click", stop);
-    };
-    document.addEventListener("click", stop);
-    // Stop after 5 seconds if already in active tab
-    if (!document.hidden) setTimeout(() => { if (blinkTimer) stop(); }, 5000);
-    blinkTimer = setInterval(() => {
-      document.title = (blinkCount % 2 === 0) ? "(1) Pool Found!" : originalTitle;
-      blinkCount++;
-      if (blinkCount > 50) stop();
-    }, 800);
+    }, URL_POLL_MS);
   }
 
   // Read the shared collapsed state immediately (zero artificial startup delay)
   try {
-    MetAgent.extApi.storage.local.get([COLLAPSED_KEY], (res) => init(res?.[COLLAPSED_KEY] === true));
+    const key = MetAgent.KEYS.widgetCollapsed;
+    MetAgent.extApi.storage.local.get([key], (res) => init(res?.[key] === true));
   } catch {
     init(false);
   }

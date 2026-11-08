@@ -157,8 +157,30 @@ test("each entry (background, scanner, Quick Fill) defines everything its own fi
   manifest.content_scripts.forEach((entry, i) => assert.deepEqual(undefinedRefs(entry.js), [], `content_scripts[${i}]`));
 });
 
-test("background files only use what they or earlier files define (layers, no calls backwards)", () => {
-  assert.deepEqual(laterRefs(manifest.background.scripts), []);
+// A file may only call what it or a file loaded before it defines, so the load order is the
+// dependency order and nothing calls "backwards". A later file that needs to hear from an earlier
+// one registers a listener or passes a callback. Optional refs (`MetAgent.x?.()`) are allowed.
+test("each entry's files only use what they or earlier files define (no calls backwards)", () => {
+  assert.deepEqual(laterRefs(manifest.background.scripts), [], "background");
+  manifest.content_scripts.forEach((entry, i) => assert.deepEqual(laterRefs(entry.js), [], `content_scripts[${i}]`));
+});
+
+test("every MetAgent.state field the code uses is declared in src/state.js", () => {
+  const stateSrc = read("src/state.js");
+  const block = stateSrc.slice(stateSrc.indexOf("MetAgent.state = {"));
+  const declared = new Set([...block.slice(0, block.indexOf("\n};")).matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]));
+  const used = new Set();
+  for (const file of new Set(manifest.content_scripts.flatMap((e) => e.js))) {
+    const src = read(file);
+    // MetAgent.state.x, and `const s = MetAgent.state;` aliases (s.x)
+    const owners = ["MetAgent\\.state", ...[...src.matchAll(/const (\w+) = MetAgent\.state;/g)].map((m) => `\\b${m[1]}`)];
+    for (const owner of owners) {
+      for (const m of src.matchAll(new RegExp(`${owner}\\??\\.([A-Za-z_]\\w*)`, "g"))) used.add(m[1]);
+    }
+    // Open/closed flags of the overlay windows (src/ui/window.js sets MetAgent.state[flag])
+    for (const m of src.matchAll(/\bflag: "(\w+)"/g)) used.add(m[1]);
+  }
+  assert.deepEqual([...used].filter((f) => !declared.has(f)).sort(), []);
 });
 
 test("src/bg files only define functions while loading: no browser listeners outside background.js", () => {

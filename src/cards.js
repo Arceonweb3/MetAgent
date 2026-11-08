@@ -662,7 +662,8 @@ MetAgent.renderPoolsView = function() {
   });
 };
 
-MetAgent.renderError = function(err) {
+// onRetry: what the Retry button does (the scan passes it in; this view never calls back into the scan itself)
+MetAgent.renderError = function(err, { onRetry } = {}) {
   const content = document.getElementById("metagent-content");
   if (!content) return;
   content._metagentHtml = null;
@@ -674,10 +675,6 @@ MetAgent.renderError = function(err) {
     </div>
   `;
   MetAgent.showLoading(false);
-  document.getElementById("metagent-retry")?.addEventListener("click", () => {
-    // A cleared currentMint makes scan() reset the token session and fetch again
-    MetAgent.state.currentMint = null;
-    MetAgent.scan();
-  });
+  if (onRetry) document.getElementById("metagent-retry")?.addEventListener("click", onRetry);
 };
 })();

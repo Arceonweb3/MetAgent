@@ -224,8 +224,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       // Quick Fill is written first: if that fails, nothing else changes
       let hotkeysStored = true;
       if (candidate.hotkeys) {
+        // The header tooltips follow through storage.onChanged (src/runtime/listeners.js)
         hotkeysStored = await MetAgent.saveHotkeys(candidate.hotkeys);
-        MetAgent.updateHeaderTooltips();
       }
       if (candidate.telegram) {
         MetAgent.saveNotificationSettings({

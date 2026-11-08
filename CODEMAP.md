@@ -8,9 +8,9 @@
 
 | If You Want To Edit / Fix... | Primary File | Key Functions / Selectors | Lines (Approx.) |
 | :--- | :--- | :--- | :--- |
-| **Window Position & Boundary Clamping** (dragging removed) | [src/widget/draggable.js](src/widget/draggable.js) | `MetAgent.restoreWidgetPosition` | `draggable.js` |
-| **Live Refresh & 1.5s Auto-Polling (backoff, pause when hidden)** | [content.js](content.js) | `MetAgent.refreshLive`<br>`MetAgent.startAutoPoll`, `MetAgent.applyPoolsResult` | `content.js`: L150–L260 |
-| **Collapsed State (synced across tabs, hotkey only)** | [content.js](content.js) | `MetAgent.setCollapsed`, `storage.onChanged` (`metagent_widget_collapsed`) | `content.js`: L245–L300 |
+| **Window Position & Boundary Clamping** (dragging removed) | [src/widget/position.js](src/widget/position.js) | `MetAgent.restoreWidgetPosition`, `keepWidgetInView`, `pinWidgetBottom`, `clampWidgetBottom` (one `clampToViewport`) | — |
+| **Live Refresh & 1.5s Auto-Polling (backoff, pause when hidden)** | [src/scan/controller.js](src/scan/controller.js) | `MetAgent.refreshLive`<br>`MetAgent.startAutoPoll`, `MetAgent.applyPoolsResult`, `MetAgent.receivePoolsPush` | — |
+| **Collapsed State (synced across tabs, hotkey only)** | [src/scan/controller.js](src/scan/controller.js)<br>[src/widget/shell.js](src/widget/shell.js)<br>[src/runtime/listeners.js](src/runtime/listeners.js) | `MetAgent.setCollapsed` (behaviour), `MetAgent.paintCollapsed` (look), `storage.onChanged` (`metagent_widget_collapsed`) | — |
 | **Protocol: message names, storage keys, payload shape** | [src/shared/protocol.js](src/shared/protocol.js) | `MetAgent.MSG`, `MetAgent.KEYS`, `TELEGRAM_KEYS`, `mergeTelegramSettings`, `PoolsPayload` typedef | Loaded first everywhere |
 | **Structure checks (load order, script lists, namespace refs)** | [tests/structure.test.js](tests/structure.test.js) | fake browser sandbox, static `MetAgent.x` / `qf.x` / `bg.x` scan, background layering (no calls backwards) | — |
 | **Shared Pool Helpers (content + background)** | [src/shared/pools.js](src/shared/pools.js) | `TRUSTED_QUOTE_MINTS`, `classifyPoolType`, `isShownPool`, `isTrustedQuotePool`, `isDammV1`, `isMeteoraDex`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `getMissingPoolTypes`, `tokenUsdPrice` | — |
@@ -22,7 +22,7 @@
 | **Telegram Settings & Persistence** | [src/notifications/storage.js](src/notifications/storage.js) | `saveNotificationSettings`<br>`getNotificationSettings` | `storage.js`: L9–L95 |
 | **Watchlist Storage (queued writes)** | [src/notifications/storage.js](src/notifications/storage.js) | `MetAgent.updateWatchlist`<br>`findWatchlistItem`, `isSameMint` | `storage.js`: L96–L150 |
 | **Watchlist State & DOM Renderer** | [src/notifications/watchlist.js](src/notifications/watchlist.js) | `renderWatchlist` (rows built with `MetAgent.h`); changes go through `MetAgent.watchlist.*` | `watchlist.js`: L9–L190 |
-| **Configurable Terminal Hotkeys Dispatcher** | [src/widget/hotkeys.js](src/widget/hotkeys.js)<br>[src/state.js](src/state.js) | `MetAgent.setupGlobalHotkeys`, `MetAgent.handleHotkey`<br>matching: `MetAgent.hotkey.matches` (`src/shared/hotkey.js`) | `state.js`: `defaultHotkeys` |
+| **Configurable Terminal Hotkeys Dispatcher** | [src/widget/hotkeys.js](src/widget/hotkeys.js)<br>[src/widget/hotkey-store.js](src/widget/hotkey-store.js)<br>[src/state.js](src/state.js) | `MetAgent.handleHotkey`, `loadSavedHotkeys`, `saveHotkeys`<br>matching: `MetAgent.hotkey.matches` (`src/shared/hotkey.js`) | `state.js`: `defaultHotkeys` |
 | **Quick Fill: rules, validation, settings, backup** | [src/quickfill/validate.js](src/quickfill/validate.js) | `qf.validateStrategy`, `qf.strategyFields`, `qf.DLMM_FEE_BIN_STEPS`, `qf.dammInitialFees`, `qf.parseImport`, `qf.isForbiddenControl` | Pure logic |
 | **Quick Fill: settings storage** | [src/quickfill/store.js](src/quickfill/store.js) | `qf.store.load`, `qf.store.update` (queued), `qf.store.watch` | Shared by Settings + strategy window |
 | **Quick Fill: Meteora DOM lookups** | [src/quickfill/selectors.js](src/quickfill/selectors.js) | `qf.dom.safeClick`, `fieldButton`, `tokenField`, `dropdownOptions`, `qf.isOwnUi` | Fix here when Meteora's page changes |
@@ -44,7 +44,9 @@
 | **Pool Pair Metric Normalization** | [src/api.js](src/api.js) | `MetAgent.normalizePair` | L183–L275 |
 | **Pool Cards Rendering (4x2 Bento Grid)** | [src/cards.js](src/cards.js) | `MetAgent.renderPoolsView` | L80–L200 |
 | **Price Divergence Warnings (Gap Check)** | [src/config.js](src/config.js)<br>[src/api.js](src/api.js)<br>[src/cards.js](src/cards.js) | `PRICE_GAP_WARN_PCT` (10), `PRICE_GAP_CRITICAL_PCT` (20), `priceGapLevel`<br>`priceWarning`, `metagent-warning-banner` | `config.js`: L54–L66 |
-| **Widget Frame & Lifecycle (Scan, SPA)** | [content.js](content.js) | `MetAgent.createWidget`, `MetAgent.scan` | L21–L200 |
+| **Widget Frame & Lifecycle (Scan, SPA)** | [src/widget/shell.js](src/widget/shell.js)<br>[src/scan/controller.js](src/scan/controller.js)<br>[content.js](content.js) | `MetAgent.createWidget`, `MetAgent.scan`, URL watching in `content.js` | — |
+| **Status pill, loading skeleton, filter dot, title blink** | [src/widget/status.js](src/widget/status.js) | `MetAgent.setStatus`, `flashStatusError`, `showLoading`, `syncFilterDot`, `startTitleBlink` | Loaded early |
+| **Background messages & storage changes (content side)** | [src/runtime/listeners.js](src/runtime/listeners.js) | `MetAgent.listenToExtension` | — |
 | **Number & Price Formatters** | [src/formatters.js](src/formatters.js) | `formatUSD`, `formatFeeRate`, `formatPctChange`, `truncateAddr` | L19–L70 |
 | **Safe markup (XSS guard)** | [src/config.js](src/config.js) | ``MetAgent.html`…` `` (escapes every value), `MetAgent.rawHtml`, `MetAgent.escapeHtml`, `MetAgent.h` | — |
 | **Shared UI helpers (feedback labels, clipboard)** | [src/ui/helpers.js](src/ui/helpers.js) | `MetAgent.flashLabel` ("Copied!" / "Delivered ✓", restores the original once), `MetAgent.copyText` | — |
@@ -83,7 +85,7 @@ graph TD
     STATE -->|Read active filter state| FILTER_ENG["src/api.js: getFilteredAndSortedPools()"]
     FILTER_ENG -->|Render pool cards & token header| CARDS["src/cards.js: renderPoolsView()"]
     
-    CARDS -->|DOM Mount| WIDGET_DOM["#metagent-widget DOM (content.js)"]
+    CARDS -->|DOM Mount| WIDGET_DOM["#metagent-widget DOM (src/widget/shell.js)"]
     
     subgraph Filter Subsystem
         BTN_FILTER["Header Filter Button"] -->|Open modal| MODAL_OPEN["src/modal.js: openFilterModal()"]
@@ -103,7 +105,7 @@ graph TD
   - `host_permissions`: DexScreener, the two Meteora Data API hosts, the Solana RPCs, and Telegram (bypasses page CSP).
   - `background.scripts` (Firefox): `src/shared/protocol.js` ➔ `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `src/bg/http.js` ➔ `src/bg/cache.js` ➔ `src/bg/tabs.js` ➔ `src/bg/parse.js` ➔ `src/bg/pools.js` ➔ `src/bg/alerts.js` ➔ `src/bg/quickfill.js` ➔ `background.js`. Chrome's service worker loads the same list with `importScripts` at the top of `background.js`.
   - `content_scripts[1]` (`https://app.meteora.ag/*`, `https://www.meteora.ag/*`, `https://meteora.ag/*`, `document_start`): Quick Fill. Order: `src/shared/protocol.js` ➔ `src/shared/pools.js` ➔ `src/shared/solana.js` ➔ `src/shared/hotkey.js` ➔ `src/config.js` ➔ `src/ui/icons.js` ➔ `src/logos.js` ➔ `src/theme.js` ➔ `src/quickfill/validate.js` ➔ `src/quickfill/store.js` ➔ `src/quickfill/selectors.js` ➔ `src/quickfill/fill.js` ➔ `src/quickfill/widget.js` ➔ `src/quickfill/hotkeys.js` ➔ `content-quickfill.js`. CSS: `styles/quickfill.css`.
-  - `content_scripts[0].js`: Order: `src/shared/protocol.js` ➔ `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `src/shared/hotkey.js` ➔ `src/config.js` ➔ `src/ui/icons.js` ➔ `src/logos.js` ➔ `src/theme.js` ➔ `src/state.js` ➔ `src/formatters.js` ➔ `src/ui/helpers.js` ➔ `src/ui/window.js` ➔ `src/api.js` ➔ `src/modal.js` ➔ `src/quickfill/validate.js` ➔ `src/quickfill/store.js` ➔ `src/settings/window.js` ➔ `src/settings/backup.js` ➔ `src/settings/general.js` ➔ `src/settings/strategies.js` ➔ `src/settings/hotkeys.js` ➔ `src/notifications/storage.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/draggable.js` ➔ `src/widget/hotkeys.js` ➔ `src/cards.js` ➔ `content.js`.
+  - `content_scripts[0].js`: Order (the dependency order; the structure test checks that no file calls one loaded after it): `src/shared/protocol.js` ➔ `src/shared/pools.js` ➔ `src/shared/rugcheck.js` ➔ `src/shared/solana.js` ➔ `src/shared/hotkey.js` ➔ `src/config.js` ➔ `src/ui/icons.js` ➔ `src/logos.js` ➔ `src/theme.js` ➔ `src/state.js` ➔ `src/widget/hotkey-store.js` ➔ `src/formatters.js` ➔ `src/widget/status.js` ➔ `src/ui/helpers.js` ➔ `src/ui/window.js` ➔ `src/api.js` ➔ `src/notifications/storage.js` ➔ `src/cards.js` ➔ `src/modal.js` ➔ `src/quickfill/validate.js` ➔ `src/quickfill/store.js` ➔ `src/settings/window.js` ➔ `src/settings/backup.js` ➔ `src/settings/general.js` ➔ `src/settings/strategies.js` ➔ `src/settings/hotkeys.js` ➔ `src/notifications/watchlist.js` ➔ `src/notifications/modal.js` ➔ `src/widget/position.js` ➔ `src/widget/shell.js` ➔ `src/scan/controller.js` ➔ `src/widget/hotkeys.js` ➔ `src/runtime/listeners.js` ➔ `content.js`.
   - `content_scripts[0].css`: `styles/widget.css`, `styles/cards.css`, `styles/modal.css`, `styles/settings.css`, `styles/notifications.css`.
 
 ### 2. Background: `background.js` + `src/bg/`
@@ -150,14 +152,14 @@ graph TD
   - `evaluateTokenRugRisk(input)`: Classifies tokens as `"safe"`, `"caution"`, or `"danger"` (`hardFlags`: non-whitelisted freeze authority, Token-2022 tax `> 7.5%`, Meteora blacklist, untrusted quote; `cautionFlags`: holders `< 100`, FDV `< $8K`, pool age `< 1.0h` or `< 0.4h` accelerated tier; `mintAuthority` logged as informational only).
 - **Option B Protective Gate**: When `status === "danger"`, `MetAgent.isRugGateBlocking()` (`src/state.js`) hides pool cards behind `.metagent-rug-gate` (`Show Pools Anyway` button) and blocks `Alt+1/2/3/C` shortcuts until explicitly dismissed for that token.
 
-### 4. `src/state.js` (Centralized Reactive State)
-- **Role**: Single source of truth for widget visibility, active filters, and modal draft state.
+### 4. `src/state.js` (In-memory State)
+- **Role**: Single source of truth for widget visibility, active filters, and window draft state. Every field is declared here (the structure test checks it); no DOM code and no calls into other files.
 - **Key Structures**:
-  - `defaultFilterState` (L9–L20): Default filter configuration.
-  - `defaultHotkeys` (L23–L34): Default hotkey mapping, including `openSettings` (Alt + S).
-  - `MetAgent.state`: Contains `currentMint`, `currentTokenMint`, `currentTokenSymbol`, `currentTokenName`, `cachedAllPools`, `cachedBenchmarkPrice`, `filterState`, `draftFilterState`, `hotkeys`, etc.
+  - `defaultFilterState`: Default filter configuration.
+  - `defaultHotkeys`: Default hotkey mapping, including `openSettings` (Alt + S). Loaded / saved by `src/widget/hotkey-store.js`.
+  - `MetAgent.state`: `tabId`, `currentMint`, `currentTokenMint`, `currentTokenSymbol`, `currentTokenName`, `cachedAllPools`, `desiredPos`, window flags (`isFilterMenuOpen`, …), `notificationsActiveTab`, poll state (`autoPollTimer`, `pollFailures`, `lastPayloadSeq`, `deferredResult`), `filterState`, `draftFilterState`, `hotkeys`, etc.
   - `MetAgent.isFilterActive()`: Returns `true` if any setting differs from defaults (activates header dot).
-  - `MetAgent.resetFilterState()`: Restores `filterState` and `draftFilterState` to default parameters.
+  - `MetAgent.resetFilterState()`: Restores `filterState` and `draftFilterState` to default parameters (the caller updates the view).
 
 ### 5. `src/formatters.js` (Display Formatters)
 - **Role**: Numeric and currency display functions.
@@ -180,13 +182,13 @@ graph TD
 - **Role**: Renders and synchronizes the popup filter dialog (`#metagent-modal-overlay`).
 - **Functions**:
   - `MetAgent.createFilterModal()`: Builds DOM for header, segmented controls, 5-col bin step grid, 6-col base fee grid, range slider, volume presets, and footer actions.
-  - `MetAgent.openFilterModal()` / `closeFilterModal()` / `toggleFilterModal()`: Visibility control.
+  - `MetAgent.openFilterModal()` / `closeFilterModal()` / `toggleFilterModal()`: Visibility control. `MetAgent.filterWindow` is the window itself (`MetAgent.overlayWindow`), for files loaded later: `content.js` adds `addCloseListener(applyDeferredResult)`.
   - `MetAgent.updateFilterModalUI()`: Populates bin step tiles, base fee tiles, range slider fill, and real-time pool match badge.
 
 ### 7b. `src/notifications/` (Telegram Alerts & Watchlist Subsystem)
 - **Role**: Modularized notification system, opened via header bell (`#metagent-btn-notifications`) or hotkey `Alt+P`. Manages direct-to-phone Telegram Bot alerts, token credentials, and active/pending token watchlist.
 - **Files**:
-  - Watchlist UI refresh: every watchlist write (this tab, other tabs, background) reaches `storage.onChanged` in `content.js`, which syncs the notify button and re-renders only the watchlist list (never the Telegram inputs, so typing isn't overwritten).
+  - Watchlist UI refresh: every watchlist write (this tab, other tabs, background) reaches `storage.onChanged` in `src/runtime/listeners.js`, which syncs the notify button and re-renders only the watchlist list (never the Telegram inputs, so typing isn't overwritten).
   - `src/notifications/storage.js`: Dual-target persistence to `chrome.storage.sync` (cross-device profile sync) and `chrome.storage.local`. Manages Telegram bot token, chat ID, enable toggle, and pending pool notifications watchlist. `getNotificationSettings(cb)` returns `{ token, chatId, enabled, watchlist }` and `saveNotificationSettings({ token, chatId, enabled })` takes the same shape. `MetAgent.getWatchlist(cb)` reads the watchlist; `MetAgent.updateWatchlist(mutate, callback)` is the only way content scripts should write it (queued read-modify-write).
   - `src/notifications/watchlist.js`: Watchlist DOM rendering (`renderWatchlist`; remove/clear/target changes call `MetAgent.watchlist.*` in `storage.js`). Enriches pending tokens with live tickers, names, and pairs, provides interactive pool-type chips (`Both`, `DLMM`, `DAMM v2`) for cycling alert targets on the fly, quick copy-address chips, and dispatches background pool checks.
   - `src/notifications/modal.js`: Redesigned modal shell (`createNotificationsModal`, `loadNotificationsData`, `switchNotifTab`). Houses segmented pill tabs (`Telegram Setup`, `Watchlist`, `How to setup`), dedicated Telegram Bot configuration card with connection badge, show/hide token toggle, chat ID input, instant test alert trigger, step-by-step setup guide, and open/close lifecycles.
@@ -200,24 +202,23 @@ graph TD
   - `MetAgent.missingPoolCardHtml(...)`: no-pools card (title, Notify block, Create DLMM / DAMM v2 links to Meteora's standard create pages). `MetAgent.missingPoolBarHtml(...)`: pool view with one type missing, a `[Notify me] [Create]` bar pinned (`position: sticky`) to the bottom of the scroll area.
   - `MetAgent.renderPoolsView()`: Renders token summary bar, active filter strip notification, pool card stack with 4x2 bento metric tiles, or empty state, plus a compact notify strip when a pool type is missing. Skips the DOM swap when the markup is unchanged, otherwise replaces only the top-level blocks (token bar, each card, notify bar) whose markup changed (`patchContent`), and keeps the scroll position. Listeners are wired once per element (`onClickOnce`, and `bindNotifyCard` skips a kept notify card).
   - `MetAgent.renderNoPools(tokenMint, symbol, name)`: Empty state when no pools exist, with the full notify card. Like `renderPoolsView`, it skips the DOM write when the HTML is unchanged.
+  - `MetAgent.renderError(message, { onRetry })`: Error screen; the scan passes what Retry does.
 
-### 9. `content.js` (Widget Frame & Lifecycle Controller)
-- **Role**: Injects host container `#metagent-widget`, manages header controls, monitors URL transitions, scopes filters strictly per-token, and runs scans (a new token's scan replaces one still in flight).
-- **Functions**:
-  - `MetAgent.createWidget()`: Inserts floating widget HTML into page `<body>`. The three modals are built at browser idle time (`requestIdleCallback`), or on demand by the `open*Modal` functions.
-  - Header buttons: filter, bell, gear (Settings). There is no collapse button and no double-click collapse.
-  - `MetAgent.setCollapsed(collapsed, { persist })` / `MetAgent.toggleCollapse()`: Expands or minimizes the widget (by the `toggleWidget` hotkey only) and writes `metagent_widget_collapsed` to `storage.local`; other tabs apply it live via `storage.onChanged`. Collapsing does not close Settings. Saved `metagent_hotkeys` are also re-applied live from `storage.onChanged`.
-  - `MetAgent.applyPoolsResult(result, mint)`: Shared state update + render for scan, refresh and pushed updates. Drops a payload whose `seq` is older than `state.lastPayloadSeq`.
-  - `MetAgent.applyDeferredResult()`: Renders the pushed update that arrived while the filter modal was open (`state.deferredResult`); called by `closeFilterModal`.
-  - `MetAgent.refreshLive()` (silent; there is no manual refresh) / `MetAgent.startAutoPoll(delay)`: Self-scheduling 1.5s poll (3s without pools, no overlap), doubling backoff up to 24s / 48s on failure, paused while collapsed or the tab is hidden, skipped while the filter modal is open. A `partial` result with fewer pools keeps the last good data.
-  - `MetAgent.scan({ closeAllModals, url })`: Reads the token from `url` (default: the current page), detects token transitions (`mint !== s.currentMint`) and resets the token session (filters, cached data; `closeAllModals` also closes settings/notifications on URL navigation), sends the request before building the widget/skeleton, and updates the status pill. A scan for a new token starts immediately; `scanGeneration` makes the older scan drop its result. A repeat scan for the token already loading or shown does nothing.
-  - `init(startCollapsed)`: Runs after reading the shared collapsed state. Calls `scan({ closeAllModals: true, url })` on URL changes: the `window.navigation` `navigate` event passes its destination URL (before the page renders the new route), plus `popstate` and a 150ms URL polling fallback. (`history.pushState` is not patched: from the isolated world the page's router would never call the patched copy.) Pauses polling on `visibilitychange`. Timers stop when the extension context is gone (`MetAgent.isContextAlive`).
-
-### 9b. `src/widget/` (Floating Widget Subsystem)
-- **Role**: Modular UI utilities decoupled from `content.js` to handle window geometry and shortcut listening.
-- **Files**:
-  - `src/widget/draggable.js`: Restores the saved position with viewport clamping, bottom-offset anchoring (preventing downward offscreen expansion) from `storage.local` key `metagent_widget_pos` (`restoreWidgetPosition`). The window can no longer be dragged; a replacement is planned.
-  - `src/widget/hotkeys.js`: Dispatches global keyboard shortcuts (`setupGlobalHotkeys` → `MetAgent.handleHotkey`, which the overlay windows also call; matching via `MetAgent.hotkey.matches`) and sets the header buttons' screen-reader labels (`updateHeaderTooltips`, `aria-label`, no hover tooltip) with active bindings. The Settings hotkey works while collapsed; while Settings is open, the other shortcuts pause.
+### 9. Main window: `content.js`, `src/scan/`, `src/widget/`, `src/runtime/`
+- **`content.js`** (bootstrap, loaded last): injection guard, removes widgets left by an older copy, then `init(startCollapsed)` after reading the shared collapsed state: hotkeys, `createWidget`, the first `scan`, page listeners (`keydown` → `handleHotkey`, `resize` → `keepWidgetInView`, `visibilitychange` pauses polling), `filterWindow.addCloseListener(applyDeferredResult)`, URL watching, `listenToExtension()`. URL watching calls `scan({ closeAllModals: true, url })`: the `window.navigation` `navigate` event passes its destination URL (before the page renders the new route), plus `popstate` and a 150ms URL poll that stops when the extension context is gone (`MetAgent.isContextAlive`, `src/shared/protocol.js`). (`history.pushState` is not patched: from the isolated world the page's router would never call the patched copy.)
+- **`src/scan/controller.js`**:
+  - `MetAgent.scan({ closeAllModals, url })`: Reads the token from `url`, resets the token session on a token change (filters, cached data, filter dot; `closeAllModals` also closes Settings / alerts on URL navigation), sends the request before building the widget/skeleton, and updates the status pill. A scan for a new token starts immediately; `scanGeneration` makes the older scan drop its result. A repeat scan for the token already loading or shown does nothing. On failure: `renderError(msg, { onRetry })` and polling continues with backoff.
+  - `MetAgent.applyPoolsResult(result, mint)`: State update + render for scan, polls and pushes. Drops a payload whose `seq` isn't newer than `state.lastPayloadSeq` (`tests/scan.test.js`).
+  - `MetAgent.receivePoolsPush(msg)`: A `POOLS_ENRICHED` push: only for the token on screen; an incomplete one never replaces more pools; kept in `state.deferredResult` while the filter window is open, shown by `applyDeferredResult()` when it closes.
+  - `MetAgent.refreshLive()` (silent) / `MetAgent.startAutoPoll(delay)` / `stopAutoPoll()`: Self-scheduling 1.5s poll (3s without pools, no overlap), doubling backoff up to 24s / 48s on failure, paused while collapsed or the tab is hidden, skipped while the filter window is open. A `partial` result with fewer pools keeps the last good data.
+  - `MetAgent.setCollapsed(collapsed, { persist })` / `toggleCollapse()`: by the `toggleWidget` hotkey only; writes `metagent_widget_collapsed` (other tabs follow via `storage.onChanged`), paints the look (`paintCollapsed`), closes the filter and alerts windows (not Settings) and pauses polling; expanding refreshes at once.
+- **`src/widget/`**:
+  - `status.js` (loaded early, any file may report): `setStatus(text, type)` (pill: Scanning… / Active / Idle / Error), `flashStatusError(detail, ms)`, `showLoading(show)`, `syncFilterDot()`, `startTitleBlink()`.
+  - `shell.js`: `createWidget()` (header buttons: filter, bell, gear; no collapse button; the three windows are built at browser idle time or on demand), `updateHeaderTooltips()` (`aria-label`s with the active bindings, no hover tooltip), `paintCollapsed(collapsed)`.
+  - `position.js`: `restoreWidgetPosition` (`metagent_widget_pos`), `keepWidgetInView` (resize: back toward `state.desiredPos`), `pinWidgetBottom` / `clampWidgetBottom` (collapse folds downward, expand keeps the top on screen), all through one `clampToViewport`. The window can no longer be dragged; a replacement is planned.
+  - `hotkey-store.js`: `loadSavedHotkeys()` (Promise), `saveHotkeys(hotkeys)` (Promise<boolean>).
+  - `hotkeys.js`: `MetAgent.handleHotkey` (the overlay windows also call it; matching via `MetAgent.hotkey.matches`). The Settings hotkey works while collapsed; while Settings is open, the other shortcuts pause.
+- **`src/runtime/listeners.js`**: `MetAgent.listenToExtension()`: runtime messages (`PING`, `POOLS_ENRICHED` → `receivePoolsPush`, `POOL_CREATED` → title blink in the tab that set the alert, `TG_ERROR` / `TG_SUCCESS`), `storage.onChanged` (collapsed state, hotkeys → reload + tooltips, watchlist → notify buttons + list), `GET_TAB_ID`, and a keep-alive ping to the background (max every 20s while the user is active).
 
 ### 9c. `src/quickfill/` + `content-quickfill.js` (Quick Fill on Meteora)
 - **Role**: Hotkeys that fill Meteora's forms from saved strategies. It only fills: `dom.safeClick` refuses submit, wallet, swap and lock controls, so the wallet confirmation stays the last step. Runs on `app.meteora.ag` and `www.meteora.ag` (pages opened inside Meteora land on `www.`), separate from the scanner widget.

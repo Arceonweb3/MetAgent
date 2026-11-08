@@ -78,15 +78,26 @@ MetAgent automatically detects tokens and mounts on:
 ```
 MetAgent/
 ├── manifest.json          # Manifest V3 (Chromium + Firefox)
-├── background.js          # Background proxy fetcher, API enrichment & notifier
-├── content.js             # Widget mount & single-flight scan lifecycle
+├── background.js          # Background: message router, toolbar click, alert alarm
+├── content.js             # Main window bootstrap: starts the widget, scan & listeners
 ├── content-quickfill.js   # Quick Fill entry point (meteora.ag: app. and www.)
 ├── CODEMAP.md             # Fast developer reference & architecture index
+├── design/                # Source artwork (not packaged)
 ├── src/                   # Modular JavaScript
-│   ├── shared/            # Shared pure modules (background + content)
-│   │   ├── pools.js       # Pool classification, trusted quotes & alert matching
+│   ├── shared/            # Loaded by the background and the pages
+│   │   ├── protocol.js    # Message names, storage keys, browser API adapter
+│   │   ├── pools.js       # Pool classification, trusted quotes & URLs
 │   │   ├── rugcheck.js    # Stage 1 anti-rug safety engine
-│   │   └── solana.js      # Token account derivation & exact amount math
+│   │   ├── solana.js      # Address checks, token accounts & exact amount math
+│   │   └── hotkey.js      # Hotkey labels, matching & conflicts
+│   ├── bg/                # Background only
+│   │   ├── http.js        # Requests, timeouts, rate-limit pause, Solana RPC
+│   │   ├── cache.js       # Caches & the session mirror
+│   │   ├── tabs.js        # Messages to tabs
+│   │   ├── parse.js       # Reading DexScreener & Meteora API answers
+│   │   ├── pools.js       # Scanning a token's pools
+│   │   ├── alerts.js      # Watchlist alerts & Telegram
+│   │   └── quickfill.js   # Wallet balance & pool tokens for Quick Fill
 │   ├── quickfill/         # Quick Fill on Meteora pages
 │   │   ├── validate.js    # Rules, input validation, form fields, settings & backups
 │   │   ├── store.js       # Queued reads/writes of the Quick Fill settings
@@ -94,32 +105,46 @@ MetAgent/
 │   │   ├── fill.js        # Step-by-step form fill runner
 │   │   ├── widget.js      # Strategy window (runs strategies, no settings)
 │   │   └── hotkeys.js     # Strategy hotkey handling
+│   ├── ui/                # Shared UI building blocks
+│   │   ├── icons.js       # Icons
+│   │   ├── helpers.js     # Feedback labels & copy to clipboard
+│   │   └── window.js      # Centred windows: focus, keyboard, open/close
+│   ├── scan/
+│   │   └── controller.js  # Scan, live refresh, results & collapse
+│   ├── runtime/
+│   │   └── listeners.js   # Background messages & storage changes
+│   ├── widget/            # The main window
+│   │   ├── shell.js       # Window frame & header
+│   │   ├── status.js      # Status pill, loading skeleton, filter dot
+│   │   ├── position.js    # Saved position, kept inside the screen
+│   │   ├── hotkey-store.js # Loads & saves the main window hotkeys
+│   │   └── hotkeys.js     # Hotkey dispatcher
 │   ├── api.js             # URL extraction, pair normalization & filters
 │   ├── cards.js           # Pool cards, bento metrics & safety banners
 │   ├── formatters.js      # USD, fee rate, percentage & address formatters
-│   ├── modal.js           # Filter modal & interactive controls
+│   ├── modal.js           # Filter window & interactive controls
 │   ├── settings/          # Settings window (gear button)
-│   │   ├── window.js      # Shell, navigation, open/close, focus handling
+│   │   ├── window.js      # Shell, navigation, open/close
+│   │   ├── backup.js      # Backup file export & import
 │   │   ├── general.js     # Colours, wallet & backup
 │   │   ├── strategies.js  # Strategy editors & DAMM v2 options
 │   │   └── hotkeys.js     # All hotkeys & the key recorder
-│   ├── state.js           # Reactive filter and widget state
-│   ├── config.js          # Constants and brand assets
+│   ├── state.js           # In-memory filter and window state
+│   ├── config.js          # Constants & safe markup helpers
+│   ├── logos.js           # Logo images per colour preset
 │   ├── theme.js           # Colour presets for all windows
-│   ├── notifications/     # Telegram Alerts & Watchlist Subsystem
-│   │   ├── modal.js       # Telegram modal markup, tabs & lifecycle
-│   │   ├── storage.js     # Dual-target storage & Telegram credentials
-│   │   └── watchlist.js   # Watchlist state, removal & DEX enrichment
-│   └── widget/            # Floating Widget Subsystem
-│       ├── draggable.js   # Restores the saved widget position
-│       └── hotkeys.js     # Global hotkeys dispatcher & header tooltips
-└── styles/                # Modular Stylesheets
-    ├── widget.css         # Floating frame, header & base styles
-    ├── cards.css          # Token bar, card layout & metric grid
-    ├── modal.css          # Filter & sort modal dialog
-    ├── settings.css       # Settings window layout & hotkey rows
-    ├── notifications.css  # Notifications & watchlist modal dialog
-    └── quickfill.css      # Quick Fill window on Meteora pages
+│   └── notifications/     # Telegram Alerts & Watchlist
+│       ├── modal.js       # Alerts window markup, tabs & lifecycle
+│       ├── storage.js     # Telegram settings & watchlist storage
+│       └── watchlist.js   # Watchlist rows & alert targets
+├── styles/                # Modular Stylesheets
+│   ├── widget.css         # Floating frame, header & base styles
+│   ├── cards.css          # Token bar, card layout & metric grid
+│   ├── modal.css          # Filter & sort modal dialog
+│   ├── settings.css       # Settings window layout & hotkey rows
+│   ├── notifications.css  # Notifications & watchlist modal dialog
+│   └── quickfill.css      # Quick Fill window on Meteora pages
+└── tests/                 # node:test suites (npm test)
 ```
 
 ---

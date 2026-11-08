@@ -11,6 +11,15 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
 // The extension API: `browser` in Firefox, `chrome` in Chromium. Never call chrome.* directly.
 MetAgent.extApi = typeof browser !== "undefined" ? browser : (typeof chrome !== "undefined" ? chrome : null);
 
+// False once the extension was reloaded or removed: a content script still running is then orphaned
+MetAgent.isContextAlive = function() {
+  try {
+    return !!MetAgent.extApi?.runtime?.id;
+  } catch {
+    return false;
+  }
+};
+
 // Runtime message names. Every message carries its name in `type`.
 MetAgent.MSG = Object.freeze({
   // content → background

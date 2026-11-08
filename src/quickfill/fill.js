@@ -11,10 +11,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 MetAgent.qf = MetAgent.qf || {};
 
 (function(qf) {
-  // An error whose message is meant for the user's status line
-  class FillError extends Error {}
+  const FillError = qf.FillError; // src/quickfill/selectors.js
   class Cancelled extends Error {}
-  qf.FillError = FillError;
 
   const STEP_TIMEOUT_MS = 8000;
   const POLL_MS = 60;

@@ -12,6 +12,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 MetAgent.qf = MetAgent.qf || {};
 
 (function(qf) {
+  // An error whose message is meant for the user's status line (thrown here and by fill.js)
+  qf.FillError = class FillError extends Error {};
+
   const dom = {};
   const WIDGET_ID = "metagent-qf";
 

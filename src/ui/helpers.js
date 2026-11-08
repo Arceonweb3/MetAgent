@@ -32,7 +32,7 @@ MetAgent.copyText = function(text, { el, show, ms } = {}) {
       return true;
     },
     () => {
-      MetAgent.flashStatusError?.("Could not copy to clipboard");
+      MetAgent.flashStatusError("Could not copy to clipboard");
       return false;
     }
   );
