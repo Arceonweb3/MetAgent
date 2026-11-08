@@ -18,7 +18,16 @@
    and Top Pool the tertiary. Fewer hues keep the presets calm.
    The stylesheets read everything as var(--metagent-…, <default colour>),
    so with the default preset nothing is set and every window looks
-   exactly as before.
+   exactly as before. Default, Jungle and Crimson set no EMPHASIS
+   variables (each stylesheet reads them in a "Preset emphasis" block
+   at its end) and must stay pixel-identical when CSS changes.
+   A new status colour is written var(--metagent-<role>, <Default
+   literal>), never a bare hex. tests/theme.test.js checks hue band,
+   contrast and distinctness of every preset.
+   Painting: the variables are set inline on each root window (CSSOM,
+   so a strict page CSP can't block them). Every root window has the
+   class metagent-root and calls MetAgent.paintTheme(el) before it is
+   appended (MetAgent.overlayWindow does both for centred windows).
    Loaded by both content-script entries (scanner + Meteora Quick Fill).
    The chosen preset is `metagent_theme` (MetAgent.createStore); each
    entry's last file calls MetAgent.startTheme().

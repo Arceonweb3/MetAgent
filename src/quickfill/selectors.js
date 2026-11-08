@@ -5,6 +5,10 @@
    names, and always stay inside the labelled field: the page has
    look-alikes, such as "Initial Fee 50%" and the quick "50%" amount
    button, or two identical "Select token" boxes.
+   Dropdown options have zero height while opening: check DOM
+   presence, not size. Button groups expose no selected state and
+   can't be read back. qf.isOwnUi keeps every MetAgent window out of
+   these lookups (Settings has look-alike labels).
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};

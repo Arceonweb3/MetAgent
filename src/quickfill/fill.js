@@ -4,6 +4,17 @@
    stops at the first failure and says which step failed. It only
    fills: dom.safeClick refuses every submit, wallet and lock control,
    so the user's wallet confirmation is always the last step.
+   Meteora rules the steps depend on:
+   - With Auto-Fill on, range and shape changes rewrite both amounts,
+     so a fill turns it off.
+   - Entering an amount resets the range a moment later, so the range
+     is set after the amounts and checked again.
+   - Time Scheduler with a 50% initial fee removes "Quote +
+     Compounding" (qf.dammInitialFees), so fees are set before the
+     collection mode.
+   - "Permanently lock" and Start Time are never touched.
+   After changing this file or selectors.js, test on the live site
+   with the unpacked extension: the page can't be mocked meaningfully.
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
