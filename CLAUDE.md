@@ -17,7 +17,7 @@ There is no build step, linter, or runtime dependency. All code is plain JavaScr
 - **Chromium**: `chrome://extensions` → Developer mode → Load unpacked → select the repo root. After a code change, click the reload icon on the extension card and refresh the target tab.
 - **Firefox**: `about:debugging#/runtime/this-firefox` → Load Temporary Add-on → pick `manifest.json`.
 - Background logs go to the service worker inspector (Chromium) or the add-on debugger (Firefox). Content-script logs go to the page's DevTools console.
-- Releasing: bump `version` and `version_name` in `manifest.json`, update the version in `README.md`, and add an entry to `RELEASE_NOTES.md`. `*.zip`/`*.xpi`/`*.crx` packages are gitignored.
+- Releasing: bump `version` and `version_name` in `manifest.json`, update the version in `README.md`, and add an entry to `RELEASE_NOTES.md`. `*.zip`/`*.xpi`/`*.crx` packages are gitignored. Leave `design/` (source artwork, e.g. the preset logos in `design/logos/`), `tests/` and `node_modules/` out of a package. Strip metadata (EXIF/XMP/C2PA) from images before committing them.
 
 ## Architecture
 
