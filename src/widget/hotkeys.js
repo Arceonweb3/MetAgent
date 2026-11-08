@@ -15,8 +15,10 @@ MetAgent.handleHotkey = function(e) {
   // If user is actively recording a key inside settings modal, don't intercept here
   if (s.isRecordingHotkey) return;
 
-  const tag = document.activeElement?.tagName?.toLowerCase();
-  if (tag === "input" || tag === "textarea" || document.activeElement?.isContentEditable) {
+  // The deep active element: focus inside MetAgent's shadow root shows up as the host on document
+  const active = MetAgent.activeElement();
+  const tag = active?.tagName?.toLowerCase();
+  if (tag === "input" || tag === "textarea" || active?.isContentEditable) {
     return;
   }
 
@@ -26,7 +28,7 @@ MetAgent.handleHotkey = function(e) {
   if (MetAgent.hotkey.matches(e, hk.toggleWidget)) {
     e.preventDefault();
     e.stopPropagation();
-    if (!s.widgetEl || !document.getElementById("metagent-widget")) {
+    if (!s.widgetEl?.isConnected) {
       MetAgent.createWidget();
       MetAgent.scan();
     } else {

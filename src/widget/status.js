@@ -18,7 +18,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   let statusFlashTimer = null;
 
   function paintStatus(type) {
-    const el = document.getElementById("metagent-status");
+    const el = MetAgent.$("metagent-status");
     if (!el) return;
     const known = STATUS_LABELS[type] ? type : "idle";
     el.textContent = STATUS_LABELS[known];
@@ -40,8 +40,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   };
 
   MetAgent.showLoading = function(show) {
-    const loading = document.getElementById("metagent-loading");
-    const content = document.getElementById("metagent-content");
+    const loading = MetAgent.$("metagent-loading");
+    const content = MetAgent.$("metagent-content");
     if (loading) loading.style.display = show ? "flex" : "none";
     if (content) {
       // cards.css sets display:flex !important on the content, so a plain inline value would lose
@@ -52,7 +52,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   // The dot on the filter button: lit while any filter differs from the defaults
   MetAgent.syncFilterDot = function() {
-    const dot = document.getElementById("metagent-filter-dot");
+    const dot = MetAgent.$("metagent-filter-dot");
     if (dot) dot.style.display = MetAgent.isFilterActive() ? "block" : "none";
   };
 

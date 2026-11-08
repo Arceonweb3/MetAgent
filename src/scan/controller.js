@@ -230,7 +230,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (mint !== s.currentMint) {
       s.currentMint = null;
       resetTokenSession({ closeAllModals });
-    } else if (mint && (s.isScanning || (s.cachedAllPools.length > 0 && s.widgetEl && document.getElementById("metagent-content")?.firstChild))) {
+    } else if (mint && (s.isScanning || (s.cachedAllPools.length > 0 && s.widgetEl && MetAgent.$("metagent-content")?.firstChild))) {
       // Same token: already being scanned, or already rendered with cached pools
       return;
     }
@@ -264,7 +264,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       fast: true,
     });
 
-    if (!s.widgetEl || !document.getElementById("metagent-widget")) {
+    if (!s.widgetEl?.isConnected) {
       MetAgent.createWidget();
     }
 

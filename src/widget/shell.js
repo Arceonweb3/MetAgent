@@ -12,7 +12,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 (function() {
   MetAgent.createWidget = function() {
-    document.querySelectorAll("#metagent-widget, [id^='metagent-widget']").forEach((el) => el.remove());
+    const root = MetAgent.shadowHost(MetAgent.UI_STYLES.scanner);
+    root.querySelectorAll("#metagent-widget").forEach((el) => el.remove());
 
     const el = document.createElement("div");
     el.id = "metagent-widget";
@@ -60,32 +61,34 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     `;
 
     MetAgent.paintTheme(el);
-    document.body.appendChild(el);
+    root.appendChild(el);
     MetAgent.state.widgetEl = el;
 
-    // Restore saved widget coordinates if present
-    MetAgent.restoreWidgetPosition(el);
+    // Position and collapsed look measure the widget, so they wait for its stylesheets.
+    // Re-created widgets keep the shared collapsed state.
+    MetAgent.shadowReady().then(() => {
+      if (MetAgent.state.widgetEl !== el) return;
+      MetAgent.restoreWidgetPosition(el);
+      if (MetAgent.state.isCollapsed) MetAgent.paintCollapsed(true);
+    });
 
     // The modals are built when the browser is idle, so they don't delay the first scan.
     // Opening one before that builds it on demand (see the open*Modal functions).
     const buildModals = () => {
-      if (!document.getElementById("metagent-modal-overlay")) MetAgent.createFilterModal();
-      if (!document.getElementById("metagent-settings-overlay")) MetAgent.createSettingsModal();
-      if (!document.getElementById("metagent-notifications-overlay")) MetAgent.createNotificationsModal();
+      if (!MetAgent.$("metagent-modal-overlay")) MetAgent.createFilterModal();
+      if (!MetAgent.$("metagent-settings-overlay")) MetAgent.createSettingsModal();
+      if (!MetAgent.$("metagent-notifications-overlay")) MetAgent.createNotificationsModal();
     };
     if (typeof requestIdleCallback === "function") requestIdleCallback(buildModals, { timeout: 2000 });
     else setTimeout(buildModals, 300);
 
     // Attach header action listeners
-    document.getElementById("metagent-btn-notifications")?.addEventListener("click", MetAgent.toggleNotificationsModal);
-    document.getElementById("metagent-btn-filter")?.addEventListener("click", MetAgent.toggleFilterModal);
-    document.getElementById("metagent-btn-settings")?.addEventListener("click", MetAgent.toggleSettingsModal);
+    MetAgent.$("metagent-btn-notifications")?.addEventListener("click", MetAgent.toggleNotificationsModal);
+    MetAgent.$("metagent-btn-filter")?.addEventListener("click", MetAgent.toggleFilterModal);
+    MetAgent.$("metagent-btn-settings")?.addEventListener("click", MetAgent.toggleSettingsModal);
 
     // Refresh tooltips with active shortcut keys
     MetAgent.updateHeaderTooltips();
-
-    // Re-created widgets keep the shared collapsed state
-    if (MetAgent.state.isCollapsed) MetAgent.paintCollapsed(true);
 
     return el;
   };
@@ -94,7 +97,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   MetAgent.updateHeaderTooltips = function() {
     const hk = MetAgent.state.hotkeys || MetAgent.defaultHotkeys;
     const name = (buttonId, text, hotkeyId, fallback) =>
-      document.getElementById(buttonId)?.setAttribute("aria-label", `${text} (${hk[hotkeyId]?.label || fallback})`);
+      MetAgent.$(buttonId)?.setAttribute("aria-label", `${text} (${hk[hotkeyId]?.label || fallback})`);
     name("metagent-btn-filter", "Filter & Sort Pools", "toggleFilter", "Alt + F");
     name("metagent-btn-settings", "Settings", "openSettings", "Alt + S");
     name("metagent-btn-notifications", "Telegram Alerts & Watchlist", "toggleNotifications", "Alt + P");
@@ -102,8 +105,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   // The collapsed (header only) or expanded look. The widget keeps its bottom edge, so it folds downward.
   MetAgent.paintCollapsed = function(collapsed) {
-    const widget = MetAgent.state.widgetEl || document.getElementById("metagent-widget");
-    const body = document.getElementById("metagent-body");
+    const widget = MetAgent.state.widgetEl || MetAgent.$("metagent-widget");
+    const body = MetAgent.$("metagent-body");
     if (widget) MetAgent.pinWidgetBottom(widget);
     if (body) body.style.display = collapsed ? "none" : "";
     if (!widget) return;

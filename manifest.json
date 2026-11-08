@@ -41,6 +41,16 @@
       "background.js"
     ]
   },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "styles/base.css", "styles/widget.css", "styles/cards.css", "styles/modal.css",
+        "styles/settings.css", "styles/notifications.css", "styles/quickfill.css"
+      ],
+      "matches": ["*://*/*"],
+      "use_dynamic_url": true
+    }
+  ],
   "content_scripts": [
     {
       "matches": [
@@ -81,6 +91,7 @@
         "src/shared/hotkey.js",
         "src/shared/store.js",
         "src/config.js",
+        "src/ui/shadow.js",
         "src/ui/icons.js",
         "src/logos.js",
         "src/theme.js",
@@ -128,6 +139,7 @@
         "src/shared/hotkey.js",
         "src/shared/store.js",
         "src/config.js",
+        "src/ui/shadow.js",
         "src/ui/icons.js",
         "src/logos.js",
         "src/theme.js",

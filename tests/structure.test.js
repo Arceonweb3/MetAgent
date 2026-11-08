@@ -193,6 +193,19 @@ function cssRules(file) {
     .filter(([sel]) => sel && !sel.startsWith("@"));
 }
 
+// The windows load their sheets inside the shadow root (src/ui/shadow.js) as <link>s to extension
+// URLs, which only works for files listed in web_accessible_resources.
+test("every shadow-root stylesheet is web-accessible and matches its entry's css list", () => {
+  const context = browserContext("https://dexscreener.com/");
+  for (const file of ["src/shared/protocol.js", "src/ui/shadow.js"]) run(context, file);
+  const { UI_STYLES } = context.MetAgent;
+  const exposed = new Set(manifest.web_accessible_resources.flatMap((w) => w.resources));
+  const lists = [...UI_STYLES.scanner, ...UI_STYLES.quickfill];
+  assert.deepEqual(lists.filter((f) => !exposed.has(f) || !fs.existsSync(path.join(ROOT, f))), []);
+  assert.deepEqual(Array.from(UI_STYLES.scanner), manifest.content_scripts[0].css);
+  assert.deepEqual(Array.from(UI_STYLES.quickfill), manifest.content_scripts[1].css);
+});
+
 test("base.css comes first in both entries", () => {
   for (const entry of manifest.content_scripts) assert.equal(entry.css[0], "styles/base.css");
 });

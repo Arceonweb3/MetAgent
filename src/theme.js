@@ -259,9 +259,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   MetAgent.applyTheme = function(id) {
     currentId = MetAgent.findThemePreset(id).id;
     if (typeof document === "undefined") return; // test sandbox
-    document.querySelectorAll(ROOTS).forEach(MetAgent.paintTheme);
+    MetAgent.$$(ROOTS).forEach(MetAgent.paintTheme);
     const logo = MetAgent.themeLogo();
-    document.querySelectorAll(LOGO_SELECTOR).forEach((img) => {
+    MetAgent.$$(LOGO_SELECTOR).forEach((img) => {
       if (img.getAttribute("src") !== logo) img.setAttribute("src", logo);
     });
   };

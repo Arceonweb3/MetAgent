@@ -16,7 +16,7 @@ const html = MetAgent.html;
 const BUTTON_ICON = (name) => MetAgent.iconHtml(name, { size: 11, style: "margin-right: 5px; flex-shrink: 0;" });
 
 MetAgent.syncNotifyButtonState = function(pendingList) {
-  const notifyBtn = document.querySelector('.metagent-notify-btn');
+  const notifyBtn = MetAgent.$$('.metagent-notify-btn')[0];
   if (!notifyBtn) return;
   const targetMint = notifyBtn.getAttribute('data-mint');
   if (!targetMint) return;
@@ -38,7 +38,7 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
     notifyBtn.disabled = false;
 
     // Synchronize selector pills in card
-    const pillContainer = notifyBtn.closest('.metagent-notify-card') || document.querySelector('.metagent-notify-pills');
+    const pillContainer = notifyBtn.closest('.metagent-notify-card') || MetAgent.$$('.metagent-notify-pills')[0];
     if (pillContainer) {
       pillContainer.querySelectorAll('button.metagent-type-pill').forEach(pill => {
         const type = pill.getAttribute('data-type') || 'all';
@@ -370,16 +370,16 @@ function patchContent(container, html) {
 }
 
 function bindTokenBarEvents(tokenMint, onDrawerToggle) {
-  onClickOnce(document.getElementById("metagent-rug-pill"), (e) => {
+  onClickOnce(MetAgent.$("metagent-rug-pill"), (e) => {
     e.stopPropagation();
     MetAgent.state.isRugDrawerOpen = !MetAgent.state.isRugDrawerOpen;
     onDrawerToggle();
   });
 
-  onClickOnce(document.getElementById("metagent-copy-mint"), () => {
+  onClickOnce(MetAgent.$("metagent-copy-mint"), () => {
     if (!tokenMint) return;
     MetAgent.copyText(tokenMint, {
-      el: document.getElementById("metagent-copy-mint"),
+      el: MetAgent.$("metagent-copy-mint"),
       show: (el) => { el.innerHTML = "<strong>Copied!</strong>"; },
       ms: 1200,
     });
@@ -387,7 +387,7 @@ function bindTokenBarEvents(tokenMint, onDrawerToggle) {
 }
 
 MetAgent.renderNoPools = function(mint, symbol, name, otherChain) {
-  const content = document.getElementById("metagent-content");
+  const content = MetAgent.$("metagent-content");
   if (!content) return;
   const tokenMint = otherChain ? "" : (mint || MetAgent.state.currentTokenMint || MetAgent.state.currentMint || "");
   const tokenSymbol = otherChain ? "" : (symbol || MetAgent.state.currentTokenSymbol || "");
@@ -444,7 +444,7 @@ MetAgent.renderNoPools = function(mint, symbol, name, otherChain) {
 };
 
 MetAgent.renderPoolsView = function() {
-  const content = document.getElementById("metagent-content");
+  const content = MetAgent.$("metagent-content");
   if (!content) return;
 
   const { cachedAllPools: allPools, currentMint, cachedMarketCap, filterState } = MetAgent.state;
@@ -645,19 +645,19 @@ MetAgent.renderPoolsView = function() {
   bindTokenBarEvents(resolvedMint, () => MetAgent.renderPoolsView());
 
   // Option B: Bypass protective rug warning gate for the active token
-  onClickOnce(document.getElementById("metagent-rug-bypass"), () => {
+  onClickOnce(MetAgent.$("metagent-rug-bypass"), () => {
     MetAgent.state.rugGateDismissedMint = resolvedMint;
     MetAgent.renderPoolsView();
   });
 
   // Re-lock pools behind protective rug warning gate
-  onClickOnce(document.getElementById("metagent-rug-relock"), () => {
+  onClickOnce(MetAgent.$("metagent-rug-relock"), () => {
     MetAgent.state.rugGateDismissedMint = null;
     MetAgent.renderPoolsView();
   });
 
   // Reset filters handler
-  onClickOnce(document.getElementById("metagent-clear-filters"), () => {
+  onClickOnce(MetAgent.$("metagent-clear-filters"), () => {
     MetAgent.resetFilterState();
     MetAgent.renderPoolsView();
   });
@@ -665,7 +665,7 @@ MetAgent.renderPoolsView = function() {
 
 // onRetry: what the Retry button does (the scan passes it in; this view never calls back into the scan itself)
 MetAgent.renderError = function(err, { onRetry } = {}) {
-  const content = document.getElementById("metagent-content");
+  const content = MetAgent.$("metagent-content");
   if (!content) return;
   content._metagentHtml = null;
   content.innerHTML = html`
@@ -676,6 +676,6 @@ MetAgent.renderError = function(err, { onRetry } = {}) {
     </div>
   `;
   MetAgent.showLoading(false);
-  if (onRetry) document.getElementById("metagent-retry")?.addEventListener("click", onRetry);
+  if (onRetry) MetAgent.$("metagent-retry")?.addEventListener("click", onRetry);
 };
 })();

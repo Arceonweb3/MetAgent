@@ -1,0 +1,118 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Shadow host (both content-script entries)
+   Every MetAgent window lives inside one shadow root per page, so
+   the host page's CSS can't reach it. The host element is the only
+   thing the page can still style; its inline !important styles
+   win over any page rule.
+   The stylesheets are loaded inside the root as <link>s to the
+   extension's files (web_accessible_resources in manifest.json).
+   The host stays hidden until they have loaded, so a window never
+   shows unstyled for a frame.
+     MetAgent.shadowHost(styles)  the root (created / re-attached
+                                  on demand), plus the sheets given
+     MetAgent.shadowReady()       resolves once every sheet loaded
+     MetAgent.$(id)               one of MetAgent's own elements
+     MetAgent.$$(selector)        all of MetAgent's own matches
+     MetAgent.activeElement()     the focused element, also inside
+                                  the root
+   The host page's own DOM (Quick Fill reading Meteora's forms) is
+   still looked up on document.
+   ────────────────────────────────────────────────────────────── */
+
+var MetAgent = window.MetAgent = window.MetAgent || {};
+
+(function() {
+  const HOST_TAG = "metagent-host";
+  const SHEET_TIMEOUT_MS = 4000;
+
+  // The sheets each entry's windows need, in cascade order (base.css first).
+  // tests/structure.test.js checks they are all in web_accessible_resources.
+  MetAgent.UI_STYLES = {
+    scanner: [
+      "styles/base.css", "styles/widget.css", "styles/cards.css",
+      "styles/modal.css", "styles/settings.css", "styles/notifications.css",
+    ],
+    quickfill: ["styles/base.css", "styles/quickfill.css"],
+  };
+
+  // `all: initial` cuts every inherited value from the page (font, colour, line height…).
+  // The host is a 0×0 fixed box on top of everything; the windows inside are position: fixed.
+  const HOST_STYLE = {
+    all: "initial",
+    display: "block",
+    position: "fixed",
+    top: "0",
+    left: "0",
+    width: "0",
+    height: "0",
+    overflow: "visible",
+    "z-index": "2147483647",
+  };
+
+  let host = null;
+  let root = null;
+  const linked = new Set();
+  let ready = Promise.resolve();
+
+  function setHostStyle(name, value) {
+    host.style.setProperty(name, value, "important");
+  }
+
+  function createHost() {
+    host = document.createElement(HOST_TAG);
+    for (const [name, value] of Object.entries(HOST_STYLE)) setHostStyle(name, value);
+    root = host.attachShadow({ mode: "open" });
+  }
+
+  // One <link> per sheet. Hides the host until every sheet asked for so far has loaded (or failed).
+  function addSheet(file) {
+    if (linked.has(file)) return;
+    linked.add(file);
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = MetAgent.extApi.runtime.getURL(file);
+    const loaded = new Promise((resolve) => {
+      const timer = setTimeout(resolve, SHEET_TIMEOUT_MS);
+      const done = () => { clearTimeout(timer); resolve(); };
+      link.addEventListener("load", done, { once: true });
+      link.addEventListener("error", () => {
+        console.warn("[MetAgent] Could not load stylesheet:", file);
+        done();
+      }, { once: true });
+    });
+    // Sheets stay ahead of the windows, in the order they were asked for
+    const firstWindow = [...root.children].find((el) => el.tagName !== "LINK");
+    root.insertBefore(link, firstWindow || null);
+
+    setHostStyle("visibility", "hidden");
+    const mine = ready = Promise.all([ready, loaded]).then(() => {});
+    mine.then(() => { if (ready === mine) setHostStyle("visibility", "visible"); });
+  }
+
+  // The shadow root, created on first use. A host the page removed (an SPA re-rendering
+  // <body>) is attached again, with everything inside it still in place.
+  MetAgent.shadowHost = function(styles = []) {
+    if (!host) createHost();
+    if (!host.isConnected) (document.body || document.documentElement).appendChild(host);
+    styles.forEach(addSheet);
+    return root;
+  };
+
+  MetAgent.shadowReady = () => ready;
+
+  // Hosts left behind by an older copy of the scripts (e.g. after the extension was reloaded)
+  MetAgent.removeStaleHosts = function() {
+    document.querySelectorAll(HOST_TAG).forEach((el) => { if (el !== host) el.remove(); });
+  };
+
+  // Transition: windows not moved into the root yet are still found on document.
+  MetAgent.$ = (id) => root?.getElementById(id) || document.getElementById(id);
+  MetAgent.$$ = (selector) => [...(root ? root.querySelectorAll(selector) : []), ...document.querySelectorAll(selector)];
+
+  // document.activeElement is the host while focus is inside the root: follow it in
+  MetAgent.activeElement = function() {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
+  };
+})();
