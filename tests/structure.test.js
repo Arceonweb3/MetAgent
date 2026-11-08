@@ -183,6 +183,59 @@ test("every MetAgent.state field the code uses is declared in src/state.js", () 
   assert.deepEqual([...used].filter((f) => !declared.has(f)).sort(), []);
 });
 
+// ── Stylesheets ──
+const STYLES = [...new Set(manifest.content_scripts.flatMap((e) => e.css || []))];
+// [selector, declarations] of every style rule in a stylesheet (keyframe steps aside)
+function cssRules(file) {
+  const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map((m) => [m[1].trim().replace(/^@media[^{]*$/, ""), m[2]])
+    .filter(([sel]) => sel && !sel.startsWith("@"));
+}
+
+test("base.css comes first in both entries", () => {
+  for (const entry of manifest.content_scripts) assert.equal(entry.css[0], "styles/base.css");
+});
+
+// A part shared by several windows is styled in styles/base.css. Another stylesheet may adjust it
+// only under a window's scope (an ancestor in the selector), never with a rule of its own that
+// would reach every window (the old footer bug).
+test("shared classes from base.css have no unscoped rule in another stylesheet", () => {
+  const shared = new Set();
+  for (const [sel] of cssRules("styles/base.css")) {
+    for (const one of sel.split(",")) for (const m of one.matchAll(/\.(metagent-[\w-]+)/g)) shared.add(m[1]);
+  }
+  shared.delete("metagent-root");
+  const leaks = [];
+  for (const file of STYLES.filter((f) => f !== "styles/base.css")) {
+    for (const [sel] of cssRules(file)) {
+      for (const one of sel.split(",").map((s) => s.trim())) {
+        if (/[\s>+~]/.test(one.replace(/\([^)]*\)/g, ""))) continue; // has an ancestor or sibling: scoped
+        for (const m of one.matchAll(/\.(metagent-[\w-]+)/g)) if (shared.has(m[1])) leaks.push(`${file}: ${one}`);
+      }
+    }
+  }
+  assert.deepEqual(leaks, []);
+});
+
+// A token without a fallback must be defined in a stylesheet (base.css), or the property is dropped;
+// one with a fallback must be set by some preset (src/theme.js) or stylesheet, or it is a typo.
+test("every var(--metagent-…) in the stylesheets is defined", () => {
+  const context = browserContext("https://dexscreener.com/");
+  for (const file of ["src/shared/protocol.js", "src/shared/store.js", "src/config.js", "src/logos.js", "src/theme.js"]) run(context, file);
+  const M = context.MetAgent;
+  const fromPresets = new Set(M.themePresets.flatMap((p) => Object.keys(M.themeVars(p.id))));
+  const inCss = new Set();
+  const used = [];
+  for (const file of STYLES) {
+    const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of css.matchAll(/(--metagent-[\w-]+)\s*:/g)) inCss.add(m[1]);
+    for (const m of css.matchAll(/var\((--metagent-[\w-]+)\s*(,)?/g)) used.push({ name: m[1], fallback: !!m[2], file });
+  }
+  const missing = used.filter((u) => (u.fallback ? !inCss.has(u.name) && !fromPresets.has(u.name) : !inCss.has(u.name)));
+  assert.deepEqual([...new Set(missing.map((u) => `${u.name}${u.fallback ? " (with fallback)" : ""}  ${u.file}`))], []);
+});
+
 test("src/bg files only define functions while loading: no browser listeners outside background.js", () => {
   for (const file of manifest.background.scripts.filter((f) => f.startsWith("src/bg/"))) {
     assert.doesNotMatch(read(file), /\.(onMessage|onClicked|onAlarm|onInstalled)\.addListener|alarms\.create/, file);

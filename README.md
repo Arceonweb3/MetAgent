@@ -139,9 +139,10 @@ MetAgent/
 │       ├── storage.js     # Telegram settings & watchlist storage
 │       └── watchlist.js   # Watchlist rows & alert targets
 ├── styles/                # Modular Stylesheets
-│   ├── widget.css         # Floating frame, header & base styles
+│   ├── base.css           # Colour tokens, reset & parts all windows share
+│   ├── widget.css         # Main window frame, header & status
 │   ├── cards.css          # Token bar, card layout & metric grid
-│   ├── modal.css          # Filter & sort modal dialog
+│   ├── modal.css          # Filter window
 │   ├── settings.css       # Settings window layout & hotkey rows
 │   ├── notifications.css  # Notifications & watchlist modal dialog
 │   └── quickfill.css      # Quick Fill window on Meteora pages

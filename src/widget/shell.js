@@ -16,10 +16,11 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     const el = document.createElement("div");
     el.id = "metagent-widget";
+    el.className = "metagent-root";
     el.innerHTML = `
       <div class="metagent-header" id="metagent-header">
         <div class="metagent-brand">
-          <img class="metagent-logo-img" src="${MetAgent.themeLogo()}" width="15" height="15" alt="MetAgent" />
+          <img class="metagent-logo" src="${MetAgent.themeLogo()}" width="15" height="15" alt="MetAgent" />
           <span class="metagent-title">MetAgent</span>
         </div>
         <div class="metagent-header-actions">

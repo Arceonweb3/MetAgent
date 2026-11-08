@@ -111,7 +111,7 @@
         "content.js"
       ],
       "css": [
-        "styles/widget.css",
+        "styles/base.css", "styles/widget.css",
         "styles/cards.css",
         "styles/modal.css",
         "styles/settings.css",
@@ -139,7 +139,7 @@
         "src/quickfill/hotkeys.js",
         "content-quickfill.js"
       ],
-      "css": ["styles/quickfill.css"],
+      "css": ["styles/base.css", "styles/quickfill.css"],
       "run_at": "document_start"
     }
   ]

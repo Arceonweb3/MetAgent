@@ -30,14 +30,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   if (MetAgent.applyTheme) return;
 
   const DEFAULT_ID = "default";
-  // Every top-level MetAgent window (each must call MetAgent.paintTheme when created)
-  const ROOTS = [
-    "#metagent-widget",
-    "#metagent-modal-overlay",
-    "#metagent-notifications-overlay",
-    "#metagent-settings-overlay",
-    "#metagent-qf",
-  ];
+  // Every top-level MetAgent window has this class (and calls MetAgent.paintTheme when created).
+  // styles/base.css defines the UI colour tokens on it.
+  const ROOTS = ".metagent-root";
   const WHITE = "#FFFFFF";
   const DARK = "#0B0718";
 
@@ -259,12 +254,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   MetAgent.themeLogo = function(id = currentId) {
     return MetAgent.PRESET_LOGOS?.[MetAgent.findThemePreset(id).id] || MetAgent.METAGENT_LOGO_BASE64;
   };
-  const LOGO_SELECTOR = ".metagent-logo-img, .metagent-qf-logo";
+  const LOGO_SELECTOR = ".metagent-logo";
 
   MetAgent.applyTheme = function(id) {
     currentId = MetAgent.findThemePreset(id).id;
     if (typeof document === "undefined") return; // test sandbox
-    document.querySelectorAll(ROOTS.join(",")).forEach(MetAgent.paintTheme);
+    document.querySelectorAll(ROOTS).forEach(MetAgent.paintTheme);
     const logo = MetAgent.themeLogo();
     document.querySelectorAll(LOGO_SELECTOR).forEach((img) => {
       if (img.getAttribute("src") !== logo) img.setAttribute("src", logo);

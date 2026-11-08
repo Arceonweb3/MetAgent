@@ -56,11 +56,12 @@
 | **Logos (base64)** | [src/logos.js](src/logos.js) | `METAGENT_LOGO_BASE64`, `PRESET_LOGOS` (data only) | Both entries |
 | **Hotkey helpers** | [src/shared/hotkey.js](src/shared/hotkey.js) | `MetAgent.hotkey.keyChar/label/fromEvent/same/matches/findConflicts` | Both entries |
 | **Unit Tests** | [tests/](tests/) | `load.js` sandbox loader, `*.test.js` (`npm test`) | — |
-| **Filter Modal Stylesheet** | [styles/modal.css](styles/modal.css) | `.metagent-modal-card`, `.metagent-fee-grid` | L38–L940 |
+| **Base stylesheet (tokens, reset, shared window parts)** | [styles/base.css](styles/base.css) | `--metagent-ui-*` on `.metagent-root`, `.metagent-modal-*`, `.metagent-btn-fapply` / `-freset`, `.metagent-switch*`, `.metagent-logo` | First in both entries |
+| **Filter Window Stylesheet** | [styles/modal.css](styles/modal.css) | `.metagent-modal-body`, `.metagent-binstep-grid`, `.metagent-fee-grid` | — |
 | **Settings Window Stylesheet** | [styles/settings.css](styles/settings.css) | `.metagent-settings-card`, `.metagent-sw-*`, `.metagent-hotkey-row`, `.metagent-kbd` | Layout + hotkey rows |
-| **Notifications Modal Stylesheet** | [styles/notifications.css](styles/notifications.css) | `.metagent-notifications-card` | L7–L840 |
-| **Card & Metric Grid Stylesheet** | [styles/cards.css](styles/cards.css) | `.metagent-pool-card`, `.metagent-bento-grid` | L50–L550 |
-| **Widget Sidebar Stylesheet** | [styles/widget.css](styles/widget.css) | `#metagent-widget`, `.metagent-header` | L10–L350 |
+| **Notifications Modal Stylesheet** | [styles/notifications.css](styles/notifications.css) | `.metagent-notifications-card` | — |
+| **Card & Metric Grid Stylesheet** | [styles/cards.css](styles/cards.css) | `.metagent-pool-card`, `.metagent-bento-grid` | — |
+| **Widget Sidebar Stylesheet** | [styles/widget.css](styles/widget.css) | `#metagent-widget`, `.metagent-header` | — |
 | **Extension Permissions & Script Lists** | [manifest.json](manifest.json) | `content_scripts`, `host_permissions` | L12–L95 |
 
 ---
@@ -249,7 +250,14 @@ Accent and background colours are written as `var(--metagent-<token>, <default c
 - `--metagent-on-secondary` / `--metagent-on-tertiary`: text on accent-filled buttons, pills, the switch thumb and checkmarks (white by default; near-black on light accents).
 - Emphasis `--metagent-ring` (1px outline in the element's own colour on tinted badges, warning tiles, rug pills, active chips/tabs), `--metagent-btn-ring` + `--metagent-lift` (dark rim and drop-shadow on solid buttons: Quick Trade, Apply, Done, active filter buttons, Quick Fill primary). Set only by Amethyst, Blaze, Candy and Midnight (`EMPHASIS` in `theme.js`); read as `var(--metagent-ring, none)` in a "Preset emphasis" block at the end of each stylesheet, with `:not(:focus-visible)` so focus rings still win.
 - `.metagent-change-up` (24h change, positive): `--metagent-ok-text` (#34D399), the same green as the 24h fees value. The safety tiles keep `.metagent-green` (`--metagent-ok`).
-- Not themed on purpose: text greys, whites/blacks, status colours (green, red/rose, amber), the sky-blue focus ring.
+- Not themed on purpose: some text greys, whites/blacks.
+- UI tokens (`styles/base.css`, on `.metagent-root`): `--metagent-ui-*` roles built from the variables above, so a colour the windows share is written once: text, muted, icon, bg, bg-gradient, border, shadow, top-line, header, hover, primary, line, surface, surface-border, input-bg, focus, soft, ok, warn, error.
+
+### 0. `styles/base.css` (first in both entries)
+- UI tokens on `.metagent-root` (every root window: widget, centred windows, Quick Fill).
+- Root reset: box sizing, no text selection outside fields, cursors (`#metagent-widget`, `#metagent-qf`, `.metagent-modal-overlay`).
+- Shared parts: `.metagent-logo` (glow; size per window), `.metagent-btn-icon`, centred windows (`.metagent-modal-overlay`, `-card`, `-header`, `-title-wrap`, `-icon-badge`, `-title`, `-subtitle`, `-close-btn`, `-footer`), `.metagent-filter-card` (+ `.is-disabled`, `:focus-within`), `.metagent-btn-fapply` / `.metagent-btn-freset`, `.metagent-switch*`, keyframes `metagent-fade-in`, `metagent-modal-pop`, `metagent-pulse`, and Apply's preset emphasis.
+- Other stylesheets adjust these only under a window scope; `tests/structure.test.js` checks it.
 
 ### 1. `styles/widget.css` (Main Widget Container)
 - `#metagent-widget`: Fixed position flex column (`bottom: 14px; right: 14px; width: 290px; max-height: min(340px, 100vh - 30px)`; fixed `height: min(246px, 100vh - 30px)`; `z-index: 2147483647`).
@@ -267,19 +275,17 @@ Accent and background colours are written as `var(--metagent-<token>, <default c
 - `.metagent-quick-trade`: Trade button (gradient rounded rect, arrow chip, hover/pressed/`:focus-visible` states).
 - `.metagent-notify-card-compact`: One-row notify strip below pool cards.
 
-### 3. `styles/modal.css` (Filter Modal Dialog)
-- `.metagent-modal-overlay`: Fullscreen dark backdrop (`rgba(0,0,0,0.52)`).
-- `.metagent-modal-card`: Centered glassmorphic card (`width: 340px; max-width: 100vw - 24px; max-height: 66vh`).
-- `.metagent-filter-card`: Section group panels for filter categories.
+### 3. `styles/modal.css` (Filter Window)
+- The frame (overlay, 340px card, header, footer, Apply / Reset) is shared: `styles/base.css`.
+- `.metagent-modal-body`: The filter window's scrolling body.
 - `.metagent-binstep-grid`: 5-column checkbox grid for DLMM bin steps.
 - `.metagent-fee-grid`: 6-column checkbox grid for Meteora DLMM base fee tiers.
 - `.metagent-range-slider`: Custom styled range slider with coral/violet progress fill.
 - `.metagent-ratio-match-badge`: Live counter pill (`X of Y qualify` / `0 qualify`).
 - `.metagent-ratio-dist-hint`: Subtle token pool yield range and median readout.
-- `.metagent-btn-fapply`: Coral-to-magenta gradient action button.
 
 ### 4. `styles/settings.css` (Settings Window)
-- Reuses `.metagent-modal-*`, `.metagent-btn-fapply` / `-freset`, `.metagent-filter-card`, `.metagent-switch` from modal.css / notifications.css; palette as `--metagent-sw-*` variables on `#metagent-settings-overlay`.
+- Reuses the shared parts from `styles/base.css` (adjusted under `#metagent-settings-overlay`) and the `--metagent-ui-*` tokens.
 - `.metagent-settings-card`: Large card (`min(960px, 100vw - 32px)` × `min(720px, 100vh - 32px)`).
 - `.metagent-sw-nav` / `.metagent-sw-tab`: Left navigation rail; a horizontal scrolling tab row below 680px.
 - `.metagent-sw-split`, `.metagent-sw-slot`, `.metagent-sw-form-grid`: Strategy slot list + two-column form (one column on narrow screens).
@@ -293,13 +299,13 @@ Accent and background colours are written as `var(--metagent-<token>, <default c
 - `.metagent-notifications-card`: Glassmorphic modal card with animated border gradient (`width: 408px; height: min(388px, 100vh - 32px)`; panes scroll below 440px).
 - `.metagent-notif-tabs`: Segmented pill navigation (`channels`, `watchlist`, `guide`).
 - `.metagent-channel-card`: Bento card for Telegram alert channel with connection status chip.
-- `.metagent-notif-switch`: Custom animated iOS-style toggle switches (`checked` state with smooth slide).
+- The switch itself (`.metagent-switch*`) is shared: `styles/base.css`.
 - `.metagent-input-eye-btn`: Show/hide toggle button for Telegram Bot Token.
 - `.metagent-watchlist-item`: Token row with ticker, icon, copy chip, and removal button.
 
 ### 6. `styles/quickfill.css` (Quick Fill Window on Meteora)
-- `#metagent-qf`: Fixed root holding the color variables. `data-side="right"` on create pages keeps it off the form and submit button.
-- Same look as the main window (violet gradient frame, gradient top line, coral-to-magenta primary button, `.metagent-kbd`-style chips), kept as `--metagent-qf-*` variables because entry `[1]` loads no other stylesheet.
+- `#metagent-qf`: Fixed root (`.metagent-root`). `data-side="right"` on create pages keeps it off the form and submit button.
+- Same look as the main window (violet gradient frame, gradient top line, coral-to-magenta primary button, keyboard chips) through the `--metagent-ui-*` tokens: `styles/base.css` loads on Meteora too.
 - `.metagent-qf-pill` / `.metagent-qf-panel`: Collapsed pill and expanded panel (290px, like the main window).
 - `.metagent-qf-strategy-run`, `.metagent-qf-slot`, `.metagent-qf-key`: Strategy rows with slot number and hotkey chip.
 - `.metagent-qf-status`: Status line (`-ok`, `-error`).

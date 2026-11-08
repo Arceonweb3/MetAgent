@@ -1,7 +1,7 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Widget Frame & Base Styles
-   Host container, header, controls, status indicators,
-   loading spinner, and empty states
+   MetAgent — The main window (widget)
+   Frame, header, status pill, loading skeleton. The reset, the
+   icon button and the colour tokens are in styles/base.css.
    ────────────────────────────────────────────────────────────── */
 
 #metagent-widget {
@@ -11,37 +11,6 @@
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   line-height: 1.35;
   -webkit-font-smoothing: antialiased;
-}
-
-#metagent-widget *,
-#metagent-widget *::before,
-#metagent-widget *::after {
-  box-sizing: border-box;
-  font-family: inherit;
-}
-
-/* Interface text is not selectable and shows the arrow cursor; only fields take a text cursor.
-   !important because host pages sometimes force user-select globally. */
-#metagent-widget,
-.metagent-modal-overlay {
-  -webkit-user-select: none !important;
-  user-select: none !important;
-  cursor: default;
-}
-
-#metagent-widget :is(input, textarea, [contenteditable="true"]),
-.metagent-modal-overlay :is(input, textarea, [contenteditable="true"]) {
-  -webkit-user-select: text !important;
-  user-select: text !important;
-}
-
-/* Zero-specificity fallbacks: any element's own cursor rule still wins */
-:where(#metagent-widget, .metagent-modal-overlay) :where(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, [contenteditable="true"]) {
-  cursor: text;
-}
-
-:where(#metagent-widget, .metagent-modal-overlay) :where(button, [role="button"]):where(:not(:disabled)) {
-  cursor: pointer;
 }
 
 #metagent-widget {
@@ -58,16 +27,12 @@
   max-height: min(340px, calc(100vh - 30px));
   border-radius: 10px;
   overflow: hidden;
-  background: hsl(var(--metagent-bg-h, 252) 50% 7.8%);
-  background-image: radial-gradient(ellipse at 50% -15%, hsl(var(--metagent-bg-h, 258) 53.2% var(--metagent-bg-glow, 18.4%)) 0%, hsl(var(--metagent-bg-h, 252.9) 51.9% 10.6%) 55%, hsl(var(--metagent-bg-h, 254.1) 58.6% 5.7%) 100%);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 32%, transparent);
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.7),
-    0 14px 38px -6px rgba(0, 0, 0, 0.9),
-    0 3px 10px rgba(0, 0, 0, 0.45),
-    0 0 28px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
+  background: var(--metagent-ui-bg);
+  background-image: var(--metagent-ui-bg-gradient);
+  border: 1px solid var(--metagent-ui-border);
+  box-shadow: var(--metagent-ui-shadow);
   font-size: 10.5px;
-  color: hsl(var(--metagent-bg-h, 253.3) 39.1% 95.5%);
+  color: var(--metagent-ui-text);
   transition: box-shadow 0.25s ease, border-color 0.25s ease;
   animation: metagent-slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -85,7 +50,7 @@
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent 5%, var(--metagent-secondary, #8B5CF6) 30%, var(--metagent-accent, #D946EF) 60%, var(--metagent-tertiary, #FF5A1F) 95%, transparent);
+  background: var(--metagent-ui-top-line);
   pointer-events: none;
   z-index: 30;
 }
@@ -115,8 +80,8 @@
   min-height: 34px !important;
   max-height: 34px !important;
   padding: 0 10px !important;
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 8%, transparent);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--metagent-ui-header);
+  border-bottom: 1px solid var(--metagent-ui-line);
   user-select: none;
   box-sizing: border-box;
   overflow: hidden;
@@ -132,14 +97,12 @@
   flex-shrink: 0;
 }
 
-.metagent-logo-img {
+:where(#metagent-widget) .metagent-logo {
   width: 15px;
   height: 15px;
   border-radius: 50%;
   object-fit: contain;
   flex-shrink: 0;
-  /* Glow in the mascot's own colour, equal strength on every preset (--metagent-logo-glow, theme.js) */
-  filter: drop-shadow(0 0 5px var(--metagent-logo-glow, color-mix(in srgb, #FF5A1F 35%, transparent)));
 }
 
 .metagent-title {
@@ -176,7 +139,7 @@
   border-radius: 3.5px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid transparent;
-  color: hsl(var(--metagent-bg-h, 247.2) 12.1% 59.4%);
+  color: var(--metagent-ui-icon);
   box-sizing: border-box;
   white-space: nowrap;
   overflow: hidden;
@@ -206,41 +169,9 @@
 }
 
 .metagent-status-idle {
-  color: hsl(var(--metagent-bg-h, 247.2) 12.1% 59.4%);
+  color: var(--metagent-ui-icon);
   background: rgba(255, 255, 255, 0.04);
   border-color: transparent;
-}
-
-@keyframes metagent-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
-}
-
-.metagent-btn-icon {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 21px !important;
-  height: 21px !important;
-  min-width: 21px !important;
-  min-height: 21px !important;
-  max-width: 21px !important;
-  max-height: 21px !important;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.04);
-  color: hsl(var(--metagent-bg-h, 247.2) 12.1% 59.4%);
-  cursor: pointer;
-  transition: all 0.15s ease;
-  box-sizing: border-box;
-  flex-shrink: 0;
-}
-
-.metagent-btn-icon:hover {
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 15%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent);
-  color: hsl(var(--metagent-bg-h, 253.3) 39.1% 95.5%);
 }
 
 .metagent-filter-dot {
@@ -252,11 +183,6 @@
   border-radius: 50%;
   background: var(--metagent-tertiary, #FF5A1F);
   box-shadow: 0 0 5px var(--metagent-tertiary, #FF5A1F);
-}
-
-.metagent-btn-icon:focus-visible {
-  outline: 2px solid var(--metagent-secondary-light, #38BDF8);
-  outline-offset: 1px;
 }
 
 /* ── Body ────────────────────────────────────────────────────── */

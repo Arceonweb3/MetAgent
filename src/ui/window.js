@@ -61,7 +61,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         document.getElementById(opts.id)?.remove();
         overlay = document.createElement("div");
         overlay.id = opts.id;
-        overlay.className = "metagent-modal-overlay";
+        overlay.className = "metagent-modal-overlay metagent-root";
         // Painted before it is appended (no flash of the default colours); built after, so the
         // window's own setup can look its elements up by id
         MetAgent.paintTheme(overlay);
