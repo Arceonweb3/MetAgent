@@ -92,7 +92,7 @@ MetAgent.renderWatchlist = function(pending) {
     });
   });
 
-  // Attach cycle listeners for pool type chips (the list re-renders via storage.onChanged in content.js)
+  // Attach cycle listeners for pool type chips (the list re-renders via MetAgent.watchlist.watch in src/runtime/listeners.js)
   listEl.querySelectorAll('.metagent-watchlist-type-chip').forEach(chip => {
     chip.addEventListener('click', (e) => {
       e.stopPropagation();

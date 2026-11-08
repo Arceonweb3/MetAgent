@@ -89,7 +89,8 @@ MetAgent/
 │   │   ├── pools.js       # Pool classification, trusted quotes & URLs
 │   │   ├── rugcheck.js    # Stage 1 anti-rug safety engine
 │   │   ├── solana.js      # Address checks, token accounts & exact amount math
-│   │   └── hotkey.js      # Hotkey labels, matching & conflicts
+│   │   ├── hotkey.js      # Hotkey labels, matching & conflicts
+│   │   └── store.js       # Stored settings: queued updates, live changes
 │   ├── bg/                # Background only
 │   │   ├── http.js        # Requests, timeouts, rate-limit pause, Solana RPC
 │   │   ├── cache.js       # Caches & the session mirror
@@ -100,7 +101,7 @@ MetAgent/
 │   │   └── quickfill.js   # Wallet balance & pool tokens for Quick Fill
 │   ├── quickfill/         # Quick Fill on Meteora pages
 │   │   ├── validate.js    # Rules, input validation, form fields, settings & backups
-│   │   ├── store.js       # Queued reads/writes of the Quick Fill settings
+│   │   ├── store.js       # The Quick Fill settings store
 │   │   ├── selectors.js   # Meteora page lookups & the guarded click
 │   │   ├── fill.js        # Step-by-step form fill runner
 │   │   ├── widget.js      # Strategy window (runs strategies, no settings)

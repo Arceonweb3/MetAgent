@@ -384,9 +384,8 @@ MetAgent.loadNotificationsData = function() {
     if (enabledInput) enabledInput.checked = res.enabled;
 
     MetAgent.updateTgStatusChip(res.token, res.chatId, res.enabled);
-
-    MetAgent.renderWatchlist(res.watchlist);
   });
+  MetAgent.watchlist.load().then(MetAgent.renderWatchlist);
 };
 
 const notificationsWindow = MetAgent.overlayWindow({

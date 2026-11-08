@@ -23,6 +23,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // Remove widgets left behind by an older copy of the script (e.g. after the extension was reloaded)
   document.querySelectorAll("#metagent-widget, [id^='metagent-'][class~='metagent-modal-overlay']").forEach((el) => el.remove());
 
+  // The saved colour preset (asked now, so it usually arrives before the widget is painted)
+  MetAgent.startTheme();
+
   const URL_POLL_MS = 150;
 
   function init(startCollapsed) {

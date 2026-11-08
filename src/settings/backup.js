@@ -21,7 +21,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   const TG_TOKEN = /^\d{1,20}:[A-Za-z0-9_-]{20,80}$/;
   const TG_CHAT = /^(-?\d{1,20}|@[A-Za-z0-9_]{4,64})$/;
-  const KEY_CODE = /^[A-Za-z0-9]{1,32}$/;
 
   // The colour preset is optional in the file: a missing or unknown id leaves the current one
   backup.checkTheme = function(input) {
@@ -54,11 +53,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (!input || typeof input !== "object" || Array.isArray(input)) return invalid;
     const out = {};
     for (const [id, def] of Object.entries(MetAgent.defaultHotkeys)) {
-      const raw = input[id];
-      if (!raw || typeof raw !== "object" || typeof raw.code !== "string" || !KEY_CODE.test(raw.code)) return invalid;
-      const hk = { ...def, code: raw.code, alt: raw.alt === true, ctrl: raw.ctrl === true, shift: raw.shift === true };
-      hk.keyChar = MetAgent.hotkey.keyChar(raw.code, raw.keyChar);
-      hk.label = MetAgent.hotkey.label(hk);
+      const hk = MetAgent.hotkey.fromStored(input[id], def);
+      if (!hk) return invalid;
       out[id] = hk;
     }
     if (Object.keys(MetAgent.hotkey.findConflicts(out)).length) return { error: "Two main window hotkeys in this backup use the same keys." };

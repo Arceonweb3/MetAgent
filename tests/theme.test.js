@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadMetAgent, fakeStorage } = require("./load");
 
-const M = loadMetAgent(["src/config.js", "src/logos.js", "src/theme.js"]);
+const M = loadMetAgent(["src/shared/store.js", "src/config.js", "src/logos.js", "src/theme.js"]);
 const HEX = /^#[0-9A-F]{6}$/;
 
 // Minimal element with the CSSOM calls paintTheme uses
@@ -259,7 +259,7 @@ test("glow is the secondary, or a primary tint when the secondary is near-white"
 });
 
 test("paintTheme sets a preset's variables and clears them again for default", () => {
-  const T = loadMetAgent(["src/config.js", "src/logos.js", "src/theme.js"]);
+  const T = loadMetAgent(["src/shared/store.js", "src/config.js", "src/logos.js", "src/theme.js"]);
   const el = fakeEl();
   T.paintTheme(el);
   assert.equal(el.props.size, 0);
@@ -272,9 +272,18 @@ test("paintTheme sets a preset's variables and clears them again for default", (
   assert.equal(el.props.size, 0);
 });
 
-test("saved preset is read from storage on load", async () => {
-  const { storage } = fakeStorage({ metagent_theme: "jungle" });
-  const T = loadMetAgent(["src/config.js", "src/logos.js", "src/theme.js"], { extApi: { storage } });
+test("startTheme applies the saved preset and follows later changes; saveTheme stores a known id", async () => {
+  const fake = fakeStorage({ metagent_theme: "jungle" });
+  const T = loadMetAgent(["src/shared/store.js", "src/config.js", "src/logos.js", "src/theme.js"], { extApi: { storage: fake.storage } });
+  T.startTheme();
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(T.getThemeId(), "jungle");
+
+  await T.saveTheme("crimson");
+  assert.equal(T.getThemeId(), "crimson");
+  assert.equal(fake.data.metagent_theme, "crimson");
+
+  // Another tab saved something this version doesn't know: Default
+  await new Promise((r) => fake.storage.local.set({ metagent_theme: "<b>neon</b>" }, r));
+  assert.equal(T.getThemeId(), "default");
 });

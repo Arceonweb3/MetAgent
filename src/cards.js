@@ -64,7 +64,7 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
   if (Array.isArray(pendingList)) {
     update(pendingList);
   } else {
-    MetAgent.getWatchlist(update);
+    MetAgent.watchlist.load().then(update);
   }
 };
 
@@ -151,7 +151,7 @@ MetAgent.bindNotifyCard = function(container, tokenMint, tokenSymbol, tokenName)
       MetAgent.state.notifyDraft = { mint: tokenMint, type: selectedType };
 
       // If this token is already scheduled, its alert switches to the new type
-      MetAgent.watchlist.setTarget(tokenMint, selectedType, (pending) => MetAgent.syncNotifyButtonState(pending));
+      MetAgent.watchlist.setTarget(tokenMint, selectedType).then((list) => list && MetAgent.syncNotifyButtonState(list));
     });
   });
 
@@ -166,9 +166,10 @@ MetAgent.bindNotifyCard = function(container, tokenMint, tokenSymbol, tokenName)
     // Click once to schedule, again to cancel
     MetAgent.watchlist.toggle({
       mint: targetMint, symbol: targetSymbol, name: targetName, poolType: targetType, tabId: MetAgent.state.tabId,
-    }, (pending, added) => {
-      MetAgent.syncNotifyButtonState(pending);
-      if (added) api.runtime.sendMessage({ type: MetAgent.MSG.CHECK_NOW });
+    }).then((result) => {
+      if (!result) return;
+      MetAgent.syncNotifyButtonState(result.list);
+      if (result.added) api.runtime.sendMessage({ type: MetAgent.MSG.CHECK_NOW });
     });
   });
 };

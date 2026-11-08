@@ -8,6 +8,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 (function() {
   if (window.__METAGENT_QUICKFILL_INJECTED__) return;
   window.__METAGENT_QUICKFILL_INJECTED__ = true;
+  MetAgent.startTheme();
 
   const { qf } = MetAgent;
   const ROUTE_POLL_MS = 250;

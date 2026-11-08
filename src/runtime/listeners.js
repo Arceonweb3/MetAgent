@@ -40,24 +40,26 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
   }
 
+  // Collapse / expand made in another tab (a plain key: it changes often)
   function onStorageChanged(changes, area) {
-    if (area !== "local") return;
-    const K = MetAgent.KEYS;
+    const key = MetAgent.KEYS.widgetCollapsed;
+    if (area !== "local" || !changes[key]) return;
+    const collapsed = !!changes[key].newValue;
     const s = MetAgent.state;
-    // Collapse / expand made in another tab
-    if (changes[K.widgetCollapsed]) {
-      const collapsed = !!changes[K.widgetCollapsed].newValue;
-      if (collapsed !== s.isCollapsed && s.widgetEl) MetAgent.setCollapsed(collapsed, { persist: false });
-    }
-    // Hotkeys saved in Settings (this or another tab) apply right away
-    if (changes[K.hotkeys]) MetAgent.loadSavedHotkeys().then(MetAgent.updateHeaderTooltips);
-    // The one place that refreshes the watchlist UI after any write (this tab, other tabs, the background).
-    // Only the list is redrawn: reloading the Telegram inputs here would overwrite what the user is typing.
-    if (changes[K.watchlist]) {
-      const updated = changes[K.watchlist].newValue || [];
-      MetAgent.syncNotifyButtonState(updated);
-      if (s.isNotificationsOpen) MetAgent.renderWatchlist(updated);
-    }
+    if (collapsed !== s.isCollapsed && s.widgetEl) MetAgent.setCollapsed(collapsed, { persist: false });
+  }
+
+  // Hotkeys saved in Settings (this or another tab) apply right away
+  function onHotkeysChanged(hotkeys) {
+    MetAgent.state.hotkeys = hotkeys;
+    MetAgent.updateHeaderTooltips();
+  }
+
+  // The one place that refreshes the watchlist UI after any write (this tab, other tabs, the background).
+  // Only the list is redrawn: reloading the Telegram inputs here would overwrite what the user is typing.
+  function onWatchlistChanged(list) {
+    MetAgent.syncNotifyButtonState(list);
+    if (MetAgent.state.isNotificationsOpen) MetAgent.renderWatchlist(list);
   }
 
   MetAgent.listenToExtension = function() {
@@ -71,6 +73,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     api.runtime.onMessage.addListener(onMessage);
     api.storage.onChanged.addListener(onStorageChanged);
+    MetAgent.hotkeyStore.watch(onHotkeysChanged);
+    MetAgent.watchlist.watch(onWatchlistChanged);
 
     // Keep the background awake while the user is active here
     let lastPing = 0;

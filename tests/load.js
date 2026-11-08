@@ -40,26 +40,34 @@ function loadBackground({ fetch = null, extApi = null, now = null, router = fals
   return sandbox.MetAgent;
 }
 
-// Fake chrome.storage.local with async callbacks, like the real API
+// Fake chrome.storage.local with async callbacks and storage.onChanged, like the real API
 function fakeStorage(initial = {}) {
   const data = { ...initial };
+  const listeners = [];
   const later = (fn) => setTimeout(fn, Math.random() * 5);
   return {
     data,
     storage: {
       local: {
         get(keys, cb) {
-          later(() => cb(Object.fromEntries(keys.filter((k) => k in data).map((k) => [k, structuredClone(data[k])]))));
+          later(() => cb(Object.fromEntries([].concat(keys).filter((k) => k in data).map((k) => [k, structuredClone(data[k])]))));
         },
         set(obj, cb) {
-          later(() => { Object.assign(data, structuredClone(obj)); if (cb) cb(); });
+          later(() => {
+            const changes = {};
+            for (const [k, v] of Object.entries(obj)) changes[k] = { oldValue: data[k], newValue: structuredClone(v) };
+            Object.assign(data, structuredClone(obj));
+            listeners.forEach((fn) => fn(changes, "local"));
+            if (cb) cb();
+          });
         },
       },
+      onChanged: { addListener: (fn) => listeners.push(fn) },
     },
   };
 }
 
-const CORE = ["src/shared/pools.js", "src/shared/rugcheck.js", "src/shared/solana.js", "src/shared/hotkey.js", "src/config.js", "src/state.js", "src/formatters.js", "src/api.js"];
+const CORE = ["src/shared/pools.js", "src/shared/rugcheck.js", "src/shared/solana.js", "src/shared/hotkey.js", "src/shared/store.js", "src/config.js", "src/state.js", "src/formatters.js", "src/api.js"];
 
 // A Quick Fill-only backup file (the older format the importer still reads)
 function quickFillBackup(qf, settings) {

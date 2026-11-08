@@ -1,51 +1,43 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Main window hotkeys: load and save
-   The defaults (names, descriptions) are MetAgent.defaultHotkeys
-   in src/state.js; the user's keys live in storage.local under
-   metagent_hotkeys. The key dispatcher is src/widget/hotkeys.js.
-   A save reaches every tab (this one too) through storage.onChanged,
-   which reloads the hotkeys and the header tooltips
-   (src/runtime/listeners.js).
+   `metagent_hotkeys` in storage.local, through MetAgent.createStore.
+   The actions, their names and descriptions are
+   MetAgent.defaultHotkeys (src/state.js): from storage only the
+   keys are taken, and an invalid one falls back to its default.
+   A save reaches every tab (this one too) through
+   MetAgent.hotkeyStore.watch (src/runtime/listeners.js), which
+   updates the state and the header tooltips. The key dispatcher is
+   src/widget/hotkeys.js.
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
-// Reads the saved hotkeys into MetAgent.state.hotkeys. Resolves once done (also when nothing is saved).
-MetAgent.loadSavedHotkeys = function() {
-  return new Promise((resolve) => {
-    try {
-      const key = MetAgent.KEYS.hotkeys;
-      MetAgent.extApi.storage.local.get(key, (res) => {
-        const saved = res?.[key];
-        if (saved && typeof saved === "object") {
-          const merged = { ...MetAgent.defaultHotkeys };
-          for (const id of Object.keys(MetAgent.defaultHotkeys)) {
-            if (saved[id]) merged[id] = saved[id];
-          }
-          MetAgent.state.hotkeys = merged;
-        }
-        resolve();
-      });
-    } catch {
-      resolve();
-    }
-  });
+// Every action with a usable hotkey: the stored keys when valid, else the default.
+// Lenient (one bad entry doesn't lose the others). A backup import is strict: MetAgent.backup.checkMainHotkeys.
+MetAgent.sanitizeHotkeys = function(input) {
+  const stored = input && typeof input === "object" ? input : {};
+  const out = {};
+  for (const [id, def] of Object.entries(MetAgent.defaultHotkeys)) {
+    out[id] = MetAgent.hotkey.fromStored(stored[id], def) || { ...def };
+  }
+  return out;
+};
+
+MetAgent.hotkeyStore = MetAgent.createStore(MetAgent.KEYS.hotkeys, { sanitize: MetAgent.sanitizeHotkeys });
+
+// Reads the saved hotkeys into MetAgent.state.hotkeys
+MetAgent.loadSavedHotkeys = async function() {
+  MetAgent.state.hotkeys = await MetAgent.hotkeyStore.load();
 };
 
 // Resolves to true once the hotkeys are stored, false when the write failed
-MetAgent.saveHotkeys = function(newHotkeys) {
-  MetAgent.state.hotkeys = { ...newHotkeys };
-  const api = MetAgent.extApi;
-  return new Promise((resolve) => {
-    try {
-      api.storage.local.set({ [MetAgent.KEYS.hotkeys]: newHotkeys }, () => {
-        const err = api.runtime.lastError;
-        if (err) console.warn("[MetAgent] Could not save hotkeys:", err.message);
-        resolve(!err);
-      });
-    } catch (e) {
-      console.warn("[MetAgent] Could not save hotkeys:", e);
-      resolve(false);
+MetAgent.saveHotkeys = function(hotkeys) {
+  MetAgent.state.hotkeys = MetAgent.sanitizeHotkeys(hotkeys);
+  return MetAgent.hotkeyStore.set(hotkeys).then(
+    () => true,
+    (e) => {
+      console.warn("[MetAgent] Could not save hotkeys:", e.message);
+      return false;
     }
-  });
+  );
 };

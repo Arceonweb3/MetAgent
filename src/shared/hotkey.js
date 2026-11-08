@@ -24,6 +24,18 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     return typeof keyChar === "string" && KEY_CHAR.test(keyChar) ? keyChar.toUpperCase() : "";
   };
 
+  // A hotkey read from storage or a backup file, on top of `base` (e.g. an action's default with its
+  // name and description), or null when `raw` has no valid key code. Only the key fields come from
+  // `raw`; keyChar and label are rebuilt, so stored text never ends up on the page.
+  const KEY_CODE = /^[A-Za-z0-9]{1,32}$/;
+  hotkey.fromStored = function(raw, base = {}) {
+    if (!raw || typeof raw !== "object" || typeof raw.code !== "string" || !KEY_CODE.test(raw.code)) return null;
+    const hk = { ...base, code: raw.code, alt: raw.alt === true, ctrl: raw.ctrl === true, shift: raw.shift === true };
+    hk.keyChar = hotkey.keyChar(raw.code, raw.keyChar);
+    hk.label = hotkey.label(hk);
+    return hk;
+  };
+
   // "Ctrl + Alt + Shift + M"
   hotkey.label = function(hk) {
     const parts = [];

@@ -182,7 +182,7 @@ test("export then import restores the same settings", () => {
   settings.autoTickRisk = true;
   settings.dlmm[0].name = "Mine";
   settings.dlmm[0].solAmount = "1.25";
-  settings.hotkeys[0] = { code: "KeyQ", keyChar: "", alt: true, ctrl: false, shift: true, label: "Alt + Shift + Q" };
+  settings.hotkeys[0] = { code: "KeyQ", keyChar: "Q", alt: true, ctrl: false, shift: true, label: "Alt + Shift + Q" };
   const { settings: restored, error } = qf.parseImport(quickFillBackup(qf, settings));
   assert.equal(error, undefined);
   assert.deepEqual(clone(restored), clone(settings));
@@ -330,7 +330,7 @@ const { fakeStorage } = require("./load");
 
 function loadStore(initial) {
   const fake = fakeStorage(initial);
-  const S = loadMetAgent(["src/shared/solana.js", "src/shared/hotkey.js", "src/config.js", "src/quickfill/validate.js", "src/quickfill/store.js"], { extApi: { storage: fake.storage } });
+  const S = loadMetAgent(["src/shared/solana.js", "src/shared/hotkey.js", "src/shared/store.js", "src/config.js", "src/quickfill/validate.js", "src/quickfill/store.js"], { extApi: { storage: fake.storage } });
   return { qf: S.qf, data: fake.data };
 }
 

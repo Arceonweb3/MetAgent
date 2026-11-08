@@ -243,7 +243,7 @@ MetAgent.qf = MetAgent.qf || {};
   };
 
   // ── Hotkeys ──
-  const defaultHotkey = (n) => ({ code: `Digit${n}`, keyChar: "", alt: true, ctrl: false, shift: false, label: `Alt + ${n}` });
+  const defaultHotkey = (n) => ({ code: `Digit${n}`, keyChar: String(n), alt: true, ctrl: false, shift: false, label: `Alt + ${n}` });
 
   // Keys Meteora itself uses (/ search, Cmd+E swap, Alt+T notifications)
   qf.checkHotkey = function(hk, others) {
@@ -331,12 +331,8 @@ MetAgent.qf = MetAgent.qf || {};
     if (Array.isArray(input.hotkeys)) {
       const accepted = [];
       out.hotkeys = defaults.hotkeys.map((fallback, i) => {
-        const raw = input.hotkeys[i] || {};
-        const hk = {
-          code: String(raw.code || ""), keyChar: "", alt: !!raw.alt, ctrl: !!raw.ctrl, shift: !!raw.shift,
-          label: MetAgent.hotkey.label({ code: String(raw.code || ""), alt: !!raw.alt, ctrl: !!raw.ctrl, shift: !!raw.shift }),
-        };
-        const chosen = qf.checkHotkey(hk, accepted) ? fallback : hk;
+        const hk = MetAgent.hotkey.fromStored(input.hotkeys[i]);
+        const chosen = !hk || qf.checkHotkey(hk, accepted) ? fallback : hk;
         accepted.push(chosen);
         return chosen;
       });
@@ -381,8 +377,8 @@ MetAgent.qf = MetAgent.qf || {};
     if (!Array.isArray(data.hotkeys) || data.hotkeys.length !== 5) return { error: "This backup has invalid hotkeys." };
     const seen = [];
     for (const raw of data.hotkeys) {
-      const hk = { code: raw?.code, alt: !!raw?.alt, ctrl: !!raw?.ctrl, shift: !!raw?.shift };
-      if (qf.checkHotkey(hk, seen)) return { error: "This backup has invalid hotkeys." };
+      const hk = MetAgent.hotkey.fromStored(raw);
+      if (!hk || qf.checkHotkey(hk, seen)) return { error: "This backup has invalid hotkeys." };
       seen.push(hk);
     }
     return { settings: qf.sanitizeSettings(data) };

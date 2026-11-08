@@ -20,6 +20,8 @@
    so with the default preset nothing is set and every window looks
    exactly as before.
    Loaded by both content-script entries (scanner + Meteora Quick Fill).
+   The chosen preset is `metagent_theme` (MetAgent.createStore); each
+   entry's last file calls MetAgent.startTheme().
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
@@ -27,7 +29,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 (function() {
   if (MetAgent.applyTheme) return;
 
-  const STORAGE_KEY = MetAgent.KEYS.theme;
   const DEFAULT_ID = "default";
   // Every top-level MetAgent window (each must call MetAgent.paintTheme when created)
   const ROOTS = [
@@ -270,27 +271,23 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     });
   };
 
-  // Saves the choice; every tab (and Meteora) re-applies it through storage.onChanged
+  // The stored preset id; anything unknown reads as Default
+  const themeStore = MetAgent.createStore(MetAgent.KEYS.theme, { sanitize: (id) => MetAgent.findThemePreset(id).id });
+
+  // Applies the choice here at once and saves it; every other tab (and Meteora) follows through watch
   MetAgent.saveTheme = function(id) {
     const preset = MetAgent.findThemePreset(id);
     MetAgent.applyTheme(preset.id);
-    try {
-      return MetAgent.extApi.storage.local.set({ [STORAGE_KEY]: preset.id });
-    } catch (e) {
-      return undefined;
-    }
+    return themeStore.set(preset.id).catch((e) => console.warn("[MetAgent] Could not save the colour preset:", e.message));
   };
 
-  const storage = MetAgent.extApi?.storage;
-  try {
-    storage?.local?.get([STORAGE_KEY], (res) => {
-      const id = res?.[STORAGE_KEY];
-      if (id) MetAgent.applyTheme(id);
-    });
-    storage?.onChanged?.addListener((changes, area) => {
-      if (area === "local" && changes[STORAGE_KEY]) MetAgent.applyTheme(changes[STORAGE_KEY].newValue);
-    });
-  } catch (e) {
-    // Extension context gone (reloaded extension): keep the default colours
-  }
+  // Applies the saved preset, and every later change from any tab. Called once by each entry's last file.
+  MetAgent.startTheme = function() {
+    themeStore.load().then(MetAgent.applyTheme);
+    try {
+      themeStore.watch(MetAgent.applyTheme);
+    } catch {
+      // Extension context gone (reloaded extension): keep the current colours
+    }
+  };
 })();

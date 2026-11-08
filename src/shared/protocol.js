@@ -39,7 +39,7 @@ MetAgent.MSG = Object.freeze({
 
 // Extension storage keys (storage.local unless noted)
 MetAgent.KEYS = Object.freeze({
-  watchlist: "metagent_pending_notifs",      // local only; write through MetAgent.updateWatchlist
+  watchlist: "metagent_pending_notifs",      // local only; the page writes through MetAgent.watchlist
   tgToken: "metagent_tg_token",              // Telegram: sync + local, local wins
   tgChatId: "metagent_tg_chat_id",
   tgEnabled: "metagent_tg_enabled",

@@ -1,7 +1,8 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Telegram Settings & Storage Manager
-   Handles sync/local persistence for Telegram bot credentials,
-   connection status, and token watchlist tracking.
+   MetAgent — Telegram settings and the watchlist in storage
+   Telegram settings are written to storage.sync and storage.local
+   (the background reads both, local wins: MetAgent.mergeTelegramSettings).
+   The watchlist is storage.local only, through MetAgent.createStore.
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
@@ -45,17 +46,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     });
   };
 
-  // callback({ token, chatId, enabled, watchlist })
+  // callback({ token, chatId, enabled }): sync first, local on top (local wins)
   MetAgent.getNotificationSettings = function(callback) {
     const api = MetAgent.extApi;
     const tgKeys = [...MetAgent.TELEGRAM_KEYS];
-    // Telegram settings: sync first, local on top (local wins). The watchlist is local-only,
-    // so an old copy in sync storage is never read.
-    const readLocal = (syncData) => api.storage.local.get([...tgKeys, K.watchlist], (localData) => {
+    const readLocal = (syncData) => api.storage.local.get(tgKeys, (localData) => {
       const tg = MetAgent.mergeTelegramSettings(syncData, localData);
       lastSaved = JSON.stringify(toStorage(tg));
-      const watchlist = localData?.[K.watchlist];
-      callback({ ...tg, watchlist: Array.isArray(watchlist) ? watchlist : [] });
+      callback(tg);
     });
     try {
       api.storage.sync.get(tgKeys, readLocal);
@@ -66,16 +64,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 })();
 
 // ── Watchlist (pending pool alerts) ──
-// Reads the watchlist (local storage). callback(list)
-MetAgent.getWatchlist = function(callback) {
-  const key = MetAgent.KEYS.watchlist;
-  MetAgent.extApi.storage.local.get([key], (res) => {
-    callback(Array.isArray(res?.[key]) ? res[key] : []);
-  });
-};
-
-// All read-modify-write of the watchlist goes through updateWatchlist(), which
-// queues updates so quick successive clicks in this tab can't overwrite each other.
+// `metagent_pending_notifs` in storage.local, through MetAgent.createStore. Every change the page makes
+// goes through MetAgent.watchlist below (queued read-modify-write, so quick clicks can't overwrite each
+// other). The background writes it too when an alert went out (src/bg/alerts.js re-reads before writing).
+// Open views refresh from MetAgent.watchlist.watch (src/runtime/listeners.js).
 
 MetAgent.isSameMint = function(a, b) {
   return !!a && !!b && (a === b || a.toLowerCase() === b.toLowerCase());
@@ -85,94 +77,72 @@ MetAgent.findWatchlistItem = function(list, mint) {
   return (list || []).find((p) => MetAgent.isSameMint(p.mint, mint));
 };
 
-MetAgent._watchlistQueue = MetAgent._watchlistQueue || Promise.resolve();
+(function() {
+  // Entries are objects with a mint; anything else in storage is dropped
+  const sanitize = (value) => (Array.isArray(value) ? value.filter((item) => item && typeof item === "object" && typeof item.mint === "string") : []);
+  const store = MetAgent.createStore(MetAgent.KEYS.watchlist, { sanitize });
 
-// mutate(list) may edit the list in place, return a new array, or return false to skip saving.
-// callback(list, saved) receives the resulting list.
-MetAgent.updateWatchlist = function(mutate, callback) {
-  const api = MetAgent.extApi;
-  const key = MetAgent.KEYS.watchlist;
+  // Resolves the list after the change, or null when storage failed (the failure is logged)
+  const change = (mutate) => store.update(mutate).catch((e) => {
+    console.warn("[MetAgent] Watchlist update failed:", e.message);
+    return null;
+  });
 
-  MetAgent._watchlistQueue = MetAgent._watchlistQueue.then(() => new Promise((resolve) => {
-    try {
-      api.storage.local.get([key], (res) => {
-        try {
-          const list = (res && res[key]) || [];
-          const result = mutate(list);
-          if (result === false) {
-            resolve();
-            if (callback) callback(list, false);
-            return;
-          }
-          const updated = Array.isArray(result) ? result : list;
-          api.storage.local.set({ [key]: updated }, () => {
-            resolve();
-            if (callback) callback(updated, true);
-          });
-        } catch (e) {
-          console.warn("[MetAgent] Watchlist update failed:", e);
-          resolve();
+  MetAgent.watchlist = {
+    // The current list (never rejects)
+    load: () => store.load(),
+
+    // fn(list) after every change, from any tab or the background
+    watch: (fn) => store.watch(fn),
+
+    // Watches the token, or stops watching it when it is already on the list.
+    // Resolves { list, added }, or null when storage failed.
+    toggle({ mint, symbol, name, poolType, tabId }) {
+      if (!mint) return Promise.resolve(null);
+      let added = false;
+      return change((list) => {
+        const idx = list.findIndex((item) => MetAgent.isSameMint(item.mint, mint));
+        if (idx !== -1) {
+          list.splice(idx, 1);
+          return;
         }
+        added = true;
+        list.push({
+          mint,
+          symbol: symbol || "",
+          name: name || "",
+          poolType: MetAgent.normalizeAlertTarget(poolType),
+          addedAt: Date.now(),
+          tabId: tabId ?? null,
+        });
+      }).then((list) => list && { list, added });
+    },
+
+    // Changes which pool type the alert waits for ("all" | "dlmm" | "damm"). Resolves the list.
+    setTarget(mint, poolType) {
+      return change((list) => {
+        const item = MetAgent.findWatchlistItem(list, mint);
+        if (!item) return false;
+        item.poolType = MetAgent.normalizeAlertTarget(poolType);
       });
-    } catch (e) {
-      // e.g. "Extension context invalidated" after the extension was reloaded
-      console.warn("[MetAgent] Watchlist storage unavailable:", e);
-      resolve();
-    }
-  }));
-};
+    },
 
-// ── Watchlist operations ──
-// The only ways the UI changes the watchlist. All go through the updateWatchlist queue;
-// open views refresh from storage.onChanged (content.js).
-MetAgent.watchlist = {
-  // Watches the token, or stops watching it when it is already on the list.
-  // callback(list, added)
-  toggle({ mint, symbol, name, poolType, tabId }, callback) {
-    if (!mint) return;
-    let added = false;
-    MetAgent.updateWatchlist((list) => {
-      const idx = list.findIndex((item) => MetAgent.isSameMint(item?.mint, mint));
-      if (idx !== -1) {
-        list.splice(idx, 1);
-        return;
-      }
-      added = true;
-      list.push({
-        mint,
-        symbol: symbol || "",
-        name: name || "",
-        poolType: MetAgent.normalizeAlertTarget(poolType),
-        addedAt: Date.now(),
-        tabId: tabId ?? null,
+    // Fills a missing symbol / name (never overwrites one that is already there)
+    fillMeta(mint, { symbol, name }) {
+      return change((list) => {
+        const item = MetAgent.findWatchlistItem(list, mint);
+        if (!item || !((!item.symbol && symbol) || (!item.name && name))) return false;
+        item.symbol = item.symbol || symbol;
+        item.name = item.name || name;
       });
-    }, (list) => callback?.(list, added));
-  },
+    },
 
-  // Changes which pool type the alert waits for ("all" | "dlmm" | "damm"). callback(list)
-  setTarget(mint, poolType, callback) {
-    MetAgent.updateWatchlist((list) => {
-      const item = MetAgent.findWatchlistItem(list, mint);
-      if (!item) return false;
-      item.poolType = MetAgent.normalizeAlertTarget(poolType);
-    }, callback);
-  },
+    remove(mint) {
+      return change((list) => list.filter((item) => !MetAgent.isSameMint(item.mint, mint)));
+    },
 
-  // Fills a missing symbol / name (never overwrites one that is already there)
-  fillMeta(mint, { symbol, name }) {
-    MetAgent.updateWatchlist((list) => {
-      const item = MetAgent.findWatchlistItem(list, mint);
-      if (!item || !((!item.symbol && symbol) || (!item.name && name))) return false;
-      item.symbol = item.symbol || symbol;
-      item.name = item.name || name;
-    });
-  },
-
-  remove(mint) {
-    MetAgent.updateWatchlist((list) => list.filter((item) => !MetAgent.isSameMint(item?.mint, mint)));
-  },
-
-  clear() {
-    MetAgent.updateWatchlist(() => []);
-  },
-};
+    clear() {
+      return change(() => []);
+    },
+  };
+})();
