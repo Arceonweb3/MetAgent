@@ -1,8 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { loadMetAgent, CORE } = require("./load");
+const { loadMetAgent, loadBackground, CORE } = require("./load");
 
-const M = loadMetAgent(["src/shared/pools.js"]);
+// hedgedFirst races the Solana RPCs (src/bg/http.js)
+const M = loadBackground().bg;
 
 // Starter that resolves `value` after `ms`, and records whether it was started and aborted
 function starter(value, ms, log, name) {

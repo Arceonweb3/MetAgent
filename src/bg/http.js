@@ -1,0 +1,170 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Background: network requests
+   Every request the background makes goes through request():
+   one timeout style (it covers reading the answer too), and a host
+   that answers HTTP 429 (rate limited) is paused for its
+   Retry-After, or 30s. Content scripts never fetch: they ask the
+   background (see the router in background.js).
+   Like every src/bg/ file, it attaches functions to MetAgent.bg
+   and registers no browser listeners (only background.js does).
+   ────────────────────────────────────────────────────────────── */
+
+var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
+  (typeof window !== "undefined" ? window : self).MetAgent || {};
+
+(function() {
+  const M = MetAgent;
+  const bg = M.bg = M.bg || {};
+
+  // Request timeouts in ms
+  bg.TIMEOUTS = Object.freeze({
+    dexscreener: 6000,     // token and pair lookups
+    pairRecheck: 5000,     // the pair lookup for a "mint" that turned out to have no pools
+    meteoraSearch: 3000,   // Meteora pools?query=<mint>
+    poolDetail: 1500,      // one pool's details during a scan: a slow pool keeps its estimate
+    alertPoolDetail: 2800, // a pool's bin step / base fee for a Telegram alert
+    quickFillPool: 4000,   // a pool's tokens for Quick Fill
+    rpc: 3200,             // one Solana RPC endpoint
+    telegram: 10000,
+  });
+
+  // Public Solana RPCs: PublicNode allows extension origins directly; mainnet-beta is the fallback
+  const SOLANA_RPC_URLS = [
+    "https://solana-rpc.publicnode.com",
+    "https://api.mainnet-beta.solana.com",
+  ];
+  // PublicNode usually answers in ~60ms; mainnet-beta is only asked too if it hasn't after this long
+  const RPC_HEDGE_MS = 350;
+
+  // Host -> time (ms) before which it isn't asked again, after an HTTP 429
+  const pausedUntil = new Map();
+  const hostOf = (url) => new URL(url).host;
+  const isPaused = (url) => (pausedUntil.get(hostOf(url)) || 0) > Date.now();
+
+  /**
+   * fetch() with a timeout; `signal` (optional) aborts it from outside. Resolves
+   * { ok, status, json } (json is undefined when the answer wasn't JSON). Rejects on
+   * timeout, network error, or a paused host. Never logs the URL: a Telegram URL holds the bot token.
+   */
+  async function request(url, { method = "GET", body = null, timeout, signal = null, pauseOn429 = true }) {
+    if (pauseOn429 && isPaused(url)) throw new Error("Rate limited, try again shortly");
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    const timer = setTimeout(abort, timeout);
+    signal?.addEventListener("abort", abort);
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: body != null ? { "Content-Type": "application/json" } : undefined,
+        body,
+        signal: controller.signal,
+      });
+      if (res.status === 429 && pauseOn429) {
+        const retryAfter = parseInt(res.headers.get("Retry-After"), 10);
+        pausedUntil.set(hostOf(url), Date.now() + (retryAfter > 0 ? retryAfter : 30) * 1000);
+        console.warn(`[MetAgent Background] Rate limited by ${hostOf(url)}, pausing requests`);
+      }
+      let json;
+      try {
+        json = await res.json();
+      } catch {
+        json = undefined; // not JSON, or the timeout hit while reading it
+      }
+      return { ok: res.ok, status: res.status, json };
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    }
+  }
+
+  /**
+   * GETs a JSON API. Resolves the parsed answer, or null when there is none.
+   * `meta.failed` (optional) is set when the request failed for a reason other than "not found"
+   * (timeout, network error, paused host, 429, 5xx, unreadable answer), so a caller can tell
+   * "this doesn't exist" from "we don't know".
+   */
+  bg.fetchJson = async function(url, { timeout = 8000, meta = null } = {}) {
+    let res = null;
+    try {
+      res = await request(url, { timeout });
+    } catch {
+      // timeout, network error or paused host
+    }
+    if (res?.ok && res.json !== undefined) return res.json;
+    if (meta && (!res || res.ok || res.status === 429 || res.status >= 500)) meta.failed = true;
+    return null;
+  };
+
+  /**
+   * POSTs JSON and resolves the JSON answer, also for an error status (Telegram explains errors
+   * in it), or null when it wasn't JSON. Rejects on timeout or network error. Doesn't pause the
+   * host on 429: the caller reads the answer's own retry time.
+   */
+  bg.postJson = async function(url, payload, { timeout = 8000 } = {}) {
+    const res = await request(url, { method: "POST", body: JSON.stringify(payload), timeout, pauseOn429: false });
+    return res.json ?? null;
+  };
+
+  /**
+   * Hedged request: runs `starters[0]`, and starts the next one if no result arrived within
+   * `hedgeMs` (or right away when the current one fails). Resolves with the first non-null
+   * result, or null when all fail. Each starter gets an AbortSignal; the losers are aborted.
+   */
+  bg.hedgedFirst = function(starters, hedgeMs) {
+    return new Promise((resolve) => {
+      const controllers = [];
+      let next = 0;
+      let running = 0;
+      let done = false;
+      let hedgeTimer = null;
+
+      const finish = (value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(hedgeTimer);
+        for (const c of controllers) c.abort();
+        resolve(value);
+      };
+
+      const startNext = () => {
+        clearTimeout(hedgeTimer);
+        if (done || next >= starters.length) {
+          if (!done && running === 0) finish(null);
+          return;
+        }
+        const starter = starters[next++];
+        const controller = new AbortController();
+        controllers.push(controller);
+        running++;
+        Promise.resolve()
+          .then(() => starter(controller.signal))
+          .catch(() => null)
+          .then((value) => {
+            running--;
+            if (value != null) finish(value);
+            else startNext();
+          });
+        if (next < starters.length) hedgeTimer = setTimeout(startNext, hedgeMs);
+      };
+
+      startNext();
+    });
+  };
+
+  /**
+   * Calls a Solana JSON-RPC method on the public RPCs. Resolves { value } (value null = no such
+   * account, which is still an answer), or null when every endpoint failed. The second endpoint
+   * only starts if the first is slow or fails, so a fast RPC costs one request.
+   */
+  bg.rpc = function(method, params) {
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
+    const starters = SOLANA_RPC_URLS
+      .filter((url) => !isPaused(url))
+      .map((url) => async (signal) => {
+        const res = await request(url, { method: "POST", body, timeout: bg.TIMEOUTS.rpc, signal });
+        const result = res.ok ? res.json?.result : null;
+        return result && typeof result === "object" && "value" in result ? { value: result.value } : null;
+      });
+    return bg.hedgedFirst(starters, RPC_HEDGE_MS);
+  };
+})();

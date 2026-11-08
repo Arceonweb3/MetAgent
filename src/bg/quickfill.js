@@ -1,0 +1,46 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Background: Quick Fill lookups
+   A wallet's token balance (WALLET_BALANCE) and a pool's tokens
+   (POOL_INFO), asked by src/quickfill/fill.js on Meteora.
+   Only public addresses ever arrive here: the router checks both
+   with MetAgent.solana.isPublicKey first.
+   ────────────────────────────────────────────────────────────── */
+
+var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
+  (typeof window !== "undefined" ? window : self).MetAgent || {};
+
+(function() {
+  const M = MetAgent;
+  const bg = M.bg = M.bg || {};
+  const POOL_TYPES = { dlmm: "DLMM", damm: "DAMM v2" };
+
+  /**
+   * A wallet's balance of one token, read from its derived token accounts (normal and Token-2022).
+   * Never cached: right after a buy, the newest balance is the whole point. `processed` is the fastest
+   * commitment; a fill is only a suggestion the user's wallet still has to confirm.
+   * Resolves { raw, decimals, … }, or null when the RPCs failed (a missing account is a zero balance).
+   */
+  bg.walletBalance = async function(wallet, mint) {
+    const accounts = await M.solana.deriveTokenAccounts(wallet, mint);
+    if (!accounts) return null;
+    const answer = await bg.rpc("getMultipleAccounts", [accounts, { encoding: "jsonParsed", commitment: "processed" }]);
+    return answer ? M.solana.parseTokenAccounts(answer.value) : null;
+  };
+
+  // A pool's tokens never change, so they're kept for a minute. A pool that wasn't found isn't kept.
+  const poolTokens = bg.createCache({ ttl: (data) => (data ? 60e3 : 0), max: 50 });
+
+  /**
+   * Mints, symbols, decimals and verified flags of a pool's two tokens, or null when the
+   * Meteora Data API doesn't know it (yet). kind: "dlmm" | "damm".
+   */
+  bg.quickFillPoolInfo = function(kind, pool) {
+    return poolTokens.load(`${kind}:${pool}`, async () => {
+      const info = await bg.datapiPool(POOL_TYPES[kind], pool, { timeout: bg.TIMEOUTS.quickFillPool, retryMiss: true })
+        .catch(() => null);
+      if (!info?.token_x?.address || !info?.token_y?.address) return null;
+      const side = (t) => ({ mint: t.address, symbol: t.symbol, decimals: t.decimals, verified: !!t.is_verified });
+      return { tokenX: side(info.token_x), tokenY: side(info.token_y) };
+    });
+  };
+})();

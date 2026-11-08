@@ -1,0 +1,168 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Background: caches
+   bg.createCache is every cache in the background: expiry per
+   entry, an optional size cap, and load() so callers asking for
+   the same key at once share one request.
+   bg.sessionMirror keeps caches in storage.session, because
+   Chrome stops the idle service worker after ~30s and that wipes
+   memory. storage.session is memory-only (cleared when the browser
+   closes or the extension reloads) and needs Firefox 115+, so the
+   mirror is optional.
+   ────────────────────────────────────────────────────────────── */
+
+var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
+  (typeof window !== "undefined" ? window : self).MetAgent || {};
+
+(function() {
+  const M = MetAgent;
+  const bg = M.bg = M.bg || {};
+
+  /**
+   * A Map whose entries expire.
+   *   ttl       ms an entry stays fresh, or (value) => ms (e.g. shorter for a miss). 0 or less: not kept.
+   *             Default Infinity (kept until the size cap drops it).
+   *   max       entries kept; the oldest goes first
+   *   onChange  called after an entry is added or removed (e.g. to schedule a save)
+   * `undefined` can't be stored (it means "not cached"); null can (e.g. "this pool doesn't exist").
+   */
+  bg.createCache = function({ ttl = Infinity, max = Infinity, onChange = null } = {}) {
+    const entries = new Map(); // key -> { value, expiresAt }
+    const loading = new Map(); // key -> promise of a load() in progress
+    const ttlFor = typeof ttl === "function" ? ttl : () => ttl;
+
+    const dropExpired = () => {
+      const now = Date.now();
+      for (const [key, entry] of entries) if (entry.expiresAt <= now) entries.delete(key);
+    };
+    const enforceMax = () => {
+      for (const key of entries.keys()) {
+        if (entries.size <= max) break;
+        entries.delete(key);
+      }
+    };
+
+    const cache = {
+      // The fresh value, or undefined
+      get(key) {
+        const entry = entries.get(key);
+        if (!entry) return undefined;
+        if (entry.expiresAt > Date.now()) return entry.value;
+        entries.delete(key);
+        return undefined;
+      },
+
+      has(key) {
+        return cache.get(key) !== undefined;
+      },
+
+      set(key, value) {
+        const ms = ttlFor(value);
+        entries.delete(key); // re-added at the end, so it is dropped last
+        if (ms > 0) {
+          dropExpired();
+          entries.set(key, { value, expiresAt: Date.now() + ms });
+          enforceMax();
+        }
+        onChange?.();
+        return value;
+      },
+
+      delete(key) {
+        if (entries.delete(key)) onChange?.();
+      },
+
+      /**
+       * Resolves the fresh value, or joins a load of the same key that is still running, or
+       * starts loader(key) and keeps what it resolves. A rejected load keeps nothing.
+       */
+      load(key, loader) {
+        const hit = cache.get(key);
+        if (hit !== undefined) return Promise.resolve(hit);
+        if (loading.has(key)) return loading.get(key);
+        const promise = Promise.resolve()
+          .then(() => loader(key))
+          .then(
+            (value) => {
+              loading.delete(key);
+              return cache.set(key, value);
+            },
+            (err) => {
+              loading.delete(key);
+              throw err;
+            }
+          );
+        loading.set(key, promise);
+        return promise;
+      },
+
+      /**
+       * Fresh entries as [keys, value, expiresAt] rows for saving, oldest first, at most `limit`.
+       * Keys that hold the same value object share a row (a pool result is stored under its pair
+       * and its mint), so it's saved once. A missing expiresAt (null) means "never".
+       */
+      rows(limit = Infinity) {
+        dropExpired();
+        const byValue = new Map();
+        for (const [key, { value, expiresAt }] of entries) {
+          const row = byValue.get(value);
+          if (row) row[0].push(key);
+          else byValue.set(value, [[key], value, Number.isFinite(expiresAt) ? expiresAt : null]);
+        }
+        return [...byValue.values()].slice(-limit);
+      },
+
+      // Puts saved rows back. Expired rows and keys the cache already has are skipped.
+      restore(rows) {
+        if (!Array.isArray(rows)) return;
+        const now = Date.now();
+        for (const [keys, value, savedExpiresAt] of rows) {
+          const expiresAt = savedExpiresAt ?? Infinity;
+          if (!Array.isArray(keys) || expiresAt <= now) continue;
+          for (const key of keys) if (!entries.has(key)) entries.set(key, { value, expiresAt });
+        }
+        enforceMax();
+      },
+    };
+    return cache;
+  };
+
+  /**
+   * Keeps caches in storage.session under one key.
+   *   parts: { name: { cache, rows? } }  rows = how many rows of that cache to keep (newest), default all
+   * Returns:
+   *   ready         a promise that resolves once the saved rows are back in the caches
+   *   whenReady(fn) runs fn right away when ready (always, except just after a worker restart)
+   *   save()        saves all parts about 1s later; calls in between share that save
+   */
+  bg.sessionMirror = function(storageKey, parts) {
+    const store = M.extApi?.storage?.session || null;
+    let restored = !store;
+    let saveTimer = null;
+    const ready = store
+      ? store.get(storageKey)
+          .then((res) => {
+            const saved = res?.[storageKey] || {};
+            for (const [name, { cache }] of Object.entries(parts)) cache.restore(saved[name]);
+          })
+          .catch(() => {})
+          .finally(() => { restored = true; })
+      : Promise.resolve();
+
+    return {
+      ready,
+      whenReady(fn) {
+        if (restored) fn();
+        else ready.then(fn);
+      },
+      save() {
+        if (!store || saveTimer) return;
+        saveTimer = setTimeout(() => {
+          saveTimer = null;
+          const value = {};
+          for (const [name, { cache, rows }] of Object.entries(parts)) value[name] = cache.rows(rows);
+          store.set({ [storageKey]: value }).catch(() => {});
+        }, 1000);
+      },
+    };
+  };
+})();

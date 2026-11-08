@@ -106,25 +106,45 @@ test("every content-script entry starts with the protocol file", () => {
   assert.equal(manifest.background.scripts[0], "src/shared/protocol.js");
 });
 
-// Every MetAgent.x / qf.x that `files` use must be defined by one of them. References written as
-// optional (`MetAgent.state?.x`, `typeof MetAgent.x`) may come from another entry and are skipped.
-function undefinedRefs(files) {
-  const defined = { MetAgent: new Set(), qf: new Set() };
+// The names one file defines and uses: MetAgent.x, qf.x (Quick Fill) and bg.x (background).
+// References written as optional (`MetAgent.state?.x`, `typeof MetAgent.x`) may come from another
+// entry and are skipped.
+function namesIn(file) {
+  const defined = [];
   const used = [];
-  for (const file of files) {
-    // Line comments don't count (a URL's "//" follows a ":", so strings with URLs stay)
-    const src = read(file).replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
-    // `M.` is background.js's alias for MetAgent; `(?<![\w$.])` skips e.g. `sw.qf.wallet`
-    for (const m of src.matchAll(/(?<![\w$.])(MetAgent\.qf|MetAgent|qf|M)\??\.([A-Za-z_$][\w$]*)(\s*=(?!=))?(\?\.)?/g)) {
-      const [, owner, name, assigns, optional] = m;
-      if (owner === "M" && file !== "background.js") continue;
-      if (owner === "MetAgent" && name === "qf") continue;
-      const ns = owner === "qf" || owner === "MetAgent.qf" ? "qf" : "MetAgent";
-      if (assigns) defined[ns].add(name);
-      else if (!optional && !/typeof\s+$/.test(src.slice(Math.max(0, m.index - 8), m.index))) used.push({ ns, name, file });
-    }
+  // In the background's own files `M` is MetAgent and `bg` is MetAgent.bg
+  const isBackground = file === "background.js" || file.startsWith("src/bg/");
+  // Comments don't count (a URL's "//" follows a ":", so strings with URLs stay)
+  const src = read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+  // `(?<![\w$.])` skips e.g. `sw.qf.wallet`
+  for (const m of src.matchAll(/(?<![\w$.])(MetAgent\.qf|MetAgent\.bg|MetAgent|qf|bg|M)\??\.([A-Za-z_$][\w$]*)(\s*=(?!=))?(\?\.)?/g)) {
+    const [, owner, name, assigns, optional] = m;
+    if ((owner === "M" || owner === "bg") && !isBackground) continue;
+    if ((owner === "MetAgent" || owner === "M") && (name === "qf" || name === "bg")) continue;
+    const ns = owner.endsWith("qf") ? "qf" : owner.endsWith("bg") ? "bg" : "MetAgent";
+    if (assigns) defined.push(`${ns}.${name}`);
+    else if (!optional && !/typeof\s+$/.test(src.slice(Math.max(0, m.index - 8), m.index))) used.push(`${ns}.${name}`);
   }
-  return [...new Set(used.filter((u) => !defined[u.ns].has(u.name)).map((u) => `${u.ns}.${u.name}  (${u.file})`))];
+  return { defined, used };
+}
+
+// Every name that `files` use must be defined by one of them
+function undefinedRefs(files) {
+  const scanned = files.map((file) => ({ file, ...namesIn(file) }));
+  const defined = new Set(scanned.flatMap((s) => s.defined));
+  return [...new Set(scanned.flatMap((s) => s.used.filter((n) => !defined.has(n)).map((n) => `${n}  (${s.file})`)))];
+}
+
+// Names a file uses that only a file loaded after it defines (a call "backwards" in load order)
+function laterRefs(files) {
+  const defined = new Set();
+  const out = [];
+  for (const file of files) {
+    const { defined: own, used } = namesIn(file);
+    own.forEach((n) => defined.add(n));
+    for (const n of used) if (!defined.has(n)) out.push(`${n}  (${file})`);
+  }
+  return [...new Set(out)];
 }
 
 test("every MetAgent.x and qf.x used in the extension is defined somewhere", () => {
@@ -135,4 +155,14 @@ test("every MetAgent.x and qf.x used in the extension is defined somewhere", () 
 test("each entry (background, scanner, Quick Fill) defines everything its own files use", () => {
   assert.deepEqual(undefinedRefs(manifest.background.scripts), [], "background");
   manifest.content_scripts.forEach((entry, i) => assert.deepEqual(undefinedRefs(entry.js), [], `content_scripts[${i}]`));
+});
+
+test("background files only use what they or earlier files define (layers, no calls backwards)", () => {
+  assert.deepEqual(laterRefs(manifest.background.scripts), []);
+});
+
+test("src/bg files only define functions while loading: no browser listeners outside background.js", () => {
+  for (const file of manifest.background.scripts.filter((f) => f.startsWith("src/bg/"))) {
+    assert.doesNotMatch(read(file), /\.(onMessage|onClicked|onAlarm|onInstalled)\.addListener|alarms\.create/, file);
+  }
 });

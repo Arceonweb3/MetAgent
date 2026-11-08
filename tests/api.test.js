@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { loadMetAgent, CORE } = require("./load");
+const { loadMetAgent, loadBackground, CORE } = require("./load");
 
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const SOL = "So11111111111111111111111111111111111111112";
@@ -8,6 +8,7 @@ const MINT = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr";
 const FAKE_USDC = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
 
 const M = loadMetAgent(CORE);
+const bg = loadBackground().bg;
 
 test("isValidSolanaAddress accepts Base58 mints", () => {
   assert.equal(M.isValidSolanaAddress(MINT), true);
@@ -284,7 +285,7 @@ test("getFilteredAndSortedPools filters by type and sorts by the chosen metric",
 test("meteoraPoolUsdPrice handles TOKEN-SOL, SOL-TOKEN, and zero-price pools without -100% bugs", () => {
   const SOL = "So11111111111111111111111111111111111111112";
   // TOKEN as token_x, SOL as token_y: current_price = 0.0001 SOL * $100 = $0.01
-  const asX = M.meteoraPoolUsdPrice({
+  const asX = bg.meteoraPoolUsdPrice({
     current_price: 0.0001,
     token_x: { address: MINT, price: 0.01 },
     token_y: { address: SOL, price: 100 },
@@ -293,7 +294,7 @@ test("meteoraPoolUsdPrice handles TOKEN-SOL, SOL-TOKEN, and zero-price pools wit
   assert.equal(asX.tokenOracleUsd, 0.01);
 
   // SOL as token_x, TOKEN as token_y: $100 / 10000 = $0.01
-  const asY = M.meteoraPoolUsdPrice({
+  const asY = bg.meteoraPoolUsdPrice({
     current_price: 10_000,
     token_x: { address: SOL, price: 100 },
     token_y: { address: MINT, price: 0.01 },
@@ -301,7 +302,7 @@ test("meteoraPoolUsdPrice handles TOKEN-SOL, SOL-TOKEN, and zero-price pools wit
   assert.ok(Math.abs(asY.poolUsdPrice - 0.01) < 1e-9);
 
   // Unseeded pool (current_price = 0) must return null, never 0
-  const zero = M.meteoraPoolUsdPrice({
+  const zero = bg.meteoraPoolUsdPrice({
     current_price: 0,
     token_x: { address: MINT, price: 0.01 },
     token_y: { address: SOL, price: 100 },
@@ -454,9 +455,13 @@ test("pool names follow Meteora's on-chain token order (SOL / AAPLCAT), not the 
   // No Meteora data (estimated pool): falls back to DexScreener's sides
   assert.equal(M.normalizePair({ ...pair, _meteoraData: { verifiedType: "DLMM" } }, MINT, 0.001).name, "AAPLCAT / SOL");
 
-  // Alerts from the datapi use the same order and format
-  const alert = M.findAlertPool({ mint: MINT, poolType: "dlmm" },
-    [{ address: pair.pairAddress, name: "SOL-AAPLCAT", token_x: { address: SOL, symbol: "SOL" }, token_y: { address: MINT, symbol: "AAPLCAT" } }], [], []);
-  assert.equal(alert.name, "SOL / AAPLCAT");
-  assert.equal(M.findAlertPool({ mint: MINT }, [], [], [pair]).name, "SOL / AAPLCAT");
+  // A pool from the Meteora search (SOL is token_x on-chain) keeps that order on the card and in alerts
+  const [{ pair: searched }] = bg.searchPairs({ data: [{
+    address: pair.pairAddress, current_price: 1000, tvl: 500,
+    token_x: { address: SOL, symbol: "SOL", price: 1 }, token_y: { address: MINT, symbol: "AAPLCAT", price: 0.001 },
+  }] }, "DLMM", MINT);
+  assert.equal(searched.baseToken.address, MINT, "the watched token is on the base side");
+  assert.equal(M.normalizePair(searched, MINT, 0.001).name, "SOL / AAPLCAT");
+  assert.equal(bg.findAlertPool({ mint: MINT, poolType: "dlmm" }, [searched]).name, "SOL / AAPLCAT");
+  assert.equal(bg.findAlertPool({ mint: MINT }, [pair]).name, "SOL / AAPLCAT");
 });

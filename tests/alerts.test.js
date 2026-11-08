@@ -1,47 +1,54 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { loadMetAgent, CORE } = require("./load");
+const { loadMetAgent, loadBackground, CORE } = require("./load");
 
 const MINT = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr";
 const SOL = "So11111111111111111111111111111111111111112";
 const DLMM_POOL = "DLmmPooL11111111111111111111111111111111111";
 const DAMM_POOL = "DammPooL11111111111111111111111111111111111";
 
-const M = loadMetAgent(CORE);
+const M = loadMetAgent(CORE);      // widget side: which alert targets to offer
+const bg = loadBackground().bg;    // background: which pool alerts, and the Telegram text
 
-const datapiPool = (address) => ({ address, name: "TKN-SOL", token_x: { address: MINT }, token_y: { address: SOL } });
-const dexPair = (pairAddress, labels) => ({
+// A pool from a scan result (DexScreener-style pair with `_meteoraData`)
+const pair = (pairAddress, labels, meteora = {}) => ({
   chainId: "solana", dexId: "meteora", pairAddress, labels,
   baseToken: { address: MINT, symbol: "TKN" }, quoteToken: { address: SOL, symbol: "SOL" },
+  _meteoraData: meteora,
 });
+const dlmm = (meteora) => pair(DLMM_POOL, ["DLMM"], meteora);
+const damm = (meteora) => pair(DAMM_POOL, ["DYN2"], meteora);
 
 test("DLMM alert is not triggered by an existing DAMM v2 pool (regression)", () => {
   const notif = { mint: MINT, poolType: "dlmm" };
-  assert.equal(M.findAlertPool(notif, [], [datapiPool(DAMM_POOL)], [dexPair(DAMM_POOL, ["DYN2"])]), null);
+  assert.equal(bg.findAlertPool(notif, [damm()]), null);
 
-  const found = M.findAlertPool(notif, [datapiPool(DLMM_POOL)], [datapiPool(DAMM_POOL)], []);
+  const found = bg.findAlertPool(notif, [damm(), dlmm()]);
   assert.equal(found.type, "DLMM");
   assert.equal(found.address, DLMM_POOL);
 });
 
 test("DAMM v2 alert is not triggered by an existing DLMM pool", () => {
   const notif = { mint: MINT, poolType: "damm" };
-  assert.equal(M.findAlertPool(notif, [datapiPool(DLMM_POOL)], [], [dexPair(DLMM_POOL, ["DLMM"])]), null);
+  assert.equal(bg.findAlertPool(notif, [dlmm()]), null);
 
-  const found = M.findAlertPool(notif, [], [], [dexPair(DLMM_POOL, ["DLMM"]), dexPair(DAMM_POOL, ["DYN2"])]);
+  const found = bg.findAlertPool(notif, [dlmm(), damm()]);
   assert.equal(found.type, "DAMM v2");
   assert.equal(found.url, `https://app.meteora.ag/dammv2/${DAMM_POOL}`);
 });
 
 test("'Both' alert fires on either pool type; legacy 'damm_v2' target still works", () => {
-  assert.equal(M.findAlertPool({ mint: MINT, poolType: "all" }, [], [datapiPool(DAMM_POOL)], []).type, "DAMM v2");
-  assert.equal(M.findAlertPool({ mint: MINT }, [datapiPool(DLMM_POOL)], [], []).type, "DLMM");
-  assert.equal(M.findAlertPool({ mint: MINT, poolType: "damm_v2" }, [], [datapiPool(DAMM_POOL)], []).type, "DAMM v2");
+  assert.equal(bg.findAlertPool({ mint: MINT, poolType: "all" }, [damm()]).type, "DAMM v2");
+  assert.equal(bg.findAlertPool({ mint: MINT }, [dlmm()]).type, "DLMM");
+  assert.equal(bg.findAlertPool({ mint: MINT, poolType: "damm_v2" }, [damm()]).type, "DAMM v2");
 });
 
-test("alerts ignore pools of other tokens and DAMM v1 pairs", () => {
-  const other = { ...datapiPool(DLMM_POOL), token_x: { address: SOL }, token_y: { address: "OtherMint1111111111111111111111111111111111" } };
-  assert.equal(M.findAlertPool({ mint: MINT, poolType: "all" }, [other], [], [dexPair(DAMM_POOL, ["DYN"])]), null);
+test("alerts ignore DAMM v1, rejected, unverified and non-Solana pools", () => {
+  const notif = { mint: MINT, poolType: "all" };
+  assert.equal(bg.findAlertPool(notif, [pair(DAMM_POOL, ["DYN"])]), null, "DAMM v1");
+  assert.equal(bg.findAlertPool(notif, [dlmm({ isRejected: true })]), null, "rejected by the Data API check");
+  assert.equal(bg.findAlertPool(notif, [pair(DLMM_POOL, [])]), null, "unlabelled and not verified yet");
+  assert.equal(bg.findAlertPool(notif, [{ ...dlmm(), chainId: "ethereum" }]), null, "not Solana");
 });
 
 test("getMissingPoolTypes decides which alert targets the widget offers", () => {
@@ -51,23 +58,26 @@ test("getMissingPoolTypes decides which alert targets the widget offers", () => 
   assert.deepEqual(Array.from(M.getMissingPoolTypes([{ type: "DLMM" }, { type: "DAMM v2" }])), []);
 });
 
-test("findAlertPool extracts binStep & baseFeePct and formatAlertPoolParams formats DLMM vs DAMM v2", () => {
-  const dlmm = {
-    ...datapiPool(DLMM_POOL),
-    pool_config: { bin_step: 80, base_fee_pct: 1.0 },
-  };
-  const damm = {
-    ...datapiPool(DAMM_POOL),
-    pool_config: { base_fee_pct: 0.25 },
-  };
-
-  const foundDlmm = M.findAlertPool({ mint: MINT, poolType: "dlmm" }, [dlmm], [], []);
+test("findAlertPool reads bin step & base fee, and formatAlertPoolParams formats DLMM vs DAMM v2", () => {
+  const foundDlmm = bg.findAlertPool({ mint: MINT, poolType: "dlmm" }, [dlmm({ binStep: 80, baseFeePct: 1.0 })]);
   assert.equal(foundDlmm.binStep, 80);
   assert.equal(foundDlmm.baseFeePct, 1);
-  assert.equal(M.formatAlertPoolParams(foundDlmm), "Bin Step: 80 · Base Fee: 1%");
+  assert.equal(bg.formatAlertPoolParams(foundDlmm), "Bin Step: 80 · Base Fee: 1%");
 
-  const foundDamm = M.findAlertPool({ mint: MINT, poolType: "damm" }, [], [damm], []);
-  assert.equal(foundDamm.binStep, null);
+  const foundDamm = bg.findAlertPool({ mint: MINT, poolType: "damm" }, [damm({ baseFeePct: 0.25, binStep: 7 })]);
+  assert.equal(foundDamm.binStep, null, "DAMM v2 has no bin step");
   assert.equal(foundDamm.baseFeePct, 0.25);
-  assert.equal(M.formatAlertPoolParams(foundDamm), "Base Fee: 0.25%");
+  assert.equal(bg.formatAlertPoolParams(foundDamm), "Base Fee: 0.25%");
+
+  assert.equal(bg.formatAlertPoolParams({ type: "DLMM", binStep: null, baseFeePct: null }), "", "unknown values are left out");
+});
+
+test("the Telegram alert escapes token-chosen text and links the pool", () => {
+  const pool = bg.findAlertPool({ mint: MINT }, [dlmm({ binStep: 80, baseFeePct: 1, tokenXSymbol: "T_K*N", tokenYSymbol: "SOL" })]);
+  const { text, replyMarkup } = bg.buildPoolAlertMessage({ mint: MINT, symbol: "t_kn" }, pool, {});
+  const lines = text.split("\n");
+  assert.equal(lines[0], "🚨 $T\\_KN · new DLMM pool · T\\_K\\*N / SOL");
+  assert.equal(lines[1], "⚙️ Bin Step: 80 · Base Fee: 1%");
+  assert.equal(lines.at(-1), `\`${MINT}\``);
+  assert.equal(replyMarkup.inline_keyboard[0][0].url, `https://app.meteora.ag/dlmm/${DLMM_POOL}?referral_code=9AY32DUVFD`);
 });

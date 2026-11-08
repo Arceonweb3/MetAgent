@@ -1,12 +1,10 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Configuration & Constants
-   Brand assets, regex patterns, ignore lists, and cross-browser API
+   Regex patterns, ignore lists, markup helpers
+   (the cross-browser API, MetAgent.extApi, is in src/shared/protocol.js)
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
-
-// Cross-browser extension API
-MetAgent.extApi = typeof browser !== "undefined" ? browser : (typeof chrome !== "undefined" ? chrome : null);
 
 // Base58 alphabet (no 0, O, I, l)
 MetAgent.SOL_ADDR_RE = /[1-9A-HJ-NP-Za-km-z]{32,44}/g;

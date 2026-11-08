@@ -8,6 +8,9 @@
 var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   (typeof window !== "undefined" ? window : self).MetAgent || {};
 
+// The extension API: `browser` in Firefox, `chrome` in Chromium. Never call chrome.* directly.
+MetAgent.extApi = typeof browser !== "undefined" ? browser : (typeof chrome !== "undefined" ? chrome : null);
+
 // Runtime message names. Every message carries its name in `type`.
 MetAgent.MSG = Object.freeze({
   // content → background
@@ -36,8 +39,7 @@ MetAgent.KEYS = Object.freeze({
   quickfill: "metagent_quickfill",
   widgetPos: "metagent_widget_pos",
   widgetCollapsed: "metagent_widget_collapsed",
-  addrCache: "metagent_addr_cache",          // storage.session (background)
-  warmCache: "metagent_warm_cache",          // storage.session (background)
+  warmCache: "metagent_warm_cache",          // storage.session (background): recent results, see src/bg/pools.js
 });
 
 MetAgent.TELEGRAM_KEYS = Object.freeze([MetAgent.KEYS.tgToken, MetAgent.KEYS.tgChatId, MetAgent.KEYS.tgEnabled]);
@@ -62,7 +64,8 @@ MetAgent.mergeTelegramSettings = function(syncData, localData) {
  * @property {string} tokenMint
  * @property {?string} tokenSymbol
  * @property {?string} tokenName
- * @property {Object[]} allPairs        DexScreener-style pairs (Meteora search pools are built in that shape)
+ * @property {Object[]} allPairs        the pools MetAgent shows (MetAgent.isShownPool), as DexScreener-style
+ *                                      pairs with `_meteoraData` (src/bg/parse.js); Meteora search pools use that shape too
  * @property {?number} benchmarkPrice   weighted-median token price in USD
  * @property {?number} marketCap
  * @property {?RugTelemetry} rugTelemetry  null while the safety check hasn't run (early update)

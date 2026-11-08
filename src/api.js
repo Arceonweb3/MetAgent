@@ -131,7 +131,7 @@ MetAgent.detectAddressKindFromURL = function(addr, href = window.location.href) 
 
   if (hostname.includes("dexscreener.com")) {
     if (/\/solana\/[A-Za-z0-9]{32,44}/.test(pathname)) {
-      if (addr && !MetAgent.isBase58Address(addr)) {
+      if (addr && !MetAgent.solana.isPublicKey(addr)) {
         return "pair";
       }
     }
@@ -204,12 +204,12 @@ MetAgent.fetchPoolsViaBackground = function(addr, opts = {}) {
 
 MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
   const poolType = MetAgent.classifyPoolType(p) || "DLMM";
-  const isDlmm = poolType === "DLMM";
   const meteoraData = p._meteoraData || {};
-  const baseFeePct = meteoraData.baseFeePct ?? (isDlmm ? 1.0 : 0.25);
+  // An unknown fee tier shows "—"; fees are only estimated from volume when the tier is known
+  const baseFeePct = meteoraData.baseFeePct ?? null;
   const fee24hUsd = meteoraData.fee24h != null
     ? parseFloat(meteoraData.fee24h)
-    : ((p.volume?.h24 || 0) * baseFeePct / 100);
+    : (baseFeePct != null ? (p.volume?.h24 || 0) * baseFeePct / 100 : null);
 
   // Safely parse TVL as numeric float; dust (< $0.001) counts as empty
   let tvl = parseFloat(meteoraData.tvl ?? p.liquidity?.usd ?? 0);
@@ -301,7 +301,7 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
 MetAgent.normalizePoolsPayload = function(res) {
   if (!res) return null;
   const { tokenMint, allPairs } = res;
-  // Symbol and name are resolved from the pairs by background.js (resolveAndFetchPools)
+  // Symbol and name are resolved from the pairs by the background (src/bg/pools.js)
   const tokenSymbol = res.tokenSymbol || null;
   const tokenName = res.tokenName || null;
   const benchmarkPrice = res.benchmarkPrice || null;
@@ -328,11 +328,10 @@ MetAgent.normalizePoolsPayload = function(res) {
     return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, rugPending, partial, phase, stale, seq };
   }
 
-  // STRICTLY FILTER: Only include valid Solana pairs that classify as DLMM or DAMM v2.
-  // Exclude all DAMM v1 pairs and unverified pools.
-  const meteoraPairs = allPairs.filter((p) => MetAgent.isSupportedMeteoraPair(p) && !!MetAgent.classifyPoolType(p));
+  // The background sends only shown pools; checked again so a pool MetAgent doesn't show never renders
+  const meteoraPairs = allPairs.filter(MetAgent.isShownPool);
 
-  // Benchmark price and market cap are computed by background.js (resolveAndFetchPools)
+  // Benchmark price and market cap are computed by the background (MetAgent.bg.benchmark, src/bg/parse.js)
   const pools = meteoraPairs.map((p) => MetAgent.normalizePair(p, tokenMint, benchmarkPrice));
   const rugCheck = rugPending ? null : MetAgent.evaluateTokenRugRisk({
     ...(rawTelemetry || {}),

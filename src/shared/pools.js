@@ -2,18 +2,13 @@
    MetAgent — Shared Pool Helpers
    Loaded by both the content scripts (window) and the background
    script (service worker `self` / Firefox background page), so
-   pool classification and alert matching live in one place.
+   pool classification, URLs and prices live in one place.
+   A real Solana address is checked with MetAgent.solana.isPublicKey
+   (src/shared/solana.js); isAddressLike is only for URL input.
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   (typeof window !== "undefined" ? window : self).MetAgent || {};
-
-MetAgent.SOL_ADDR_STRICT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-
-// Base58 check only (no ignore list): used by the background to validate incoming addresses
-MetAgent.isBase58Address = function(addr) {
-  return typeof addr === "string" && MetAgent.SOL_ADDR_STRICT_RE.test(addr);
-};
 
 // Looser check for DexScreener URLs, which lowercase pair addresses (not valid base58 anymore).
 // Safe to interpolate into API URLs; the real-cased address comes back from DexScreener.
@@ -58,52 +53,6 @@ MetAgent.TRUSTED_QUOTE_MINTS_LOWER = new Set(
   [...MetAgent.TRUSTED_QUOTE_MINTS].map((m) => m.toLowerCase())
 );
 
-/**
- * Hedged request: runs `starters[0]`, and starts the next one if no result arrived within
- * `hedgeMs` (or right away when the current one fails). Resolves with the first non-null
- * result, or null when all fail. Each starter gets an AbortSignal; the losers are aborted.
- */
-MetAgent.hedgedFirst = function(starters, hedgeMs) {
-  return new Promise((resolve) => {
-    const controllers = [];
-    let next = 0;
-    let running = 0;
-    let done = false;
-    let hedgeTimer = null;
-
-    const finish = (value) => {
-      if (done) return;
-      done = true;
-      clearTimeout(hedgeTimer);
-      for (const c of controllers) c.abort();
-      resolve(value);
-    };
-
-    const startNext = () => {
-      clearTimeout(hedgeTimer);
-      if (done || next >= starters.length) {
-        if (!done && running === 0) finish(null);
-        return;
-      }
-      const starter = starters[next++];
-      const controller = new AbortController();
-      controllers.push(controller);
-      running++;
-      Promise.resolve()
-        .then(() => starter(controller.signal))
-        .catch(() => null)
-        .then((value) => {
-          running--;
-          if (value != null) finish(value);
-          else startNext();
-        });
-      if (next < starters.length) hedgeTimer = setTimeout(startNext, hedgeMs);
-    };
-
-    startNext();
-  });
-};
-
 // Wrapped + native SOL, lowercased (DexScreener pair URLs and some APIs lowercase addresses)
 MetAgent.SOL_MINTS_LOWER = new Set([
   "so11111111111111111111111111111111111111112",
@@ -138,6 +87,15 @@ MetAgent.classifyPoolType = function(pair) {
     return "DAMM v2";
   }
   return null;
+};
+
+/**
+ * A pool MetAgent shows: a Solana Meteora pool that is DLMM or DAMM v2 (by label or verified),
+ * not DAMM v1, and not rejected by the Data API check. The background sends only these, and
+ * alerts fire only for these.
+ */
+MetAgent.isShownPool = function(p) {
+  return MetAgent.isSupportedMeteoraPair(p) && !p._meteoraData?.isRejected && !!MetAgent.classifyPoolType(p);
 };
 
 /**
@@ -210,118 +168,10 @@ MetAgent.getMissingPoolTypes = function(pools) {
   return missing;
 };
 
-/**
- * Picks the pool that should trigger an alert for a watchlist entry, or null.
- *   dlmmList / dammList: `data` arrays from the Meteora datapi `pools?query=` endpoints
- *   dexPairs: enriched DexScreener-style pairs from resolveAndFetchPools (fallback)
- */
-MetAgent.findAlertPool = function(notif, dlmmList, dammList, dexPairs) {
-  const mint = String(notif?.mint || "").toLowerCase();
-  if (!mint) return null;
-  const target = MetAgent.normalizeAlertTarget(notif.poolType);
-  const wantDlmm = target === "all" || target === "dlmm";
-  const wantDamm = target === "all" || target === "damm";
-  const hasMint = (p) =>
-    p?.token_x?.address?.toLowerCase() === mint || p?.token_y?.address?.toLowerCase() === mint;
-
-  const num = (v) => {
-    const n = parseFloat(v);
-    return v != null && Number.isFinite(n) ? n : null;
-  };
-
-  const fromDatapi = (list, type) => {
-    const match = (Array.isArray(list) ? list : []).find(hasMint);
-    if (!match) return null;
-    return {
-      address: match.address,
-      name: MetAgent.poolDisplayName(match, "Token", "SOL"),
-      type,
-      binStep: type === "DLMM" ? num(match.pool_config?.bin_step ?? match.bin_step) : null,
-      baseFeePct: num(match.pool_config?.base_fee_pct),
-      url: MetAgent.meteoraPoolUrl(type, match.address),
-    };
-  };
-
-  let found = (wantDlmm && fromDatapi(dlmmList, "DLMM")) || (wantDamm && fromDatapi(dammList, "DAMM v2")) || null;
-  if (found) return found;
-
-  for (const p of dexPairs || []) {
-    if (!MetAgent.isSupportedMeteoraPair(p) || p._meteoraData?.isRejected) continue;
-    const type = MetAgent.classifyPoolType(p);
-    if (!type) continue;
-    const isDlmm = type === "DLMM";
-    if (isDlmm ? !wantDlmm : !wantDamm) continue;
-    return {
-      address: p.pairAddress,
-      name: MetAgent.poolDisplayName(p, "Token", "SOL"),
-      type,
-      binStep: isDlmm ? num(p._meteoraData?.binStep) : null,
-      baseFeePct: num(p._meteoraData?.baseFeePct),
-      url: MetAgent.meteoraPoolUrl(type, p.pairAddress),
-    };
-  }
-  return null;
-};
-
-// Formats bin step & base fee line for Telegram pool alerts (e.g. "Bin Step: 80 · Base Fee: 1%")
-MetAgent.formatAlertPoolParams = function(pool) {
-  if (!pool) return "";
-  const parts = [];
-  if (pool.type === "DLMM" && pool.binStep != null && Number.isFinite(Number(pool.binStep))) {
-    parts.push(`Bin Step: ${Math.round(Number(pool.binStep))}`);
-  }
-  if (pool.baseFeePct != null && Number.isFinite(Number(pool.baseFeePct))) {
-    const cleanFee = Number(Number(pool.baseFeePct).toFixed(4));
-    parts.push(`Base Fee: ${cleanFee}%`);
-  }
-  return parts.join(" · ");
-};
-
 MetAgent.STABLE_USD_MINTS_LOWER = new Set([
   "epjfwdd5aufqssqem2qn1xzybapc8g4weggkzwytdt1v", // USDC
   "es9vmfrzacermjfrf4h2fyd4kconky11mcce8benwnyb", // USDT
 ]);
-
-/**
- * Computes the live USD price of `tokenMint` directly from a Meteora Data API pool's
- * real-time `current_price` (units of token_y per 1 token_x) and quote USD price,
- * plus the token-level USD oracle price (`tokenOracleUsd`) from the same snapshot.
- */
-MetAgent.meteoraPoolUsdPrice = function(mPool, tokenMint) {
-  if (!mPool || !tokenMint) return { poolUsdPrice: null, tokenOracleUsd: null };
-  const mintLower = String(tokenMint).toLowerCase();
-  const tx = mPool.token_x;
-  const ty = mPool.token_y;
-  const matchX = tx?.address?.toLowerCase() === mintLower;
-  const matchY = ty?.address?.toLowerCase() === mintLower;
-  if (!matchX && !matchY) return { poolUsdPrice: null, tokenOracleUsd: null };
-
-  const targetTok = matchX ? tx : ty;
-  const quoteTok = matchX ? ty : tx;
-  const rawOracle = parseFloat(targetTok?.price);
-  const tokenOracleUsd = Number.isFinite(rawOracle) && rawOracle > 0 ? rawOracle : null;
-
-  const cp = parseFloat(mPool.current_price);
-  if (!Number.isFinite(cp) || cp <= 0) {
-    return { poolUsdPrice: null, tokenOracleUsd };
-  }
-
-  let quoteUsd = parseFloat(quoteTok?.price);
-  if ((!Number.isFinite(quoteUsd) || quoteUsd <= 0) && quoteTok?.address) {
-    if (MetAgent.STABLE_USD_MINTS_LOWER.has(quoteTok.address.toLowerCase())) {
-      quoteUsd = 1.0;
-    }
-  }
-  if (!Number.isFinite(quoteUsd) || quoteUsd <= 0) {
-    return { poolUsdPrice: null, tokenOracleUsd };
-  }
-
-  const poolUsdPrice = matchX ? cp * quoteUsd : quoteUsd / cp;
-  return {
-    poolUsdPrice: Number.isFinite(poolUsdPrice) && poolUsdPrice > 0 ? poolUsdPrice : null,
-    tokenOracleUsd,
-  };
-};
 
 // USD price of the watched token as quoted by a pair, or null when the pair can't tell us.
 // Prefers live Meteora active-bin USD price (`_meteoraData.poolUsdPrice`) when available;
