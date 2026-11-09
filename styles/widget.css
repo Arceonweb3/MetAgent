@@ -311,6 +311,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #metagent-widget { animation: none; }
+  #metagent-widget .metagent-quick-trade,
+  #metagent-widget .metagent-quick-trade svg { transition: none !important; }
   .metagent-skel,
   .metagent-status-loading { animation: none; }
   .metagent-loading::after { display: none; }

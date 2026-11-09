@@ -19,7 +19,8 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Colour presets | `src/theme.js`, `src/logos.js` | `themePresets`, `themeVars`, `paintTheme`, `applyTheme`, `saveTheme`, `startTheme`, `themeLogo`, `themeLogoGlow`; `PRESET_LOGOS` |
 | Icons | `src/ui/icons.js` | `MetAgent.iconHtml`, `icon` (close, gear, bell, check, copy, tick; `className` option, no inline styles) |
 | Feedback label, clipboard | `src/ui/helpers.js` | `MetAgent.flashLabel`, `copyText` |
-| Centred windows | `src/ui/window.js` | `MetAgent.overlayWindow` (one open at a time, dialog semantics, focus trap/restore, keys kept from the page, Escape + backdrop close) |
+| Centred windows | `src/ui/window.js` | `MetAgent.overlayWindow` (one open at a time, dialog semantics, focus trap/restore, keys kept from the page, Escape + backdrop close, short exit animation) |
+| Motion | `styles/base.css` | Timing tokens `--metagent-motion-*`, keyframes `metagent-rise-in`, class `.metagent-stagger` (children enter one after another), reduced-motion rule for the centred windows |
 | State, filter defaults | `src/state.js` | `MetAgent.state`, `defaultFilterState`, `defaultHotkeys`, `isFilterActive`, `resetFilterState`, `cloneFilterState`, `poolWaitsForDexListing` |
 | Formatters | `src/formatters.js` | `formatUSD`, `formatFeeRate`, `formatPctChange`, `truncateAddr` |
 | URL → token, normalize, filter + sort | `src/api.js` | `extractAddressesFromURL`, `detectAddressKindFromURL`, `fetchAllMeteoraPools`, `normalizePoolsPayload`, `normalizePair`, `getFilteredAndSortedPools` |

@@ -85,8 +85,8 @@ function buildNotificationsWindow(overlayEl) {
       <div class="metagent-notif-body">
         
         <!-- PANE 1: Telegram Settings -->
-        <div class="metagent-notif-pane" id="metagent-notif-pane-channels">
-          <div class="metagent-channel-card">
+        <div class="metagent-notif-pane metagent-stagger" id="metagent-notif-pane-channels">
+          <div class="metagent-channel-card metagent-stagger">
             <!-- Channel Header -->
             <div class="metagent-channel-header">
               <div class="metagent-channel-info">
@@ -184,7 +184,7 @@ function buildNotificationsWindow(overlayEl) {
         </div>
 
         <!-- PANE 2: Active Watchlist -->
-        <div class="metagent-notif-pane is-hidden" id="metagent-notif-pane-watchlist">
+        <div class="metagent-notif-pane metagent-stagger is-hidden" id="metagent-notif-pane-watchlist">
           <div class="metagent-watchlist-header">
             <span class="metagent-watchlist-title" id="metagent-watchlist-header-text">Active Watchlist</span>
             <button class="metagent-watchlist-clear-btn" id="metagent-btn-clear-watchlist" type="button">Clear All</button>
@@ -195,7 +195,7 @@ function buildNotificationsWindow(overlayEl) {
         </div>
 
         <!-- PANE 3: How to setup -->
-        <div class="metagent-notif-pane is-hidden" id="metagent-notif-pane-guide">
+        <div class="metagent-notif-pane metagent-stagger is-hidden" id="metagent-notif-pane-guide">
           <div class="metagent-guide-card">
             <div class="metagent-guide-card-header">
               <div class="metagent-channel-icon is-telegram">
@@ -209,7 +209,7 @@ function buildNotificationsWindow(overlayEl) {
               </div>
             </div>
 
-            <div class="metagent-guide-steps">
+            <div class="metagent-guide-steps metagent-stagger">
               <div class="metagent-guide-step-row">
                 <span class="metagent-guide-num">1</span>
                 <div>Open <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer"><b>@BotFather</b> ↗</a> on Telegram, send <code>/newbot</code>, choose a display name &amp; username, then copy your <b>API Token</b>.</div>

@@ -33,6 +33,7 @@ MetAgent.qf = MetAgent.qf || {};
     settings: null,
     route: null,
     expanded: false, // Always starts collapsed
+    panelEnter: false, // The next render is the one that opens the panel, so only it animates
     status: null,
     token: "",
     tokenError: null,
@@ -222,8 +223,21 @@ MetAgent.qf = MetAgent.qf || {};
 
   function toggleExpanded() {
     ui.expanded = !ui.expanded;
+    if (!ui.expanded) return closePanel();
+    ui.panelEnter = true;
     render();
-    ui.root.querySelector(ui.expanded ? ".metagent-qf-close" : ".metagent-qf-pill")?.focus();
+    ui.root.querySelector(".metagent-qf-close")?.focus();
+  }
+
+  // The panel plays its short exit before the render that removes it (no wait with reduced motion).
+  // Reopening meanwhile has already rendered a new panel, which must keep its entrance.
+  function closePanel() {
+    const panel = ui.root.querySelector(".metagent-qf-panel");
+    panel?.classList.add("metagent-qf-panel-closing");
+    ui.root.querySelector(".metagent-qf-pill")?.focus();
+    Promise.allSettled((panel?.getAnimations() || []).map((a) => a.finished)).then(() => {
+      if (!ui.expanded) render();
+    });
   }
 
   function keyRangeLabel() {
@@ -271,8 +285,10 @@ MetAgent.qf = MetAgent.qf || {};
   function renderPanel() {
     const status = h("p", { class: "metagent-qf-status", role: "status" });
     applyStatus(status);
+    const enter = ui.panelEnter;
+    ui.panelEnter = false;
 
-    return h("div", { class: "metagent-qf-panel", role: "region", "aria-label": "Quick Fill" },
+    return h("div", { class: `metagent-qf-panel${enter ? " metagent-qf-panel-enter metagent-stagger" : ""}`, role: "region", "aria-label": "Quick Fill" },
       h("div", { class: "metagent-qf-header" },
         h("img", { class: "metagent-logo", src: MetAgent.themeLogo(), width: "15", height: "15", alt: "" }),
         h("h2", { class: "metagent-qf-title", text: `Quick Fill · ${PAGE_NAMES[ui.route.kind]}` }),

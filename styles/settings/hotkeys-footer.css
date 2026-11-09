@@ -269,14 +269,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #metagent-settings-overlay,
-  #metagent-settings-overlay * {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-
 /* ── Preset emphasis (see the matching block in cards/emphasis.css) ── */
 .metagent-sw-tab.active:not(:focus-visible) {
   outline: var(--metagent-ring, none) !important;

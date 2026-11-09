@@ -148,6 +148,17 @@
   box-shadow: var(--metagent-qf-panel-shadow);
 }
 
+/* Opens upward from the pill below it */
+.metagent-qf-panel-enter {
+  --metagent-rise-from: 4px;
+  animation: metagent-rise-in var(--metagent-motion-enter) ease-out;
+}
+
+.metagent-qf-panel-closing {
+  pointer-events: none;
+  animation: metagent-modal-out var(--metagent-motion-exit) ease-in forwards;
+}
+
 .metagent-qf-panel::before {
   content: "";
   position: absolute;
@@ -403,6 +414,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   #metagent-qf * {
+    animation: none !important;
     transition: none !important;
   }
 }

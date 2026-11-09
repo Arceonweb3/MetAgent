@@ -106,15 +106,10 @@
   color: var(--metagent-ui-muted);
 }
 
-@keyframes metagent-select-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--metagent-select-from));
-  }
-}
-
 .metagent-sw-select-list {
-  --metagent-select-from: -4px;
+  /* Quicker than the windows: its rows wait for the list, so a long list would drag at their pace */
+  --metagent-motion-enter: 150ms;
+  --metagent-motion-step: 30ms;
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
@@ -129,11 +124,11 @@
   border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent);
   border-radius: 7.5px;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
-  animation: metagent-select-in 150ms ease-out;
+  animation: metagent-rise-in var(--metagent-motion-enter) ease-out;
 }
 
 .metagent-sw-select-list-up {
-  --metagent-select-from: 4px;
+  --metagent-rise-from: 4px;
   top: auto;
   bottom: calc(100% + 4px);
 }
@@ -144,8 +139,8 @@
   font-size: 12px;
   border-radius: 5px;
   cursor: pointer;
-  /* Rows wait out the list's own 150ms entrance, which would otherwise hide the stagger on short lists */
-  animation: metagent-select-in 150ms ease-out calc(150ms + var(--metagent-select-row) * 30ms) backwards;
+  /* Rows wait out the list's own entrance, which would otherwise hide the stagger on short lists */
+  animation: metagent-rise-in var(--metagent-motion-enter) ease-out calc(var(--metagent-motion-enter) + var(--metagent-select-row) * var(--metagent-motion-step)) backwards;
 }
 
 .metagent-sw-select-option:hover,

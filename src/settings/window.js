@@ -99,6 +99,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const paneScroll = sw.card.querySelector(".metagent-sw-pane")?.scrollTop || 0;
 
     const pane = sw.panes[sw.tab];
+    // Only the render that opens the window or a tab animates; an edit redraws the pane in place
+    const enter = sw.enterPending;
+    sw.enterPending = false;
     const footer = h("div", { class: "metagent-modal-footer metagent-sw-footer" },
       h("p", { class: "metagent-sw-message", role: "status", "aria-live": "polite" }),
       h("div", { class: "metagent-sw-actions" }, sw.qf && pane?.actions ? pane.actions() : []),
@@ -126,7 +129,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         renderNav(),
         h("section", {
           id: `metagent-sw-panel-${sw.tab}`,
-          class: "metagent-sw-pane",
+          class: `metagent-sw-pane${enter ? " metagent-stagger" : ""}`,
           role: "tabpanel",
           "aria-labelledby": `metagent-sw-tab-${sw.tab}`,
         }, sw.qf && pane ? pane.render() : h("p", { class: "metagent-sw-hint", text: "Loading…" })),
@@ -197,6 +200,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     sw.tab = tabId;
     sw.message = null;
     sw.panes[tabId]?.onEnter?.();
+    sw.enterPending = true;
     sw.render();
     const pane = sw.card?.querySelector(".metagent-sw-pane");
     if (pane) pane.scrollTop = 0;
@@ -232,6 +236,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     await ensureLoaded();
     if (!settingsWindow.isOpen()) return;
     sw.panes[sw.tab]?.onEnter?.();
+    sw.enterPending = true; // Here, not on the first render: this one replaces it before it is painted
     sw.render();
   };
 

@@ -16,6 +16,10 @@
 
 /* ── 1. UI tokens ── */
 .metagent-root {
+  --metagent-motion-window: 300ms;
+  --metagent-motion-enter: 220ms;
+  --metagent-motion-exit: 150ms;
+  --metagent-motion-step: 40ms;
   --metagent-ui-name-text: #E4E4E7;
   --metagent-ui-addr-text: #71717A;
   --metagent-ui-field-error: #EF4444;
@@ -156,11 +160,21 @@
   padding: 16px !important;
   margin: 0 !important;
   box-sizing: border-box !important;
-  animation: metagent-fade-in 0.18s ease-out both;
+  animation: metagent-fade-in var(--metagent-motion-enter) ease-out both;
 }
 
 .metagent-modal-overlay.metagent-modal-open {
   display: flex !important;
+}
+
+/* Still on screen for its short exit (src/ui/window.js), but the page is usable again */
+.metagent-modal-overlay.metagent-modal-closing {
+  pointer-events: none !important;
+  animation: metagent-fade-out var(--metagent-motion-exit) linear forwards;
+}
+
+.metagent-modal-closing .metagent-modal-card {
+  animation: metagent-modal-out var(--metagent-motion-exit) ease-in forwards;
 }
 
 /* The card takes focus when a window opens (src/ui/window.js) so the keyboard starts inside it.
@@ -188,7 +202,7 @@
   flex-direction: column !important;
   overflow: hidden !important;
   box-sizing: border-box !important;
-  animation: metagent-modal-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: metagent-modal-pop var(--metagent-motion-window) cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .metagent-modal-card::before {
@@ -433,6 +447,52 @@
 @keyframes metagent-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
+}
+
+@keyframes metagent-fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes metagent-modal-out {
+  to {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+  }
+}
+
+/* Shared entrance. No `to` block: every element ends on its own style, so nothing changes once it
+   has played. Moves down by default; set --metagent-rise-from to reverse it. */
+@keyframes metagent-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--metagent-rise-from, -4px));
+  }
+}
+
+/* Children of a .metagent-stagger container enter one after another. Put the class only on content
+   drawn once per open or tab change: a container rebuilt on every edit would replay it each time.
+   The sixth child onward share a delay, so a long pane still settles in about 420ms. */
+.metagent-stagger > * {
+  animation: metagent-rise-in var(--metagent-motion-enter) ease-out calc(var(--metagent-stagger-index, 5) * var(--metagent-motion-step)) backwards;
+}
+
+.metagent-stagger > :nth-child(1) { --metagent-stagger-index: 0; }
+.metagent-stagger > :nth-child(2) { --metagent-stagger-index: 1; }
+.metagent-stagger > :nth-child(3) { --metagent-stagger-index: 2; }
+.metagent-stagger > :nth-child(4) { --metagent-stagger-index: 3; }
+.metagent-stagger > :nth-child(5) { --metagent-stagger-index: 4; }
+
+/* By id: the window stylesheets load later and set !important transitions on classes */
+@media (prefers-reduced-motion: reduce) {
+  #metagent-modal-overlay,
+  #metagent-modal-overlay *,
+  #metagent-notifications-overlay,
+  #metagent-notifications-overlay *,
+  #metagent-settings-overlay,
+  #metagent-settings-overlay * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 /* ── Preset emphasis (src/theme.js EMPHASIS; unset on Default, Jungle and Crimson) ──

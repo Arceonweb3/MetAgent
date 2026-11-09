@@ -48,6 +48,25 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     let card = null;
     let lastFocus = null;
     const closeListeners = [];
+    let exitRun = 0; // Raised by every open and close, so an exit that was overtaken doesn't hide the window
+
+    function hide() {
+      exitRun++;
+      overlay?.classList.remove("metagent-modal-open", "metagent-modal-closing");
+    }
+
+    // Keeps the window on screen for its exit animation. With reduced motion there are no animations
+    // to wait for, so it hides straight away.
+    function playExit() {
+      if (!overlay?.isConnected) return hide();
+      const run = ++exitRun;
+      overlay.classList.add("metagent-modal-closing");
+      // Only these two elements: a child can run forever (the pulsing hotkey recorder)
+      const exits = [overlay, card].flatMap((el) => el.getAnimations());
+      Promise.allSettled(exits.map((a) => a.finished)).then(() => {
+        if (run === exitRun) hide();
+      });
+    }
 
     const win = {
       isOpen: () => !!appState()[opts.flag],
@@ -84,7 +103,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
       open(...args) {
         for (const other of windows) {
-          if (other !== win && other.isOpen()) other.close({ restoreFocus: false });
+          if (other !== win && other.isOpen()) other.close({ restoreFocus: false, instant: true });
         }
         const el = win.element();
         const alreadyOpen = win.isOpen();
@@ -93,16 +112,19 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           appState()[opts.flag] = true;
         }
         opts.onOpen?.({ alreadyOpen }, ...args);
+        exitRun++;
+        el.classList.remove("metagent-modal-closing");
         el.classList.add("metagent-modal-open");
         if (!alreadyOpen) (opts.initialFocus?.(card) || card).focus({ preventScroll: true });
       },
 
-      close({ restoreFocus = true } = {}) {
+      close({ restoreFocus = true, instant = false } = {}) {
         if (!win.isOpen()) return;
         appState()[opts.flag] = false;
         opts.onClose?.();
         for (const fn of closeListeners) fn();
-        overlay?.classList.remove("metagent-modal-open");
+        if (instant) hide();
+        else playExit();
         // Only take focus back if it was in the window (not if the user is already somewhere else)
         const active = MetAgent.activeElement();
         const focusWasInside = !active || active === document.body || overlay?.contains(active);

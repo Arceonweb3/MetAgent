@@ -34,7 +34,7 @@ MetAgent.filterWindowHtml = function() {
       </div>
 
       <!-- Modal Body -->
-      <div class="metagent-modal-body">
+      <div class="metagent-modal-body metagent-stagger">
         <!-- 2-Column Row: Pool Type + Top N -->
         <div class="metagent-modal-grid-2">
           <div class="metagent-fsection">
