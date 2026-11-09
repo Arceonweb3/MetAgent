@@ -15,13 +15,13 @@
 
 #metagent-widget {
   position: fixed;
-  bottom: 14px;
-  right: 14px;
+  bottom: 0;
+  right: 0;
   z-index: 2147483647;
   display: flex;
   flex-direction: column;
   width: 290px;
-  max-width: calc(100vw - 16px);
+  max-width: 100%;
   /* Fixed height = the "no token" state (34px header + 210px body + 2px border), so the window never resizes */
   height: min(246px, calc(100vh - 30px));
   max-height: min(340px, calc(100vh - 30px));

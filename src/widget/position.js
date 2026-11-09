@@ -1,27 +1,31 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Widget position
-   The widget sits by its distance from the viewport's right and
-   bottom edges, and never leaves the screen: clampToViewport is
-   the one place that keeps it inside. The saved spot is restored
-   on load; on a window resize the widget moves back toward the
-   spot it wants (MetAgent.state.desiredPos). Dragging was
-   removed; a new way to move the window comes later.
+   The widget sits flush in the viewport's bottom-right corner and
+   never leaves the screen: clampToViewport is the one place that
+   keeps it inside. Old saved spots (metagent_widget_pos) are
+   dropped on load. Dragging was removed; a new way to move the
+   window comes later (it would set MetAgent.state.desiredPos).
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
 (function() {
-  const PAD = 8; // smallest gap to a viewport edge
+  const PAD = 0; // smallest gap to a viewport edge: the widget may sit flush against it
+
+  // Visible viewport without the page's scrollbars (window.innerWidth includes them,
+  // so a flush widget would cover a classic scrollbar)
+  const viewWidth = () => document.documentElement.clientWidth || window.innerWidth;
+  const viewHeight = () => document.documentElement.clientHeight || window.innerHeight;
 
   // Left and bottom offsets (px) that put the widget `right` / `bottom` px from the viewport's
   // right / bottom edge, as far as the viewport allows
   function clampToViewport(widget, { right, bottom }) {
     const width = widget.offsetWidth || 290;
     const height = widget.offsetHeight || 340;
-    const maxLeft = Math.max(PAD, window.innerWidth - width - PAD);
-    const maxBottom = Math.max(PAD, window.innerHeight - height - PAD);
+    const maxLeft = Math.max(PAD, viewWidth() - width - PAD);
+    const maxBottom = Math.max(PAD, viewHeight() - height - PAD);
     return {
-      left: Math.max(PAD, Math.min(maxLeft, window.innerWidth - width - Math.max(PAD, right))),
+      left: Math.max(PAD, Math.min(maxLeft, viewWidth() - width - Math.max(PAD, right))),
       bottom: Math.max(PAD, Math.min(maxBottom, bottom)),
     };
   }
@@ -32,24 +36,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     widget.style.bottom = `${bottom}px`;
   }
 
-  // Puts the widget where it was saved (metagent_widget_pos), clamped to the viewport
-  MetAgent.restoreWidgetPosition = function(widget) {
+  // The widget sits flush in the bottom-right corner (styles/widget.css). Positions saved while
+  // dragging still existed (metagent_widget_pos) would put it back at an old spot with a gap,
+  // so they are dropped instead of restored. A future way to move the window restores here.
+  MetAgent.restoreWidgetPosition = function() {
     try {
-      const key = MetAgent.KEYS.widgetPos;
-      MetAgent.extApi.storage.local.get(key, (res) => {
-        const pos = res?.[key];
-        if (!pos || (typeof pos.right !== "number" && typeof pos.left !== "number")) return;
-        // Older saves only have `left`, measured with the old 312px-wide widget, and `top`
-        const right = typeof pos.right === "number" ? pos.right : window.innerWidth - pos.left - 312;
-        let bottom = 14;
-        if (typeof pos.bottom === "number") bottom = pos.bottom;
-        else if (typeof pos.top === "number") bottom = Math.max(PAD, window.innerHeight - (pos.top + (widget.offsetHeight || 340)));
-
-        // Wanted spot (before any clamping), so shrinking then growing the window moves the widget back
-        MetAgent.state.desiredPos = { right: Math.max(PAD, right), bottom };
-        widget.style.right = "auto";
-        place(widget, clampToViewport(widget, { right, bottom }));
-      });
+      MetAgent.extApi.storage.local.remove(MetAgent.KEYS.widgetPos);
     } catch {}
   };
 
@@ -62,8 +54,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (!s.desiredPos) {
       const rect = w.getBoundingClientRect();
       s.desiredPos = {
-        right: Math.max(PAD, window.innerWidth - rect.right),
-        bottom: Math.max(PAD, window.innerHeight - rect.bottom),
+        right: Math.max(PAD, viewWidth() - rect.right),
+        bottom: Math.max(PAD, viewHeight() - rect.bottom),
       };
     }
     place(w, clampToViewport(w, s.desiredPos));
@@ -71,14 +63,16 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   // Anchors the widget at its current bottom edge, so collapsing or expanding it changes its height upward
   MetAgent.pinWidgetBottom = function(widget) {
-    const bottom = Math.max(PAD, window.innerHeight - widget.getBoundingClientRect().bottom);
+    const bottom = Math.max(PAD, viewHeight() - widget.getBoundingClientRect().bottom);
     widget.style.top = "auto";
     widget.style.bottom = `${bottom}px`;
   };
 
   // After the widget grew (expanded), keeps its top edge on screen
   MetAgent.clampWidgetBottom = function(widget) {
-    const current = parseFloat(widget.style.bottom) || 14;
+    // Not `|| 14`: a flush widget has bottom 0, which must stay 0
+    const parsed = parseFloat(widget.style.bottom);
+    const current = Number.isFinite(parsed) ? parsed : 0;
     widget.style.bottom = `${clampToViewport(widget, { right: 0, bottom: current }).bottom}px`;
   };
 })();
