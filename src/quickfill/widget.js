@@ -23,7 +23,11 @@ MetAgent.qf = MetAgent.qf || {};
     unsupportedCreate: "Create",
   };
   const STRATEGY_KEYS = { dlmmPool: "dlmm", createDlmm: "createDlmm", createDamm: "createDamm" };
-  const SETTINGS_HINT = "Change strategies and the wallet in Settings (gear button) in the MetAgent main window.";
+  const SETTINGS_HINT = "Edit strategies and wallet in MetAgent Settings.";
+  const DOCK_GAP = 8;
+  const DOCK_RETRY_MS = 500;
+  const DOCK_RETRIES = 20;
+  let dockTimer = null;
 
   const ui = {
     settings: null,
@@ -111,10 +115,11 @@ MetAgent.qf = MetAgent.qf || {};
   }
 
   qf.widget.activeHotkeys = function() {
-    if (!ui.settings || !ui.route) return [];
+    // Not connected: a newer load replaced this window, so only that one may run a fill
+    if (!ui.settings || !ui.route || !ui.root?.isConnected) return [];
     if (ui.route.kind === "dammPool") return ui.settings.hotkeys.slice(0, 1);
     const key = STRATEGY_KEYS[ui.route.kind];
-    return key ? ui.settings.hotkeys.slice(0, qf.STRATEGY_COUNTS[key]) : [];
+    return key ? ui.settings.hotkeys.slice(0, ui.settings[key].length) : [];
   };
 
   qf.widget.triggerSlot = function(slot) {
@@ -156,17 +161,55 @@ MetAgent.qf = MetAgent.qf || {};
     setStatus(null);
     if (next?.kind === "createDlmm" || next?.kind === "createDamm") loadToken();
     render();
+    retryDock();
     maybeAutoFillDamm();
   };
+
+  // ── Dock beside Meteora's Swap button (DLMM pool pages) ──
+  // Stays position: fixed on top of the footer: an element inserted into Meteora's own DOM could be
+  // wiped by a React re-render. Without room or without the button, the CSS default position applies.
+  function updateDock() {
+    if (!ui.root) return false;
+    const pill = ui.root.querySelector(".metagent-qf-pill");
+    const swap = pill && ui.route?.kind === "dlmmPool" ? qf.dom.swapButton() : null;
+    const left = swap ? swap.getBoundingClientRect().right + DOCK_GAP : 0;
+    const limit = swap?.parentElement.lastElementChild.getBoundingClientRect().left ?? 0;
+    const fits = left > DOCK_GAP && left + pill.offsetWidth + DOCK_GAP <= limit;
+    if (fits) {
+      ui.root.dataset.dock = "swap";
+      ui.root.style.left = `${Math.round(left)}px`;
+      // The expanded panel runs from the screen's left edge to the pill's right edge. Measured after
+      // docking, because the docked pill is narrower.
+      ui.root.style.setProperty("--metagent-qf-dock-left", ui.root.style.left);
+      ui.root.style.setProperty("--metagent-qf-dock-width", `${Math.round(pill.getBoundingClientRect().right)}px`);
+    } else {
+      delete ui.root.dataset.dock;
+      ui.root.style.left = "";
+    }
+    return fits;
+  }
+
+  // Meteora's footer can appear after our first render
+  function retryDock() {
+    clearInterval(dockTimer);
+    if (ui.route?.kind !== "dlmmPool" || updateDock()) return;
+    let tries = 0;
+    dockTimer = setInterval(() => {
+      if (updateDock() || ++tries >= DOCK_RETRIES) clearInterval(dockTimer);
+    }, DOCK_RETRY_MS);
+  }
 
   // ── Mount ──
   qf.widget.mount = function() {
     if (ui.root) return;
+    // A window left on the page by an earlier load of the extension (same cleanup as content.js)
+    document.querySelectorAll(`#${qf.WIDGET_ID}`).forEach((el) => el.remove());
     ui.root = h("div", { id: qf.WIDGET_ID, class: "metagent-root", hidden: true });
     // Typing here must not reach Meteora's own shortcuts (such as / for search)
     ui.root.addEventListener("keydown", (e) => e.stopPropagation());
     MetAgent.paintTheme(ui.root);
     document.body.append(ui.root);
+    window.addEventListener("resize", updateDock);
     watchUserEdits();
   };
 
@@ -179,7 +222,12 @@ MetAgent.qf = MetAgent.qf || {};
   function keyRangeLabel() {
     const keys = qf.widget.activeHotkeys();
     if (!keys.length) return "";
-    return keys.length === 1 ? keys[0].label : `${keys[0].label} – ${keys[keys.length - 1].label}`;
+    if (keys.length === 1) return keys[0].label;
+    const first = keys[0].label;
+    const last = keys[keys.length - 1].label;
+    // "Alt + 1" and "Alt + 5" read as "Alt + 1–5"; different modifiers stay written out
+    const modifiers = (label) => label.slice(0, label.lastIndexOf(" + ") + 3);
+    return modifiers(first) === modifiers(last) ? `${first}–${last.slice(modifiers(last).length)}` : `${first} – ${last}`;
   }
 
   // ── Render ──
@@ -207,6 +255,7 @@ MetAgent.qf = MetAgent.qf || {};
       h("span", { class: "metagent-qf-pill-keys", text: ui.route.kind === "unsupportedCreate" ? "not supported" : keyRangeLabel() }),
     ));
 
+    updateDock();
     if (focusedId) document.getElementById(focusedId)?.focus();
   }
 

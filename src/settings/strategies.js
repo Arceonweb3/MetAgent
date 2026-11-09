@@ -1,8 +1,10 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Settings Window: strategy panes
-   DLMM positions (5), Create DLMM (3), Create DAMM v2 (3): a slot
-   list and one form per slot. Each slot keeps its draft until it is
-   saved or discarded, also while the window is closed.
+   DLMM positions, Create DLMM, Create DAMM v2: a slot list that
+   starts with one strategy, grows with the add button up to
+   qf.MAX_STRATEGIES and shrinks with delete (never below one), and
+   one form per slot. Each slot keeps its draft
+   until it is saved or discarded, also while the window is closed.
    DAMM v2 positions: balance %, auto-fill and the risk checkbox.
    Fields and their conditions come from qf.strategyFields.
    ────────────────────────────────────────────────────────────── */
@@ -49,6 +51,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     },
   };
 
+  const SELECT_EDGE_GAP = 8; // Space kept between an open list and the pane's edge, in px
+  const SELECT_MIN_HEIGHT = 80; // An open list never shrinks below this, in px
+
   const percentLabel = (v) => `${v}%`;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -59,6 +64,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       drafts: [],      // per slot: edited copy, or null when unchanged
       errors: [],      // per slot: { field: message }
       openSelect: null,
+      confirmDelete: false,
     };
 
     const saved = (slot) => sw.qf[kind][slot];
@@ -93,8 +99,69 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     function selectSlot(slot) {
       local.slot = slot;
       local.openSelect = null;
+      local.confirmDelete = false;
       sw.message = null;
       sw.render();
+    }
+
+    // Saved right away, unlike edits: drafts are kept per slot and need a saved strategy to compare with
+    async function addStrategy() {
+      const result = await sw.saveQf((s) => qf.addStrategy(s, kind));
+      if (!result) return;
+      const slot = result[kind].length - 1;
+      local.drafts[slot] = null;
+      local.errors[slot] = null;
+      selectSlot(slot);
+      // The add button may have just become disabled, which would drop keyboard focus
+      sw.root.querySelector(`#metagent-sw-${kind}-slot-${slot}`)?.focus();
+    }
+
+    function renderAddButton() {
+      const count = sw.qf[kind].length;
+      const max = qf.MAX_STRATEGIES[kind];
+      return h("button", {
+        type: "button",
+        id: `metagent-sw-${kind}-add`,
+        class: "metagent-sw-slot metagent-sw-slot-add",
+        disabled: count >= max,
+        onclick: addStrategy,
+      },
+        h("span", { class: "metagent-sw-slot-num", "aria-hidden": "true", text: "+" }),
+        h("span", { class: "metagent-sw-slot-name", text: count >= max ? "Maximum reached" : "Add strategy" }),
+        h("span", { class: "metagent-sw-hint", text: `${count} / ${max}` }),
+      );
+    }
+
+    const slotName = (slot) => draftOf(slot).name || "Unnamed";
+
+    const deleteLabel = () => (local.confirmDelete ? "Confirm delete" : "Delete");
+    const deleteAria = () => `${local.confirmDelete ? "Confirm deleting" : "Delete"} strategy ${local.slot + 1}`;
+
+    // Updates the button in place: a full render on blur would swap out whatever was just clicked
+    function armDelete(armed) {
+      local.confirmDelete = armed;
+      const button = sw.root.querySelector(`#metagent-sw-${kind}-delete`);
+      if (!button) return;
+      button.textContent = deleteLabel();
+      button.setAttribute("aria-label", deleteAria());
+      button.classList.toggle("metagent-sw-delete-armed", armed);
+      if (armed) button.focus(); // Some browsers don't focus a clicked button, and blur is what cancels
+    }
+
+    async function deleteStrategy() {
+      const slot = local.slot;
+      const name = slotName(slot);
+      const wasLast = slot === sw.qf[kind].length - 1;
+      const result = await sw.saveQf((s) => qf.removeStrategy(s, kind, slot));
+      if (!result) return;
+      local.drafts.splice(slot, 1);
+      local.errors.splice(slot, 1);
+      local.slot = Math.min(slot, result[kind].length - 1);
+      local.confirmDelete = false;
+      local.openSelect = null;
+      sw.message = { text: `Deleted "${name}".${wasLast ? "" : " The strategies after it moved up one hotkey."}`, kind: "ok" };
+      sw.render();
+      sw.root.querySelector(`#metagent-sw-${kind}-slot-${local.slot}`)?.focus();
     }
 
     function renderSlotList() {
@@ -162,6 +229,36 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       });
     }
 
+    // The open list floats over the form. The scrolling pane would clip it, so it opens upward when
+    // there's more room there, and shrinks when it fits neither way.
+    function placeSelectList(trigger) {
+      const list = trigger?.parentElement.querySelector(".metagent-sw-select-list");
+      const pane = trigger?.closest(".metagent-sw-pane");
+      if (!list || !pane) return;
+      const paneBox = pane.getBoundingClientRect();
+      const triggerBox = trigger.getBoundingClientRect();
+      const below = paneBox.bottom - triggerBox.bottom - SELECT_EDGE_GAP;
+      const above = triggerBox.top - paneBox.top - SELECT_EDGE_GAP;
+      const opensUp = list.offsetHeight > below && above > below;
+      const room = opensUp ? above : below;
+      list.classList.toggle("metagent-sw-select-list-up", opensUp);
+      if (list.offsetHeight > room) list.style.maxHeight = `${Math.max(SELECT_MIN_HEIGHT, room)}px`;
+    }
+
+    // Numbers only the rows in view, starting beside the trigger, so a long list scrolled to its
+    // selected value doesn't wait on rows nobody can see. CSS turns the number into a delay.
+    function staggerSelectRows(trigger) {
+      const list = trigger?.parentElement.querySelector(".metagent-sw-select-list");
+      if (!list) return;
+      const box = list.getBoundingClientRect();
+      const inView = [...list.children].filter((row) => {
+        const rowBox = row.getBoundingClientRect();
+        return rowBox.bottom > box.top && rowBox.top < box.bottom;
+      });
+      if (list.classList.contains("metagent-sw-select-list-up")) inView.reverse();
+      inView.forEach((row, i) => row.style.setProperty("--metagent-select-row", i));
+    }
+
     // Custom dropdown in the extension's look. Fixed options only, so there's no free text to validate.
     function renderSelect(field, draft, error) {
       const id = fieldId(field.name);
@@ -202,27 +299,31 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
       return h("div", { class: "metagent-sw-field" },
         h("span", { id: `${id}-label`, class: "metagent-sw-label", text: field.label }),
-        h("button", {
-          id,
-          type: "button",
-          class: "metagent-sw-select-trigger",
-          "aria-haspopup": "listbox",
-          "aria-expanded": isOpen ? "true" : "false",
-          "aria-labelledby": `${id}-label ${id}`,
-          "aria-invalid": error ? "true" : null,
-          disabled: field.options.length === 0,
-          onclick: () => {
-            local.openSelect = isOpen ? null : field.name;
-            sw.render();
-            const trigger = document.getElementById(id);
-            const selected = trigger?.parentElement.querySelector('[aria-selected="true"]') || trigger?.parentElement.querySelector('[role="option"]');
-            (selected || trigger)?.focus();
+        h("div", { class: "metagent-sw-select" },
+          h("button", {
+            id,
+            type: "button",
+            class: "metagent-sw-select-trigger",
+            "aria-haspopup": "listbox",
+            "aria-expanded": isOpen ? "true" : "false",
+            "aria-labelledby": `${id}-label ${id}`,
+            "aria-invalid": error ? "true" : null,
+            disabled: field.options.length === 0,
+            onclick: () => {
+              local.openSelect = isOpen ? null : field.name;
+              sw.render();
+              const trigger = document.getElementById(id);
+              placeSelectList(trigger); // Before focus, which would scroll the pane to a list still placed below
+              const selected = trigger?.parentElement.querySelector('[aria-selected="true"]') || trigger?.parentElement.querySelector('[role="option"]');
+              (selected || trigger)?.focus();
+              staggerSelectRows(trigger); // After focus, which scrolls the selected row into view
+            },
           },
-        },
-          h("span", { text: current ? show(current) : "Select" }),
-          h("span", { class: "metagent-sw-select-arrow", "aria-hidden": "true", text: isOpen ? "▲" : "▼" }),
+            h("span", { text: current ? show(current) : "Select" }),
+            h("span", { class: "metagent-sw-select-arrow", "aria-hidden": "true", text: isOpen ? "▲" : "▼" }),
+          ),
+          list,
         ),
-        list,
         error && h("p", { class: "metagent-sw-error", text: error }),
       );
     }
@@ -241,7 +342,20 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       return h("div", { class: "metagent-filter-card metagent-sw-card metagent-sw-form" },
         h("div", { class: "metagent-sw-form-head" },
           h("h3", { class: "metagent-sw-card-title", text: `Strategy ${slot + 1}` }),
-          h("span", { class: "metagent-sw-hint" }, "Hotkey ", h("span", { class: "metagent-kbd", text: sw.qf.hotkeys[slot].label })),
+          h("div", { class: "metagent-sw-form-tools" },
+            h("span", { class: "metagent-sw-hint" }, "Hotkey ", h("span", { class: "metagent-kbd", text: sw.qf.hotkeys[slot].label })),
+            h("button", {
+              type: "button",
+              id: `metagent-sw-${kind}-delete`,
+              class: `metagent-btn-freset metagent-sw-delete${local.confirmDelete ? " metagent-sw-delete-armed" : ""}`,
+              text: deleteLabel(),
+              "aria-label": deleteAria(),
+              title: sw.qf[kind].length <= 1 ? "Every page keeps at least one strategy" : null,
+              disabled: sw.qf[kind].length <= 1,
+              onclick: () => (local.confirmDelete ? deleteStrategy() : armDelete(true)),
+              onblur: () => armDelete(false),
+            }),
+          ),
         ),
         grid,
       );
@@ -288,7 +402,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         local.drafts = local.drafts.map((d, i) => (d && !same(d, saved(i)) ? d : null));
         return [
           h("p", { class: "metagent-sw-intro", text: page.where }),
-          h("div", { class: "metagent-sw-split" }, renderSlotList(), renderForm()),
+          h("div", { class: "metagent-sw-split" },
+            h("div", { class: "metagent-sw-slot-column" }, renderSlotList(), renderAddButton()),
+            renderForm(),
+          ),
         ];
       },
       actions() {
@@ -302,6 +419,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         return !!sw.qf && sw.qf[kind].some((_, i) => isSlotDirty(i));
       },
       onEscape() {
+        if (local.confirmDelete) {
+          armDelete(false);
+          return true;
+        }
         if (!local.openSelect) return false;
         const id = fieldId(local.openSelect);
         local.openSelect = null;
@@ -311,11 +432,13 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       },
       onLeave() {
         local.openSelect = null;
+        local.confirmDelete = false;
       },
       discardAll() {
         local.drafts = [];
         local.errors = [];
         local.openSelect = null;
+        local.confirmDelete = false;
       },
     };
     return pane;

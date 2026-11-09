@@ -167,6 +167,10 @@ MetAgent.qf = MetAgent.qf || {};
     return match ? match.textContent.trim() : null;
   };
 
+  // Meteora's footer Swap button. Only measured, to place the strategy window beside it.
+  // The label ends in the platform's shortcut ("Swap (Command E)"), so match the start.
+  dom.swapButton = () => document.querySelector('footer button[aria-label^="Swap"]');
+
   // ── Create pages ──
   // Base Token and Quote Token look identical, so each is found by its own heading
   dom.tokenField = function(heading) {

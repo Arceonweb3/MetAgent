@@ -62,8 +62,8 @@ MetAgent.qf = MetAgent.qf || {};
     return compoundingOnTime ? ["99"] : qf.INITIAL_FEES;
   };
 
-  // Which strategies each page has. Slot n uses hotkey n.
-  qf.STRATEGY_COUNTS = { dlmm: 5, createDlmm: 3, createDamm: 3 };
+  // How many strategies each page can hold (it starts with one). Slot n uses hotkey n.
+  qf.MAX_STRATEGIES = { dlmm: 5, createDlmm: 3, createDamm: 3 };
 
   // ── Routes ──
   qf.parseRoute = function(pathname) {
@@ -257,31 +257,38 @@ MetAgent.qf = MetAgent.qf || {};
   // ── Defaults ──
   qf.defaultStrategies = function(kind) {
     if (kind === "dlmm") {
-      return [
-        { name: "Spot tight", tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot" },
-        { name: "Spot wide", tokenPct: "0", solAmount: "0.1", rangeDown: "30", rangeUp: "30", shape: "Spot" },
-        { name: "Curve", tokenPct: "0", solAmount: "0.1", rangeDown: "15", rangeUp: "15", shape: "Curve" },
-        { name: "Bid Ask", tokenPct: "0", solAmount: "0.1", rangeDown: "30", rangeUp: "10", shape: "Bid Ask" },
-        { name: "Sell into pump", tokenPct: "100", solAmount: "0", rangeDown: "0", rangeUp: "50", shape: "Bid Ask" },
-      ];
+      return [{ name: "Spot tight", tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot" }];
     }
     if (kind === "createDlmm") {
-      const base = { quote: "SOL", priceOffset: "0", feeMode: "Base + Quote", liquidityMining: false };
-      return [
-        { ...base, name: "1% / 100", baseFee: "1", binStep: "100" },
-        { ...base, name: "2% / 200", baseFee: "2", binStep: "200" },
-        { ...base, name: "5% / 250", baseFee: "5", binStep: "250" },
-      ];
+      return [{ name: "1% / 100", quote: "SOL", priceOffset: "0", feeMode: "Base + Quote", liquidityMining: false, baseFee: "1", binStep: "100" }];
     }
-    const base = {
-      quote: "SOL", basePct: "100", collection: "Base + Quote", compoundPct: "50",
-      schedulerType: "Linear", initialFee: "50", dynamicFee: false,
-    };
-    return [
-      { ...base, name: "Fixed 1%", feeMode: "Fixed", feeTier: "1" },
-      { ...base, name: "Time 50%", feeMode: "Time Scheduler", feeTier: "2" },
-      { ...base, name: "Market cap", feeMode: "Market Cap Scheduler", feeTier: "2" },
-    ];
+    return [{
+      name: "Fixed 1%", quote: "SOL", basePct: "100", collection: "Base + Quote", compoundPct: "50",
+      schedulerType: "Linear", initialFee: "50", dynamicFee: false, feeMode: "Fixed", feeTier: "1",
+    }];
+  };
+
+  // What a newly added slot starts with: the default values under a neutral name
+  qf.newStrategy = function(kind, slot) {
+    const [template] = qf.defaultStrategies(kind);
+    return slot === 0 ? template : { ...template, name: `Strategy ${slot + 1}` };
+  };
+
+  // Adds a strategy unless the page is full. Skips numbers already in use, which deleting can leave behind.
+  qf.addStrategy = function(settings, kind) {
+    const list = settings[kind];
+    if (list.length >= qf.MAX_STRATEGIES[kind]) return settings;
+    const taken = new Set(list.map((s) => s.name));
+    let number = list.length + 1;
+    while (taken.has(`Strategy ${number}`)) number++;
+    return { ...settings, [kind]: [...list, qf.newStrategy(kind, number - 1)] };
+  };
+
+  // Removes one strategy; later ones move up a slot. A page always keeps at least one.
+  qf.removeStrategy = function(settings, kind, slot) {
+    const list = settings[kind];
+    if (list.length <= 1 || !list[slot]) return settings;
+    return { ...settings, [kind]: list.filter((_, i) => i !== slot) };
   };
 
   qf.defaultSettings = function() {
@@ -320,11 +327,13 @@ MetAgent.qf = MetAgent.qf || {};
     if (typeof input.dammAutoFill === "boolean") out.dammAutoFill = input.dammAutoFill;
     if (!qf.checkDammPercent(input.dammPercent)) out.dammPercent = asText(input.dammPercent);
 
-    for (const kind of Object.keys(qf.STRATEGY_COUNTS)) {
-      const list = Array.isArray(input[kind]) ? input[kind] : [];
-      out[kind] = defaults[kind].map((fallback, i) => {
-        const picked = pickStrategy(kind, list[i]);
-        return Object.keys(qf.validateStrategy(kind, picked)).length ? fallback : picked;
+    for (const kind of Object.keys(qf.MAX_STRATEGIES)) {
+      const list = Array.isArray(input[kind]) ? input[kind].slice(0, qf.MAX_STRATEGIES[kind]) : [];
+      if (!list.length) continue;
+      // A bad entry is replaced where it stands, so the strategies after it keep their hotkeys
+      out[kind] = list.map((stored, slot) => {
+        const picked = pickStrategy(kind, stored);
+        return Object.keys(qf.validateStrategy(kind, picked)).length ? qf.newStrategy(kind, slot) : picked;
       });
     }
 
@@ -364,9 +373,9 @@ MetAgent.qf = MetAgent.qf || {};
     if (qf.checkDammPercent(data.dammPercent)) return { error: "The DAMM percentage in this file is invalid." };
     if (typeof data.autoTickRisk !== "boolean" || typeof data.dammAutoFill !== "boolean") return { error: "This backup has invalid options." };
 
-    for (const kind of Object.keys(qf.STRATEGY_COUNTS)) {
+    for (const kind of Object.keys(qf.MAX_STRATEGIES)) {
       const list = data[kind];
-      if (!Array.isArray(list) || list.length !== qf.STRATEGY_COUNTS[kind]) return { error: "This backup has the wrong number of strategies." };
+      if (!Array.isArray(list) || list.length < 1 || list.length > qf.MAX_STRATEGIES[kind]) return { error: "This backup has the wrong number of strategies." };
       for (const strategy of list) {
         const errors = qf.validateStrategy(kind, pickStrategy(kind, strategy));
         const field = Object.keys(errors)[0];

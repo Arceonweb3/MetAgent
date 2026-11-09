@@ -150,6 +150,7 @@ test("checkHotkey requires a modifier and rejects clashes", () => {
 
 test("sanitizeSettings falls back per field and drops unknown keys", () => {
   const stored = qf.defaultSettings();
+  stored.dlmm = [0, 1, 2].map((slot) => qf.newStrategy("dlmm", slot));
   stored.dlmm[1].solAmount = "-5";
   stored.dlmm[2].name = "Kept";
   stored.dlmm[2].evil = "<script>";
@@ -166,10 +167,62 @@ test("sanitizeSettings falls back per field and drops unknown keys", () => {
 test("sanitizeSettings handles missing or broken data", () => {
   for (const input of [null, undefined, "text", 5, {}, { dlmm: "bad", hotkeys: "bad" }]) {
     const clean = qf.sanitizeSettings(input);
-    assert.equal(clean.dlmm.length, 5);
+    assert.equal(clean.dlmm.length, 1);
     assert.equal(clean.hotkeys.length, 5);
     assert.equal(clean.autoTickRisk, false);
   }
+});
+
+test("every page starts with one strategy and new slots are valid up to the maximum", () => {
+  const defaults = qf.defaultSettings();
+  for (const [kind, max] of Object.entries(qf.MAX_STRATEGIES)) {
+    assert.equal(defaults[kind].length, 1, kind);
+    for (let slot = 0; slot < max; slot++) {
+      assert.deepEqual(clone(qf.validateStrategy(kind, qf.newStrategy(kind, slot))), {}, `${kind} ${slot}`);
+    }
+  }
+  assert.equal(qf.newStrategy("dlmm", 2).name, "Strategy 3");
+});
+
+test("addStrategy stops at the maximum and never repeats a name", () => {
+  let settings = qf.defaultSettings();
+  for (let i = 0; i < 9; i++) settings = qf.addStrategy(settings, "createDlmm");
+  assert.equal(settings.createDlmm.length, qf.MAX_STRATEGIES.createDlmm);
+  const gap = qf.removeStrategy(settings, "createDlmm", 1);
+  const refilled = qf.addStrategy(gap, "createDlmm");
+  const names = refilled.createDlmm.map((s) => s.name);
+  assert.equal(new Set(names).size, names.length);
+});
+
+test("removeStrategy moves later strategies up and always keeps one", () => {
+  let settings = qf.defaultSettings();
+  const single = qf.removeStrategy(settings, "dlmm", 0);
+  assert.equal(single.dlmm.length, 1);
+  settings = qf.addStrategy(qf.addStrategy(settings, "dlmm"), "dlmm");
+  const removed = qf.removeStrategy(settings, "dlmm", 1);
+  assert.deepEqual(Array.from(removed.dlmm, (s) => s.name), ["Spot tight", "Strategy 3"]);
+  assert.equal(removed.createDlmm.length, 1);
+  assert.equal(qf.removeStrategy(settings, "dlmm", 7).dlmm.length, 3);
+  assert.equal(settings.dlmm.length, 3);
+});
+
+test("sanitizeSettings keeps the saved number of strategies and caps it at the maximum", () => {
+  const list = (n) => Array.from({ length: n }, (_, slot) => qf.newStrategy("dlmm", slot));
+  assert.equal(qf.sanitizeSettings({ dlmm: list(3) }).dlmm.length, 3);
+  assert.equal(qf.sanitizeSettings({ dlmm: list(5) }).dlmm.length, 5);
+  assert.equal(qf.sanitizeSettings({ dlmm: list(9) }).dlmm.length, qf.MAX_STRATEGIES.dlmm);
+  assert.equal(qf.sanitizeSettings({ dlmm: [] }).dlmm.length, 1);
+});
+
+test("parseImport accepts any strategy count from one to the maximum", () => {
+  const file = (n) => {
+    const f = JSON.parse(quickFillBackup(qf, qf.defaultSettings()));
+    f.dlmm = Array.from({ length: n }, (_, slot) => qf.newStrategy("dlmm", slot));
+    return JSON.stringify(f);
+  };
+  assert.equal(qf.parseImport(file(1)).error, undefined);
+  assert.equal(qf.parseImport(file(5)).settings.dlmm.length, 5);
+  assert.ok(qf.parseImport(file(6)).error);
 });
 
 test("the risk checkbox setting defaults to off", () => {
@@ -312,7 +365,7 @@ test("strategyFields shows create DAMM fields only when they apply", () => {
 });
 
 test("strategyFields follows Meteora's rule: compounding on Time Scheduler only offers a 99% initial fee", () => {
-  const draft = { ...qf.defaultStrategies("createDamm")[1], collection: "Quote + Compounding" };
+  const draft = { ...qf.defaultStrategies("createDamm")[0], feeMode: "Time Scheduler", feeTier: "2", collection: "Quote + Compounding" };
   const initialFee = qf.strategyFields("createDamm", draft).find((f) => f.name === "initialFee");
   assert.deepEqual(Array.from(initialFee.options), ["99"]);
 });
@@ -338,7 +391,7 @@ test("store.load returns the defaults when nothing is saved", async () => {
   const { qf: q } = loadStore();
   const settings = await q.store.load();
   assert.equal(settings.dammPercent, "100");
-  assert.equal(settings.dlmm.length, 5);
+  assert.equal(settings.dlmm.length, 1);
 });
 
 test("store.update keeps both of two quick edits", async () => {
@@ -362,15 +415,15 @@ test("store.update sanitizes: an invalid value never reaches storage", async () 
 
 test("store.update changes one strategy and keeps the others", async () => {
   const { qf: q, data } = loadStore();
-  const edited = { ...q.defaultStrategies("dlmm")[2], name: "Mine", solAmount: "0.5" };
+  const edited = { ...q.newStrategy("dlmm", 1), name: "Mine", solAmount: "0.5" };
   await q.store.update((s) => {
     const list = [...s.dlmm];
-    list[2] = edited;
+    list[1] = edited;
     return { ...s, dlmm: list };
   });
   const saved = data[q.SETTINGS_KEY].dlmm;
-  assert.equal(saved[2].name, "Mine");
-  assert.equal(saved[2].solAmount, "0.5");
+  assert.equal(saved[1].name, "Mine");
+  assert.equal(saved[1].solAmount, "0.5");
   assert.equal(saved[0].name, q.defaultStrategies("dlmm")[0].name);
 });
 

@@ -89,11 +89,12 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 - Windows use `z-index: 2147483647`.
 
 **Quick Fill**
-- Pages (`qf.parseRoute`): `/dlmm/<pool>` (5 strategies), `/dammv2/<pool>` (one balance %, auto-fill on load), `/create/dlmm/standard` and `/create/dammv2/standard` (3 strategies each). Other create modes show "not supported"; other pages hide the window.
+- Pages (`qf.parseRoute`): `/dlmm/<pool>` (up to 5 strategies), `/dammv2/<pool>` (one balance %, auto-fill on load), `/create/dlmm/standard` and `/create/dammv2/standard` (up to 3 each). Each list starts with one strategy and grows with the add button and shrinks with delete in Settings, never below one (`qf.MAX_STRATEGIES`, `qf.addStrategy`, `qf.removeStrategy`). Hotkeys go by position, so deleting moves later strategies to the previous hotkey; hotkeys only run strategies that exist. Other create modes show "not supported"; other pages hide the window.
 - The strategy window only receives commands (hotkey/click, status, per-tab Token CA). All settings are edited in the main window's Settings, which runs on trading sites only. Form fields come from `qf.strategyFields`.
 - The Token CA is per tab in `sessionStorage` (`metagent_qf_token`), set from the `?metagent_mint=` parameter added by `MetAgent.meteoraCreatePoolUrl`.
 - Hotkeys: capture-phase `keydown` on `window`; active while collapsed and in Meteora inputs, not inside MetAgent windows (`qf.isOwnUi`), not while Settings is open.
 - Balances come from derived token accounts via `getMultipleAccounts`. Don't use `getTokenAccountsByOwner`: PublicNode rejects it and mainnet-beta takes seconds. `WALLET_BALANCE` is never cached; `POOL_INFO` is kept 60s.
+- On `/dlmm/<pool>` the pill docks in Meteora's footer, right of Swap (`updateDock` in `widget.js`, `data-dock="swap"`). Expanded, the panel runs from the screen's left edge to the pill's right edge. It stays `position: fixed`, and falls back to the CSS position if the button is missing or there's no room.
 - Meteora page quirks: `selectors.js` and `fill.js` headers.
 
 **Tests**

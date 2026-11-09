@@ -19,10 +19,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   const TABS = [
     { id: "general", label: "General", sub: "Colours, wallet & backup" },
-    { id: "dlmm", label: "DLMM positions", sub: "5 strategies" },
+    { id: "dlmm", label: "DLMM positions", sub: `Up to ${MetAgent.qf.MAX_STRATEGIES.dlmm} strategies` },
     { id: "damm", label: "DAMM v2 positions", sub: "Balance % & auto-fill" },
-    { id: "createDlmm", label: "Create DLMM", sub: "3 strategies" },
-    { id: "createDamm", label: "Create DAMM v2", sub: "3 strategies" },
+    { id: "createDlmm", label: "Create DLMM", sub: `Up to ${MetAgent.qf.MAX_STRATEGIES.createDlmm} strategies` },
+    { id: "createDamm", label: "Create DAMM v2", sub: `Up to ${MetAgent.qf.MAX_STRATEGIES.createDamm} strategies` },
     { id: "hotkeys", label: "Hotkeys", sub: "Main window & strategies" },
   ];
 

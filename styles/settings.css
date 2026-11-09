@@ -345,7 +345,12 @@
   gap: 2px;
 }
 
-/* Dropdown: the list stays in the page flow, so the scrolling pane can't clip it */
+/* Dropdown: the open list floats over the form without moving it.
+   placeSelectList (strategies.js) keeps it inside the scrolling pane. */
+.metagent-sw-select {
+  position: relative;
+}
+
 .metagent-sw-select-trigger {
   display: flex;
   align-items: center;
@@ -377,7 +382,20 @@
   color: var(--metagent-ui-muted);
 }
 
+@keyframes metagent-select-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--metagent-select-from));
+  }
+}
+
 .metagent-sw-select-list {
+  --metagent-select-from: -4px;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
   max-height: 190px;
   margin: 0;
   padding: 3px;
@@ -387,13 +405,23 @@
   border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent);
   border-radius: 7.5px;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  animation: metagent-select-in 150ms ease-out;
+}
+
+.metagent-sw-select-list-up {
+  --metagent-select-from: 4px;
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 .metagent-sw-select-option {
+  --metagent-select-row: 0;
   padding: 6px 9px;
   font-size: 12px;
   border-radius: 5px;
   cursor: pointer;
+  /* Rows wait out the list's own 150ms entrance, which would otherwise hide the stagger on short lists */
+  animation: metagent-select-in 150ms ease-out calc(150ms + var(--metagent-select-row) * 30ms) backwards;
 }
 
 .metagent-sw-select-option:hover,
@@ -415,10 +443,20 @@
   align-items: start;
 }
 
+.metagent-sw-slot-column,
 .metagent-sw-slots {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.metagent-sw-slot-add {
+  border-style: dashed;
+}
+
+.metagent-sw-slot-add:disabled:hover {
+  background: var(--metagent-ui-surface);
+  border-color: var(--metagent-ui-surface-border);
 }
 
 .metagent-sw-slot {
@@ -478,6 +516,12 @@
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.metagent-sw-form-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .metagent-sw-form-grid {
@@ -672,13 +716,22 @@
   font-size: 11px !important;
 }
 
-/* Backup buttons hover like the window's other buttons (glow wash),
-   not the coral hover of the shared reset button. */
+/* Backup and strategy delete buttons hover like the window's other
+   buttons (glow wash), not the coral hover of the shared reset button. */
 #metagent-settings-overlay #metagent-sw-export:hover,
-#metagent-settings-overlay #metagent-sw-import:hover {
+#metagent-settings-overlay #metagent-sw-import:hover,
+#metagent-settings-overlay .metagent-sw-delete:hover {
   color: var(--metagent-ui-text) !important;
   background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent) !important;
   border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent) !important;
+}
+
+/* After the first click on Delete: the next click deletes */
+#metagent-settings-overlay .metagent-sw-delete.metagent-sw-delete-armed,
+#metagent-settings-overlay .metagent-sw-delete.metagent-sw-delete-armed:hover {
+  color: var(--metagent-danger-text, #FDA4AF) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 15%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
 }
 
 /* ── Medium widths: hotkey groups stack ── */
