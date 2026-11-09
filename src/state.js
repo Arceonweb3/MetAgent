@@ -57,6 +57,7 @@ MetAgent.state = {
   cachedMarketCap: null,
   cachedRugCheck: null,
   cachedRugPending: false, // pools shown before the safety check finished (early Phase 1)
+  dexListingWaitUntil: 0,   // Date.now() limit for a pool DexScreener hasn't listed yet to keep shimmering
   scanStartedAt: 0, // performance.now() of the last token scan, for the timing log
   rugGateDismissedMint: null,
   isRugDrawerOpen: false,
@@ -108,6 +109,11 @@ MetAgent.resetFilterState = function() {
 // and closing the modal without Apply keeps them.
 MetAgent.resetDraftFilterState = function() {
   MetAgent.state.draftFilterState = MetAgent.cloneFilterState(defaultFilterState);
+};
+
+// A pool DexScreener hasn't listed yet: the boxes only it can fill shimmer instead of showing "—", for a limited time
+MetAgent.poolWaitsForDexListing = function(pool) {
+  return pool.awaitingDexListing && Date.now() < MetAgent.state.dexListingWaitUntil;
 };
 
 // True when Option B's high-risk warning screen is actively hiding pool cards for the current token

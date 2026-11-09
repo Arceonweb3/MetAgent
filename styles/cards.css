@@ -467,6 +467,13 @@
   font-variant-numeric: tabular-nums !important;
 }
 
+/* A value still on its way: as tall as the text line, so the box doesn't move when it arrives */
+#metagent-widget .metagent-skel-val {
+  width: 70% !important;
+  height: 1.15em !important;
+  border-radius: 2px !important;
+}
+
 #metagent-widget .metagent-yield-color {
   color: var(--metagent-tertiary-soft, #FFA066) !important;
   font-weight: 800 !important;

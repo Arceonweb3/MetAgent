@@ -294,6 +294,7 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
     meteoraUrl: MetAgent.meteoraPoolUrl(poolType, p.pairAddress),
     baseToken: p.baseToken,
     isTrustedQuote: isTrustedQuote,
+    awaitingDexListing: !!p._fromMeteoraSearch,
     _tokenMint: tokenMint,
   };
 };

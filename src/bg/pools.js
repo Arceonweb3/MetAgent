@@ -158,7 +158,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
 
   /**
    * One scan of `addr` (a token mint or a pair address). With `onUpdate`, a payload goes out each
-   * time the picture improves: first pools (~50-300ms, safety check pending) → Round 1 merged →
+   * time the picture improves: DexScreener's pools (safety check pending) → Round 1 merged →
    * each Phase 2 pool and the RPC answer (throttled). Resolves the final payload.
    */
   async function resolveAndFetchPools(addr, { addressKind = "unknown", onUpdate = null } = {}) {
@@ -180,9 +180,10 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       onUpdate(payload);
     };
 
-    // DexScreener answers in ~50ms and already labels Meteora pools as DLMM / DAMM v2 (DYN2). The Meteora
-    // search takes ~300ms but also knows pools DexScreener hasn't indexed yet. Whichever shows a pool
-    // first goes out right away; the safety check is pending (rugPending) until the RPC answers.
+    // DexScreener usually answers in ~50ms and already labels Meteora pools as DLMM / DAMM v2 (DYN2).
+    // Its answer goes out right away; the safety check is pending (rugPending) until the RPC answers.
+    // The Meteora search never goes out on its own: it has no 24h change or cross-DEX price, so the
+    // widget keeps its skeleton until DexScreener has answered (or timed out).
     const emitEarly = (pairs) => {
       if (!onUpdate || emitted || !pairs.some(M.isShownPool)) return;
       bg.repairQuotePrices(pairs, tokenMint);
@@ -209,12 +210,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     const searchMeteora = (mint) =>
       Promise.all(POOL_TYPES.map((type) =>
         bg.fetchJson(`${DATAPI[type]}/pools?query=${encodeURIComponent(mint)}&page_size=${SEARCH_PAGE_SIZE}`, { timeout: T.meteoraSearch, meta })
-      )).then((answers) => {
-        if (onUpdate && !emitted) {
-          emitEarly(POOL_TYPES.flatMap((type, i) => bg.searchPairs(answers[i], type, mint).map((e) => e.pair)));
-        }
-        return answers;
-      });
+      ));
 
     // The RPC safety check is started here but not awaited: pools are shown before it answers
     let mintCheck = null; // { mint, promise }
@@ -434,7 +430,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
    * Answers a widget's FETCH_POOLS request. Resolves the reply ({ success, data } or { success: false, error }).
    *   fast false (the silent 1.5s polls): only the final result.
    *   fast true: a result that just settled (<2ms); else a recent one marked `stale`, refreshed and
-   *   pushed to the tab; else the first progress update, with every later one pushed to the tab.
+   *   pushed to the tab; else the final result, so the window fills in all at once behind its skeleton.
    */
   bg.servePools = function(addr, { addressKind = "unknown", fast = true, tabId = null } = {}) {
     const ok = (data) => ({ success: true, data });
@@ -462,18 +458,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
           return;
         }
 
-        // The first update is the reply; every later one (and the final result) is pushed
-        let replied = false;
-        const deliver = (data) => {
-          if (replied) return push(data);
-          replied = true;
-          reply(ok(data));
-        };
-        bg.getPools(addr, { addressKind, onUpdate: deliver }).then(deliver, (err) => {
-          if (replied) return;
-          replied = true;
-          reply(fail(err));
-        });
+        bg.getPools(addr, { addressKind }).then((data) => reply(ok(data)), (err) => reply(fail(err)));
       });
     });
   };

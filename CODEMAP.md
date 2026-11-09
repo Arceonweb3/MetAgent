@@ -20,7 +20,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Icons | `src/ui/icons.js` | `MetAgent.iconHtml`, `icon` (close, gear, bell, check, copy, tick) |
 | Feedback label, clipboard | `src/ui/helpers.js` | `MetAgent.flashLabel`, `copyText` |
 | Centred windows | `src/ui/window.js` | `MetAgent.overlayWindow` (one open at a time, dialog semantics, focus trap/restore, keys kept from the page, Escape + backdrop close) |
-| State, filter defaults | `src/state.js` | `MetAgent.state`, `defaultFilterState`, `defaultHotkeys`, `isFilterActive`, `resetFilterState`, `cloneFilterState` |
+| State, filter defaults | `src/state.js` | `MetAgent.state`, `defaultFilterState`, `defaultHotkeys`, `isFilterActive`, `resetFilterState`, `cloneFilterState`, `poolWaitsForDexListing` |
 | Formatters | `src/formatters.js` | `formatUSD`, `formatFeeRate`, `formatPctChange`, `truncateAddr` |
 | URL → token, normalize, filter + sort | `src/api.js` | `extractAddressesFromURL`, `detectAddressKindFromURL`, `fetchAllMeteoraPools`, `normalizePoolsPayload`, `normalizePair`, `getFilteredAndSortedPools` |
 | Pool cards, notify card, error view | `src/cards.js` | `renderPoolsView`, `renderNoPools`, `renderError`, `notifyTargetsFor`, `notifyCardHtml`, `bindNotifyCard`, `missingPoolCardHtml`, `missingPoolBarHtml`, `syncNotifyButtonState` |
@@ -61,7 +61,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 - Caches (`bg.createCache`): `justSettled` 1.2s, `recentResults` 60s stale-while-revalidate, `mintSecurity` 5 min (30s after an RPC failure), `datapiPools` 4s (a miss 15s), `knownMints` / `pairMints` 500 each. `sessionMirror` keeps mints, mint security and the newest 10 results in `storage.session` (1s debounce), because Chrome stops the idle worker. Content scripts ping at most every 20s while the user is active.
 - Scan: Round 1 = DexScreener, Meteora search per type and the RPC mint check, in parallel. Phase 2 = Data API details for the top 6 pools by volume; the rest are estimated. An unlabelled pool unknown to the Data API is rejected. `partial: true` when a request that can drop pools failed.
 - Every payload has an increasing `seq` and holds only `MetAgent.isShownPool` pools.
-- `servePools` with `fast: true`: a just-settled result, else a recent one marked `stale` (the fresh one is pushed as `POOLS_ENRICHED`), else the first progress update. `fast: false` (silent polls): the final result.
+- `servePools` with `fast: true`: a just-settled result, else a recent one marked `stale` (the fresh one is pushed as `POOLS_ENRICHED`), else the final result, so the window fills in all at once behind the skeleton. `fast: false` (silent polls): the final result.
 - `bg.datapiPool` is shared by scans, alerts and Quick Fill. `retryMiss` (Quick Fill) asks again for a missing pool.
 
 **Scan and main window**
@@ -73,6 +73,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 - Rug gate: a `danger` result hides the pool cards behind "Show Pools Anyway" and blocks Alt+1/2/3/C until dismissed for that token.
 - `renderPoolsView` skips the DOM write when markup is unchanged, otherwise patches only changed top-level blocks and keeps the scroll position. Wire listeners once per element (`onClickOnce`).
 - The notify card offers all types when there are no pools, otherwise only the missing type. The unsaved choice lives in `state.notifyDraft`.
+- A new token shows the full skeleton until the final result. After that, 24H CHANGE / price gap shimmer instead of "—" for up to 30s on a pool DexScreener hasn't listed (`MetAgent.poolWaitsForDexListing`). Polls re-render, which ends the wait.
 - Pool names follow Meteora's on-chain token order; base/quote stay watched-token-first for price math. A trusted quote is checked by contract address, so a fake "USDC" doesn't pass.
 
 **Alerts**
@@ -122,6 +123,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
   meteoraUrl: string,
   baseToken: object,         // DexScreener baseToken
   isTrustedQuote: boolean,
+  awaitingDexListing: boolean, // from the Meteora search only: not on DexScreener (yet)
   _tokenMint: string,
 }
 ```

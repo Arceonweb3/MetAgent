@@ -11,21 +11,21 @@
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
 (function() {
-  // The pill shows a short state, never a message: Scanning… / Active / Idle / Error.
+  // The pill shows a short state, never a message: a shimmer while loading / Active / Idle / Error.
   // The detail text is kept for whoever reads the state (and future tooltips).
-  const STATUS_LABELS = { active: "Scanning…", success: "Active", idle: "Idle", error: "Error" };
+  const STATUS_LABELS = { loading: "", success: "Active", idle: "Idle", error: "Error" };
   let statusBase = { text: "", type: "idle" };
   let statusFlashTimer = null;
 
   function paintStatus(type) {
     const el = MetAgent.$("metagent-status");
     if (!el) return;
-    const known = STATUS_LABELS[type] ? type : "idle";
+    const known = Object.hasOwn(STATUS_LABELS, type) ? type : "idle";
     el.textContent = STATUS_LABELS[known];
     el.className = `metagent-status metagent-status-${known}`;
   }
 
-  // type: "active" | "success" | "idle" | "error"
+  // type: "loading" | "success" | "idle" | "error"
   MetAgent.setStatus = function(text, type = "idle") {
     clearTimeout(statusFlashTimer);
     statusBase = { text, type };

@@ -299,6 +299,10 @@ MetAgent.renderRugDrawerHtml = function(rugCheck) {
   `;
 };
 
+// A data box's value: while it is still on its way, a shimmer instead of the "—" for "unknown"
+const orSkeleton = (value, pending) =>
+  value === "—" && pending ? html`<span class="metagent-skel metagent-skel-val" role="img" aria-label="Loading"></span>` : value;
+
 function renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap, poolCount = null }) {
   const mintShort = MetAgent.truncateAddr(tokenMint);
   return html`
@@ -534,6 +538,7 @@ MetAgent.renderPoolsView = function() {
         // formatPctChange returns its own <span> markup (a number with a fixed class)
         const changeStr = MetAgent.formatPctChange(pool.priceChange24h);
 
+        const waitingForDex = MetAgent.poolWaitsForDexListing(pool);
         const isTop = i === 0;
         const badgeSlug = pool.type.toLowerCase().replace(/\s+/g, "-");
         const cleanGap = pool.priceGapPct != null
@@ -604,14 +609,14 @@ MetAgent.renderPoolsView = function() {
               </div>
               <div class="metagent-tile">
                 <span class="metagent-tile-lbl">24H CHANGE</span>
-                <span class="metagent-tile-val ${pool.priceChange24h > 0 ? "metagent-change-up" : pool.priceChange24h < 0 ? "metagent-red" : ""}">${changeStr ? MetAgent.rawHtml(changeStr) : "—"}</span>
+                <span class="metagent-tile-val ${pool.priceChange24h > 0 ? "metagent-change-up" : pool.priceChange24h < 0 ? "metagent-red" : ""}">${changeStr ? MetAgent.rawHtml(changeStr) : orSkeleton("—", waitingForDex)}</span>
               </div>
               <div class="metagent-tile ${priceDiffTileClass}">
                 <span class="metagent-tile-lbl metagent-tile-lbl-row">
                   <span>PRICE DIFF</span>
                   ${pool.priceWarning !== "none" ? html`<svg class="metagent-tile-warn-icon" width="7.5" height="7.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1L1 14h14L8 1zm0 3.5l4.5 8.5H3.5L8 4.5zM7.25 7h1.5v3h-1.5V7zm0 4h1.5v1.5h-1.5V11z"/></svg>` : ""}
                 </span>
-                <span class="metagent-tile-val ${priceDiffColorClass}">${gapStr}</span>
+                <span class="metagent-tile-val ${priceDiffColorClass}">${orSkeleton(gapStr, waitingForDex)}</span>
               </div>
             </div>
           </div>

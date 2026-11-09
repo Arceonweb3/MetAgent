@@ -46,6 +46,22 @@ test("a payload older than the one on screen, or the same one again, is dropped 
   assert.equal(M.state.currentTokenSymbol, "TKN");
 });
 
+test("a pool DexScreener hasn't listed shimmers for a limited time; a listed one never does", () => {
+  const { M } = setup();
+  M.state.dexListingWaitUntil = Date.now() + 5000;
+  assert.equal(M.poolWaitsForDexListing({ awaitingDexListing: false }), false);
+  assert.equal(M.poolWaitsForDexListing({ awaitingDexListing: true }), true);
+
+  M.state.dexListingWaitUntil = Date.now() - 1;
+  assert.equal(M.poolWaitsForDexListing({ awaitingDexListing: true }), false, "the wait is over: show the dash");
+});
+
+test("only a pool built from the Meteora search is waiting for a DexScreener listing", () => {
+  const { M } = setup();
+  assert.equal(M.normalizePair(pair(1), MINT, 1).awaitingDexListing, false);
+  assert.equal(M.normalizePair({ ...pair(1), _fromMeteoraSearch: true }, MINT, 1).awaitingDexListing, true);
+});
+
 test("pushes: only for the token on screen, and an incomplete one never replaces more pools", () => {
   const { shown, push } = setup();
   push(payload(5, 3));

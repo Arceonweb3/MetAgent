@@ -52,12 +52,16 @@ function fakeFetch(overrides = {}) {
     const key = Object.keys(routes).find((part) => url.includes(part));
     const route = key ? (typeof routes[key] === "function" ? routes[key](url, init) : routes[key]) : { status: 404, json: {} };
     if (route instanceof Error) throw route;
+    if (net.holdDex && url.includes("api.dexscreener.com")) await net.holdDex;
     const { status = 200, json, headers = {} } = route;
+    if (url.includes("pools?query=")) net.settledSearches++;
     return { ok: status >= 200 && status < 300, status, headers: { get: (h) => headers[h] ?? null },
       // A fresh copy each time, like a real response (a scan fills in the pair objects it gets)
       json: async () => { if (json === undefined) throw new SyntaxError("not JSON"); return structuredClone(json); } };
   };
-  return { fetch, calls };
+  // holdDex: a promise that delays DexScreener's answers until it resolves
+  const net = { fetch, calls, holdDex: null, settledSearches: 0 };
+  return net;
 }
 
 // chrome.* with storage and tab messages; `sent` records every message to a tab
@@ -160,6 +164,24 @@ test("a scan sends only shown pools, with exact Meteora data, the safety check a
   // A mint URL needs no pair lookup, and the Meteora search runs once per type
   assert.equal(urls(net, "/pairs/solana/"), 0);
   assert.equal(urls(net, "pools?query="), 2);
+});
+
+test("a new token's first reply is the final result: nothing goes to the tab while data is missing", async () => {
+  const { bg, net, browser } = setup();
+  let releaseDex;
+  net.holdDex = new Promise((resolve) => { releaseDex = resolve; });
+  let reply = null;
+  const served = bg.servePools(MINT, { addressKind: "mint", fast: true, tabId: 7 }).then((r) => { reply = r; });
+
+  await until(() => net.settledSearches === 2, "the Meteora search answers");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(reply, null, "the skeleton stays up while DexScreener is pending");
+
+  releaseDex();
+  await served;
+  assert.equal(reply.data.phase, 2, "everything arrives together");
+  assert.equal(reply.data.rugPending, false);
+  assert.equal(browser.sent.length, 0, "no partial pushes");
 });
 
 test("a result is reused for 1.2s, then a recent one answers at once (stale) and the fresh one is pushed", async () => {

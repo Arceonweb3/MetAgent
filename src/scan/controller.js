@@ -12,6 +12,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 (function() {
   const POLL_INTERVAL_MS = 1500;
   const POLL_MAX_INTERVAL_MS = 60000;
+  // How long a pool DexScreener hasn't listed yet shimmers in its DexScreener-only boxes.
+  // After that they show "—": some pools are never listed.
+  const DEX_LISTING_WAIT_MS = 30000;
   // Increases whenever polling stops, so a poll that was already waiting doesn't reschedule itself
   let pollGeneration = 0;
   // Increases with every scan, so only the newest one may touch the loading state
@@ -45,7 +48,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     MetAgent.setStatus("Active", "success");
   };
 
-  // A POOLS_ENRICHED push from the background: a progress update, or the fresh result after a cached answer
+  // A POOLS_ENRICHED push from the background: the fresh result after a cached answer
   MetAgent.receivePoolsPush = function(msg) {
     const s = MetAgent.state;
     if (!msg?.data || !s.currentMint || msg.requestedAddr !== s.currentMint) return;
@@ -257,6 +260,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     s.isScanning = true;
     s.currentMint = mint;
     s.scanStartedAt = performance.now();
+    s.dexListingWaitUntil = Date.now() + DEX_LISTING_WAIT_MS;
 
     // Send the request first; building the widget and the skeleton happens while it travels
     const request = MetAgent.fetchAllMeteoraPools(mint, {
@@ -272,7 +276,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (!s.cachedAllPools || s.cachedAllPools.length === 0) {
       MetAgent.showLoading(true);
     }
-    MetAgent.setStatus("Scanning…", "active");
+    MetAgent.setStatus("Loading", "loading");
 
     // Token page again: reopen the widget if we were the ones who folded it
     if (s.autoCollapsed) {

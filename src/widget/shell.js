@@ -47,6 +47,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       <!-- Main Widget Body -->
       <div class="metagent-body" id="metagent-body">
         <div class="metagent-loading" id="metagent-loading" role="status" aria-label="Scanning for Meteora pools" style="display:none;">
+          <div class="metagent-skel-bar"><span class="metagent-skel metagent-skel-symbol"></span><span class="metagent-skel metagent-skel-chips"></span></div>
           <div class="metagent-skel-card">
             <div class="metagent-skel-head"><span class="metagent-skel metagent-skel-title"></span><span class="metagent-skel metagent-skel-btn"></span></div>
             <div class="metagent-skel-grid">${"<span class=\"metagent-skel metagent-skel-tile\"></span>".repeat(8)}</div>
@@ -55,6 +56,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
             <div class="metagent-skel-head"><span class="metagent-skel metagent-skel-title"></span><span class="metagent-skel metagent-skel-btn"></span></div>
             <div class="metagent-skel-grid">${"<span class=\"metagent-skel metagent-skel-tile\"></span>".repeat(8)}</div>
           </div>
+          <div class="metagent-skel-footer"><span class="metagent-skel metagent-skel-action"></span><span class="metagent-skel metagent-skel-action"></span></div>
         </div>
         <div class="metagent-content" id="metagent-content"></div>
       </div>
