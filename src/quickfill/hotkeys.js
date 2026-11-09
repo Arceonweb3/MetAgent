@@ -11,7 +11,8 @@ MetAgent.qf = MetAgent.qf || {};
 
 (function(qf) {
   function onKeyDown(e) {
-    if (e.target instanceof Node && qf.isOwnUi(e.target)) return;
+    const target = MetAgent.eventTarget(e);
+    if (target instanceof Node && qf.isOwnUi(target)) return;
     if (e.repeat) return;
     // The main window's Settings may be open on this page (toolbar icon): never fill under it
     if (MetAgent.state?.isSettingsOpen || MetAgent.state?.isRecordingHotkey) return;

@@ -16,6 +16,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   // Meteora is a single-page app: links change the URL without loading a new page
   function checkRoute() {
+    qf.widget.keepAttached();
     if (location.href === lastHref) return;
     lastHref = location.href;
     qf.widget.onRouteChange();

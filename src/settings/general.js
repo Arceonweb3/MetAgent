@@ -182,7 +182,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       const blob = new Blob([text], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const link = h("a", { href: url, download: MetAgent.backup.FILE_NAME });
-      document.body.append(link);
+      MetAgent.shadowHost().append(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -207,7 +207,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       if (result.error) local.importError = result.error;
       else local.importCandidate = result;
       sw.render();
-      document.getElementById(local.importCandidate ? "metagent-sw-import-keep" : "metagent-sw-import")?.focus();
+      MetAgent.$(local.importCandidate ? "metagent-sw-import-keep" : "metagent-sw-import")?.focus();
     };
     reader.onerror = () => {
       local.importError = "Couldn't read this file.";
@@ -244,7 +244,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       else sw.setMessage("Backup restored, but the main window hotkeys couldn't be saved.", "error");
     }
     sw.render();
-    document.getElementById("metagent-sw-import")?.focus();
+    MetAgent.$("metagent-sw-import")?.focus();
   }
 
   sw.panes.general = {

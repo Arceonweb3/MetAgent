@@ -92,7 +92,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   }
 
   function focusRecorder(rec) {
-    document.getElementById(recorderId(rec))?.focus();
+    MetAgent.$(recorderId(rec))?.focus();
   }
 
   function kbd(label) {

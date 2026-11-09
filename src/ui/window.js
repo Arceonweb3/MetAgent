@@ -54,18 +54,19 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
       // The overlay, built on first use
       element() {
-        return overlay && document.contains(overlay) ? overlay : win.create();
+        MetAgent.shadowHost(); // back on the page if a re-render removed the host; the windows stay in it
+        return overlay?.isConnected ? overlay : win.create();
       },
 
       create() {
-        document.getElementById(opts.id)?.remove();
+        MetAgent.$(opts.id)?.remove();
         overlay = document.createElement("div");
         overlay.id = opts.id;
         overlay.className = "metagent-modal-overlay metagent-root";
         // Painted before it is appended (no flash of the default colours); built after, so the
         // window's own setup can look its elements up by id
         MetAgent.paintTheme(overlay);
-        document.body.appendChild(overlay);
+        MetAgent.shadowHost(MetAgent.UI_STYLES.scanner).appendChild(overlay);
         card = opts.build(overlay);
         card.setAttribute("role", "dialog");
         card.setAttribute("aria-modal", "true");
@@ -73,7 +74,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         card.tabIndex = -1;
 
         overlay.addEventListener("click", (e) => {
-          if (e.target === overlay) win.close();
+          if (MetAgent.eventTarget(e) === overlay) win.close();
         });
         overlay.addEventListener("keydown", onKeyDown);
         overlay.addEventListener("keyup", stop);
@@ -88,7 +89,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         const el = win.element();
         const alreadyOpen = win.isOpen();
         if (!alreadyOpen) {
-          lastFocus = document.activeElement;
+          lastFocus = MetAgent.activeElement();
           appState()[opts.flag] = true;
         }
         opts.onOpen?.({ alreadyOpen }, ...args);
@@ -103,11 +104,11 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         for (const fn of closeListeners) fn();
         overlay?.classList.remove("metagent-modal-open");
         // Only take focus back if it was in the window (not if the user is already somewhere else)
-        const active = document.activeElement;
+        const active = MetAgent.activeElement();
         const focusWasInside = !active || active === document.body || overlay?.contains(active);
         if (restoreFocus && focusWasInside) {
-          const usable = lastFocus && lastFocus !== document.body && document.contains(lastFocus);
-          const back = usable ? lastFocus : (opts.returnFocus && document.querySelector(opts.returnFocus));
+          const usable = lastFocus && lastFocus !== document.body && lastFocus.isConnected;
+          const back = usable ? lastFocus : (opts.returnFocus && MetAgent.$$(opts.returnFocus)[0]);
           back?.focus?.({ preventScroll: true });
         }
         lastFocus = null;
@@ -156,7 +157,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       }
       const first = items[0];
       const last = items[items.length - 1];
-      const active = document.activeElement;
+      const active = MetAgent.activeElement();
       if (active === card || !card.contains(active)) {
         e.preventDefault();
         (e.shiftKey ? last : first).focus();

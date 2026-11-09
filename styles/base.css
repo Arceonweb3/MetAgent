@@ -128,6 +128,8 @@
 
 /* Centred windows (src/ui/window.js): the overlay over the page and the card in it */
 .metagent-modal-overlay {
+  /* Nothing is inherited from the page inside the shadow root */
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   position: fixed !important;
   inset: 0 !important;
   top: 0 !important;

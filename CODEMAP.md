@@ -9,7 +9,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Feature | File | Functions / selectors |
 | :--- | :--- | :--- |
 | Message names, storage keys, payload typedef | `src/shared/protocol.js` | `MetAgent.MSG`, `KEYS`, `extApi`, `mergeTelegramSettings`, `isContextAlive`, `PoolsPayload` |
-| Shadow root, own-element lookups | `src/ui/shadow.js` | `MetAgent.shadowHost`, `shadowReady`, `$`, `$$`, `activeElement`, `removeStaleHosts`, `UI_STYLES` |
+| Shadow root, own-element lookups | `src/ui/shadow.js` | `MetAgent.shadowHost`, `shadowReady`, `$`, `$$`, `activeElement`, `eventTarget`, `removeStaleHosts`, `UI_STYLES` |
 | Stored values | `src/shared/store.js` | `MetAgent.createStore` → `load`, `update`, `set`, `watch` |
 | Safe markup, DOM builder, constants | `src/config.js` | `MetAgent.html`, `rawHtml`, `escapeHtml`, `h`, `SOL_ADDR_RE`, `IGNORE_ADDRESSES`, `PRICE_GAP_WARN_PCT` (10), `PRICE_GAP_CRITICAL_PCT` (20), `priceGapLevel` |
 | Pool helpers (content + background) | `src/shared/pools.js` | `classifyPoolType`, `isShownPool`, `isDammV1`, `isTrustedQuotePool`, `poolDisplayName`, `tokenUsdPrice`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `getMissingPoolTypes`, `isAddressLike` |
@@ -64,6 +64,12 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 - `servePools` with `fast: true`: a just-settled result, else a recent one marked `stale` (the fresh one is pushed as `POOLS_ENRICHED`), else the final result, so the window fills in all at once behind the skeleton. `fast: false` (silent polls): the final result.
 - `bg.datapiPool` is shared by scans, alerts and Quick Fill. `retryMiss` (Quick Fill) asks again for a missing pool.
 
+**Shadow root**
+- A new stylesheet goes in `MetAgent.UI_STYLES` and `web_accessible_resources`, nowhere else. Windows inherit nothing from the page (`all: initial` on the host), so a root window sets its own font.
+- Inside the root `document.contains(el)` is false: use `el.isConnected`. `document.body.innerText` and lookups on `document` no longer see MetAgent's text.
+- Anything measured right after mounting waits for `MetAgent.shadowReady()`: the sheets load asynchronously (Quick Fill's dock is the example).
+- `shadow.js` keeps its first copy when the toolbar re-runs the scanner's files, so Quick Fill and the scanner share one root on Meteora. A page re-render can remove the host: `shadowHost()` puts it back with its windows (`overlayWindow.element`, `qf.widget.keepAttached`, skipped by an orphaned script).
+
 **Scan and main window**
 - A new token's scan replaces one in flight (`scanGeneration`). Filters reset when the token changes. `applyPoolsResult` drops a payload whose `seq` isn't newer than the one on screen.
 - A `POOLS_ENRICHED` push applies only to the token on screen. An incomplete one never replaces more pools. While the filter window is open it waits in `state.deferredResult` until the window closes.
@@ -100,7 +106,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 
 **Tests**
 - `tests/load.js`: `loadMetAgent` runs content scripts in a `vm` sandbox; `loadBackground` runs the background against fake `fetch` / `chrome.*`. Arrays from the sandbox come from another realm: wrap them in `Array.from()` before `assert.deepEqual`.
-- `structure.test.js`: manifest lists, load order, every `MetAgent.x` / `qf.x` / `bg.x` defined, state fields declared, CSS scoping and variables, shadow stylesheets web-accessible. `theme.test.js`: preset colours. `background.test.js`: scans, alerts, router, caches.
+- `structure.test.js`: manifest lists, load order, every `MetAgent.x` / `qf.x` / `bg.x` defined, state fields declared, CSS scoping and variables, shadow stylesheets web-accessible, no CSS injected into the page, no own-element lookups on `document`. `theme.test.js`: preset colours. `background.test.js`: scans, alerts, router, caches.
 
 ## Normalized pool object (`MetAgent.normalizePair`)
 

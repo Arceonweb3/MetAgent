@@ -93,7 +93,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // Re-renders the whole window. Focus and caret survive by element id.
   sw.render = function() {
     if (!sw.card) return;
-    const active = document.activeElement;
+    const active = MetAgent.activeElement();
     const focusId = sw.card.contains(active) ? active.id : null;
     const caret = focusId && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
     const paneScroll = sw.card.querySelector(".metagent-sw-pane")?.scrollTop || 0;
@@ -144,7 +144,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       nav.scrollLeft += offset - (nav.clientWidth - activeTab.offsetWidth) / 2;
     }
     if (focusId) {
-      const el = document.getElementById(focusId);
+      const el = MetAgent.$(focusId);
       if (el) {
         el.focus({ preventScroll: true });
         if (caret && typeof el.setSelectionRange === "function") {
@@ -186,7 +186,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       if (e.key === "End") next = TABS.length - 1;
       next = (next + TABS.length) % TABS.length;
       sw.goTo(TABS[next].id);
-      document.getElementById(`metagent-sw-tab-${TABS[next].id}`)?.focus();
+      MetAgent.$(`metagent-sw-tab-${TABS[next].id}`)?.focus();
     });
     return nav;
   }

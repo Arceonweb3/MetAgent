@@ -11,7 +11,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 // Telegram connection chip in the setup card
 MetAgent.updateTgStatusChip = function(token, chatid, enabled) {
-  const chip = document.getElementById("metagent-tg-status-chip");
+  const chip = MetAgent.$("metagent-tg-status-chip");
   if (!chip) return;
   const [cls, text] = enabled === false ? ["is-disabled", "Disabled"]
     : (token && chatid) ? ["is-active", "Active ✓"]
@@ -25,7 +25,7 @@ MetAgent.updateTgStatusChip = function(token, chatid, enabled) {
 
 // Shows a short result label on the Test Telegram button, then restores it
 MetAgent.flashTestTelegramButton = function(label, ms = 2500) {
-  MetAgent.flashLabel(document.getElementById("metagent-btn-test-telegram"), label, ms);
+  MetAgent.flashLabel(MetAgent.$("metagent-btn-test-telegram"), label, ms);
 };
 
 // Fills the alerts window's overlay (created by MetAgent.overlayWindow) and returns its card
@@ -283,9 +283,9 @@ function buildNotificationsWindow(overlayEl) {
 
   const triggerAutoSave = (showNotice = false) => {
     clearTimeout(autoSaveTimer);
-    const tokenInput = document.getElementById("metagent-tg-token");
-    const chatInput = document.getElementById("metagent-tg-chatid");
-    const enabledInput = document.getElementById("metagent-tg-enabled");
+    const tokenInput = MetAgent.$("metagent-tg-token");
+    const chatInput = MetAgent.$("metagent-tg-chatid");
+    const enabledInput = MetAgent.$("metagent-tg-enabled");
 
     if (!tokenInput || !chatInput) return;
 
@@ -297,7 +297,7 @@ function buildNotificationsWindow(overlayEl) {
 
     MetAgent.saveNotificationSettings({ token, chatId: chatid, enabled: isEnabled }, () => {
       if (showNotice) {
-        const ind = document.getElementById("metagent-autosave-indicator");
+        const ind = MetAgent.$("metagent-autosave-indicator");
         if (ind) {
           ind.innerHTML = `<span class="metagent-autosave-dot"></span><span>Saved ✓</span>`;
           setTimeout(() => {
@@ -340,12 +340,12 @@ function buildNotificationsWindow(overlayEl) {
   // Test Telegram button
   overlayEl.querySelector("#metagent-btn-test-telegram")?.addEventListener("click", () => {
     const api = MetAgent.extApi;
-    const tgToken = document.getElementById("metagent-tg-token")?.value.trim();
-    const tgChat = document.getElementById("metagent-tg-chatid")?.value.trim();
+    const tgToken = MetAgent.$("metagent-tg-token")?.value.trim();
+    const tgChat = MetAgent.$("metagent-tg-chatid")?.value.trim();
 
     if (!tgToken || !tgChat) {
       MetAgent.flashStatusError("Enter Telegram token & chat ID");
-      const targetInput = !tgToken ? document.getElementById("metagent-tg-token") : document.getElementById("metagent-tg-chatid");
+      const targetInput = !tgToken ? MetAgent.$("metagent-tg-token") : MetAgent.$("metagent-tg-chatid");
       if (targetInput) {
         targetInput.focus();
         targetInput.style.borderColor = "#EF4444";
@@ -375,9 +375,9 @@ function buildNotificationsWindow(overlayEl) {
 // Load saved notifications data when opening
 MetAgent.loadNotificationsData = function() {
   MetAgent.getNotificationSettings((res) => {
-    const tokenInput = document.getElementById("metagent-tg-token");
-    const chatInput = document.getElementById("metagent-tg-chatid");
-    const enabledInput = document.getElementById("metagent-tg-enabled");
+    const tokenInput = MetAgent.$("metagent-tg-token");
+    const chatInput = MetAgent.$("metagent-tg-chatid");
+    const enabledInput = MetAgent.$("metagent-tg-enabled");
 
     if (tokenInput) tokenInput.value = res.token;
     if (chatInput) chatInput.value = res.chatId;
@@ -400,9 +400,9 @@ const notificationsWindow = MetAgent.overlayWindow({
   },
   // Closing saves what is in the Telegram fields (the autosave may not have run yet)
   onClose() {
-    const tokenInput = document.getElementById("metagent-tg-token");
-    const chatInput = document.getElementById("metagent-tg-chatid");
-    const enabledInput = document.getElementById("metagent-tg-enabled");
+    const tokenInput = MetAgent.$("metagent-tg-token");
+    const chatInput = MetAgent.$("metagent-tg-chatid");
+    const enabledInput = MetAgent.$("metagent-tg-enabled");
     if (tokenInput && chatInput) {
       MetAgent.saveNotificationSettings({
         token: tokenInput.value.trim(),

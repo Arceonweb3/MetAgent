@@ -9,10 +9,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 // Render active watchlist items in the Watchlist tab pane
 MetAgent.renderWatchlist = function(pending) {
   const api = MetAgent.extApi;
-  const listEl = document.getElementById("metagent-pending-notifs-list");
-  const badgeEl = document.getElementById("metagent-notif-tab-badge");
-  const headerText = document.getElementById("metagent-watchlist-header-text");
-  const clearBtn = document.getElementById("metagent-btn-clear-watchlist");
+  const listEl = MetAgent.$("metagent-pending-notifs-list");
+  const badgeEl = MetAgent.$("metagent-notif-tab-badge");
+  const headerText = MetAgent.$("metagent-watchlist-header-text");
+  const clearBtn = MetAgent.$("metagent-btn-clear-watchlist");
 
   const items = pending || [];
   if (badgeEl) badgeEl.textContent = items.length;

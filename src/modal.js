@@ -426,7 +426,7 @@ MetAgent.closeFilterModal = () => filterWindow.close();
 MetAgent.toggleFilterModal = () => filterWindow.toggle();
 
 MetAgent.updateFilterModalUI = function() {
-  const overlay = document.getElementById("metagent-modal-overlay");
+  const overlay = MetAgent.$("metagent-modal-overlay");
   if (!overlay) return;
   const { draftFilterState, cachedAllPools } = MetAgent.state;
 
@@ -435,18 +435,18 @@ MetAgent.updateFilterModalUI = function() {
   const isDlmm = draftFilterState.poolType === "dlmm";
   const scopedPools = poolsForType(cachedAllPools, draftFilterState.poolType);
 
-  const binStepCard = document.getElementById("metagent-binstep-card");
+  const binStepCard = MetAgent.$("metagent-binstep-card");
   if (binStepCard) {
     binStepCard.classList.toggle("is-disabled", isDammV2);
   }
 
-  const binStepHint = document.querySelector("#metagent-binstep-card .metagent-flabel-hint");
+  const binStepHint = MetAgent.$$("#metagent-binstep-card .metagent-flabel-hint")[0];
   if (binStepHint) {
     binStepHint.textContent = isDammV2 ? "DLMM Only" : (isDlmm ? "Active DLMM" : "Multi-select");
   }
 
   // Bin steps (DLMM only): 5-column checkbox tiles + live pool indicators
-  const binChipsContainer = document.getElementById("metagent-chips-binstep");
+  const binChipsContainer = MetAgent.$("metagent-chips-binstep");
   if (binChipsContainer) {
     draftFilterState.binSteps = renderChipGrid(binChipsContainer, {
       kind: "binstep",
@@ -458,7 +458,7 @@ MetAgent.updateFilterModalUI = function() {
     });
   }
 
-  const binStepTxt = document.getElementById("metagent-binstep-active-txt");
+  const binStepTxt = MetAgent.$("metagent-binstep-active-txt");
   if (binStepTxt) {
     if (isDammV2) {
       binStepTxt.innerHTML = '<span class="metagent-disabled-tag">N/A (DLMM Only)</span>';
@@ -478,7 +478,7 @@ MetAgent.updateFilterModalUI = function() {
   }
 
   // Base fees: Meteora's standard DLMM tiers + the token's own
-  const baseFeeContainer = document.getElementById("metagent-chips-basefee");
+  const baseFeeContainer = MetAgent.$("metagent-chips-basefee");
   if (baseFeeContainer) {
     draftFilterState.baseFees = renderChipGrid(baseFeeContainer, {
       kind: "fee",
@@ -492,12 +492,12 @@ MetAgent.updateFilterModalUI = function() {
   }
 
   // Base Fee card header hint & active label
-  const baseFeeHint = document.querySelector("#metagent-basefee-card .metagent-flabel-hint");
+  const baseFeeHint = MetAgent.$$("#metagent-basefee-card .metagent-flabel-hint")[0];
   if (baseFeeHint) {
     baseFeeHint.textContent = isDammV2 ? "Active DAMM v2" : (isDlmm ? "Active DLMM" : "Multi-select");
   }
 
-  const baseFeeActiveTxt = document.getElementById("metagent-basefee-active-txt");
+  const baseFeeActiveTxt = MetAgent.$("metagent-basefee-active-txt");
   if (baseFeeActiveTxt) {
     const curBaseFees = draftFilterState.baseFees || ["all"];
     const isAllBaseFee = curBaseFees.includes("all") || curBaseFees.length === 0;
@@ -515,10 +515,10 @@ MetAgent.updateFilterModalUI = function() {
 
   // Min 24h Fees/TVL Yield (Ratio) slider, presets, active label & real-time pool match counter
   const ratioVal = draftFilterState.minFeeTvlRatio || 0;
-  const ratioActiveTxt = document.getElementById("metagent-ratio-active-txt");
-  const ratioAprTxt = document.getElementById("metagent-ratio-apr-txt");
-  const ratioSlider = document.getElementById("metagent-slider-ratio");
-  const ratioMatchBadge = document.getElementById("metagent-ratio-match-badge");
+  const ratioActiveTxt = MetAgent.$("metagent-ratio-active-txt");
+  const ratioAprTxt = MetAgent.$("metagent-ratio-apr-txt");
+  const ratioSlider = MetAgent.$("metagent-slider-ratio");
+  const ratioMatchBadge = MetAgent.$("metagent-ratio-match-badge");
 
   if (ratioActiveTxt) {
     ratioActiveTxt.textContent = ratioVal > 0 ? `≥ ${ratioVal.toFixed(2)}%/d` : "Any Yield";
@@ -527,7 +527,7 @@ MetAgent.updateFilterModalUI = function() {
     ratioAprTxt.textContent = ratioVal > 0 ? `(≈ ${(ratioVal * 365).toFixed(0)}% APR)` : "";
   }
 
-  if (ratioSlider && document.activeElement !== ratioSlider) {
+  if (ratioSlider && MetAgent.activeElement() !== ratioSlider) {
     ratioSlider.value = Math.min(10, ratioVal);
     paintRatioSliderBg(ratioSlider, ratioVal);
   }
@@ -553,21 +553,21 @@ MetAgent.updateFilterModalUI = function() {
   }
 
   // Highlight active snap preset button
-  document.querySelectorAll("#metagent-chips-minratio .metagent-chip, #metagent-chips-minratio .metagent-preset-btn").forEach((chip) => {
+  MetAgent.$$("#metagent-chips-minratio .metagent-chip, #metagent-chips-minratio .metagent-preset-btn").forEach((chip) => {
     const val = parseFloat(chip.getAttribute("data-minratio")) || 0;
     const isSnapActive = Math.abs(ratioVal - val) < 0.01;
     chip.classList.toggle("active", isSnapActive);
   });
 
   // Min volume input, presets & active label
-  const volActiveTxt = document.getElementById("metagent-vol-active-txt");
+  const volActiveTxt = MetAgent.$("metagent-vol-active-txt");
   if (volActiveTxt) {
     volActiveTxt.textContent = draftFilterState.minVolume > 0
       ? `$${draftFilterState.minVolume.toLocaleString("en-US")}+`
       : "Any Volume";
   }
-  const inputVol = document.getElementById("metagent-input-minvol");
-  if (inputVol && document.activeElement !== inputVol) {
+  const inputVol = MetAgent.$("metagent-input-minvol");
+  if (inputVol && MetAgent.activeElement() !== inputVol) {
     inputVol.value = draftFilterState.minVolume > 0 ? draftFilterState.minVolume : "";
   }
   const inputVolWrap = inputVol?.closest(".metagent-custom-input-wrap");
@@ -575,7 +575,7 @@ MetAgent.updateFilterModalUI = function() {
   if (inputVolWrap) {
     inputVolWrap.classList.toggle("has-value", draftFilterState.minVolume > 0 && !isPresetVol);
   }
-  document.querySelectorAll("#metagent-chips-minvol .metagent-chip, #metagent-chips-minvol .metagent-preset-btn").forEach((chip) => {
+  MetAgent.$$("#metagent-chips-minvol .metagent-chip, #metagent-chips-minvol .metagent-preset-btn").forEach((chip) => {
     const val = parseFloat(chip.getAttribute("data-minvol")) || 0;
     chip.classList.toggle("active", draftFilterState.minVolume === val);
   });
@@ -596,13 +596,13 @@ MetAgent.updateFilterModalUI = function() {
   });
 
   // Checkboxes
-  const chkTvl = document.getElementById("metagent-chk-tvl");
+  const chkTvl = MetAgent.$("metagent-chk-tvl");
   if (chkTvl) chkTvl.checked = draftFilterState.onlyWithTvl;
 
-  const chkGapped = document.getElementById("metagent-chk-gapped");
+  const chkGapped = MetAgent.$("metagent-chk-gapped");
   if (chkGapped) chkGapped.checked = draftFilterState.hideGapped;
 
-  const chkQuotes = document.getElementById("metagent-chk-quotes");
+  const chkQuotes = MetAgent.$("metagent-chk-quotes");
   if (chkQuotes) chkQuotes.checked = !!draftFilterState.onlyTrustedQuotes;
 
   MetAgent.syncFilterDot();

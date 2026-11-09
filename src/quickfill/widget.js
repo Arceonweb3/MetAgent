@@ -134,9 +134,10 @@ MetAgent.qf = MetAgent.qf || {};
   // A user's own edit ends the automatic fill on load. isTrusted is false for scripted input, so our fills don't count.
   function watchUserEdits() {
     document.addEventListener("input", (e) => {
-      if (!e.isTrusted || !(e.target instanceof HTMLInputElement)) return;
-      if (qf.isOwnUi(e.target)) return;
-      if (e.target.placeholder === "0.00" && ui.route?.kind === "dammPool") {
+      const target = MetAgent.eventTarget(e);
+      if (!e.isTrusted || !(target instanceof HTMLInputElement)) return;
+      if (qf.isOwnUi(target)) return;
+      if (target.placeholder === "0.00" && ui.route?.kind === "dammPool") {
         ui.userEditedAmount = true;
         qf.cancelRun();
       }
@@ -200,15 +201,21 @@ MetAgent.qf = MetAgent.qf || {};
   }
 
   // ── Mount ──
+  // A React re-render can remove the shadow host from the page; everything inside it survives
+  // (not from a copy of this script orphaned by an extension reload: it must stay gone)
+  qf.widget.keepAttached = () => { if (ui.root && MetAgent.isContextAlive()) MetAgent.shadowHost(); };
+
   qf.widget.mount = function() {
     if (ui.root) return;
     // A window left on the page by an earlier load of the extension (same cleanup as content.js)
-    document.querySelectorAll(`#${qf.WIDGET_ID}`).forEach((el) => el.remove());
+    MetAgent.removeStaleHosts();
     ui.root = h("div", { id: qf.WIDGET_ID, class: "metagent-root", hidden: true });
     // Typing here must not reach Meteora's own shortcuts (such as / for search)
     ui.root.addEventListener("keydown", (e) => e.stopPropagation());
     MetAgent.paintTheme(ui.root);
-    document.body.append(ui.root);
+    MetAgent.shadowHost(MetAgent.UI_STYLES.quickfill).append(ui.root);
+    // The pill's width is only right once its stylesheet has loaded inside the root
+    MetAgent.shadowReady().then(updateDock);
     window.addEventListener("resize", updateDock);
     watchUserEdits();
   };
@@ -233,9 +240,11 @@ MetAgent.qf = MetAgent.qf || {};
   // ── Render ──
   function render() {
     if (!ui.root) return;
+    qf.widget.keepAttached();
     ui.root.hidden = !ui.route;
     // Keep focus on the token field while the settings of another tab re-render this window
-    const focusedId = ui.root.contains(document.activeElement) ? document.activeElement.id : null;
+    const active = MetAgent.activeElement();
+    const focusedId = ui.root.contains(active) ? active.id : null;
     ui.root.replaceChildren();
     if (!ui.route) return;
     ui.root.dataset.side = ui.route.kind === "dlmmPool" || ui.route.kind === "dammPool" ? "left" : "right";
@@ -256,7 +265,7 @@ MetAgent.qf = MetAgent.qf || {};
     ));
 
     updateDock();
-    if (focusedId) document.getElementById(focusedId)?.focus();
+    if (focusedId) MetAgent.$(focusedId)?.focus();
   }
 
   function renderPanel() {

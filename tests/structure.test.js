@@ -193,21 +193,35 @@ function cssRules(file) {
     .filter(([sel]) => sel && !sel.startsWith("@"));
 }
 
-// The windows load their sheets inside the shadow root (src/ui/shadow.js) as <link>s to extension
-// URLs, which only works for files listed in web_accessible_resources.
-test("every shadow-root stylesheet is web-accessible and matches its entry's css list", () => {
+const shadowStyles = () => {
   const context = browserContext("https://dexscreener.com/");
   for (const file of ["src/shared/protocol.js", "src/ui/shadow.js"]) run(context, file);
-  const { UI_STYLES } = context.MetAgent;
+  return context.MetAgent.UI_STYLES;
+};
+const scriptFiles = () => [...new Set(manifest.content_scripts.flatMap((entry) => entry.js))];
+
+// The windows load their sheets inside the shadow root (src/ui/shadow.js) as <link>s to extension
+// URLs, which only works for files listed in web_accessible_resources.
+test("every shadow-root stylesheet is web-accessible", () => {
+  const { scanner, quickfill } = shadowStyles();
   const exposed = new Set(manifest.web_accessible_resources.flatMap((w) => w.resources));
-  const lists = [...UI_STYLES.scanner, ...UI_STYLES.quickfill];
-  assert.deepEqual(lists.filter((f) => !exposed.has(f) || !fs.existsSync(path.join(ROOT, f))), []);
-  assert.deepEqual(Array.from(UI_STYLES.scanner), manifest.content_scripts[0].css);
-  assert.deepEqual(Array.from(UI_STYLES.quickfill), manifest.content_scripts[1].css);
+  assert.deepEqual([...scanner, ...quickfill].filter((f) => !exposed.has(f) || !fs.existsSync(path.join(ROOT, f))), []);
+});
+
+test("no MetAgent CSS is injected into the host page", () => {
+  assert.deepEqual(manifest.content_scripts.filter((entry) => entry.css), []);
+  assert.doesNotMatch(read("background.js"), /insertCSS/);
 });
 
 test("base.css comes first in both entries", () => {
-  for (const entry of manifest.content_scripts) assert.equal(entry.css[0], "styles/base.css");
+  for (const list of Object.values(shadowStyles())) assert.equal(list[0], "styles/base.css");
+});
+
+// MetAgent's windows live in the shadow root, where a lookup on document finds nothing
+test("MetAgent's own elements are never looked up on document", () => {
+  const onDocument = /document\.(getElementById\(\s*[`"']metagent-|querySelector(All)?\(\s*[`"'][#.]metagent-)/;
+  const offenders = scriptFiles().filter((file) => onDocument.test(read(file)));
+  assert.deepEqual(offenders, []);
 });
 
 // A part shared by several windows is styled in styles/base.css. Another stylesheet may adjust it

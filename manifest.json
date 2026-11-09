@@ -121,13 +121,6 @@
         "src/runtime/listeners.js",
         "content.js"
       ],
-      "css": [
-        "styles/base.css", "styles/widget.css",
-        "styles/cards.css",
-        "styles/modal.css",
-        "styles/settings.css",
-        "styles/notifications.css"
-      ],
       "run_at": "document_idle"
     },
     {
@@ -151,7 +144,6 @@
         "src/quickfill/hotkeys.js",
         "content-quickfill.js"
       ],
-      "css": ["styles/base.css", "styles/quickfill.css"],
       "run_at": "document_start"
     }
   ]

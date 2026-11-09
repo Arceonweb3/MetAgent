@@ -91,7 +91,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           ?.append(h("span", { class: "metagent-sw-dirty-dot", "aria-label": "Unsaved changes" }));
       }
       for (const id of [`metagent-sw-${kind}-save`, `metagent-sw-${kind}-discard`]) {
-        const btn = document.getElementById(id);
+        const btn = MetAgent.$(id);
         if (btn) btn.disabled = !dirty;
       }
     }
@@ -269,7 +269,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       const close = (focusTrigger) => {
         local.openSelect = null;
         sw.render();
-        if (focusTrigger) document.getElementById(id)?.focus();
+        if (focusTrigger) MetAgent.$(id)?.focus();
       };
       const choose = (value) => {
         edit(field.name, value);
@@ -312,7 +312,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
             onclick: () => {
               local.openSelect = isOpen ? null : field.name;
               sw.render();
-              const trigger = document.getElementById(id);
+              const trigger = MetAgent.$(id);
               placeSelectList(trigger); // Before focus, which would scroll the pane to a list still placed below
               const selected = trigger?.parentElement.querySelector('[aria-selected="true"]') || trigger?.parentElement.querySelector('[role="option"]');
               (selected || trigger)?.focus();
@@ -427,7 +427,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         const id = fieldId(local.openSelect);
         local.openSelect = null;
         sw.render();
-        document.getElementById(id)?.focus();
+        MetAgent.$(id)?.focus();
         return true;
       },
       onLeave() {
@@ -475,7 +475,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
                 const text = e.target.value.trim();
                 damm.percentDraft = e.target.value;
                 damm.percentError = qf.checkDammPercent(text);
-                const note = document.getElementById(`${id}-note`);
+                const note = MetAgent.$(`${id}-note`);
                 if (note) {
                   note.textContent = damm.percentError || "Saved automatically. The quote side fills itself.";
                   note.className = damm.percentError ? "metagent-sw-error" : "metagent-sw-hint";

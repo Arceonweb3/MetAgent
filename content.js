@@ -20,10 +20,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   if (window.__METAGENT_INJECTED__) return;
   window.__METAGENT_INJECTED__ = true;
 
-  // Remove windows left behind by an older copy of the script (e.g. after the extension was reloaded):
-  // its shadow host, and overlay windows from versions before the shadow root
+  // Remove windows left behind by an older copy of the script (e.g. after the extension was reloaded)
   MetAgent.removeStaleHosts();
-  document.querySelectorAll("#metagent-widget, [id^='metagent-'][class~='metagent-modal-overlay']").forEach((el) => el.remove());
 
   // The saved colour preset (asked now, so it usually arrives before the widget is painted)
   MetAgent.startTheme();

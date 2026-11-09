@@ -15,6 +15,9 @@
      MetAgent.$$(selector)        all of MetAgent's own matches
      MetAgent.activeElement()     the focused element, also inside
                                   the root
+     MetAgent.eventTarget(e)      what was really clicked or typed in:
+                                  a listener on window or document
+                                  only sees the host in e.target
    The host page's own DOM (Quick Fill reading Meteora's forms) is
    still looked up on document.
    ────────────────────────────────────────────────────────────── */
@@ -22,6 +25,10 @@
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
 (function() {
+  // The toolbar icon re-runs the scanner's files on a page that may already have a root (Quick Fill
+  // on meteora.ag). A second copy would make a second host and delete the first as "stale".
+  if (MetAgent.shadowHost) return;
+
   const HOST_TAG = "metagent-host";
   const SHEET_TIMEOUT_MS = 4000;
 
@@ -100,14 +107,16 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   MetAgent.shadowReady = () => ready;
 
-  // Hosts left behind by an older copy of the scripts (e.g. after the extension was reloaded)
+  // Windows left behind by an older copy of the scripts (e.g. after the extension was reloaded):
+  // its shadow host, and windows from versions that still mounted them on the page itself
+  const LEGACY_WINDOWS = "#metagent-widget, #metagent-qf, [id^='metagent-'][class~='metagent-modal-overlay']";
   MetAgent.removeStaleHosts = function() {
     document.querySelectorAll(HOST_TAG).forEach((el) => { if (el !== host) el.remove(); });
+    document.querySelectorAll(LEGACY_WINDOWS).forEach((el) => el.remove());
   };
 
-  // Transition: windows not moved into the root yet are still found on document.
-  MetAgent.$ = (id) => root?.getElementById(id) || document.getElementById(id);
-  MetAgent.$$ = (selector) => [...(root ? root.querySelectorAll(selector) : []), ...document.querySelectorAll(selector)];
+  MetAgent.$ = (id) => root?.getElementById(id) ?? null;
+  MetAgent.$$ = (selector) => (root ? [...root.querySelectorAll(selector)] : []);
 
   // document.activeElement is the host while focus is inside the root: follow it in
   MetAgent.activeElement = function() {
@@ -115,4 +124,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
     return el;
   };
+
+  // composedPath() is only filled while the event is being dispatched, so call this inside the handler
+  MetAgent.eventTarget = (e) => e.composedPath?.()[0] ?? e.target;
 })();

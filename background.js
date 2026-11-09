@@ -112,8 +112,8 @@ if (typeof importScripts === "function") {
     } catch {
       try {
         // Same files and order as the manifest's content script, so there is only one list to maintain
-        const { css = [], js = [] } = api.runtime.getManifest().content_scripts[0];
-        await api.scripting.insertCSS({ target: { tabId: tab.id }, files: css });
+        // Only the scripts: the windows load their own stylesheets inside the shadow root
+        const { js = [] } = api.runtime.getManifest().content_scripts[0];
         await api.scripting.executeScript({ target: { tabId: tab.id }, files: js });
       } catch (e) {
         console.warn("[MetAgent] Could not inject into tab:", e.message);
