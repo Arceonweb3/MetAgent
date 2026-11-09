@@ -38,7 +38,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Requests, 429 pause, RPC | `src/bg/http.js` | `bg.fetchJson`, `postJson`, `rpc`, `hedgedFirst`, `TIMEOUTS` |
 | Caches | `src/bg/cache.js` | `bg.createCache`, `sessionMirror` |
 | Messages to tabs | `src/bg/tabs.js` | `bg.sendToTab`, `broadcast` |
-| Reading API answers (pure) | `src/bg/parse.js` | `bg.meteoraData`, `searchPairs`, `estimateMeteoraData`, `benchmark`, `rugSignals`, `tokenNames`, `targetMintOfPair` |
+| Reading API answers (pure; `repairQuotePrices` edits the pairs it gets) | `src/bg/parse.js` | `bg.meteoraData`, `searchPairs`, `estimateMeteoraData`, `repairQuotePrices`, `benchmark`, `rugSignals`, `tokenNames`, `targetMintOfPair` |
 | Token scan | `src/bg/pools.js` | `resolveAndFetchPools`, `enrichMeteoraPools`, `bg.getPools`, `servePools`, `datapiPool`, `onFreshPools` |
 | Watchlist alerts, Telegram | `src/bg/alerts.js` | `bg.alertFromPools`, `checkWatchlist`, `findAlertPool`, `buildPoolAlertMessage`, `escapeTgMarkdown`, `sendTelegram`, `sendTestAlert` |
 | Quick Fill wallet balance, pool tokens | `src/bg/quickfill.js` | `bg.walletBalance`, `quickFillPoolInfo` |

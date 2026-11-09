@@ -33,22 +33,24 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   /**
    * The live USD price of `tokenMint` in a Meteora Data API pool, from its `current_price`
    * (token_y per 1 token_x) and the quote token's USD price, plus the token's own USD oracle
-   * price (`tokenOracleUsd`) from the same snapshot.
+   * price (`tokenOracleUsd`) and the other token's mint and USD price (`quoteMint`, `quoteUsd`)
+   * from the same snapshot.
    */
   bg.meteoraPoolUsdPrice = function(mPool, tokenMint) {
     const side = bg.mintSide(mPool, tokenMint);
-    if (!side) return { poolUsdPrice: null, tokenOracleUsd: null };
+    if (!side) return { poolUsdPrice: null, tokenOracleUsd: null, quoteMint: null, quoteUsd: null };
     const oracle = num(side.token?.price);
     const tokenOracleUsd = oracle > 0 ? oracle : null;
+    const quoteMint = M.solana.isPublicKey(side.other?.address) ? side.other.address : null;
+    let quoteUsd = num(side.other?.price);
+    if (!(quoteUsd > 0) && M.STABLE_USD_MINTS_LOWER.has(String(quoteMint || "").toLowerCase())) quoteUsd = 1;
+    if (!(quoteUsd > 0)) quoteUsd = null;
 
     const current = num(mPool.current_price);
-    if (!(current > 0)) return { poolUsdPrice: null, tokenOracleUsd };
-    let quoteUsd = num(side.other?.price);
-    if (!(quoteUsd > 0) && M.STABLE_USD_MINTS_LOWER.has(String(side.other?.address || "").toLowerCase())) quoteUsd = 1;
-    if (!(quoteUsd > 0)) return { poolUsdPrice: null, tokenOracleUsd };
+    if (!(current > 0) || quoteUsd == null) return { poolUsdPrice: null, tokenOracleUsd, quoteMint, quoteUsd };
 
     const price = side.isX ? current * quoteUsd : quoteUsd / current;
-    return { poolUsdPrice: Number.isFinite(price) && price > 0 ? price : null, tokenOracleUsd };
+    return { poolUsdPrice: Number.isFinite(price) && price > 0 ? price : null, tokenOracleUsd, quoteMint, quoteUsd };
   };
 
   /**
@@ -57,7 +59,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
    *   type: "DLMM" | "DAMM v2"   tokenMint: the watched token (for its price in this pool), optional
    */
   bg.meteoraData = function(info, type, tokenMint = null) {
-    const { poolUsdPrice, tokenOracleUsd } = bg.meteoraPoolUsdPrice(info, tokenMint);
+    const { poolUsdPrice, tokenOracleUsd, quoteMint, quoteUsd } = bg.meteoraPoolUsdPrice(info, tokenMint);
     return {
       fee24h: num(info.fees?.["24h"]),
       feeTvlRatio24h: num(info.fee_tvl_ratio?.["24h"]),
@@ -67,6 +69,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       apr: num(info.apr),
       poolUsdPrice,
       tokenOracleUsd,
+      quoteMint,   // the pool's other token, and its USD price per Meteora (used by bg.repairQuotePrices)
+      quoteUsd,
       verifiedType: type,
       isDlmm: type === "DLMM",
       isDammV2: type === "DAMM v2",
@@ -226,10 +230,82 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     return { pair, mint: M.solana.isPublicKey(target?.address) ? target.address : null };
   };
 
+  // How far apart two positive prices are, as a factor >= 1 (2 means one is double the other)
+  const factorApart = (a, b) => Math.max(a / b, b / a);
+
+  // The median of a list of numbers, or null when it is empty
+  const median = (values) => {
+    if (values.length === 0) return null;
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  };
+
+  // DexScreener USD prices more than this factor away from the quote token's known price get repaired
+  bg.QUOTE_PRICE_REPAIR_FACTOR = 1.5;
+  // A benchmark this many times away from the token's oracle price is checked against the live pools
+  bg.BENCHMARK_ORACLE_FACTOR = 10;
+
+  /**
+   * Repairs DexScreener pairs whose USD numbers rest on a wrong USD price for the other token.
+   * DexScreener's `priceNative` (the pair's own exchange rate) is reliable, but for a pair quoted
+   * in a less common token it sometimes converts with a wildly wrong USD price for that token
+   * (seen: a METCAT/MET pair at ~4,700x the real price, with $73M "liquidity").
+   * The other token's USD price is known independently from the Meteora Data API (`quoteUsd` on
+   * any pool's `_meteoraData`) or because it is a stablecoin. When the pair's implied price for
+   * that token is more than QUOTE_PRICE_REPAIR_FACTOR away, `priceUsd`, `liquidity.usd`,
+   * `marketCap` and `fdv` are rescaled to it and `_priceRepaired` is set. Pairs whose other token
+   * has no known price are left alone. Mutates `pairs`; running it again changes nothing.
+   */
+  bg.repairQuotePrices = function(pairs, mint) {
+    if (!Array.isArray(pairs) || pairs.length === 0) return;
+    const target = String(mint || "").toLowerCase();
+    if (!target) return;
+
+    // Known USD prices per mint (lowercase): stablecoins, then Meteora's own token prices
+    const known = new Map();
+    for (const m of M.STABLE_USD_MINTS_LOWER) known.set(m, 1);
+    for (const p of pairs) {
+      const md = p?._meteoraData;
+      const quote = String(md?.quoteMint || "").toLowerCase();
+      if (quote && md.quoteUsd > 0 && !known.has(quote)) known.set(quote, md.quoteUsd);
+    }
+
+    for (const p of pairs) {
+      // Meteora search pairs carry the pool's own live price, not a DexScreener conversion
+      if (!p || p._fromMeteoraSearch) continue;
+      const baseAddr = String(p.baseToken?.address || "").toLowerCase();
+      const quoteAddr = String(p.quoteToken?.address || "").toLowerCase();
+      const priceUsd = parseFloat(p.priceUsd);
+      const priceNative = parseFloat(p.priceNative);
+      if (!(priceUsd > 0) || !(priceNative > 0)) continue;
+
+      // DexScreener's priceUsd is the base token's price; priceNative is quote tokens per base token
+      let otherUsd, implied;
+      if (baseAddr === target) {
+        otherUsd = known.get(quoteAddr);
+        implied = priceUsd / priceNative;
+      } else if (quoteAddr === target) {
+        otherUsd = known.get(baseAddr);
+        implied = priceUsd;
+      } else {
+        continue;
+      }
+      if (!(otherUsd > 0) || factorApart(implied, otherUsd) <= bg.QUOTE_PRICE_REPAIR_FACTOR) continue;
+
+      const scale = otherUsd / implied;
+      p.priceUsd = String(priceUsd * scale);
+      if (p.liquidity && num(p.liquidity.usd) != null) p.liquidity = { ...p.liquidity, usd: num(p.liquidity.usd) * scale };
+      if (num(p.marketCap) != null) p.marketCap = num(p.marketCap) * scale;
+      if (num(p.fdv) != null) p.fdv = num(p.fdv) * scale;
+      p._priceRepaired = true;
+    }
+  };
+
   /**
    * The token's benchmark price and market cap across its liquid Solana markets (PumpSwap,
    * pump.fun pairs, Raydium, Meteora, …): a liquidity + volume weighted median of the top 5.
-   * Pool price gaps on the cards are measured against it.
+   * Pool price gaps on the cards are measured against it. Run bg.repairQuotePrices on `pairs` first.
    */
   bg.benchmark = function(pairs, mint) {
     if (!pairs || pairs.length === 0) return { benchmarkPrice: null, marketCap: null };
@@ -279,6 +355,23 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       }
       if (benchmarkPrice == null) benchmarkPrice = top[0].price;
       marketCap = top[0].pair.marketCap || top[0].pair.fdv || null;
+
+      // Safety net for bad prices bg.repairQuotePrices could not catch: when the benchmark is
+      // BENCHMARK_ORACLE_FACTOR or more away from the token's oracle price (Meteora Data API) and
+      // the live Meteora pool prices sit closer to the oracle, the oracle becomes the benchmark.
+      const oracle = median(pairs.map((p) => num(p?._meteoraData?.tokenOracleUsd)).filter((v) => v > 0));
+      const live = median(pairs.map((p) => num(p?._meteoraData?.poolUsdPrice)).filter((v) => v > 0));
+      if (
+        oracle != null && live != null &&
+        factorApart(benchmarkPrice, oracle) >= bg.BENCHMARK_ORACLE_FACTOR &&
+        factorApart(live, oracle) < factorApart(live, benchmarkPrice)
+      ) {
+        benchmarkPrice = oracle;
+        // The market cap came from the pair that set the wrong price: take it from the closest one
+        const closest = [...scored].sort((a, b) => factorApart(a.price, oracle) - factorApart(b.price, oracle))
+          .find((s) => s.pair.marketCap > 0 || s.pair.fdv > 0);
+        marketCap = closest ? (closest.pair.marketCap || closest.pair.fdv) : null;
+      }
     }
 
     if (!marketCap) {

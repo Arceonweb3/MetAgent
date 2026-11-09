@@ -461,3 +461,103 @@ test("a pair URL resolves to the traded token, not the quote asset", () => {
   assert.equal(bg.targetMintOfPair(null).mint, null);
   assert.equal(bg.targetMintOfPair({ pair: { baseToken: { address: "not-an-address" } } }).mint, null);
 });
+
+// ── Bad DexScreener USD prices (METCAT, 4yFh2v…: a METCAT/MET pair at ~4,700x the real price) ──
+
+const METCAT = "4yFh2vMdY99TWv7uEaDBP16Ar3qmNaU4HtMbD6n3FVcg";
+const MET = "METvsvVRapdj9cFLzq4Tr43xK4tAjQfwX76z3n6mWQL";
+const metcat = { address: METCAT, symbol: "METCAT", name: "METCAT" };
+const met = { address: MET, symbol: "MET", name: "Meteora" };
+// DexScreener's answer for METCAT on 2026-11-09 (MET was $0.301, METCAT $0.0000176 per Jupiter)
+const metcatPairs = (meteoraMet = {}, meteoraSol = {}) => [
+  { chainId: "solana", dexId: "raydium", labels: ["CPMM"], pairAddress: "DK24KWogiwJyvFmbnm8VcwxmyDYeegBMnUuDLLtiiW9Y",
+    baseToken: metcat, quoteToken: met, priceUsd: "0.08437", priceNative: "0.00005905",
+    liquidity: { usd: 73779367.75 }, volume: { h24: 471132.21 }, marketCap: 84379933, fdv: 84379933 },
+  { chainId: "solana", dexId: "meteora", labels: ["DYN2"], pairAddress: "CM65CcVq7crCHiZiN7h3GT7vXiAWfjmfgdJSHqhHbUi7",
+    baseToken: metcat, quoteToken: met, priceUsd: "0.00001865", priceNative: "0.00005959",
+    liquidity: { usd: 56.39 }, volume: { h24: 0.04 }, marketCap: 18658, fdv: 18658, ...meteoraMet },
+  { chainId: "solana", dexId: "meteora", labels: ["DLMM"], pairAddress: "Bbby6kxAwzC68DuuLNeb2V83jiSju5bJN1cbFCvWWTn7",
+    baseToken: metcat, quoteToken: sol, priceUsd: "0.00001779", priceNative: "0.0000001994",
+    liquidity: { usd: 1026.14 }, volume: { h24: 0.32 }, marketCap: 17799, fdv: 17799, ...meteoraSol },
+];
+const meteoraMetData = { _meteoraData: { quoteMint: MET, quoteUsd: 0.301, tokenOracleUsd: 0.0000176, poolUsdPrice: 0.0000179 } };
+const meteoraSolData = { _meteoraData: { quoteMint: SOL, quoteUsd: 89.2, tokenOracleUsd: 0.0000176, poolUsdPrice: 0.0000178 } };
+const near = (actual, expected, factor = 1.1) => assert.ok(actual / expected < factor && expected / actual < factor, `${actual} vs ${expected}`);
+
+test("meteoraData keeps the other token's mint and Meteora USD price", () => {
+  const M = loadBackground();
+  const md = M.bg.meteoraData({
+    current_price: 0.0000595, tvl: 56,
+    token_x: { address: METCAT, price: 0.0000176 }, token_y: { address: MET, price: 0.301 },
+  }, "DAMM v2", METCAT);
+  assert.equal(md.quoteMint, MET);
+  assert.equal(md.quoteUsd, 0.301);
+  near(md.poolUsdPrice, 0.0000179);
+});
+
+test("repairQuotePrices rescales a pair priced with a wrong USD price for its quote token", () => {
+  const M = loadBackground();
+  const pairs = metcatPairs(meteoraMetData, meteoraSolData);
+  M.bg.repairQuotePrices(pairs, METCAT);
+  const ray = pairs[0];
+  assert.equal(ray._priceRepaired, true);
+  near(parseFloat(ray.priceUsd), 0.00005905 * 0.301, 1.001);
+  near(ray.liquidity.usd, 73779367.75 * (0.00005905 * 0.301) / 0.08437, 1.001);
+  near(ray.marketCap, 84379933 * (0.00005905 * 0.301) / 0.08437, 1.001);
+  // The Meteora pairs were already right (within 1.5x) and stay untouched
+  assert.equal(pairs[1].priceUsd, "0.00001865");
+  assert.equal(pairs[1]._priceRepaired, undefined);
+  // Running it again changes nothing
+  const once = plain(pairs);
+  M.bg.repairQuotePrices(pairs, METCAT);
+  assert.deepEqual(plain(pairs), once);
+});
+
+test("repairQuotePrices leaves pairs alone when the quote token's price is unknown", () => {
+  const M = loadBackground();
+  const pairs = metcatPairs();
+  M.bg.repairQuotePrices(pairs, METCAT);
+  assert.equal(pairs[0].priceUsd, "0.08437");
+  assert.equal(pairs[0]._priceRepaired, undefined);
+});
+
+test("repairQuotePrices checks pairs where the watched token is the quote token", () => {
+  const M = loadBackground();
+  // MET/METCAT: priceUsd is MET's price, claimed $1,428 instead of $0.301
+  const pairs = [
+    { chainId: "solana", dexId: "raydium", pairAddress: "DK24KWogiwJyvFmbnm8VcwxmyDYeegBMnUuDLLtiiW9Y",
+      baseToken: met, quoteToken: metcat, priceUsd: "1428", priceNative: "16934", liquidity: { usd: 1e6 } },
+    { chainId: "solana", dexId: "meteora", pairAddress: "CM65CcVq7crCHiZiN7h3GT7vXiAWfjmfgdJSHqhHbUi7",
+      baseToken: metcat, quoteToken: met, priceUsd: "0.0000179", priceNative: "0.0000595", ...meteoraMetData },
+  ];
+  M.bg.repairQuotePrices(pairs, METCAT);
+  near(parseFloat(pairs[0].priceUsd), 0.301, 1.001);
+  near(M.tokenUsdPrice(pairs[0], METCAT), 0.301 / 16934, 1.001);
+});
+
+test("benchmark of METCAT after repair matches the real price, so its pools show no gap", () => {
+  const M = loadBackground();
+  const pairs = metcatPairs(meteoraMetData, meteoraSolData);
+  M.bg.repairQuotePrices(pairs, METCAT);
+  const { benchmarkPrice, marketCap } = M.bg.benchmark(pairs, METCAT);
+  near(benchmarkPrice, 0.0000178);
+  near(marketCap, 17800, 1.2);
+});
+
+test("benchmark falls back to the oracle when a bad price slips through and live pools agree with the oracle", () => {
+  const M = loadBackground();
+  // No quote prices to repair with, but the oracle and the live pool prices are known
+  const md = { _meteoraData: { tokenOracleUsd: 0.0000176, poolUsdPrice: 0.0000179 } };
+  const pairs = metcatPairs(md, md);
+  M.bg.repairQuotePrices(pairs, METCAT);
+  const { benchmarkPrice, marketCap } = M.bg.benchmark(pairs, METCAT);
+  assert.equal(benchmarkPrice, 0.0000176);
+  assert.ok(marketCap < 100000, `market cap ${marketCap}`);
+});
+
+test("benchmark keeps a far-off price when the live pools agree with it, not with the oracle", () => {
+  const M = loadBackground();
+  const md = { _meteoraData: { tokenOracleUsd: 0.0000176, poolUsdPrice: 0.08 } };
+  const { benchmarkPrice } = M.bg.benchmark(metcatPairs(md, md), METCAT);
+  assert.equal(benchmarkPrice, 0.08437);
+});

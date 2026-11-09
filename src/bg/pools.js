@@ -185,6 +185,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     // first goes out right away; the safety check is pending (rugPending) until the RPC answers.
     const emitEarly = (pairs) => {
       if (!onUpdate || emitted || !pairs.some(M.isShownPool)) return;
+      bg.repairQuotePrices(pairs, tokenMint);
       emit(makePayload({
         tokenMint,
         pairs,
@@ -288,6 +289,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       }
     });
 
+    bg.repairQuotePrices(allPairs, tokenMint);
     let prices = bg.benchmark(allPairs, tokenMint);
     const names = bg.tokenNames(allPairs, tokenMint);
     const signals = bg.rugSignals(tokenMint, searches[0]?.data, searches[1]?.data, allPairs);
@@ -359,6 +361,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       // DAMM v1 and rejected pools don't count toward the final benchmark
       const counted = allPairs.filter((p) => !(p.chainId === "solana" && M.isMeteoraDex(p.dexId) &&
         (M.isDammV1(p) || p._meteoraData?.isRejected)));
+      bg.repairQuotePrices(counted, tokenMint); // enriched pools may know more quote prices now
       prices = bg.benchmark(counted, tokenMint);
     }
     return payload(2);
