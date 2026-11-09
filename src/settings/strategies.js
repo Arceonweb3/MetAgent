@@ -5,8 +5,8 @@
    qf.MAX_STRATEGIES and shrinks with delete (never below one), and
    one form per slot. Each slot keeps its draft
    until it is saved or discarded, also while the window is closed.
-   DAMM v2 positions: balance %, auto-fill and the risk checkbox.
-   Fields and their conditions come from qf.strategyFields.
+   Fields and their conditions come from qf.strategyFields; the
+   controls for them are in strategy-fields.js.
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
@@ -16,24 +16,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   if (!sw || sw.panes.dlmm) return;
   const h = MetAgent.h;
 
-  // A labelled on/off switch, optionally with a description under the label (warn: amber description)
-  function switchRow({ id, label, description, warn, checked, onChange }) {
-    const text = h("span", { class: "metagent-sw-label metagent-sw-label-inline", text: label });
-    return h("div", { class: "metagent-sw-field metagent-sw-field-check" },
-      h("label", { class: "metagent-sw-switch-row", for: id },
-        description
-          ? h("span", { class: "metagent-sw-switch-text" },
-            text,
-            h("span", { class: warn ? "metagent-sw-hint metagent-sw-warn" : "metagent-sw-hint", text: description }),
-          )
-          : text,
-        h("span", { class: "metagent-switch" },
-          h("input", { id, type: "checkbox", class: "metagent-switch-input", role: "switch", checked, onchange: (e) => onChange(e.target.checked) }),
-          h("span", { class: "metagent-switch-track", "aria-hidden": "true" }, h("span", { class: "metagent-switch-thumb" })),
-        ),
-      ),
-    );
-  }
   const { qf } = MetAgent;
 
   const PAGES = {
@@ -51,10 +33,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     },
   };
 
-  const SELECT_EDGE_GAP = 8; // Space kept between an open list and the pane's edge, in px
-  const SELECT_MIN_HEIGHT = 80; // An open list never shrinks below this, in px
-
-  const percentLabel = (v) => `${v}%`;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   function strategyPane(kind) {
@@ -66,6 +44,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       openSelect: null,
       confirmDelete: false,
     };
+
+    const { fieldId, renderText, renderCheck, renderSelect } = sw.strategyFieldRenderers({ kind, local, edit });
 
     const saved = (slot) => sw.qf[kind][slot];
     const draftOf = (slot) => local.drafts[slot] || saved(slot);
@@ -187,147 +167,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       return list;
     }
 
-    function fieldId(name) {
-      return `metagent-sw-${kind}-${name}`;
-    }
-
-    function renderText(field, draft, error) {
-      const id = fieldId(field.name);
-      const describedBy = [field.hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || null;
-      return h("div", { class: "metagent-sw-field" },
-        h("label", { class: "metagent-sw-label", for: id, text: field.label }),
-        h("input", {
-          id,
-          class: "metagent-sw-input",
-          type: "text",
-          inputmode: field.name === "name" ? "text" : "decimal",
-          autocomplete: "off",
-          spellcheck: "false",
-          maxlength: field.name === "name" ? "24" : "16",
-          value: draft[field.name],
-          "aria-invalid": error ? "true" : null,
-          "aria-describedby": describedBy,
-          oninput: (e) => {
-            edit(field.name, e.target.value);
-            if (field.name === "name") {
-              const label = sw.root.querySelector(`#metagent-sw-${kind}-slot-${local.slot} .metagent-sw-slot-name`);
-              if (label) label.textContent = e.target.value || "Unnamed";
-            }
-          },
-        }),
-        field.hint && h("p", { id: `${id}-hint`, class: "metagent-sw-hint", text: field.hint }),
-        error && h("p", { id: `${id}-error`, class: "metagent-sw-error", text: error }),
-      );
-    }
-
-    function renderCheck(field, draft) {
-      return switchRow({
-        id: fieldId(field.name),
-        label: field.label,
-        checked: !!draft[field.name],
-        onChange: (checked) => edit(field.name, checked),
-      });
-    }
-
-    // The open list floats over the form. The scrolling pane would clip it, so it opens upward when
-    // there's more room there, and shrinks when it fits neither way.
-    function placeSelectList(trigger) {
-      const list = trigger?.parentElement.querySelector(".metagent-sw-select-list");
-      const pane = trigger?.closest(".metagent-sw-pane");
-      if (!list || !pane) return;
-      const paneBox = pane.getBoundingClientRect();
-      const triggerBox = trigger.getBoundingClientRect();
-      const below = paneBox.bottom - triggerBox.bottom - SELECT_EDGE_GAP;
-      const above = triggerBox.top - paneBox.top - SELECT_EDGE_GAP;
-      const opensUp = list.offsetHeight > below && above > below;
-      const room = opensUp ? above : below;
-      list.classList.toggle("metagent-sw-select-list-up", opensUp);
-      if (list.offsetHeight > room) list.style.maxHeight = `${Math.max(SELECT_MIN_HEIGHT, room)}px`;
-    }
-
-    // Numbers only the rows in view, starting beside the trigger, so a long list scrolled to its
-    // selected value doesn't wait on rows nobody can see. CSS turns the number into a delay.
-    function staggerSelectRows(trigger) {
-      const list = trigger?.parentElement.querySelector(".metagent-sw-select-list");
-      if (!list) return;
-      const box = list.getBoundingClientRect();
-      const inView = [...list.children].filter((row) => {
-        const rowBox = row.getBoundingClientRect();
-        return rowBox.bottom > box.top && rowBox.top < box.bottom;
-      });
-      if (list.classList.contains("metagent-sw-select-list-up")) inView.reverse();
-      inView.forEach((row, i) => row.style.setProperty("--metagent-select-row", i));
-    }
-
-    // Custom dropdown in the extension's look. Fixed options only, so there's no free text to validate.
-    function renderSelect(field, draft, error) {
-      const id = fieldId(field.name);
-      const show = field.percent ? percentLabel : (v) => v;
-      const isOpen = local.openSelect === field.name;
-      const current = draft[field.name];
-
-      const close = (focusTrigger) => {
-        local.openSelect = null;
-        sw.render();
-        if (focusTrigger) MetAgent.$(id)?.focus();
-      };
-      const choose = (value) => {
-        edit(field.name, value);
-        close(true);
-      };
-
-      const list = isOpen && h("ul", { class: "metagent-sw-select-list", role: "listbox", "aria-labelledby": `${id}-label` },
-        field.options.map((value) => h("li", {
-          class: "metagent-sw-select-option",
-          role: "option",
-          tabindex: "0",
-          "aria-selected": value === current ? "true" : "false",
-          text: show(value),
-          onclick: () => choose(value),
-          onkeydown: (e) => {
-            const moves = { ArrowDown: "nextElementSibling", ArrowUp: "previousElementSibling" };
-            if (moves[e.key]) {
-              e.preventDefault();
-              e.currentTarget[moves[e.key]]?.focus();
-            } else if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              choose(value);
-            }
-          },
-        })),
-      );
-
-      return h("div", { class: "metagent-sw-field" },
-        h("span", { id: `${id}-label`, class: "metagent-sw-label", text: field.label }),
-        h("div", { class: "metagent-sw-select" },
-          h("button", {
-            id,
-            type: "button",
-            class: "metagent-sw-select-trigger",
-            "aria-haspopup": "listbox",
-            "aria-expanded": isOpen ? "true" : "false",
-            "aria-labelledby": `${id}-label ${id}`,
-            "aria-invalid": error ? "true" : null,
-            disabled: field.options.length === 0,
-            onclick: () => {
-              local.openSelect = isOpen ? null : field.name;
-              sw.render();
-              const trigger = MetAgent.$(id);
-              placeSelectList(trigger); // Before focus, which would scroll the pane to a list still placed below
-              const selected = trigger?.parentElement.querySelector('[aria-selected="true"]') || trigger?.parentElement.querySelector('[role="option"]');
-              (selected || trigger)?.focus();
-              staggerSelectRows(trigger); // After focus, which scrolls the selected row into view
-            },
-          },
-            h("span", { text: current ? show(current) : "Select" }),
-            h("span", { class: "metagent-sw-select-arrow", "aria-hidden": "true", text: isOpen ? "▲" : "▼" }),
-          ),
-          list,
-        ),
-        error && h("p", { class: "metagent-sw-error", text: error }),
-      );
-    }
-
     function renderForm() {
       const slot = local.slot;
       const draft = draftOf(slot);
@@ -447,81 +286,4 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   sw.panes.dlmm = strategyPane("dlmm");
   sw.panes.createDlmm = strategyPane("createDlmm");
   sw.panes.createDamm = strategyPane("createDamm");
-
-  // ── DAMM v2 positions ──
-  const damm = { percentDraft: null, percentError: null };
-
-  sw.panes.damm = {
-    render() {
-      const id = "metagent-sw-damm-percent";
-      const value = damm.percentDraft ?? sw.qf.dammPercent;
-      return [
-        h("p", { class: "metagent-sw-intro", text: "Used on Meteora DAMM v2 pool pages (meteora.ag/dammv2/…). Strategy hotkey 1 fills the form." }),
-        h("div", { class: "metagent-filter-card metagent-sw-card" },
-          h("h3", { class: "metagent-sw-card-title", text: "Amount" }),
-          h("div", { class: "metagent-sw-field metagent-sw-field-narrow" },
-            h("label", { class: "metagent-sw-label", for: id, text: "Token amount (% of your balance)" }),
-            h("input", {
-              id,
-              class: "metagent-sw-input",
-              type: "text",
-              inputmode: "decimal",
-              autocomplete: "off",
-              maxlength: "6",
-              value,
-              "aria-invalid": damm.percentError ? "true" : null,
-              "aria-describedby": `${id}-note`,
-              oninput: async (e) => {
-                const text = e.target.value.trim();
-                damm.percentDraft = e.target.value;
-                damm.percentError = qf.checkDammPercent(text);
-                const note = MetAgent.$(`${id}-note`);
-                if (note) {
-                  note.textContent = damm.percentError || "Saved automatically. The quote side fills itself.";
-                  note.className = damm.percentError ? "metagent-sw-error" : "metagent-sw-hint";
-                }
-                e.target.setAttribute("aria-invalid", damm.percentError ? "true" : "false");
-                if (!damm.percentError) await sw.saveQf((s) => ({ ...s, dammPercent: text }));
-              },
-            }),
-            h("p", {
-              id: `${id}-note`,
-              class: damm.percentError ? "metagent-sw-error" : "metagent-sw-hint",
-              text: damm.percentError || "Saved automatically. The quote side fills itself.",
-            }),
-          ),
-          !sw.qf.wallet && h("p", { class: "metagent-sw-warn", text: "Needs your wallet address (General tab) to read the balance." }),
-        ),
-        h("div", { class: "metagent-filter-card metagent-sw-card" },
-          h("h3", { class: "metagent-sw-card-title", text: "Behaviour" }),
-          switchRow({
-            id: "metagent-sw-damm-autofill",
-            label: "Fill automatically when a pool page opens",
-            description: "Stops as soon as you type an amount yourself.",
-            checked: sw.qf.dammAutoFill,
-            onChange: (on) => sw.saveQf((s) => ({ ...s, dammAutoFill: on })),
-          }),
-          switchRow({
-            id: "metagent-sw-damm-risk",
-            label: "Auto-tick Meteora's unverified-token warning",
-            description: "Removes a safety prompt. Only turn this on if you check tokens yourself.",
-            warn: true,
-            checked: sw.qf.autoTickRisk,
-            onChange: (on) => sw.saveQf((s) => ({ ...s, autoTickRisk: on })),
-          }),
-        ),
-      ];
-    },
-    actions() {
-      return [h("span", { class: "metagent-sw-hint", text: "Changes here save automatically." })];
-    },
-    onLeave() {
-      damm.percentDraft = null;
-      damm.percentError = null;
-    },
-    discardAll() {
-      damm.percentDraft = null;
-      damm.percentError = null;
-    },
-  };
 })();

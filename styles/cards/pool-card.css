@@ -1,0 +1,403 @@
+/* MetAgent — Pool cards: content area, card, metric tiles */
+
+/* ── Pools Content Container ─────────────────────────────────── */
+
+#metagent-widget .metagent-content {
+  overflow-y: auto !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: calc(min(340px, 100vh - 30px) - 34px) !important;
+  padding: 6px !important;
+  margin: 0 !important;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent) transparent;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+#metagent-widget .metagent-content::-webkit-scrollbar {
+  width: 3px;
+}
+
+#metagent-widget .metagent-content::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent);
+  border-radius: 4px;
+}
+
+/* ── Harmonized Pool Card (Compact, Proportional Spacing) ────────── */
+
+#metagent-widget .metagent-pool-card {
+  position: relative !important;
+  z-index: 1 !important;
+  margin: 0 0 4px 0 !important;
+  padding: 5px 6px 6px 6px !important;
+  border-radius: 7px !important;
+  /* Always lit (surface, glow outline, shadow); there is no hover change */
+  background: hsl(var(--metagent-bg-h, 253.5) 47.7% 12.7% / 0.88) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 38%, transparent) !important;
+  box-shadow:
+    0 5px 18px rgba(0, 0, 0, 0.5),
+    0 0 16px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent) !important;
+  box-sizing: border-box !important;
+  flex-shrink: 0 !important;
+}
+
+#metagent-widget .metagent-pool-card:last-child {
+  margin-bottom: 0 !important;
+}
+
+/* Top pool: same surface as every card, only the outline marks it.
+   Above its neighbours so the next card doesn't cover its glow. */
+#metagent-widget .metagent-pool-top {
+  z-index: 2 !important;
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 60%, transparent) !important;
+  /* Stronger glow in the top colour so it stands out from the other lit cards */
+  box-shadow:
+    0 5px 18px rgba(0, 0, 0, 0.5),
+    0 0 18px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 24%, transparent) !important;
+}
+
+/* ── Card Header (Title, Type, Top Badge, Quick Trade) ─── */
+
+#metagent-widget .metagent-card-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  margin: 0 0 4px 0 !important;
+  padding: 0 !important;
+  min-height: 20px !important;
+  box-sizing: border-box !important;
+}
+
+#metagent-widget .metagent-head-left {
+  display: flex !important;
+  align-items: center !important;
+  min-width: 0 !important;
+  flex: 1 !important;
+}
+
+#metagent-widget .metagent-head-title-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4.5px !important;
+  min-width: 0 !important;
+}
+
+#metagent-widget .metagent-pool-name {
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  color: #FFFFFF !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  max-width: 120px !important;
+  letter-spacing: 0.1px !important;
+  line-height: 1.15 !important;
+}
+
+#metagent-widget .metagent-type-badge {
+  font-size: 6.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.25px !important;
+  text-transform: uppercase !important;
+  padding: 1px 3.5px !important;
+  border-radius: 2.5px !important;
+  line-height: 1 !important;
+  flex-shrink: 0 !important;
+}
+
+#metagent-widget .metagent-badge-dlmm {
+  color: var(--metagent-dlmm-text, var(--metagent-secondary-soft, #C4B5FD)) !important;
+  background: color-mix(in srgb, var(--metagent-dlmm, var(--metagent-secondary, #8B5CF6)) 18%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-dlmm, var(--metagent-secondary, #8B5CF6)) 32%, transparent) !important;
+}
+
+#metagent-widget .metagent-badge-damm-v2 {
+  color: var(--metagent-damm-text, #7DD3FC) !important;
+  background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 16%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-damm, #38BDF8) 28%, transparent) !important;
+}
+
+#metagent-widget .metagent-top-badge {
+  font-size: 6px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.35px !important;
+  text-transform: uppercase !important;
+  color: var(--metagent-top-text, #FFA066) !important;
+  background: color-mix(in srgb, var(--metagent-top, #FF5A1F) 16%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-top, #FF5A1F) 35%, transparent) !important;
+  padding: 1px 3.5px !important;
+  border-radius: 2.5px !important;
+  line-height: 1 !important;
+  flex-shrink: 0 !important;
+}
+
+/* ── Trade Pill Button (Elevated Stacking, Compact Sizing) ──────── */
+
+#metagent-widget .metagent-head-right {
+  position: relative !important;
+  z-index: 5 !important;
+  display: flex !important;
+  align-items: center !important;
+  flex-shrink: 0 !important;
+}
+
+/* Trade button: rounded-rect pill with an arrow chip, same orange→magenta gradient */
+#metagent-widget .metagent-quick-trade {
+  position: relative !important;
+  z-index: 6 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  height: 22px !important;
+  min-width: 56px !important;
+  padding: 0 4px 0 10px !important;
+  font-size: 9px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.3px !important;
+  color: var(--metagent-on-tertiary, #FFFFFF) !important;
+  background: var(--metagent-ui-primary) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 7px !important;
+  text-decoration: none !important;
+  cursor: pointer !important;
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, filter 0.18s ease, border-color 0.18s ease !important;
+  line-height: normal !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2px 6px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 28%, transparent) !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+  outline: none !important;
+}
+
+#metagent-widget .metagent-quick-trade svg {
+  box-sizing: content-box !important;
+  padding: 3px !important;
+  border-radius: 4px !important;
+  background: rgba(255, 255, 255, 0.2) !important;
+  transition: transform 0.18s ease, background 0.18s ease !important;
+}
+
+#metagent-widget .metagent-quick-trade:hover {
+  z-index: 10 !important;
+  filter: brightness(1.1) saturate(1.05) !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 0 12px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 45%, transparent),
+    0 3px 8px rgba(0, 0, 0, 0.4) !important;
+  transform: translateY(-1px) !important;
+  color: var(--metagent-on-tertiary, #FFFFFF) !important;
+}
+
+#metagent-widget .metagent-quick-trade:hover svg {
+  transform: translate(1px, -1px) !important;
+  background: rgba(255, 255, 255, 0.3) !important;
+}
+
+#metagent-widget .metagent-quick-trade:active {
+  filter: brightness(0.95) !important;
+  transform: translateY(0) scale(0.96) !important;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    0 1px 3px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 25%, transparent) !important;
+}
+
+#metagent-widget .metagent-quick-trade:focus-visible {
+  border-color: #FFFFFF !important;
+  box-shadow:
+    0 0 0 2px var(--metagent-ui-bg),
+    0 0 0 4px var(--metagent-tertiary-soft, #FFA066) !important;
+}
+
+/* ── Price Dislocation Warning Banner ────────────────────────────── */
+
+#metagent-widget .metagent-warning-banner {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 2.5px 5.5px !important;
+  border-radius: 4px !important;
+  margin: 0 0 4px 0 !important;
+  font-size: 7.5px !important;
+  font-weight: 600 !important;
+  box-sizing: border-box !important;
+}
+
+/* Level 2 (critical, > PRICE_GAP_CRITICAL_PCT): soft rose tint, same shape as the warning level */
+#metagent-widget .metagent-warning-severe {
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 9%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 28%, transparent) !important;
+  color: var(--metagent-danger-text, #FDA4AF) !important;
+}
+
+/* Level 1 (warning, > PRICE_GAP_WARN_PCT): soft amber */
+#metagent-widget .metagent-warning-mild {
+  background: color-mix(in srgb, var(--metagent-warn, #F59E0B) 10%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-warn, #F59E0B) 28%, transparent) !important;
+  color: var(--metagent-warn-text, #FCD34D) !important;
+}
+
+#metagent-widget .metagent-warning-level {
+  padding: 0 4px !important;
+  border-radius: 3px !important;
+  font-size: 7px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.3px !important;
+  text-transform: uppercase !important;
+}
+
+#metagent-widget .metagent-warning-mild .metagent-warning-level {
+  background: color-mix(in srgb, var(--metagent-warn, #F59E0B) 22%, transparent) !important;
+}
+
+#metagent-widget .metagent-warning-severe .metagent-warning-level {
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 20%, transparent) !important;
+}
+
+/* ── Bento Metric Tiles: 4x2 Grid (Compact, Proportional Spacing) ── */
+
+#metagent-widget .metagent-bento-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr) !important;
+  gap: 2.5px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+#metagent-widget .metagent-tile {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 1.5px !important;
+  padding: 2.5px 4.5px !important;
+  margin: 0 !important;
+  background: rgba(255, 255, 255, 0.025) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-radius: 4.5px !important;
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  user-select: none !important;
+}
+
+/* Data tiles are static: no hover effect */
+
+#metagent-widget .metagent-tile-yield {
+  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 3.5%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 18%, transparent) !important;
+}
+
+#metagent-widget .metagent-tile-binstep {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 3.5%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent) !important;
+}
+
+#metagent-widget .metagent-tile-warning-severe {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--metagent-danger, #F43F5E) 28%, transparent) 0%, color-mix(in srgb, var(--metagent-danger-deep, #E11D48) 14%, transparent) 100%) !important;
+  border-color: color-mix(in srgb, var(--metagent-danger-text, #FB7185) 85%, transparent) !important;
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--metagent-danger, #F43F5E) 28%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+#metagent-widget .metagent-tile-warning-severe .metagent-tile-lbl {
+  color: var(--metagent-danger-text, #FDA4AF) !important;
+}
+
+#metagent-widget .metagent-tile-warning-mild {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--metagent-warn, #F59E0B) 22%, transparent) 0%, color-mix(in srgb, var(--metagent-warn-deep, #D97706) 10%, transparent) 100%) !important;
+  border-color: color-mix(in srgb, var(--metagent-warn-text, #FBBF24) 72%, transparent) !important;
+  box-shadow:
+    0 0 8px color-mix(in srgb, var(--metagent-warn, #F59E0B) 22%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+#metagent-widget .metagent-tile-warning-mild .metagent-tile-lbl {
+  color: var(--metagent-warn-text, #FDE68A) !important;
+}
+
+#metagent-widget .metagent-tile-lbl-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 2px !important;
+}
+
+#metagent-widget .metagent-tile-warn-icon {
+  flex-shrink: 0 !important;
+}
+
+#metagent-widget .metagent-tile-lbl {
+  font-size: 6px !important;
+  font-weight: 700 !important;
+  color: var(--metagent-ui-icon) !important;
+  letter-spacing: 0.2px !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  line-height: 1.1 !important;
+}
+
+#metagent-widget .metagent-tile-val {
+  font-size: 9.5px !important;
+  font-weight: 700 !important;
+  color: #FFFFFF !important;
+  letter-spacing: -0.1px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* A value still on its way: as tall as the text line, so the box doesn't move when it arrives */
+#metagent-widget .metagent-skel-val {
+  width: 70% !important;
+  height: 1.15em !important;
+  border-radius: 2px !important;
+}
+
+#metagent-widget .metagent-yield-color {
+  color: var(--metagent-tertiary-soft, #FFA066) !important;
+  font-weight: 800 !important;
+}
+
+#metagent-widget .metagent-fees-color {
+  color: var(--metagent-ok-text, #34D399) !important;
+  font-weight: 800 !important;
+}
+
+#metagent-widget .metagent-bin-color {
+  color: var(--metagent-secondary-soft, #C4B5FD) !important;
+  font-weight: 800 !important;
+}
+
+#metagent-widget .metagent-green {
+  color: var(--metagent-ok, #10B981) !important;
+}
+
+/* 24h change (up): same green as the 24h fees value */
+#metagent-widget .metagent-change-up {
+  color: var(--metagent-ok-text, #34D399) !important;
+}
+
+#metagent-widget .metagent-red {
+  color: var(--metagent-danger, #F43F5E) !important;
+}
+
+#metagent-widget .metagent-gap-severe-text {
+  color: var(--metagent-danger-text, #FFE4E6) !important;
+  font-weight: 800 !important;
+  text-shadow: 0 0 8px color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
+}
+
+#metagent-widget .metagent-gap-mild-text {
+  color: var(--metagent-warn-text, #FDE047) !important;
+  font-weight: 800 !important;
+}
+

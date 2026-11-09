@@ -184,7 +184,6 @@ test("every MetAgent.state field the code uses is declared in src/state.js", () 
 });
 
 // ── Stylesheets ──
-const STYLES = [...new Set(manifest.content_scripts.flatMap((e) => e.css || []))];
 // [selector, declarations] of every style rule in a stylesheet (keyframe steps aside)
 function cssRules(file) {
   const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
@@ -198,10 +197,17 @@ const shadowStyles = () => {
   for (const file of ["src/shared/protocol.js", "src/ui/shadow.js"]) run(context, file);
   return context.MetAgent.UI_STYLES;
 };
+// Every sheet the windows load, in both entries
+const STYLES = [...new Set(Object.values(shadowStyles()).flat())];
 const scriptFiles = () => [...new Set(manifest.content_scripts.flatMap((entry) => entry.js))];
 
 // The windows load their sheets inside the shadow root (src/ui/shadow.js) as <link>s to extension
 // URLs, which only works for files listed in web_accessible_resources.
+// The stylesheet tests below loop over STYLES: an empty list would pass them without checking anything
+test("the stylesheet tests have sheets to check", () => {
+  assert.ok(STYLES.length > 10 && STYLES.includes("styles/cards/rug.css"));
+});
+
 test("every shadow-root stylesheet is web-accessible", () => {
   const { scanner, quickfill } = shadowStyles();
   const exposed = new Set(manifest.web_accessible_resources.flatMap((w) => w.resources));

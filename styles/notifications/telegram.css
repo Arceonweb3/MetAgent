@@ -1,0 +1,359 @@
+/* MetAgent — Alerts: Telegram pane and setup guide */
+
+/* Bento Channel Hero Card (Locked Stable Height & Constant 12px Spacing) */
+.metagent-channel-card {
+  background: hsl(var(--metagent-bg-h, 254.5) 56.9% 10% / 0.72) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 26%, transparent) !important;
+  border-radius: 13px !important;
+  padding: 13px 15px !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  max-height: 100% !important;
+  box-sizing: border-box !important;
+  position: relative !important;
+}
+
+.metagent-channel-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-channel-info {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-width: 0 !important;
+}
+
+.metagent-channel-icon.is-telegram {
+  width: 27px !important;
+  height: 27px !important;
+  border-radius: 7px !important;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #0088CC) 22%, transparent) 0%, color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 16%, transparent) 100%) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 42%, transparent) !important;
+  color: var(--metagent-secondary-light, #38BDF8) !important;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 25%, transparent) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-channel-title {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: #FFFFFF !important;
+  line-height: 1.2 !important;
+}
+
+.metagent-channel-subtitle {
+  font-size: 9px !important;
+  color: #94A3B8 !important;
+  margin-top: 1px !important;
+}
+
+.metagent-channel-header-right {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+/* Status Chips */
+.metagent-permission-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4.5px !important;
+  padding: 2px 7.5px !important;
+  border-radius: 12px !important;
+  font-size: 9.5px !important;
+  font-weight: 600 !important;
+  user-select: none !important;
+  transition: all 0.2s ease !important;
+}
+
+.metagent-chip-dot {
+  width: 5px !important;
+  height: 5px !important;
+  border-radius: 50% !important;
+  display: inline-block !important;
+}
+
+.metagent-permission-chip.is-active {
+  background: color-mix(in srgb, var(--metagent-ok, #10B981) 12%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-ok, #10B981) 38%, transparent) !important;
+  color: var(--metagent-ok-text, #34D399) !important;
+}
+
+.metagent-permission-chip.is-active .metagent-chip-dot {
+  background: var(--metagent-ok, #10B981) !important;
+  box-shadow: 0 0 6px var(--metagent-ok, #10B981) !important;
+}
+
+.metagent-permission-chip.is-setup {
+  background: color-mix(in srgb, var(--metagent-warn, #F59E0B) 10%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-warn, #F59E0B) 30%, transparent) !important;
+  color: var(--metagent-warn-text, #FBBF24) !important;
+}
+
+.metagent-permission-chip.is-setup .metagent-chip-dot {
+  background: var(--metagent-warn, #F59E0B) !important;
+}
+
+.metagent-permission-chip.is-disabled {
+  background: color-mix(in srgb, var(--metagent-danger, #EF4444) 10%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #EF4444) 30%, transparent) !important;
+  color: var(--metagent-danger-text, #F87171) !important;
+}
+
+.metagent-permission-chip.is-disabled .metagent-chip-dot {
+  background: var(--metagent-danger, #EF4444) !important;
+}
+
+/* Double-Bezel Form Inputs */
+.metagent-inputs-container {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 9px !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-input-group {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+}
+
+.metagent-input-label-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  line-height: 1 !important;
+}
+
+.metagent-input-label {
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  color: #E2E8F0 !important;
+  letter-spacing: 0.1px !important;
+}
+
+.metagent-guide-link-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  font-size: 9px !important;
+  font-weight: 500 !important;
+  color: var(--metagent-secondary-light, #38BDF8) !important;
+  background: transparent !important;
+  border: none !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+  text-decoration: none !important;
+  transition: all 0.15s ease !important;
+}
+
+.metagent-guide-link-btn:hover {
+  color: var(--metagent-secondary-soft, #7DD3FC) !important;
+  text-decoration: underline !important;
+}
+
+.metagent-input-wrap {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  width: 100% !important;
+  height: 33px !important;
+}
+
+.metagent-input-icon {
+  position: absolute !important;
+  left: 9px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  color: #71717A !important;
+  display: flex !important;
+  align-items: center !important;
+  pointer-events: none !important;
+  z-index: 2 !important;
+}
+
+.metagent-input-field {
+  width: 100% !important;
+  height: 33px !important;
+  box-sizing: border-box !important;
+  background: rgba(0, 0, 0, 0.42) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 7.5px !important;
+  padding: 0 34px 0 30px !important;
+  color: #F8FAFC !important;
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace !important;
+  font-size: 11px !important;
+  line-height: 33px !important;
+  outline: none !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease !important;
+}
+
+.metagent-input-field:focus {
+  border-color: var(--metagent-secondary-light, #38BDF8) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 25%, transparent) !important;
+  background: rgba(0, 0, 0, 0.6) !important;
+}
+
+.metagent-input-eye-btn {
+  position: absolute !important;
+  right: 7px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  background: transparent !important;
+  border: none !important;
+  color: #71717A !important;
+  cursor: pointer !important;
+  padding: 2.5px !important;
+  border-radius: 4px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: color 0.15s ease !important;
+  z-index: 2 !important;
+}
+
+.metagent-input-eye-btn:hover {
+  color: #FFFFFF !important;
+}
+
+/* Actions Row */
+.metagent-channel-actions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding-top: 11px !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  margin-top: 0 !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-sync-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  font-size: 9px !important;
+  color: #71717A !important;
+}
+
+.metagent-channel-test-btn.is-telegram {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  padding: 4px 11px !important;
+  height: 25px !important;
+  box-sizing: border-box !important;
+  border-radius: 6px !important;
+  font-family: inherit !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #0088CC) 25%, transparent) 0%, color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 20%, transparent) 100%) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 45%, transparent) !important;
+  color: var(--metagent-secondary-light, #38BDF8) !important;
+  cursor: pointer !important;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--metagent-glow, #0088CC) 25%, transparent) !important;
+  transition: all 0.18s ease !important;
+}
+
+.metagent-channel-test-btn.is-telegram:hover {
+  background: linear-gradient(135deg, var(--metagent-secondary-deep, #0284C7) 0%, var(--metagent-secondary-deeper, #2563EB) 100%) !important;
+  border-color: var(--metagent-secondary-light, #38BDF8) !important;
+  color: var(--metagent-on-secondary, #FFFFFF) !important;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 45%, transparent) !important;
+  transform: translateY(-1px) !important;
+}
+
+.metagent-channel-test-btn.is-telegram:active {
+  transform: scale(0.97) !important;
+}
+
+/* Setup Guide Pane */
+.metagent-guide-card {
+  background: hsl(var(--metagent-bg-h, 254.5) 56.9% 10% / 0.72) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 26%, transparent) !important;
+  border-radius: 13px !important;
+  padding: 13px 15px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  box-sizing: border-box !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  max-height: 100% !important;
+  position: relative !important;
+}
+
+.metagent-guide-card-header {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-guide-card-title {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: #FFFFFF !important;
+}
+
+.metagent-guide-card-subtitle {
+  font-size: 9px !important;
+  color: #94A3B8 !important;
+  margin-top: 1px !important;
+}
+
+.metagent-guide-steps {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-guide-step-row {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+  font-size: 9.5px !important;
+  color: #CBD5E1 !important;
+  line-height: 1.34 !important;
+}
+
+.metagent-guide-num {
+  width: 15px !important;
+  height: 15px !important;
+  border-radius: 50% !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 45%, transparent) !important;
+  color: var(--metagent-secondary-pale, #DDD6FE) !important;
+  font-size: 8.5px !important;
+  font-weight: 700 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+  margin-top: 1px !important;
+}
+
+.metagent-guide-step-row code {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent) !important;
+  color: var(--metagent-secondary-pale, #DDD6FE) !important;
+  padding: 1px 4px !important;
+  border-radius: 4px !important;
+  font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace !important;
+  font-size: 9px !important;
+}
+

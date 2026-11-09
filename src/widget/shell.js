@@ -2,7 +2,7 @@
    MetAgent — The main window's frame
    Builds the widget (header, status pill, filter / alerts /
    Settings buttons, body with the loading skeleton and the content
-   area that src/cards.js fills), keeps the header tooltips in step
+   area that src/cards/render.js fills), keeps the header tooltips in step
    with the hotkeys, and paints the collapsed or expanded look.
    What collapsing *does* (saving it, pausing the scan) is
    MetAgent.setCollapsed in src/scan/controller.js.

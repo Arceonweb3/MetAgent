@@ -44,7 +44,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const content = MetAgent.$("metagent-content");
     if (loading) loading.style.display = show ? "flex" : "none";
     if (content) {
-      // cards.css sets display:flex !important on the content, so a plain inline value would lose
+      // styles/cards/pool-card.css sets display:flex !important on the content, so a plain inline value would lose
       if (!show && content.firstChild) content.style.setProperty("display", "flex", "important");
       else if (show) content.style.setProperty("display", "none", "important");
     }

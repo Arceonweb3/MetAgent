@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadMetAgent, CORE, quickFillBackup } = require("./load");
 
-const M = loadMetAgent([...CORE, "src/theme.js", "src/shared/solana.js", "src/quickfill/validate.js", "src/settings/backup.js"]);
+const M = loadMetAgent([...CORE, "src/theme.js", "src/shared/solana.js", "src/quickfill/validate.js", "src/quickfill/defaults.js", "src/settings/backup.js"]);
 const { backup, qf } = M;
 
 test("colour preset round-trips; missing or unknown presets leave the current one", () => {

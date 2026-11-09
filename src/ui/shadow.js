@@ -36,8 +36,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // tests/structure.test.js checks they are all in web_accessible_resources.
   MetAgent.UI_STYLES = {
     scanner: [
-      "styles/base.css", "styles/widget.css", "styles/cards.css",
-      "styles/modal.css", "styles/settings.css", "styles/notifications.css",
+      "styles/base.css", "styles/widget.css",
+      "styles/cards/token-bar.css", "styles/cards/pool-card.css", "styles/cards/states.css",
+      "styles/cards/rug.css", "styles/cards/emphasis.css",
+      "styles/modal.css",
+      "styles/settings/shell.css", "styles/settings/forms.css", "styles/settings/hotkeys-footer.css",
+      "styles/notifications/frame.css", "styles/notifications/telegram.css", "styles/notifications/watchlist.css",
     ],
     quickfill: ["styles/base.css", "styles/quickfill.css"],
   };

@@ -1,0 +1,261 @@
+/* MetAgent — Settings: fields, dropdowns, strategy panes */
+
+/* ── Fields ── */
+.metagent-sw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.metagent-sw-field-narrow {
+  max-width: 320px;
+}
+
+.metagent-sw-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--metagent-ui-muted);
+}
+
+.metagent-sw-label-inline {
+  font-size: 11.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--metagent-ui-text);
+}
+
+.metagent-sw-input {
+  width: 100%;
+  height: 33px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: #F8FAFC;
+  background: var(--metagent-ui-input-bg);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7.5px;
+  outline: none;
+}
+
+.metagent-sw-input-mono {
+  font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace !important;
+  font-size: 11.5px;
+}
+
+.metagent-sw-input:focus {
+  border-color: var(--metagent-ui-focus);
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.metagent-sw-input[aria-invalid="true"],
+.metagent-sw-select-trigger[aria-invalid="true"] {
+  border-color: var(--metagent-ui-error) !important;
+}
+
+.metagent-sw-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 33px;
+  cursor: pointer;
+}
+
+.metagent-sw-switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Dropdown: the open list floats over the form without moving it.
+   placeSelectList (strategy-fields.js) keeps it inside the scrolling pane. */
+.metagent-sw-select {
+  position: relative;
+}
+
+.metagent-sw-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 33px;
+  padding: 0 10px;
+  font-size: 12px;
+  text-align: left;
+  color: #F8FAFC;
+  background: var(--metagent-ui-input-bg);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7.5px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.metagent-sw-select-trigger:hover {
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent);
+}
+
+.metagent-sw-select-trigger[aria-expanded="true"] {
+  border-color: var(--metagent-ui-focus);
+}
+
+.metagent-sw-select-arrow {
+  font-size: 8px;
+  color: var(--metagent-ui-muted);
+}
+
+@keyframes metagent-select-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--metagent-select-from));
+  }
+}
+
+.metagent-sw-select-list {
+  --metagent-select-from: -4px;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  max-height: 190px;
+  margin: 0;
+  padding: 3px;
+  overflow-y: auto;
+  list-style: none;
+  background: hsl(var(--metagent-bg-h, 252.9) 51.9% 10.6%);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent);
+  border-radius: 7.5px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  animation: metagent-select-in 150ms ease-out;
+}
+
+.metagent-sw-select-list-up {
+  --metagent-select-from: 4px;
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.metagent-sw-select-option {
+  --metagent-select-row: 0;
+  padding: 6px 9px;
+  font-size: 12px;
+  border-radius: 5px;
+  cursor: pointer;
+  /* Rows wait out the list's own 150ms entrance, which would otherwise hide the stagger on short lists */
+  animation: metagent-select-in 150ms ease-out calc(150ms + var(--metagent-select-row) * 30ms) backwards;
+}
+
+.metagent-sw-select-option:hover,
+.metagent-sw-select-option:focus-visible {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
+  outline: none !important;
+}
+
+.metagent-sw-select-option[aria-selected="true"] {
+  color: var(--metagent-tertiary-soft, #FFA066);
+  font-weight: 700;
+}
+
+/* ── Strategy panes: slot list + form ── */
+.metagent-sw-split {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.metagent-sw-slot-column,
+.metagent-sw-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.metagent-sw-slot-add {
+  border-style: dashed;
+}
+
+.metagent-sw-slot-add:disabled:hover {
+  background: var(--metagent-ui-surface);
+  border-color: var(--metagent-ui-surface-border);
+}
+
+.metagent-sw-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 9px;
+  text-align: left;
+  color: var(--metagent-ui-text);
+  background: var(--metagent-ui-surface);
+  border: 1px solid var(--metagent-ui-surface-border);
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.metagent-sw-slot:hover {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent);
+}
+
+.metagent-sw-slot.active {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent) 0%, color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 18%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent);
+}
+
+.metagent-sw-slot-num {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--metagent-ui-soft);
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent);
+  border-radius: 5px;
+}
+
+.metagent-sw-slot-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-sw-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.metagent-sw-form-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.metagent-sw-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  align-items: start;
+}
+
+.metagent-sw-field-check {
+  justify-content: flex-end;
+}
+

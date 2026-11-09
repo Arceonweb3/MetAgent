@@ -13,7 +13,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Stored values | `src/shared/store.js` | `MetAgent.createStore` → `load`, `update`, `set`, `watch` |
 | Safe markup, DOM builder, constants | `src/config.js` | `MetAgent.html`, `rawHtml`, `setHtml`, `escapeHtml`, `h`, `SOL_ADDR_RE`, `IGNORE_ADDRESSES`, `PRICE_GAP_WARN_PCT` (10), `PRICE_GAP_CRITICAL_PCT` (20), `priceGapLevel` |
 | Pool helpers (content + background) | `src/shared/pools.js` | `classifyPoolType`, `isShownPool`, `isDammV1`, `isTrustedQuotePool`, `poolDisplayName`, `tokenUsdPrice`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `getMissingPoolTypes`, `isAddressLike` |
-| Rug check | `src/shared/rugcheck.js`, `src/bg/pools.js`, `src/cards.js` | `evaluateTokenRugRisk`, `parseMintAccountRpc`, `fetchMintSecurity`, `bg.rugSignals`, `MetAgent.isRugGateBlocking` (`src/state.js`) |
+| Rug check | `src/shared/rugcheck.js`, `src/bg/pools.js`, `src/cards/token-bar.js`, `src/cards/pool-card.js` | `evaluateTokenRugRisk`, `parseMintAccountRpc`, `fetchMintSecurity`, `bg.rugSignals`, `MetAgent.isRugGateBlocking` (`src/state.js`) |
 | Solana keys, token accounts | `src/shared/solana.js` | `solana.isPublicKey`, `deriveTokenAccounts`, `percentOfRaw` |
 | Hotkey helpers | `src/shared/hotkey.js` | `MetAgent.hotkey.matches`, `label`, `fromEvent`, `fromStored`, `findConflicts` |
 | Colour presets | `src/theme.js`, `src/logos.js` | `themePresets`, `themeVars`, `paintTheme`, `applyTheme`, `saveTheme`, `startTheme`, `themeLogo`, `themeLogoGlow`; `PRESET_LOGOS` |
@@ -23,9 +23,15 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | State, filter defaults | `src/state.js` | `MetAgent.state`, `defaultFilterState`, `defaultHotkeys`, `isFilterActive`, `resetFilterState`, `cloneFilterState`, `poolWaitsForDexListing` |
 | Formatters | `src/formatters.js` | `formatUSD`, `formatFeeRate`, `formatPctChange`, `truncateAddr` |
 | URL → token, normalize, filter + sort | `src/api.js` | `extractAddressesFromURL`, `detectAddressKindFromURL`, `fetchAllMeteoraPools`, `normalizePoolsPayload`, `normalizePair`, `getFilteredAndSortedPools` |
-| Pool cards, notify card, error view | `src/cards.js` | `renderPoolsView`, `renderNoPools`, `renderError`, `notifyTargetsFor`, `notifyCardHtml`, `bindNotifyCard`, `missingPoolCardHtml`, `missingPoolBarHtml`, `syncNotifyButtonState` |
-| Filter window | `src/modal.js` | `createFilterModal`, `open/close/toggleFilterModal`, `updateFilterModalUI`, `MetAgent.filterWindow` |
-| Settings window | `src/settings/` | `openSettingsModal(tab)`, `settingsUi`; `backup.js` → `MetAgent.backup.build` / `parse` |
+| Pool list, no-pools and error views | `src/cards/render.js` | `renderPoolsView`, `renderNoPools`, `renderError` |
+| One pool card, rug gate | `src/cards/pool-card.js` | `poolCardHtml`, `rugGateHtml` |
+| Token bar, rug pill, drawer and banner | `src/cards/token-bar.js` | `renderTokenBarHtml`, `renderTokenRugBannerHtml`, `renderRugPillHtml`, `renderRugDrawerHtml`, `bindTokenBarEvents`, `onClickOnce`, `formatPoolAge` |
+| Notify card, missing-pool card and bar | `src/cards/notify.js` | `notifyTargetsFor`, `notifyCardHtml`, `bindNotifyCard`, `missingPoolCardHtml`, `missingPoolBarHtml`, `syncNotifyButtonState` |
+| Filter window: lifecycle, control events | `src/filter/events.js` | `createFilterModal`, `open/close/toggleFilterModal`, `MetAgent.filterWindow` |
+| Filter window: state to screen | `src/filter/sync.js` | `updateFilterModalUI` |
+| Filter window: fixed layout | `src/filter/markup.js` | `filterWindowHtml` |
+| Filter window: chips, multi-select values | `src/filter/chips.js` | `renderChipGrid`, `poolsForFilterType`, `toggleMultiSelectValue`, `pruneMultiSelect`, `paintRatioSliderBg` |
+| Settings window | `src/settings/` | `openSettingsModal(tab)`, `settingsUi`; `strategies.js` → slot list and form; `strategy-fields.js` → `sw.switchRow`, `sw.strategyFieldRenderers`; `damm-pane.js`; `backup.js` → `MetAgent.backup.build` / `parse` |
 | Alerts window, Telegram settings, watchlist | `src/notifications/` | `createNotificationsModal`, `loadNotificationsData`, `switchNotifTab`; `storage.js` → `getNotificationSettings`, `saveNotificationSettings`, `MetAgent.watchlist`; `watchlist.js` → `renderWatchlist` |
 | Widget frame | `src/widget/shell.js` | `createWidget`, `updateHeaderTooltips`, `paintCollapsed` |
 | Widget position | `src/widget/position.js` | `restoreWidgetPosition`, `keepWidgetInView`, `pinWidgetBottom`, `clampWidgetBottom` |
@@ -42,7 +48,8 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Token scan | `src/bg/pools.js` | `resolveAndFetchPools`, `enrichMeteoraPools`, `bg.getPools`, `servePools`, `datapiPool`, `onFreshPools` |
 | Watchlist alerts, Telegram | `src/bg/alerts.js` | `bg.alertFromPools`, `checkWatchlist`, `findAlertPool`, `buildPoolAlertMessage`, `escapeTgMarkdown`, `sendTelegram`, `sendTestAlert` |
 | Quick Fill wallet balance, pool tokens | `src/bg/quickfill.js` | `bg.walletBalance`, `quickFillPoolInfo` |
-| Quick Fill rules, validation, backup | `src/quickfill/validate.js` | `qf.validateStrategy`, `strategyFields`, `dammInitialFees`, `parseRoute`, `parseImport`, `isForbiddenControl`, `checkWallet` |
+| Quick Fill rules, validation, amounts | `src/quickfill/validate.js` | `qf.validateStrategy`, `strategyFields`, `dammInitialFees`, `parseRoute`, `isForbiddenControl`, `checkWallet`, `checkHotkey`, `applyOffset` |
+| Quick Fill defaults, stored settings, backup files | `src/quickfill/defaults.js` | `qf.defaultSettings`, `newStrategy`, `addStrategy`, `removeStrategy`, `sanitizeSettings`, `parseImport`, `checkImportedSettings` |
 | Quick Fill settings | `src/quickfill/store.js` | `qf.store` (`metagent_quickfill`) |
 | Meteora DOM lookups, the only click path | `src/quickfill/selectors.js` | `qf.dom.safeClick`, `fieldButton`, `tokenField`, `dropdownOptions`, `qf.isOwnUi` |
 | Form fill runner | `src/quickfill/fill.js` | `qf.fillStrategy`, `fillDamm` |
@@ -50,7 +57,9 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 
 ## Stylesheets
 
-`styles/base.css` loads first: UI tokens (`--metagent-ui-*` on `.metagent-root`), root reset, parts several windows share. Then one sheet per window: `widget.css` + `cards.css` (main window), `modal.css` (filter), `settings.css`, `notifications.css` (alerts), `quickfill.css` (strategy window; base.css loads on Meteora too).
+`styles/base.css` loads first: UI tokens (`--metagent-ui-*` on `.metagent-root`), root reset, parts several windows share. Then per window: `widget.css` + `cards/` (main window: `token-bar`, `pool-card`, `states`, `rug`, `emphasis`), `modal.css` (filter), `settings/` (`shell`, `forms`, `hotkeys-footer`), `notifications/` (alerts: `frame`, `telegram`, `watchlist`), `quickfill.css` (strategy window; base.css loads on Meteora too).
+
+The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were cut from one stylesheet, so keep them in that order; a later one can override an earlier one.
 
 ## Gotchas by area
 
@@ -69,8 +78,12 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 - `flashLabel` restores content, class and inline style, so a `show` function can add a class such as `is-copied`.
 - An inline style without `!important` loses to a stylesheet rule that has it, and so does a moved class: three such rules have no visible effect today (`.metagent-input-field.is-invalid`, `.metagent-input-eye-btn.is-revealed`, `.metagent-empty-title-error`).
 
+**Splitting a file**
+- A helper one file needs from another goes on `MetAgent` as a flat name (`MetAgent.poolCardHtml`), so `tests/structure.test.js` can see it and check the load order. It can't see names under `MetAgent.settingsUi` (`sw.*`).
+- A file that assigns to `MetAgent` runs again on a toolbar re-injection. Anything that must exist once needs a guard like `if (sw.panes.damm) return;`.
+
 **Shadow root**
-- A new stylesheet goes in `MetAgent.UI_STYLES` and `web_accessible_resources`, nowhere else. Windows inherit nothing from the page (`all: initial` on the host), so a root window sets its own font.
+- A new stylesheet goes in `MetAgent.UI_STYLES` and `web_accessible_resources`, nowhere else. The host stays hidden until every listed sheet has loaded. Windows inherit nothing from the page (`all: initial` on the host), so a root window sets its own font.
 - Inside the root `document.contains(el)` is false: use `el.isConnected`. `document.body.innerText` and lookups on `document` no longer see MetAgent's text.
 - Anything measured right after mounting waits for `MetAgent.shadowReady()`: the sheets load asynchronously (Quick Fill's dock, `paintCollapsed`).
 - `shadow.js` keeps its first copy when the toolbar re-runs the scanner's files, so Quick Fill and the scanner share one root on Meteora. A page re-render can remove the host: `shadowHost()` puts it back with its windows (`overlayWindow.element`, `qf.widget.keepAttached`, skipped by an orphaned script).

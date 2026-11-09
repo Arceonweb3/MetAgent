@@ -3,7 +3,7 @@
    One large window for every setting: Quick Fill strategies,
    wallet, backup and all hotkeys. Opened by the gear button in
    the main window's header or the Open Settings hotkey.
-   The panes live in general.js, strategies.js and hotkeys.js and
+   The panes live in general.js, strategies.js, damm-pane.js and hotkeys.js and
    register themselves in `MetAgent.settingsUi.panes`.
    Built with DOM calls and textContent only (no innerHTML): strategy
    names and imported files are user-controlled.
@@ -224,7 +224,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     initialFocus: (card) => card.querySelector(`#metagent-sw-tab-${sw.tab}`),
   });
 
-  // ── Public API (names kept from the old hotkey modal; callers in modal.js and notifications use them) ──
+  // ── Public API (names kept from the old hotkey modal; callers in src/filter and notifications use them) ──
   MetAgent.createSettingsModal = () => settingsWindow.element();
 
   MetAgent.openSettingsModal = async function(tabId) {

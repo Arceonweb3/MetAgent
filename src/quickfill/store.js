@@ -3,7 +3,7 @@
    `metagent_quickfill` in storage.local, through MetAgent.createStore
    (src/shared/store.js): load, update (queued), watch. Read by the
    strategy window on Meteora; read and written by the Settings
-   window in the main window. qf.sanitizeSettings (validate.js)
+   window in the main window. qf.sanitizeSettings (defaults.js)
    keeps every stored value usable. Covered by tests/quickfill.test.js.
    ────────────────────────────────────────────────────────────── */
 

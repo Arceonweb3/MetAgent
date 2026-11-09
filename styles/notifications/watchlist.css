@@ -1,0 +1,337 @@
+/* MetAgent — Alerts: watchlist, footer, narrow layout, preset emphasis */
+
+/* Watchlist UI */
+.metagent-watchlist-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 2px !important;
+  padding: 0 2px !important;
+}
+
+.metagent-watchlist-title {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  color: #E4E4E7 !important;
+}
+
+.metagent-watchlist-clear-btn {
+  background: transparent !important;
+  border: none !important;
+  color: #71717A !important;
+  font-size: 9.5px !important;
+  cursor: pointer !important;
+  padding: 2px 6px !important;
+  border-radius: 4px !important;
+  transition: all 0.15s ease !important;
+}
+
+.metagent-watchlist-clear-btn:hover {
+  color: var(--metagent-danger, #EF4444) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #EF4444) 10%, transparent) !important;
+}
+
+.metagent-watchlist-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  background: hsl(var(--metagent-bg-h, 254.5) 56.9% 10% / 0.72) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent) !important;
+  padding: 8px 11px !important;
+  border-radius: 9px !important;
+  gap: 9px !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+  box-sizing: border-box !important;
+}
+
+.metagent-watchlist-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 1.5px 6px !important;
+  border-radius: 4px !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent) !important;
+  color: var(--metagent-secondary-pale, #DDD6FE) !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.3px !important;
+}
+
+.metagent-watchlist-del-btn {
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 5px !important;
+  background: color-mix(in srgb, var(--metagent-danger, #EF4444) 10%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #EF4444) 25%, transparent) !important;
+  color: var(--metagent-danger-text, #F87171) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  font-size: 10.5px !important;
+  font-weight: bold !important;
+  line-height: 1 !important;
+  transition: all 0.15s ease !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-watchlist-del-btn:hover {
+  background: color-mix(in srgb, var(--metagent-danger, #EF4444) 25%, transparent) !important;
+  border-color: var(--metagent-danger, #EF4444) !important;
+  color: #FFFFFF !important;
+  transform: scale(1.05) !important;
+}
+
+.metagent-watchlist-type-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 8.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.3px !important;
+  padding: 2.5px 7px !important;
+  border-radius: 4px !important;
+  cursor: pointer !important;
+  border: 1px solid transparent !important;
+  transition: all 0.15s ease !important;
+  user-select: none !important;
+  line-height: 1 !important;
+}
+
+.metagent-watchlist-type-chip.is-dlmm {
+  background: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 15%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 35%, transparent) !important;
+  color: var(--metagent-dlmm-text, #C4B5FD) !important;
+}
+
+.metagent-watchlist-type-chip.is-dlmm:hover {
+  background: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 25%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 60%, transparent) !important;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 25%, transparent) !important;
+}
+
+.metagent-watchlist-type-chip.is-damm {
+  background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 15%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-damm, #38BDF8) 35%, transparent) !important;
+  color: var(--metagent-damm-text, #7DD3FC) !important;
+}
+
+.metagent-watchlist-type-chip.is-damm:hover {
+  background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 25%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-damm, #38BDF8) 60%, transparent) !important;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-damm, #38BDF8) 25%, transparent) !important;
+}
+
+.metagent-watchlist-type-chip.is-all {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 15%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent) !important;
+  color: var(--metagent-secondary-soft, #C4B5FD) !important;
+}
+
+.metagent-watchlist-type-chip.is-all:hover {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 60%, transparent) !important;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent) !important;
+}
+
+.metagent-watchlist-empty {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 28px 16px !important;
+  text-align: center !important;
+  gap: 7px !important;
+}
+
+.metagent-watchlist-empty-icon {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 10px !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 14%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 28%, transparent) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: var(--metagent-secondary-light, #A78BFA) !important;
+  margin-bottom: 2px !important;
+}
+
+.metagent-watchlist-empty-title {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: #E4E4E7 !important;
+}
+
+.metagent-watchlist-empty-desc {
+  font-size: 10px !important;
+  color: #71717A !important;
+  max-width: 250px !important;
+  line-height: 1.4 !important;
+}
+
+#metagent-pending-notifs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.metagent-watchlist-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.metagent-watchlist-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 4px;
+  overflow: hidden;
+}
+
+.metagent-watchlist-name {
+  color: var(--metagent-ui-name-text, #E4E4E7);
+  font-size: 11px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-copy-notif-addr {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--metagent-ui-addr-text, #71717A);
+  font-family: monospace;
+  font-size: 9.5px;
+  cursor: pointer;
+  user-select: none;
+  max-width: 100%;
+  transition: color 0.15s ease;
+}
+
+.metagent-copy-notif-addr:hover {
+  color: var(--metagent-secondary-soft, #C4B5FD);
+}
+
+.metagent-notif-addr-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-notif-addr-text.is-copied {
+  color: var(--metagent-ok, #10B981);
+  font-weight: bold;
+}
+
+.metagent-watchlist-copy-icon {
+  opacity: 0.7;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.metagent-watchlist-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.metagent-input-eye-btn.is-revealed {
+  color: var(--metagent-secondary-light, #38BDF8);
+}
+
+.metagent-input-field.is-invalid {
+  border-color: var(--metagent-ui-field-error, #EF4444);
+}
+
+/* Footer (the footer itself is shared: styles/base.css) */
+.metagent-autosave-tag {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  color: var(--metagent-ok-text, #34D399) !important;
+}
+
+.metagent-autosave-dot {
+  width: 5px !important;
+  height: 5px !important;
+  border-radius: 50% !important;
+  background: var(--metagent-ok, #10B981) !important;
+  box-shadow: 0 0 6px var(--metagent-ok, #10B981) !important;
+  display: inline-block !important;
+}
+
+.metagent-btn-done {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 28px !important;
+  padding: 0 18px !important;
+  font-family: inherit !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  background: linear-gradient(135deg, var(--metagent-secondary, #8B5CF6) 0%, var(--metagent-secondary-deep, #7C3AED) 100%) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-secondary-light, #A78BFA) 45%, transparent) !important;
+  border-radius: 7px !important;
+  color: var(--metagent-on-secondary, #FFFFFF) !important;
+  cursor: pointer !important;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent) !important;
+  transition: all 0.18s ease !important;
+}
+
+.metagent-btn-done:hover {
+  background: linear-gradient(135deg, var(--metagent-secondary-deep, #9333EA) 0%, var(--metagent-secondary-deeper, #6D28D9) 100%) !important;
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent) !important;
+  transform: translateY(-1px) !important;
+}
+
+.metagent-btn-done:active {
+  transform: scale(0.97) !important;
+}
+
+/* Narrow viewports: content wraps more, so let panes scroll and keep all three tabs visible */
+@media (max-width: 440px) {
+  #metagent-notif-pane-channels,
+  #metagent-notif-pane-guide,
+  #metagent-notif-pane-watchlist {
+    overflow-y: auto !important;
+  }
+
+  .metagent-notif-nav {
+    margin: 6px 12px !important;
+  }
+
+  .metagent-notif-tab {
+    min-width: 0 !important;
+    padding: 5px 4px !important;
+    font-size: 10px !important;
+    white-space: nowrap !important;
+  }
+
+  .metagent-notif-tab > svg {
+    display: none !important;
+  }
+
+  .metagent-notif-body {
+    padding: 0 12px !important;
+  }
+}
+
+/* ── Preset emphasis (see the matching block in cards/emphasis.css) ── */
+.metagent-notif-tab.active:not(:focus-visible) {
+  outline: var(--metagent-ring, none) !important;
+  outline-offset: -1px !important;
+}
+
+.metagent-btn-done {
+  filter: var(--metagent-lift, none);
+}
+
+.metagent-btn-done:not(:focus-visible) {
+  outline: var(--metagent-btn-ring, none) !important;
+  outline-offset: -1px !important;
+}

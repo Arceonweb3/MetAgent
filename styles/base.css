@@ -436,7 +436,7 @@
 }
 
 /* ── Preset emphasis (src/theme.js EMPHASIS; unset on Default, Jungle and Crimson) ──
-   Each stylesheet ends with the emphasis for its own parts; see the block in cards.css. */
+   Each stylesheet ends with the emphasis for its own parts; see the block in cards/emphasis.css. */
 .metagent-btn-fapply {
   filter: var(--metagent-lift, none);
 }

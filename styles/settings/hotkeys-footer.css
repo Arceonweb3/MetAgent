@@ -1,0 +1,284 @@
+/* MetAgent — Settings: hotkeys, footer, narrow layouts, preset emphasis */
+
+/* ── Hotkey rows, recorder button and key chips (only in Settings) ── */
+.metagent-hotkeys-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6.5px !important;
+  padding: 2px 0 !important;
+}
+
+.metagent-hotkey-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 7px 10px !important;
+  border-radius: 7px !important;
+  background: rgba(255, 255, 255, 0.025) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  transition: all 0.15s ease !important;
+}
+
+
+.metagent-hotkey-row.has-conflict {
+  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 6%, transparent) !important;
+}
+
+.metagent-hotkey-meta {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  padding-right: 8px !important;
+}
+
+.metagent-hotkey-title {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  color: #FFFFFF !important;
+}
+
+.metagent-hotkey-desc {
+  font-size: 8px !important;
+  color: var(--metagent-ui-icon) !important;
+  line-height: 1.2 !important;
+}
+
+.metagent-hotkey-action {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-shrink: 0 !important;
+}
+
+.metagent-hotkey-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+  padding: 5px 9px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent) !important;
+  border-radius: 6px !important;
+  font-family: inherit !important;
+  font-size: 10.5px !important;
+  color: #E2E8F0 !important;
+  cursor: pointer !important;
+  min-width: 104px !important;
+  transition: all 0.15s ease !important;
+  user-select: none !important;
+}
+
+.metagent-hotkey-btn:hover {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 16%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent) !important;
+  color: #FFFFFF !important;
+}
+
+.metagent-hotkey-btn.is-recording {
+  background: color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 16%, transparent) !important;
+  border-color: var(--metagent-secondary-light, #38BDF8) !important;
+  color: var(--metagent-secondary-light, #38BDF8) !important;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 35%, transparent) !important;
+  animation: metagent-pulse 1s infinite alternate !important;
+}
+
+.metagent-kbd {
+  display: inline-block !important;
+  padding: 1.5px 5px !important;
+  font-family: "SF Mono", "Fira Code", monospace !important;
+  font-size: 10px !important;
+  white-space: nowrap;
+  font-weight: 700 !important;
+  color: var(--metagent-secondary-soft, #C4B5FD) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 14%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent) !important;
+  border-radius: 3.5px !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4) !important;
+}
+
+.metagent-hotkey-conflict-msg {
+  font-size: 7px !important;
+  font-weight: 600 !important;
+  color: var(--metagent-danger-text, #FDA4AF) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 15%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 30%, transparent) !important;
+  padding: 1px 4px !important;
+  border-radius: 3px !important;
+}
+
+/* ── Hotkeys pane ── */
+.metagent-sw-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+#metagent-settings-overlay .metagent-sw-hotkey-row {
+  gap: 10px;
+  padding: 8px 10px !important;
+}
+
+#metagent-settings-overlay .metagent-hotkey-title {
+  flex-wrap: wrap;
+  font-size: 11.5px !important;
+}
+
+#metagent-settings-overlay .metagent-hotkey-desc {
+  font-size: 10px !important;
+  line-height: 1.35 !important;
+}
+
+#metagent-settings-overlay .metagent-hotkey-conflict-msg {
+  font-size: 9.5px !important;
+}
+
+.metagent-sw-kbd-plus {
+  font-size: 9px;
+  color: var(--metagent-ui-muted);
+}
+
+/* ── Footer ── */
+#metagent-settings-overlay .metagent-sw-footer {
+  gap: 12px;
+  min-height: 48px;
+  padding: 9px 18px !important;
+}
+
+.metagent-sw-message {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 11px;
+  color: var(--metagent-ui-muted);
+}
+
+.metagent-sw-message-ok {
+  color: var(--metagent-ui-ok);
+}
+
+.metagent-sw-message-error {
+  color: var(--metagent-ui-error);
+}
+
+.metagent-sw-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#metagent-settings-overlay .metagent-btn-fapply,
+#metagent-settings-overlay .metagent-btn-freset {
+  height: 30px !important;
+  font-size: 11px !important;
+}
+
+/* Backup and strategy delete buttons hover like the window's other
+   buttons (glow wash), not the coral hover of the shared reset button. */
+#metagent-settings-overlay #metagent-sw-export:hover,
+#metagent-settings-overlay #metagent-sw-import:hover,
+#metagent-settings-overlay .metagent-sw-delete:hover {
+  color: var(--metagent-ui-text) !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent) !important;
+}
+
+/* After the first click on Delete: the next click deletes */
+#metagent-settings-overlay .metagent-sw-delete.metagent-sw-delete-armed,
+#metagent-settings-overlay .metagent-sw-delete.metagent-sw-delete-armed:hover {
+  color: var(--metagent-danger-text, #FDA4AF) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 15%, transparent) !important;
+  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
+}
+
+/* ── Medium widths: hotkey groups stack ── */
+@media (max-width: 900px) {
+  .metagent-sw-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Narrow (phones, small windows): tabs on top, one column ── */
+@media (max-width: 680px) {
+  #metagent-settings-overlay {
+    padding: 8px !important;
+  }
+
+  #metagent-settings-overlay .metagent-settings-card {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    height: calc(100vh - 16px) !important;
+    max-height: calc(100vh - 16px) !important;
+  }
+
+  .metagent-sw-layout {
+    flex-direction: column;
+  }
+
+  .metagent-sw-nav {
+    flex: none;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 8px;
+    border-right: none;
+    border-bottom: 1px solid var(--metagent-ui-line);
+  }
+
+  .metagent-sw-tab {
+    flex: none;
+    width: auto;
+    padding: 6px 10px !important;
+  }
+
+  .metagent-sw-tab-sub {
+    display: none;
+  }
+
+  .metagent-sw-pane {
+    padding: 12px;
+  }
+
+  .metagent-sw-split,
+  .metagent-sw-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Two rows here: lift the fixed 52px footer height (notifications/watchlist.css) so the buttons aren't clipped */
+  #metagent-settings-overlay .metagent-sw-footer {
+    flex-wrap: wrap;
+    height: auto !important;
+    min-height: 52px;
+    padding: 8px 12px !important;
+  }
+
+  .metagent-sw-message {
+    flex-basis: 100%;
+  }
+
+  .metagent-sw-actions {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #metagent-settings-overlay,
+  #metagent-settings-overlay * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ── Preset emphasis (see the matching block in cards/emphasis.css) ── */
+.metagent-sw-tab.active:not(:focus-visible) {
+  outline: var(--metagent-ring, none) !important;
+  outline-offset: -1px !important;
+}

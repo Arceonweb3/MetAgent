@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadMetAgent, quickFillBackup } = require("./load");
 
-const M = loadMetAgent(["src/shared/solana.js", "src/shared/hotkey.js", "src/quickfill/validate.js"]);
+const M = loadMetAgent(["src/shared/solana.js", "src/shared/hotkey.js", "src/quickfill/validate.js", "src/quickfill/defaults.js"]);
 const { qf } = M;
 
 const WALLET = "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY";
@@ -383,7 +383,7 @@ const { fakeStorage } = require("./load");
 
 function loadStore(initial) {
   const fake = fakeStorage(initial);
-  const S = loadMetAgent(["src/shared/solana.js", "src/shared/hotkey.js", "src/shared/store.js", "src/config.js", "src/quickfill/validate.js", "src/quickfill/store.js"], { extApi: { storage: fake.storage } });
+  const S = loadMetAgent(["src/shared/solana.js", "src/shared/hotkey.js", "src/shared/store.js", "src/config.js", "src/quickfill/validate.js", "src/quickfill/defaults.js", "src/quickfill/store.js"], { extApi: { storage: fake.storage } });
   return { qf: S.qf, data: fake.data };
 }
 
