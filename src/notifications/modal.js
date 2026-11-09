@@ -19,8 +19,10 @@ MetAgent.updateTgStatusChip = function(token, chatid, enabled) {
     : ["is-setup", "Setup Required"];
   chip.className = `metagent-permission-chip ${cls}`;
   MetAgent.setHtml(chip, html`
-    <span class="metagent-chip-dot"></span>
-    <span>${text}</span>
+    <span class="metagent-chip-content">
+      <span class="metagent-chip-dot"></span>
+      <span>${text}</span>
+    </span>
   `);
 };
 
@@ -100,8 +102,10 @@ function buildNotificationsWindow(overlayEl) {
               </div>
               <div class="metagent-channel-header-right">
                 <div id="metagent-tg-status-chip" class="metagent-permission-chip is-setup">
-                  <span class="metagent-chip-dot"></span>
-                  <span>Setup Required</span>
+                  <span class="metagent-chip-content">
+                    <span class="metagent-chip-dot"></span>
+                    <span>Setup Required</span>
+                  </span>
                 </div>
                 <label class="metagent-switch">
                   <input type="checkbox" id="metagent-tg-enabled" class="metagent-switch-input" checked />

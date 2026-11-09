@@ -68,15 +68,35 @@
 
 /* Status Chips */
 .metagent-permission-chip {
-  display: inline-flex !important;
+  display: inline-grid !important;
   align-items: center !important;
-  gap: 4.5px !important;
+  justify-items: center !important;
   padding: 2px 7.5px !important;
   border-radius: 12px !important;
   font-size: 9.5px !important;
   font-weight: 600 !important;
   user-select: none !important;
   transition: all 0.2s ease !important;
+}
+
+/* Invisible copy of the longest status, stacked with the real one: it sets the chip's
+   width, so changing status never moves the header. Left padding = dot (5px) + gap (4.5px). */
+.metagent-permission-chip::before {
+  content: "Setup Required" !important;
+  grid-area: 1 / 1 !important;
+  height: 0 !important;
+  padding-left: 9.5px !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+  white-space: nowrap !important;
+}
+
+.metagent-chip-content {
+  grid-area: 1 / 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4.5px !important;
+  white-space: nowrap !important;
 }
 
 .metagent-chip-dot {
@@ -345,6 +365,16 @@
   justify-content: center !important;
   flex-shrink: 0 !important;
   margin-top: 1px !important;
+}
+
+.metagent-guide-step-row a {
+  color: var(--metagent-secondary-light, #38BDF8) !important;
+  text-decoration: none !important;
+}
+
+.metagent-guide-step-row a:hover {
+  color: var(--metagent-secondary-soft, #7DD3FC) !important;
+  text-decoration: underline !important;
 }
 
 .metagent-guide-step-row code {
