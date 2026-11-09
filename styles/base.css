@@ -276,7 +276,7 @@
   cursor: not-allowed !important;
 }
 
-.metagent-filter-card:focus-within {
+.metagent-filter-card:not(.metagent-sw-card):focus-within {
   border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent);
   background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 3%, transparent);
 }

@@ -313,7 +313,6 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 7.5px;
   outline: none;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
 }
 
 .metagent-sw-input-mono {
@@ -323,7 +322,6 @@
 
 .metagent-sw-input:focus {
   border-color: var(--metagent-ui-focus);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 25%, transparent);
   background: rgba(0, 0, 0, 0.6);
 }
 
