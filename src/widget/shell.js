@@ -106,7 +106,13 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   };
 
   // The collapsed (header only) or expanded look. The widget keeps its bottom edge, so it folds downward.
+  // Waits for the stylesheets: the first scan can collapse the widget right after it is created, and
+  // an unstyled widget would report a wrong bottom edge that then stays pinned.
   MetAgent.paintCollapsed = function(collapsed) {
+    MetAgent.shadowReady().then(() => applyCollapsed(collapsed));
+  };
+
+  function applyCollapsed(collapsed) {
     const widget = MetAgent.state.widgetEl || MetAgent.$("metagent-widget");
     const body = MetAgent.$("metagent-body");
     if (widget) MetAgent.pinWidgetBottom(widget);
@@ -115,5 +121,5 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     widget.classList.toggle("metagent-is-collapsed", collapsed);
     // Expanded, it is taller: keep its top edge on screen
     if (!collapsed) MetAgent.clampWidgetBottom(widget);
-  };
+  }
 })();
