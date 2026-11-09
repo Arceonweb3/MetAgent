@@ -16,6 +16,9 @@
 
 /* ── 1. UI tokens ── */
 .metagent-root {
+  --metagent-ui-name-text: #E4E4E7;
+  --metagent-ui-addr-text: #71717A;
+  --metagent-ui-field-error: #EF4444;
   --metagent-ui-text: hsl(var(--metagent-bg-h, 253.3) 39.1% 95.5%);
   --metagent-ui-muted: hsl(var(--metagent-bg-h, 250.3) 15.8% 64.1%);
   --metagent-ui-icon: hsl(var(--metagent-bg-h, 247.2) 12.1% 59.4%);
@@ -91,6 +94,11 @@
    Its size and shape come from each window (widget.css, quickfill.css). */
 .metagent-logo {
   filter: drop-shadow(0 0 5px var(--metagent-logo-glow, color-mix(in srgb, #FF5A1F 35%, transparent)));
+}
+
+/* The checkbox tick (MetAgent.icon "tick") */
+.metagent-tick-path {
+  stroke: var(--metagent-tertiary-soft, #FFA066);
 }
 
 /* Small square icon button (header buttons, close buttons) */

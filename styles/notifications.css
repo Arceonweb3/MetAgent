@@ -688,6 +688,82 @@
   line-height: 1.4 !important;
 }
 
+#metagent-pending-notifs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.metagent-watchlist-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.metagent-watchlist-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 4px;
+  overflow: hidden;
+}
+
+.metagent-watchlist-name {
+  color: var(--metagent-ui-name-text, #E4E4E7);
+  font-size: 11px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-copy-notif-addr {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--metagent-ui-addr-text, #71717A);
+  font-family: monospace;
+  font-size: 9.5px;
+  cursor: pointer;
+  user-select: none;
+  max-width: 100%;
+  transition: color 0.15s ease;
+}
+
+.metagent-copy-notif-addr:hover {
+  color: var(--metagent-secondary-soft, #C4B5FD);
+}
+
+.metagent-notif-addr-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-notif-addr-text.is-copied {
+  color: var(--metagent-ok, #10B981);
+  font-weight: bold;
+}
+
+.metagent-watchlist-copy-icon {
+  opacity: 0.7;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.metagent-watchlist-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.metagent-input-eye-btn.is-revealed {
+  color: var(--metagent-secondary-light, #38BDF8);
+}
+
+.metagent-input-field.is-invalid {
+  border-color: var(--metagent-ui-field-error, #EF4444);
+}
+
 /* Footer (the footer itself is shared: styles/base.css) */
 .metagent-autosave-tag {
   display: inline-flex !important;

@@ -55,6 +55,7 @@
 }
 
 #metagent-settings-overlay .metagent-sw-badge {
+  color: var(--metagent-secondary-soft, #C4B5FD);
   background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent);
   border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
   box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);

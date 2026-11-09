@@ -8,6 +8,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 // Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
 (function() {
+const html = MetAgent.html;
 
 // Telegram connection chip in the setup card
 MetAgent.updateTgStatusChip = function(token, chatid, enabled) {
@@ -17,10 +18,10 @@ MetAgent.updateTgStatusChip = function(token, chatid, enabled) {
     : (token && chatid) ? ["is-active", "Active ✓"]
     : ["is-setup", "Setup Required"];
   chip.className = `metagent-permission-chip ${cls}`;
-  chip.innerHTML = `
+  MetAgent.setHtml(chip, html`
     <span class="metagent-chip-dot"></span>
     <span>${text}</span>
-  `;
+  `);
 };
 
 // Shows a short result label on the Test Telegram button, then restores it
@@ -31,9 +32,9 @@ MetAgent.flashTestTelegramButton = function(label, ms = 2500) {
 // Fills the alerts window's overlay (created by MetAgent.overlayWindow) and returns its card
 function buildNotificationsWindow(overlayEl) {
   // Telegram logo, used by the header, tab, channel card, test button and guide
-  const tgIconPath = `<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .37z"/>`;
+  const tgIconPath = html`<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .37z"/>`;
 
-  overlayEl.innerHTML = `
+  MetAgent.setHtml(overlayEl, html`
     <div class="metagent-modal-card metagent-notifications-card" id="metagent-notifications-card">
       <!-- Modal Header -->
       <div class="metagent-modal-header">
@@ -184,7 +185,7 @@ function buildNotificationsWindow(overlayEl) {
             <span class="metagent-watchlist-title" id="metagent-watchlist-header-text">Active Watchlist</span>
             <button class="metagent-watchlist-clear-btn" id="metagent-btn-clear-watchlist" type="button">Clear All</button>
           </div>
-          <div id="metagent-pending-notifs-list" style="display: flex; flex-direction: column; gap: 7px;">
+          <div id="metagent-pending-notifs-list">
             <!-- Pending items rendered here -->
           </div>
         </div>
@@ -238,7 +239,7 @@ function buildNotificationsWindow(overlayEl) {
         </button>
       </div>
     </div>
-  `;
+  `);
 
   // Close button
   overlayEl.querySelector("#metagent-close-notifications")?.addEventListener("click", () => MetAgent.closeNotificationsModal());
@@ -299,9 +300,9 @@ function buildNotificationsWindow(overlayEl) {
       if (showNotice) {
         const ind = MetAgent.$("metagent-autosave-indicator");
         if (ind) {
-          ind.innerHTML = `<span class="metagent-autosave-dot"></span><span>Saved ✓</span>`;
+          MetAgent.setHtml(ind, html`<span class="metagent-autosave-dot"></span><span>Saved ✓</span>`);
           setTimeout(() => {
-            ind.innerHTML = `<span class="metagent-autosave-dot"></span><span>Saved automatically ✓</span>`;
+            MetAgent.setHtml(ind, html`<span class="metagent-autosave-dot"></span><span>Saved automatically ✓</span>`);
           }, 1500);
         }
       }
@@ -323,7 +324,7 @@ function buildNotificationsWindow(overlayEl) {
     if (!tokenInputEl) return;
     const isPass = tokenInputEl.type === "password";
     tokenInputEl.type = isPass ? "text" : "password";
-    eyeBtn.style.color = isPass ? "var(--metagent-secondary-light, #38BDF8)" : "#71717A";
+    eyeBtn.classList.toggle("is-revealed", isPass);
   });
 
   tokenInputEl?.addEventListener("input", debouncedAutoSave);
@@ -348,8 +349,8 @@ function buildNotificationsWindow(overlayEl) {
       const targetInput = !tgToken ? MetAgent.$("metagent-tg-token") : MetAgent.$("metagent-tg-chatid");
       if (targetInput) {
         targetInput.focus();
-        targetInput.style.borderColor = "#EF4444";
-        setTimeout(() => { targetInput.style.borderColor = ""; }, 2000);
+        targetInput.classList.add("is-invalid");
+        setTimeout(() => targetInput.classList.remove("is-invalid"), 2000);
       }
       return;
     }

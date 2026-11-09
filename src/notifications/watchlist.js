@@ -22,7 +22,7 @@ MetAgent.renderWatchlist = function(pending) {
   if (!listEl) return;
 
   if (items.length === 0) {
-    listEl.innerHTML = `
+    MetAgent.setHtml(listEl, MetAgent.html`
       <div class="metagent-watchlist-empty">
         <div class="metagent-watchlist-empty-icon">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -35,7 +35,7 @@ MetAgent.renderWatchlist = function(pending) {
           When a token has no DLMM or no DAMM v2 pool yet, tap <b>"Notify me"</b> in the widget to get an alert when it is created.
         </div>
       </div>
-    `;
+    `);
     return;
   }
 
@@ -45,20 +45,19 @@ MetAgent.renderWatchlist = function(pending) {
     const ticker = p.symbol ? `$${String(p.symbol).toUpperCase()}` : "TOKEN";
     const poolType = MetAgent.normalizeAlertTarget(p.poolType); // also maps legacy "damm_v2"
     return h("div", { class: "metagent-watchlist-item", "data-mint": p.mint },
-      h("div", { style: "min-width: 0; flex: 1;" },
-        h("div", { style: "display: flex; align-items: baseline; gap: 7px; margin-bottom: 4px; overflow: hidden;" },
+      h("div", { class: "metagent-watchlist-main" },
+        h("div", { class: "metagent-watchlist-head" },
           h("span", { class: "metagent-watchlist-pill", text: ticker }),
-          p.name && h("span", { style: "color: #E4E4E7; font-size: 11px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;", text: p.name }),
+          p.name && h("span", { class: "metagent-watchlist-name", text: p.name }),
         ),
         h("div", {
           class: "metagent-copy-notif-addr", "data-mint": p.mint, role: "button", tabindex: "0", "aria-label": "Copy token address",
-          style: "display: inline-flex; align-items: center; gap: 5px; color: #71717A; font-family: monospace; font-size: 9.5px; cursor: pointer; user-select: none; max-width: 100%; transition: color 0.15s ease;",
         },
-          h("span", { class: "metagent-notif-addr-text", style: "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;", text: MetAgent.truncateAddr(p.mint) }),
-          MetAgent.icon("copy", { size: 10, style: "opacity: 0.7; flex-shrink: 0; pointer-events: none;" }),
+          h("span", { class: "metagent-notif-addr-text", text: MetAgent.truncateAddr(p.mint) }),
+          MetAgent.icon("copy", { size: 10, className: "metagent-watchlist-copy-icon" }),
         ),
       ),
-      h("div", { style: "display: flex; align-items: center; gap: 6px;" },
+      h("div", { class: "metagent-watchlist-actions" },
         h("button", { class: `metagent-watchlist-type-chip is-${poolType}`, "data-mint": p.mint, "data-type": poolType, text: MetAgent.NOTIFY_TYPE_LABELS[poolType] }),
         h("button", { class: "metagent-watchlist-del-btn metagent-del-notif-btn", "data-mint": p.mint, "aria-label": "Remove from watchlist", text: "✕" }),
       ),
@@ -67,8 +66,6 @@ MetAgent.renderWatchlist = function(pending) {
 
   // Attach copy listeners for address chips
   listEl.querySelectorAll('.metagent-copy-notif-addr').forEach(el => {
-    el.addEventListener('mouseenter', () => { el.style.color = 'var(--metagent-secondary-soft, #C4B5FD)'; });
-    el.addEventListener('mouseleave', () => { el.style.color = '#71717A'; });
     // role="button": Enter and Space work like a click
     el.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -84,8 +81,7 @@ MetAgent.renderWatchlist = function(pending) {
         el: el.querySelector('.metagent-notif-addr-text'),
         show: (span) => {
           span.textContent = 'Copied ✓';
-          span.style.color = 'var(--metagent-ok, #10B981)';
-          span.style.fontWeight = 'bold';
+          span.classList.add('is-copied');
         },
         ms: 1400,
       });

@@ -11,6 +11,8 @@ function fakeEl(html, style = null) {
     innerHTML: html,
     set textContent(v) { this.innerHTML = v; },
     get textContent() { return this.innerHTML; },
+    get childNodes() { const markup = this.innerHTML; return [{ markup, cloneNode() { return this; } }]; },
+    replaceChildren(...nodes) { this.innerHTML = nodes.map((n) => n.markup).join(""); },
     getAttribute: (k) => (k in attrs ? attrs[k] : null),
     setAttribute: (k, v) => { attrs[k] = v; },
     removeAttribute: (k) => { delete attrs[k]; },
@@ -19,6 +21,31 @@ function fakeEl(html, style = null) {
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("setHtml writes html`` and rawHtml() results", () => {
+  const el = {};
+  M.setHtml(el, M.html`<b>${"<i>"}</b>`);
+  assert.equal(el.innerHTML, "<b>&lt;i&gt;</b>");
+  M.setHtml(el, M.rawHtml("<svg></svg>"));
+  assert.equal(el.innerHTML, "<svg></svg>");
+});
+
+test("setHtml refuses a plain string and leaves the element alone", () => {
+  const el = { innerHTML: "before" };
+  for (const value of ["<img src=x onerror=alert(1)>", null, undefined, { markup: "<b></b>" }]) {
+    assert.throws(() => M.setHtml(el, value), { name: "TypeError" });
+  }
+  assert.equal(el.innerHTML, "before");
+});
+
+test("flashLabel restores a class a show function added", async () => {
+  const el = fakeEl("Label");
+  el.setAttribute("class", "plain");
+  M.flashLabel(el, (e) => e.setAttribute("class", "plain is-copied"), 10);
+  assert.equal(el.attrs.class, "plain is-copied");
+  await wait(25);
+  assert.equal(el.attrs.class, "plain");
+});
 
 test("flashLabel restores the original label after a second click during the flash", async () => {
   const el = fakeEl("<span>7xKX…3b4R</span>");

@@ -224,6 +224,36 @@ test("MetAgent's own elements are never looked up on document", () => {
   assert.deepEqual(offenders, []);
 });
 
+// ── Markup sinks ──
+// All markup goes through MetAgent.setHtml, which takes only html`` / rawHtml() results.
+const allScripts = () => {
+  const walk = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+    (e.isDirectory() ? walk(`${dir}/${e.name}`) : e.name.endsWith(".js") ? [`${dir}/${e.name}`] : []));
+  return [...walk("src"), ...fs.readdirSync(ROOT).filter((f) => /^content.*\.js$/.test(f))];
+};
+
+// innerHTML = `…${value}…`: a plain template, so nothing escapes the value. A tagged html`…` doesn't match.
+const templateInnerHtml = (source) => /\binnerHTML\s*\+?=\s*`(?:[^`\\]|\\.)*?\$\{/.test(source);
+
+test("templateInnerHtml finds a plain template with a value, and nothing else", () => {
+  assert.equal(templateInnerHtml("el.innerHTML = `<b>${name}</b>`;"), true);
+  assert.equal(templateInnerHtml("el.innerHTML += `\n <b>\n${name}</b>`;"), true);
+  assert.equal(templateInnerHtml("el.innerHTML = `<b>static</b>`; const a = `${b}`;"), false);
+  assert.equal(templateInnerHtml("el.innerHTML = html`<b>${name}</b>`;"), false);
+  assert.equal(templateInnerHtml("MetAgent.setHtml(el, html`<b>${name}</b>`);"), false);
+});
+
+test("no innerHTML is assigned a template literal with a value", () => {
+  const ALLOWED = new Set(); // file paths; add one only with a comment saying why it is safe
+  assert.deepEqual(allScripts().filter((file) => !ALLOWED.has(file) && templateInnerHtml(read(file))), []);
+});
+
+test("only MetAgent.setHtml writes markup", () => {
+  const SINK = /\.innerHTML\s*\+?=[^=]|\.outerHTML\s*=[^=]|insertAdjacentHTML\s*\(/g;
+  const writes = allScripts().flatMap((file) => (read(file).match(SINK) || []).map(() => file));
+  assert.deepEqual(writes, ["src/config.js"]);
+});
+
 // A part shared by several windows is styled in styles/base.css. Another stylesheet may adjust it
 // only under a window's scope (an ancestor in the selector), never with a rule of its own that
 // would reach every window (the old footer bug).

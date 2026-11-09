@@ -10,6 +10,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 (function() {
 
 // Checkmark inside an active chip's checkbox
+const html = MetAgent.html;
 const TICK = MetAgent.iconHtml("tick", { size: 7.5 });
 
 function poolsForType(pools, poolType) {
@@ -57,42 +58,42 @@ function renderChipGrid(container, { kind, attr, standard, poolValues, selected,
   });
   const isAll = cur.includes("all") || cur.length === 0;
 
-  let html = `
+  const allChip = html`
       <button class="metagent-${kind}-chip metagent-chip ${isAll ? 'active' : ''}" ${attr}="all">
         <span class="metagent-checkbox-box ${isAll ? 'checked' : ''}">
-          ${isAll ? `${TICK}` : ''}
+          ${isAll ? TICK : ''}
         </span>
         <span class="metagent-${kind}-val">All</span>
       </button>
     `;
-  Array.from(values).sort((a, b) => a - b).forEach((v) => {
+  const valueChips = Array.from(values).sort((a, b) => a - b).map((v) => {
     const isActive = !isAll && cur.includes(String(v));
     const poolCount = counts.get(v) || 0;
     const isDisabled = restrict && poolCount === 0;
-    html += `
+    return html`
         <button class="metagent-${kind}-chip metagent-chip ${isActive ? 'active' : ''} ${poolCount > 0 ? 'has-pools' : ''} ${isDisabled ? 'is-disabled' : ''}" ${attr}="${v}" ${isDisabled ? 'disabled' : ''}>
           <span class="metagent-checkbox-box ${isActive ? 'checked' : ''}">
-            ${isActive ? `${TICK}` : ''}
+            ${isActive ? TICK : ''}
           </span>
           <span class="metagent-${kind}-val">${v}${suffix}</span>
-          ${poolCount > 0 ? `<span class="metagent-${kind}-pool-dot"></span>` : ''}
+          ${poolCount > 0 ? html`<span class="metagent-${kind}-pool-dot"></span>` : ''}
         </button>
       `;
   });
-  container.innerHTML = html;
+  MetAgent.setHtml(container, html`${allChip}${valueChips}`);
   return selected;
 }
 
 // Fills the filter window's overlay (created by MetAgent.overlayWindow) and returns its card
 function buildFilterWindow(modalEl) {
-  modalEl.innerHTML = `
+  MetAgent.setHtml(modalEl, html`
     <div class="metagent-modal-card" id="metagent-modal-card">
       <!-- Modal Header -->
       <div class="metagent-modal-header">
         <div class="metagent-modal-title-wrap">
           <div class="metagent-modal-icon-badge">
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
-              <path d="M2.5 4h11M4.5 8h7M6.5 12h3" style="stroke: var(--metagent-tertiary, #FF5A1F)" stroke-width="2" stroke-linecap="round"/>
+              <path d="M2.5 4h11M4.5 8h7M6.5 12h3" class="metagent-filter-icon-path" stroke-width="2" stroke-linecap="round"/>
             </svg>
           </div>
           <div>
@@ -274,7 +275,7 @@ function buildFilterWindow(modalEl) {
         <button class="metagent-btn-fapply" id="metagent-btn-fapply">Apply Filters</button>
       </div>
     </div>
-  `;
+  `);
 
   // Modal event listeners
   modalEl.querySelector("#metagent-close-modal")?.addEventListener("click", () => MetAgent.closeFilterModal());
@@ -461,9 +462,9 @@ MetAgent.updateFilterModalUI = function() {
   const binStepTxt = MetAgent.$("metagent-binstep-active-txt");
   if (binStepTxt) {
     if (isDammV2) {
-      binStepTxt.innerHTML = '<span class="metagent-disabled-tag">N/A (DLMM Only)</span>';
+      MetAgent.setHtml(binStepTxt, html`<span class="metagent-disabled-tag">N/A (DLMM Only)</span>`);
     } else if (isDlmm && scopedPools.length === 0) {
-      binStepTxt.innerHTML = '<span class="metagent-disabled-tag">0 DLMM Pools</span>';
+      MetAgent.setHtml(binStepTxt, html`<span class="metagent-disabled-tag">0 DLMM Pools</span>`);
     } else {
       const curBins = draftFilterState.binSteps || ["all"];
       if (curBins.includes("all") || curBins.length === 0) {
@@ -502,7 +503,7 @@ MetAgent.updateFilterModalUI = function() {
     const curBaseFees = draftFilterState.baseFees || ["all"];
     const isAllBaseFee = curBaseFees.includes("all") || curBaseFees.length === 0;
     if ((isDammV2 || isDlmm) && scopedPools.length === 0) {
-      baseFeeActiveTxt.innerHTML = `<span class="metagent-disabled-tag">0 ${isDammV2 ? "DAMM v2" : "DLMM"} Pools</span>`;
+      MetAgent.setHtml(baseFeeActiveTxt, html`<span class="metagent-disabled-tag">0 ${isDammV2 ? "DAMM v2" : "DLMM"} Pools</span>`);
     } else if (isAllBaseFee) {
       baseFeeActiveTxt.textContent = "All Fees";
     } else if (curBaseFees.length === 1) {

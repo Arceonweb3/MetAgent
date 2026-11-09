@@ -11,13 +11,13 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Message names, storage keys, payload typedef | `src/shared/protocol.js` | `MetAgent.MSG`, `KEYS`, `extApi`, `mergeTelegramSettings`, `isContextAlive`, `PoolsPayload` |
 | Shadow root, own-element lookups | `src/ui/shadow.js` | `MetAgent.shadowHost`, `shadowReady`, `$`, `$$`, `activeElement`, `eventTarget`, `removeStaleHosts`, `UI_STYLES` |
 | Stored values | `src/shared/store.js` | `MetAgent.createStore` → `load`, `update`, `set`, `watch` |
-| Safe markup, DOM builder, constants | `src/config.js` | `MetAgent.html`, `rawHtml`, `escapeHtml`, `h`, `SOL_ADDR_RE`, `IGNORE_ADDRESSES`, `PRICE_GAP_WARN_PCT` (10), `PRICE_GAP_CRITICAL_PCT` (20), `priceGapLevel` |
+| Safe markup, DOM builder, constants | `src/config.js` | `MetAgent.html`, `rawHtml`, `setHtml`, `escapeHtml`, `h`, `SOL_ADDR_RE`, `IGNORE_ADDRESSES`, `PRICE_GAP_WARN_PCT` (10), `PRICE_GAP_CRITICAL_PCT` (20), `priceGapLevel` |
 | Pool helpers (content + background) | `src/shared/pools.js` | `classifyPoolType`, `isShownPool`, `isDammV1`, `isTrustedQuotePool`, `poolDisplayName`, `tokenUsdPrice`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `getMissingPoolTypes`, `isAddressLike` |
 | Rug check | `src/shared/rugcheck.js`, `src/bg/pools.js`, `src/cards.js` | `evaluateTokenRugRisk`, `parseMintAccountRpc`, `fetchMintSecurity`, `bg.rugSignals`, `MetAgent.isRugGateBlocking` (`src/state.js`) |
 | Solana keys, token accounts | `src/shared/solana.js` | `solana.isPublicKey`, `deriveTokenAccounts`, `percentOfRaw` |
 | Hotkey helpers | `src/shared/hotkey.js` | `MetAgent.hotkey.matches`, `label`, `fromEvent`, `fromStored`, `findConflicts` |
 | Colour presets | `src/theme.js`, `src/logos.js` | `themePresets`, `themeVars`, `paintTheme`, `applyTheme`, `saveTheme`, `startTheme`, `themeLogo`, `themeLogoGlow`; `PRESET_LOGOS` |
-| Icons | `src/ui/icons.js` | `MetAgent.iconHtml`, `icon` (close, gear, bell, check, copy, tick) |
+| Icons | `src/ui/icons.js` | `MetAgent.iconHtml`, `icon` (close, gear, bell, check, copy, tick; `className` option, no inline styles) |
 | Feedback label, clipboard | `src/ui/helpers.js` | `MetAgent.flashLabel`, `copyText` |
 | Centred windows | `src/ui/window.js` | `MetAgent.overlayWindow` (one open at a time, dialog semantics, focus trap/restore, keys kept from the page, Escape + backdrop close) |
 | State, filter defaults | `src/state.js` | `MetAgent.state`, `defaultFilterState`, `defaultHotkeys`, `isFilterActive`, `resetFilterState`, `cloneFilterState`, `poolWaitsForDexListing` |
@@ -64,6 +64,11 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 - `servePools` with `fast: true`: a just-settled result, else a recent one marked `stale` (the fresh one is pushed as `POOLS_ENRICHED`), else the final result, so the window fills in all at once behind the skeleton. `fast: false` (silent polls): the final result.
 - `bg.datapiPool` is shared by scans, alerts and Quick Fill. `retryMiss` (Quick Fill) asks again for a missing pool.
 
+**Markup and styling**
+- `MetAgent.setHtml` is the only `innerHTML` write. A value that needs markup is built with `html```; a nested plain template string gets escaped, so nest `html``` results instead. `outerHTML` is only read (`patchContent` compares blocks).
+- `flashLabel` restores content, class and inline style, so a `show` function can add a class such as `is-copied`.
+- An inline style without `!important` loses to a stylesheet rule that has it, and so does a moved class: three such rules have no visible effect today (`.metagent-input-field.is-invalid`, `.metagent-input-eye-btn.is-revealed`, `.metagent-empty-title-error`).
+
 **Shadow root**
 - A new stylesheet goes in `MetAgent.UI_STYLES` and `web_accessible_resources`, nowhere else. Windows inherit nothing from the page (`all: initial` on the host), so a root window sets its own font.
 - Inside the root `document.contains(el)` is false: use `el.isConnected`. `document.body.innerText` and lookups on `document` no longer see MetAgent's text.
@@ -106,7 +111,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 
 **Tests**
 - `tests/load.js`: `loadMetAgent` runs content scripts in a `vm` sandbox; `loadBackground` runs the background against fake `fetch` / `chrome.*`. Arrays from the sandbox come from another realm: wrap them in `Array.from()` before `assert.deepEqual`.
-- `structure.test.js`: manifest lists, load order, every `MetAgent.x` / `qf.x` / `bg.x` defined, state fields declared, CSS scoping and variables, shadow stylesheets web-accessible, no CSS injected into the page, no own-element lookups on `document`. `theme.test.js`: preset colours. `background.test.js`: scans, alerts, router, caches.
+- `structure.test.js`: manifest lists, load order, every `MetAgent.x` / `qf.x` / `bg.x` defined, state fields declared, CSS scoping and variables, shadow stylesheets web-accessible, no CSS injected into the page, no own-element lookups on `document`, all markup through `setHtml`. `theme.test.js`: preset colours. `background.test.js`: scans, alerts, router, caches.
 
 ## Normalized pool object (`MetAgent.normalizePair`)
 

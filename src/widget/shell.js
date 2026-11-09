@@ -11,6 +11,9 @@
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
 (function() {
+  const html = MetAgent.html;
+  const skeletonTiles = Array(8).fill(html`<span class="metagent-skel metagent-skel-tile"></span>`);
+
   MetAgent.createWidget = function() {
     const root = MetAgent.shadowHost(MetAgent.UI_STYLES.scanner);
     root.querySelectorAll("#metagent-widget").forEach((el) => el.remove());
@@ -18,7 +21,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const el = document.createElement("div");
     el.id = "metagent-widget";
     el.className = "metagent-root";
-    el.innerHTML = `
+    MetAgent.setHtml(el, html`
       <div class="metagent-header" id="metagent-header">
         <div class="metagent-brand">
           <img class="metagent-logo" src="${MetAgent.themeLogo()}" width="15" height="15" alt="MetAgent" />
@@ -31,7 +34,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
             <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
               <path d="M2 3.5h10M3.5 7h7M5.5 10.5h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
             </svg>
-            <span class="metagent-filter-dot" id="metagent-filter-dot" style="display:none;"></span>
+            <span class="metagent-filter-dot" id="metagent-filter-dot"></span>
           </button>
           <!-- Notifications Button -->
           <button class="metagent-btn-icon" id="metagent-btn-notifications" aria-label="Telegram Alerts &amp; Watchlist">
@@ -46,21 +49,21 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
       <!-- Main Widget Body -->
       <div class="metagent-body" id="metagent-body">
-        <div class="metagent-loading" id="metagent-loading" role="status" aria-label="Scanning for Meteora pools" style="display:none;">
+        <div class="metagent-loading" id="metagent-loading" role="status" aria-label="Scanning for Meteora pools">
           <div class="metagent-skel-bar"><span class="metagent-skel metagent-skel-symbol"></span><span class="metagent-skel metagent-skel-chips"></span></div>
           <div class="metagent-skel-card">
             <div class="metagent-skel-head"><span class="metagent-skel metagent-skel-title"></span><span class="metagent-skel metagent-skel-btn"></span></div>
-            <div class="metagent-skel-grid">${"<span class=\"metagent-skel metagent-skel-tile\"></span>".repeat(8)}</div>
+            <div class="metagent-skel-grid">${skeletonTiles}</div>
           </div>
           <div class="metagent-skel-card">
             <div class="metagent-skel-head"><span class="metagent-skel metagent-skel-title"></span><span class="metagent-skel metagent-skel-btn"></span></div>
-            <div class="metagent-skel-grid">${"<span class=\"metagent-skel metagent-skel-tile\"></span>".repeat(8)}</div>
+            <div class="metagent-skel-grid">${skeletonTiles}</div>
           </div>
           <div class="metagent-skel-footer"><span class="metagent-skel metagent-skel-action"></span><span class="metagent-skel metagent-skel-action"></span></div>
         </div>
         <div class="metagent-content" id="metagent-content"></div>
       </div>
-    `;
+    `);
 
     MetAgent.paintTheme(el);
     root.appendChild(el);

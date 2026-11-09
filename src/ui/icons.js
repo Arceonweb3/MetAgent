@@ -20,19 +20,19 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     // Two overlapping sheets (copy an address)
     copy: { viewBox: "0 0 24 24", sw: 1.8, body: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"></path>' },
     // The checkbox tick in the filter window's chips
-    tick: { viewBox: "0 0 12 12", sw: 2.2, body: '<path d="M2.5 6.5L4.5 8.5L9.5 3.5" style="stroke: var(--metagent-tertiary-soft, #FFA066)" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
+    tick: { viewBox: "0 0 12 12", sw: 2.2, body: '<path d="M2.5 6.5L4.5 8.5L9.5 3.5" class="metagent-tick-path" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
   };
 
-  // size in px; strokeWidth overrides the icon's default; style is a fixed inline style string
-  MetAgent.iconHtml = function(name, { size = 12, strokeWidth, style } = {}) {
+  // size in px; strokeWidth overrides the icon's default; className is a fixed class from a stylesheet
+  MetAgent.iconHtml = function(name, { size = 12, strokeWidth, className } = {}) {
     const icon = ICONS[name];
     const body = icon.body.replaceAll("{sw}", String(strokeWidth ?? icon.sw));
-    return MetAgent.rawHtml(`<svg width="${size}" height="${size}" viewBox="${icon.viewBox}" fill="none" aria-hidden="true"${style ? ` style="${style}"` : ""}>${body}</svg>`);
+    return MetAgent.rawHtml(`<svg width="${size}" height="${size}" viewBox="${icon.viewBox}" fill="none" aria-hidden="true"${className ? ` class="${className}"` : ""}>${body}</svg>`);
   };
 
   MetAgent.icon = function(name, options) {
     const t = document.createElement("template");
-    t.innerHTML = MetAgent.iconHtml(name, options);
+    MetAgent.setHtml(t, MetAgent.iconHtml(name, options));
     return t.content.firstElementChild;
   };
 })();

@@ -108,7 +108,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     sw.card.replaceChildren(
       h("div", { class: "metagent-modal-header" },
         h("div", { class: "metagent-modal-title-wrap" },
-          h("div", { class: "metagent-modal-icon-badge metagent-sw-badge", style: "color: var(--metagent-secondary-soft, #C4B5FD)" }, MetAgent.icon("gear", { size: 13 })),
+          h("div", { class: "metagent-modal-icon-badge metagent-sw-badge" }, MetAgent.icon("gear", { size: 13 })),
           h("div", {},
             h("h2", { id: "metagent-sw-title", class: "metagent-modal-title", text: "Settings" }),
             h("div", { class: "metagent-modal-subtitle", text: "Colours, Quick Fill strategies, wallet, backup and hotkeys" }),

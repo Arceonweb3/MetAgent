@@ -48,6 +48,8 @@ MetAgent.escapeHtml = function(val) {
 };
 
 (function() {
+  if (MetAgent.html) return; // Toolbar re-injection must keep the one SafeHtml class setHtml checks against
+
   // Markup that is safe to insert as is. Works wherever a string does (toString).
   class SafeHtml {
     constructor(markup) { this.markup = markup; }
@@ -67,6 +69,13 @@ MetAgent.escapeHtml = function(val) {
 
   // Marks markup the extension wrote itself (an icon, a formatter's <span>) as safe. Never for page or API data.
   MetAgent.rawHtml = (markup) => new SafeHtml(String(markup ?? ""));
+
+  // The one place that writes innerHTML. Takes only html`` / rawHtml() results, so a plain string
+  // (page or API data) can never become markup: passing one is a bug and throws.
+  MetAgent.setHtml = function(el, safe) {
+    if (!(safe instanceof SafeHtml)) throw new TypeError("MetAgent.setHtml needs a MetAgent.html`` or rawHtml() result");
+    el.innerHTML = safe.markup; // safe: only SafeHtml reaches this line
+  };
 })();
 
 // Builds an element with DOM calls only. Text goes through textContent, so user or stored

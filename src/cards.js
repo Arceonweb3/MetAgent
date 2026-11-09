@@ -13,7 +13,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 const html = MetAgent.html;
 
 // Icon in front of the Notify / Scheduled label
-const BUTTON_ICON = (name) => MetAgent.iconHtml(name, { size: 11, style: "margin-right: 5px; flex-shrink: 0;" });
+const BUTTON_ICON = (name) => MetAgent.iconHtml(name, { size: 11, className: "metagent-notify-btn-icon" });
 
 MetAgent.syncNotifyButtonState = function(pendingList) {
   const notifyBtn = MetAgent.$$('.metagent-notify-btn')[0];
@@ -49,15 +49,15 @@ MetAgent.syncNotifyButtonState = function(pendingList) {
     const typeLabel = MetAgent.NOTIFY_TYPE_LABELS[MetAgent.normalizeAlertTarget(poolType)];
 
     if (isScheduled) {
-      notifyBtn.innerHTML = html`
+      MetAgent.setHtml(notifyBtn, html`
         ${BUTTON_ICON("check")}
         <span>Scheduled (${typeLabel})</span>
-      `;
+      `);
     } else {
-      notifyBtn.innerHTML = html`
+      MetAgent.setHtml(notifyBtn, html`
         ${BUTTON_ICON("bell")}
         <span>Notify me (${typeLabel})</span>
-      `;
+      `);
     }
   };
 
@@ -354,16 +354,16 @@ function onClickOnce(el, handler) {
 
 // Replaces only the top-level blocks (token bar, each card, notify bar) whose markup changed. Unchanged
 // blocks keep their DOM, so a live refresh doesn't reset hover, focus or copy feedback on them.
-function patchContent(container, html) {
+function patchContent(container, view) {
   const tpl = document.createElement("template");
-  tpl.innerHTML = html;
+  MetAgent.setHtml(tpl, view);
   const next = Array.from(tpl.content.children);
   for (const node of Array.from(container.childNodes)) {
     if (node.nodeType !== 1) node.remove();
   }
   const prev = Array.from(container.children);
   next.forEach((el, i) => {
-    const markup = el.outerHTML;
+    const markup = el.outerHTML; // read only: compared with the block on screen
     const old = prev[i];
     if (old && old._metagentHtml === markup) return;
     el._metagentHtml = markup;
@@ -384,7 +384,7 @@ function bindTokenBarEvents(tokenMint, onDrawerToggle) {
     if (!tokenMint) return;
     MetAgent.copyText(tokenMint, {
       el: MetAgent.$("metagent-copy-mint"),
-      show: (el) => { el.innerHTML = "<strong>Copied!</strong>"; },
+      show: (el) => { MetAgent.setHtml(el, html`<strong>Copied!</strong>`); },
       ms: 1200,
     });
   });
@@ -438,7 +438,7 @@ MetAgent.renderNoPools = function(mint, symbol, name, otherChain) {
   // Auto-refresh of a token without pools returns the same view: keep the DOM (and its listeners) as is
   const markup = String(view);
   if (content._metagentHtml === markup) return;
-  content.innerHTML = markup;
+  MetAgent.setHtml(content, view);
   content._metagentHtml = markup;
 
   if (tokenMint) {
@@ -499,9 +499,9 @@ MetAgent.renderPoolsView = function() {
         <div class="metagent-rug-gate-head">
           <div class="metagent-rug-gate-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
-              <path d="M10 2L2.5 5.4V9.8C2.5 14.35 5.7 18.45 10 19.5C14.3 18.45 17.5 14.35 17.5 9.8V5.4L10 2Z" stroke="#F43F5E" fill="rgba(244,63,94,0.12)" stroke-width="1.5" style="stroke:var(--metagent-danger, #F43F5E);fill:color-mix(in srgb, var(--metagent-danger, #F43F5E) 12%, transparent)"/>
-              <path d="M10 6.5V10.8" stroke="#FDA4AF" style="stroke:var(--metagent-danger-text, #FDA4AF)" stroke-width="1.6" stroke-linecap="round"/>
-              <circle cx="10" cy="13.8" r="0.95" fill="#FDA4AF" style="fill:var(--metagent-danger-text, #FDA4AF)"/>
+              <path d="M10 2L2.5 5.4V9.8C2.5 14.35 5.7 18.45 10 19.5C14.3 18.45 17.5 14.35 17.5 9.8V5.4L10 2Z" class="metagent-rug-gate-shield" stroke-width="1.5"/>
+              <path d="M10 6.5V10.8" class="metagent-rug-gate-mark" stroke-width="1.6" stroke-linecap="round"/>
+              <circle cx="10" cy="13.8" r="0.95" class="metagent-rug-gate-dot"/>
             </svg>
           </div>
           <div class="metagent-rug-gate-titles">
@@ -637,9 +637,10 @@ MetAgent.renderPoolsView = function() {
   const scrollTop = content.scrollTop;
   MetAgent.showLoading(false);
   // Auto-refresh often returns identical data: keep the DOM (hover, focus, copy feedback) untouched then
-  const markup = String(html`${parts}`);
+  const view = html`${parts}`;
+  const markup = String(view);
   if (content._metagentHtml === markup) return;
-  patchContent(content, markup);
+  patchContent(content, view);
   content._metagentHtml = markup;
   if (content.scrollTop !== scrollTop) content.scrollTop = scrollTop;
 
@@ -673,13 +674,13 @@ MetAgent.renderError = function(err, { onRetry } = {}) {
   const content = MetAgent.$("metagent-content");
   if (!content) return;
   content._metagentHtml = null;
-  content.innerHTML = html`
+  MetAgent.setHtml(content, html`
     <div class="metagent-empty">
-      <p class="metagent-empty-title" style="color:var(--metagent-danger, #F43F5E);">Error</p>
+      <p class="metagent-empty-title metagent-empty-title-error">Error</p>
       <p class="metagent-empty-sub">${err}</p>
       <button class="metagent-action-btn" id="metagent-retry">Retry Scan</button>
     </div>
-  `;
+  `);
   MetAgent.showLoading(false);
   if (onRetry) MetAgent.$("metagent-retry")?.addEventListener("click", onRetry);
 };

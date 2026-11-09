@@ -698,6 +698,10 @@
   color: var(--metagent-ui-icon);
 }
 
+.metagent-filter-icon-path {
+  stroke: var(--metagent-tertiary, #FF5A1F);
+}
+
 /* ── Preset emphasis (see the matching block in cards.css; Apply's is in base.css) ── */
 .metagent-binstep-chip.active:not(:focus-visible),
 .metagent-fee-chip.active:not(:focus-visible),

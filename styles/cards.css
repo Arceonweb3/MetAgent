@@ -1136,6 +1136,28 @@
   background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 38%, transparent) !important;
 }
 
+.metagent-notify-btn-icon {
+  margin-right: 5px;
+  flex-shrink: 0;
+}
+
+.metagent-rug-gate-shield {
+  stroke: var(--metagent-danger, #F43F5E);
+  fill: color-mix(in srgb, var(--metagent-danger, #F43F5E) 12%, transparent);
+}
+
+.metagent-rug-gate-mark {
+  stroke: var(--metagent-danger-text, #FDA4AF);
+}
+
+.metagent-rug-gate-dot {
+  fill: var(--metagent-danger-text, #FDA4AF);
+}
+
+.metagent-empty-title-error {
+  color: var(--metagent-danger, #F43F5E);
+}
+
 /* ── Preset emphasis (src/theme.js EMPHASIS; unset on Default, Jungle and Crimson) ──
    A thin outline in the element's own colour on tinted badges and pills, and a dark
    rim plus lift on solid buttons. Focused elements keep their focus ring. */
