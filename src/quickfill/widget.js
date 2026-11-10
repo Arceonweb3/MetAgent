@@ -13,8 +13,6 @@ MetAgent.qf = MetAgent.qf || {};
 
 (function(qf) {
   const h = MetAgent.h;
-  const MINT_PARAM = "metagent_mint";
-  const TOKEN_SESSION_KEY = "metagent_qf_token";
   const PAGE_NAMES = {
     dlmmPool: "DLMM",
     dammPool: "DAMM v2",
@@ -59,7 +57,7 @@ MetAgent.qf = MetAgent.qf || {};
   // ── Create token (per tab) ──
   function readSessionToken() {
     try {
-      return sessionStorage.getItem(TOKEN_SESSION_KEY) || "";
+      return sessionStorage.getItem(MetAgent.KEYS.qfToken) || "";
     } catch {
       return "";
     }
@@ -67,15 +65,15 @@ MetAgent.qf = MetAgent.qf || {};
 
   function writeSessionToken(mint) {
     try {
-      if (mint) sessionStorage.setItem(TOKEN_SESSION_KEY, mint);
-      else sessionStorage.removeItem(TOKEN_SESSION_KEY);
+      if (mint) sessionStorage.setItem(MetAgent.KEYS.qfToken, mint);
+      else sessionStorage.removeItem(MetAgent.KEYS.qfToken);
     } catch {
       // Blocked storage only means the token isn't remembered across reloads
     }
   }
 
   function loadToken() {
-    const fromLink = new URLSearchParams(location.search).get(MINT_PARAM);
+    const fromLink = new URLSearchParams(location.search).get(MetAgent.URL_PARAMS.mint);
     if (fromLink && !qf.checkMint(fromLink)) {
       writeSessionToken(fromLink);
       ui.token = fromLink;

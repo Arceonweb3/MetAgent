@@ -67,6 +67,12 @@ MetAgent.KEYS = Object.freeze({
   widgetPos: "metagent_widget_pos",
   widgetCollapsed: "metagent_widget_collapsed",
   warmCache: "metagent_warm_cache",          // storage.session (background): recent results, see src/bg/pools.js
+  qfToken: "metagent_qf_token",              // meteora.ag's own sessionStorage (Quick Fill): the token a create-pool link named
+});
+
+// URL parameters MetAgent adds to links it opens
+MetAgent.URL_PARAMS = Object.freeze({
+  mint: "metagent_mint",                     // on Meteora's create-pool pages: the token Quick Fill enters
 });
 
 // How long a widget waits for a FETCH_POOLS reply. It must outlast the background's slowest scan

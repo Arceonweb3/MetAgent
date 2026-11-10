@@ -269,6 +269,18 @@ test("Quick Fill clicks the page only through dom.safeClick", () => {
   assert.deepEqual(direct, ["src/quickfill/selectors.js:65: el.click();"]);
 });
 
+// Storage keys, message names and URL parameters (all `metagent_…`) are written only in protocol.js
+test("metagent_ names are written only in src/shared/protocol.js", () => {
+  const files = [...allScripts(), "background.js"].filter((file) => file !== "src/shared/protocol.js");
+  // Comments may name a key for the reader: blank them (keeping line numbers), then search the code
+  const code = (file) => read(file)
+    .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
+    .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+  const literals = files.flatMap((file) =>
+    code(file).split("\n").flatMap((line, i) => (/metagent_[a-z]/.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : [])));
+  assert.deepEqual(literals, []);
+});
+
 // Content scripts message the background only through MetAgent.ask / MetAgent.tell (promise form,
 // timeout, a gone extension handled in one place). The background's tabs.sendMessage is separate.
 test("content scripts call runtime.sendMessage only inside MetAgent.ask", () => {

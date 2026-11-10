@@ -144,7 +144,7 @@ MetAgent.meteoraCreatePoolUrl = function(type, mint) {
   const url = type === "DLMM"
     ? "https://app.meteora.ag/create/dlmm/standard"
     : "https://app.meteora.ag/create/dammv2/standard";
-  return mint ? `${url}?metagent_mint=${encodeURIComponent(mint)}` : url;
+  return mint ? `${url}?${MetAgent.URL_PARAMS.mint}=${encodeURIComponent(mint)}` : url;
 };
 
 // ── Alert targets ──
