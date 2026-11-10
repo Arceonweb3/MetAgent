@@ -97,7 +97,7 @@ MetAgent.readTelegramSettings = function(localData) {
 
 /**
  * The pools payload the background sends for a token (FETCH_POOLS reply and POOLS_ENRICHED pushes).
- * src/api.js normalizePoolsPayload turns it into the widget's pool objects.
+ * src/scan/payload.js normalizePoolsPayload turns it into the widget's pool objects.
  *
  * @typedef {Object} PoolsPayload
  * @property {string} tokenMint

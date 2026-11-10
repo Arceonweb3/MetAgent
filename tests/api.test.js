@@ -467,7 +467,7 @@ test("pool names follow Meteora's on-chain token order (SOL / AAPLCAT), not the 
 // ── Messaging the background: MetAgent.ask / MetAgent.tell (src/shared/protocol.js) ──
 // Promise form only: a fake whose sendMessage ignores any callback, like Firefox's `browser.*`.
 function withRuntime(sendMessage) {
-  return loadMetAgent(["src/api.js"], { extApi: { runtime: { id: "test", sendMessage } } });
+  return loadMetAgent(["src/scan/payload.js"], { extApi: { runtime: { id: "test", sendMessage } } });
 }
 
 test("fetchPoolsViaBackground sends one FETCH_POOLS and returns the reply's data", async () => {

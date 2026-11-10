@@ -55,7 +55,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
 
   /**
    * A Meteora Data API pool (`/pools/<address>` or a search result) as the `_meteoraData` that
-   * src/api.js normalizePair reads. The only parser of that API's pool fields.
+   * src/scan/payload.js normalizePair reads. The only parser of that API's pool fields.
    *   type: "DLMM" | "DAMM v2"   tokenMint: the watched token (for its price in this pool), optional
    */
   bg.meteoraData = function(info, type, tokenMint = null) {

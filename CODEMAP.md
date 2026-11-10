@@ -23,7 +23,9 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Motion | `styles/base.css` | Timing tokens `--metagent-motion-*`, keyframes `metagent-rise-in`, class `.metagent-stagger` (children enter one after another), reduced-motion rule for the centred windows |
 | State, filter defaults | `src/state.js` | `MetAgent.state`, `defaultFilterState`, `defaultHotkeys`, `isFilterActive`, `resetFilterState`, `cloneFilterState`, `poolWaitsForDexListing` |
 | Formatters | `src/formatters.js` | `formatUSD`, `formatFeeRate`, `formatPctChange`, `truncateAddr` |
-| URL → token, normalize, filter + sort | `src/api.js` | `extractAddressesFromURL`, `detectAddressKindFromURL`, `fetchAllMeteoraPools`, `normalizePoolsPayload`, `normalizePair`, `getFilteredAndSortedPools` |
+| URL → token address | `src/url.js` | `extractAddressesFromURL`, `detectAddressKindFromURL`, `detectOtherChain` |
+| Scan reply → pool objects | `src/scan/payload.js` | `fetchAllMeteoraPools`, `fetchPoolsViaBackground`, `normalizePoolsPayload`, `normalizePair` |
+| Filter + sort | `src/filter/apply.js` | `getFilteredAndSortedPools` |
 | Pool list, no-pools and error views | `src/cards/render.js` | `renderPoolsView`, `renderNoPools`, `renderError` |
 | One pool card, rug gate | `src/cards/pool-card.js` | `poolCardHtml`, `rugGateHtml` |
 | Token bar, rug pill, drawer and banner | `src/cards/token-bar.js` | `renderTokenBarHtml`, `renderTokenRugBannerHtml`, `renderRugPillHtml`, `renderRugDrawerHtml`, `bindTokenBarEvents`, `onClickOnce`, `formatPoolAge` |
