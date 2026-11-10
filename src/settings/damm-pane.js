@@ -19,7 +19,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       const id = "metagent-sw-damm-percent";
       const value = damm.percentDraft ?? sw.qf.dammPercent;
       return [
-        h("p", { class: "metagent-sw-intro", text: "Used on Meteora DAMM v2 pool pages (meteora.ag/dammv2/…). Strategy hotkey 1 fills the form." }),
+        h("p", { class: "metagent-sw-intro", text: "Meteora DAMM v2 pool pages. Strategy hotkey 1 fills it." }),
         h("div", { class: "metagent-filter-card metagent-sw-card" },
           h("h3", { class: "metagent-sw-card-title", text: "Amount" }),
           h("div", { class: "metagent-sw-field metagent-sw-field-narrow" },
@@ -40,7 +40,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
                 damm.percentError = qf.checkDammPercent(text);
                 const note = MetAgent.$(`${id}-note`);
                 if (note) {
-                  note.textContent = damm.percentError || "Saved automatically. The quote side fills itself.";
+                  note.textContent = damm.percentError || "";
                   note.className = damm.percentError ? "metagent-sw-error" : "metagent-sw-hint";
                 }
                 e.target.setAttribute("aria-invalid", damm.percentError ? "true" : "false");
@@ -50,7 +50,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
             h("p", {
               id: `${id}-note`,
               class: damm.percentError ? "metagent-sw-error" : "metagent-sw-hint",
-              text: damm.percentError || "Saved automatically. The quote side fills itself.",
+              text: damm.percentError || "",
             }),
           ),
           !sw.qf.wallet && h("p", { class: "metagent-sw-warn", text: "Needs your wallet address (General tab) to read the balance." }),
@@ -76,7 +76,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       ];
     },
     actions() {
-      return [h("span", { class: "metagent-sw-hint", text: "Changes here save automatically." })];
+      return [];
     },
     onLeave() {
       damm.percentDraft = null;

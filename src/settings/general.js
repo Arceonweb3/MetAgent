@@ -61,7 +61,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }));
     return h("div", { class: "metagent-filter-card metagent-sw-card" },
       h("h3", { id: "metagent-sw-theme-title", class: "metagent-sw-card-title", text: "Colours" }),
-      h("p", { class: "metagent-sw-hint", text: "Applies to every MetAgent window in all tabs, including the strategy window on Meteora." }),
       group,
     );
   }
@@ -95,7 +94,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   function renderWallet() {
     const id = "metagent-sw-wallet";
     const note = local.walletNote || {
-      text: "Only used to read your token balance for % amounts. Never paste a private key or seed phrase.",
+      text: "Public address only. Never paste a private key or seed phrase.",
       kind: "hint",
     };
     return card("Wallet", null,
@@ -168,7 +167,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
     if (local.importError) parts.push(h("p", { class: "metagent-sw-error", role: "alert", text: local.importError }));
     parts.push(h("p", { class: "metagent-sw-hint", text: "The file contains your Telegram bot token. Don't share it or upload it anywhere." }));
-    return card("Backup", "Saves your strategies, wallet address, all hotkeys, Telegram settings and colours. They stay in this browser only, so save a file before uninstalling or moving to another computer. Filters and the watchlist aren't included.", ...parts);
+    return card("Backup", "Strategies, wallet, hotkeys, Telegram and colours. Stored only in this browser. Filters and watchlist not included.", ...parts);
   }
 
   function exportBackup() {
@@ -250,14 +249,13 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   sw.panes.general = {
     render() {
       return [
-        h("p", { class: "metagent-sw-intro", text: "Quick Fill fills Meteora's forms from your saved strategies. It never submits: your wallet always confirms the last step." }),
         renderTheme(),
         renderWallet(),
         renderBackup(),
       ];
     },
     actions() {
-      return [h("span", { class: "metagent-sw-hint", text: "Changes here save automatically." })];
+      return [];
     },
     onLeave() {
       local.walletNote = null;

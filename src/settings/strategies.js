@@ -21,15 +21,15 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   const PAGES = {
     dlmm: {
       title: "DLMM positions",
-      where: "Used on Meteora DLMM pool pages (meteora.ag/dlmm/…). Strategy n runs with strategy hotkey n.",
+      where: "Meteora DLMM pool pages.",
     },
     createDlmm: {
       title: "Create DLMM",
-      where: "Used on Meteora's Create DLMM page (Standard Pool). Strategy n runs with strategy hotkey n.",
+      where: "Meteora Create DLMM page (Standard Pool).",
     },
     createDamm: {
       title: "Create DAMM v2",
-      where: "Used on Meteora's Create DAMM v2 page (Standard Pool). Strategy n runs with strategy hotkey n.",
+      where: "Meteora Create DAMM v2 page (Standard Pool).",
     },
   };
 
@@ -42,6 +42,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       drafts: [],      // per slot: edited copy, or null when unchanged
       errors: [],      // per slot: { field: message }
       openSelect: null,
+      openMenu: null,  // slot whose ••• menu is open
       confirmDelete: false,
     };
 
@@ -64,12 +65,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     // Updates the unsaved dots without rebuilding the form (keeps typing smooth)
     function refreshDirtyMarks() {
       const dirty = isSlotDirty(local.slot);
-      sw.root.querySelector(`#metagent-sw-${kind}-slot-${local.slot} .metagent-sw-dirty-dot`)?.toggleAttribute("hidden", !dirty);
-      sw.root.querySelector(`#metagent-sw-tab-${kind} .metagent-sw-dirty-dot`)?.remove();
-      if (pane.isDirty()) {
-        sw.root.querySelector(`#metagent-sw-tab-${kind} .metagent-sw-tab-label`)
-          ?.append(h("span", { class: "metagent-sw-dirty-dot", "aria-label": "Unsaved changes" }));
-      }
+      sw.root.querySelector(`#metagent-sw-${kind}-slot-${local.slot} .metagent-sw-dirty`)?.toggleAttribute("hidden", !dirty);
+      sw.refreshNavDirty();
       for (const id of [`metagent-sw-${kind}-save`, `metagent-sw-${kind}-discard`]) {
         const btn = MetAgent.$(id);
         if (btn) btn.disabled = !dirty;
@@ -79,6 +76,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     function selectSlot(slot) {
       local.slot = slot;
       local.openSelect = null;
+      closeMenu(false);
       local.confirmDelete = false;
       sw.message = null;
       sw.render();
@@ -114,8 +112,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     const slotName = (slot) => draftOf(slot).name || "Unnamed";
 
-    const deleteLabel = () => (local.confirmDelete ? "Confirm delete" : "Delete");
-    const deleteAria = () => `${local.confirmDelete ? "Confirm deleting" : "Delete"} strategy ${local.slot + 1}`;
+    const deleteLabel = () => (local.confirmDelete ? "Click again to delete" : "Delete strategy");
+    const deleteAria = () => `${local.confirmDelete ? "Confirm deleting" : "Delete"} strategy ${(local.openMenu ?? local.slot) + 1}`;
 
     // Updates the button in place: a full render on blur would swap out whatever was just clicked
     function armDelete(armed) {
@@ -128,15 +126,17 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       if (armed) button.focus(); // Some browsers don't focus a clicked button, and blur is what cancels
     }
 
-    async function deleteStrategy() {
-      const slot = local.slot;
+    async function deleteStrategy(slot) {
       const name = slotName(slot);
       const wasLast = slot === sw.qf[kind].length - 1;
+      closeMenu(false);
       const result = await sw.saveQf((s) => qf.removeStrategy(s, kind, slot));
       if (!result) return;
       local.drafts.splice(slot, 1);
       local.errors.splice(slot, 1);
-      local.slot = Math.min(slot, result[kind].length - 1);
+      // The selection stays on the same strategy; deleting the selected one selects the next
+      if (slot < local.slot) local.slot -= 1;
+      local.slot = Math.min(local.slot, result[kind].length - 1);
       local.confirmDelete = false;
       local.openSelect = null;
       sw.message = { text: `Deleted "${name}".${wasLast ? "" : " The strategies after it moved up one hotkey."}`, kind: "ok" };
@@ -144,24 +144,122 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       sw.root.querySelector(`#metagent-sw-${kind}-slot-${local.slot}`)?.focus();
     }
 
+    // ── ••• menu per row ──
+    // Opened and closed in place, not by a full render: a render on blur would swap out
+    // whatever the pointer is pressing, and the click would be lost.
+    const moreId = (slot) => `metagent-sw-${kind}-more-${slot}`;
+    const MENU_EDGE_GAP = 8;
+
+    function onOutsidePointer(e) {
+      if (local.openMenu === null) return;
+      const row = MetAgent.$(moreId(local.openMenu))?.closest(".metagent-sw-slot-row");
+      if (row && !row.contains(MetAgent.eventTarget(e))) closeMenu(false);
+    }
+
+    function renderMenu(slot) {
+      const only = sw.qf[kind].length <= 1;
+      return h("div", { class: "metagent-sw-menu", role: "menu", "aria-labelledby": moreId(slot) },
+        h("button", {
+          type: "button",
+          id: `metagent-sw-${kind}-delete`,
+          class: `metagent-sw-menu-item metagent-sw-delete${local.confirmDelete ? " metagent-sw-delete-armed" : ""}`,
+          role: "menuitem",
+          text: deleteLabel(),
+          "aria-label": deleteAria(),
+          title: only ? "Every page keeps at least one strategy" : null,
+          disabled: only,
+          onclick: () => (local.confirmDelete ? deleteStrategy(slot) : armDelete(true)),
+          onblur: () => armDelete(false),
+        }),
+      );
+    }
+
+    // Opens upward when the pane has more room above the row than below
+    function placeMenu(menu) {
+      const pane = menu.closest(".metagent-sw-pane");
+      if (!pane) return;
+      const paneBox = pane.getBoundingClientRect();
+      const box = menu.getBoundingClientRect();
+      const rowBox = menu.parentElement.getBoundingClientRect();
+      const below = paneBox.bottom - rowBox.bottom - MENU_EDGE_GAP;
+      menu.classList.toggle("metagent-sw-menu-up", box.height > below && rowBox.top - paneBox.top > below);
+    }
+
+    function openMenu(slot) {
+      closeMenu(false);
+      local.openMenu = slot;
+      local.confirmDelete = false;
+      const button = MetAgent.$(moreId(slot));
+      if (!button) return;
+      button.setAttribute("aria-expanded", "true");
+      const menu = renderMenu(slot);
+      button.after(menu);
+      placeMenu(menu);
+      menu.querySelector('[role="menuitem"]')?.focus(); // A disabled item can't take focus: it then stays on •••
+      sw.root.addEventListener("pointerdown", onOutsidePointer, true);
+    }
+
+    function closeMenu(focusButton) {
+      if (local.openMenu === null) return;
+      const button = MetAgent.$(moreId(local.openMenu));
+      local.openMenu = null;
+      local.confirmDelete = false;
+      sw.root?.removeEventListener("pointerdown", onOutsidePointer, true);
+      button?.setAttribute("aria-expanded", "false");
+      button?.parentElement.querySelector(".metagent-sw-menu")?.remove();
+      if (focusButton) button?.focus();
+    }
+
     function renderSlotList() {
       const list = h("div", { class: "metagent-sw-slots", role: "list", "aria-label": `${page.title} strategies` });
       sw.qf[kind].forEach((_, slot) => {
         const draft = draftOf(slot);
         const current = slot === local.slot;
-        list.append(h("div", { role: "listitem" },
+        const menuOpen = local.openMenu === slot;
+        list.append(h("div", {
+          class: `metagent-sw-slot-row${current ? " active" : ""}`,
+          role: "listitem",
+          // Tabbing out of the row closes its menu; a pointer elsewhere is caught by onOutsidePointer
+          onfocusout: (e) => {
+            if (local.openMenu === slot && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) closeMenu(false);
+          },
+        },
           h("button", {
             type: "button",
             id: `metagent-sw-${kind}-slot-${slot}`,
-            class: `metagent-sw-slot${current ? " active" : ""}`,
+            class: "metagent-sw-slot",
             "aria-current": current ? "true" : null,
             onclick: () => selectSlot(slot),
           },
             h("span", { class: "metagent-sw-slot-num", text: String(slot + 1) }),
-            h("span", { class: "metagent-sw-slot-name", text: draft.name || "Unnamed" }),
-            h("span", { class: "metagent-sw-dirty-dot", hidden: !isSlotDirty(slot), "aria-label": "Unsaved changes" }),
-            h("span", { class: "metagent-kbd", text: sw.qf.hotkeys[slot].label }),
+            h("span", { class: "metagent-sw-slot-text" },
+              h("span", { class: "metagent-sw-slot-name", text: draft.name || "Unnamed" }),
+              // Hotkey and unsaved marker on a line under the name, so the narrow list keeps the name's width
+              h("span", { class: "metagent-sw-slot-meta" },
+                h("span", { class: "metagent-kbd", text: sw.qf.hotkeys[slot].label }),
+                h("span", { class: "metagent-sw-dirty", hidden: !isSlotDirty(slot) },
+                  h("span", { class: "metagent-sw-dirty-dot", "aria-hidden": "true" }),
+                  "Unsaved",
+                ),
+              ),
+            ),
           ),
+          h("button", {
+            type: "button",
+            id: moreId(slot),
+            class: "metagent-btn-icon metagent-sw-row-more",
+            "aria-haspopup": "menu",
+            "aria-expanded": menuOpen ? "true" : "false",
+            "aria-label": `Actions for ${draft.name || "Unnamed"}`,
+            onclick: () => (local.openMenu === slot ? closeMenu(true) : openMenu(slot)),
+            onkeydown: (e) => {
+              if (e.key === "ArrowDown" && local.openMenu !== slot) {
+                e.preventDefault();
+                openMenu(slot);
+              }
+            },
+          }, MetAgent.icon("more", { size: 16 })),
+          menuOpen && renderMenu(slot),
         ));
       });
       return list;
@@ -181,20 +279,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       return h("div", { class: "metagent-filter-card metagent-sw-card metagent-sw-form" },
         h("div", { class: "metagent-sw-form-head" },
           h("h3", { class: "metagent-sw-card-title", text: `Strategy ${slot + 1}` }),
-          h("div", { class: "metagent-sw-form-tools" },
-            h("span", { class: "metagent-sw-hint" }, "Hotkey ", h("span", { class: "metagent-kbd", text: sw.qf.hotkeys[slot].label })),
-            h("button", {
-              type: "button",
-              id: `metagent-sw-${kind}-delete`,
-              class: `metagent-btn-freset metagent-sw-delete${local.confirmDelete ? " metagent-sw-delete-armed" : ""}`,
-              text: deleteLabel(),
-              "aria-label": deleteAria(),
-              title: sw.qf[kind].length <= 1 ? "Every page keeps at least one strategy" : null,
-              disabled: sw.qf[kind].length <= 1,
-              onclick: () => (local.confirmDelete ? deleteStrategy() : armDelete(true)),
-              onblur: () => armDelete(false),
-            }),
-          ),
         ),
         grid,
       );
@@ -262,6 +346,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           armDelete(false);
           return true;
         }
+        if (local.openMenu !== null) {
+          closeMenu(true);
+          return true;
+        }
         if (!local.openSelect) return false;
         const id = fieldId(local.openSelect);
         local.openSelect = null;
@@ -271,12 +359,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       },
       onLeave() {
         local.openSelect = null;
+        closeMenu(false);
         local.confirmDelete = false;
       },
       discardAll() {
         local.drafts = [];
         local.errors = [];
         local.openSelect = null;
+        closeMenu(false);
         local.confirmDelete = false;
       },
     };

@@ -37,28 +37,28 @@
   outline-offset: 2px !important;
 }
 
-/* ── Frame: large, the size the content needs ── */
+/* ── Frame: one fixed size for every section (the DLMM positions size), so switching
+   sections never resizes the window; longer content scrolls inside the pane ── */
 #metagent-settings-overlay .metagent-settings-card {
-  width: min(960px, calc(100vw - 32px)) !important;
-  max-width: min(960px, calc(100vw - 32px)) !important;
-  height: min(720px, calc(100vh - 32px)) !important;
-  max-height: calc(100vh - 32px) !important;
+  width: min(630px, calc(100vw - 32px)) !important;
+  max-width: min(630px, calc(100vw - 32px)) !important;
+  height: min(400px, calc(100vh - 32px)) !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+/* ── Header: the open section's title, the shared close button ── */
+#metagent-settings-overlay .metagent-modal-header {
+  min-height: 48px;
+  padding: 0 12px 0 18px !important;
+  border-bottom: 1px solid var(--metagent-ui-line) !important;
 }
 
 #metagent-settings-overlay .metagent-modal-title {
   margin: 0;
-  font-size: 14px;
-}
-
-#metagent-settings-overlay .metagent-modal-subtitle {
-  font-size: 10.5px;
-}
-
-#metagent-settings-overlay .metagent-sw-badge {
-  color: var(--metagent-secondary-soft, #C4B5FD);
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 
 .metagent-sw-layout {
@@ -67,32 +67,93 @@
   min-height: 0;
 }
 
-/* ── Navigation rail (same look as the Telegram window's tabs) ── */
+/* ── Navigation rail: label, group switch, one-line items ── */
 .metagent-sw-nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  flex: 0 0 210px;
-  padding: 12px 10px;
+  gap: 12px;
+  flex: 0 0 184px;
+  padding: 12px 8px;
   overflow-y: auto;
   background: rgba(0, 0, 0, 0.28);
   border-right: 1px solid var(--metagent-ui-line);
+  scrollbar-width: none;
+}
+
+.metagent-sw-nav::-webkit-scrollbar,
+.metagent-sw-pane::-webkit-scrollbar,
+.metagent-sw-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.metagent-sw-nav-label {
+  padding: 0 10px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--metagent-ui-muted);
+}
+
+/* Segmented control: a track with the chosen half raised */
+.metagent-sw-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 3px;
+  background: var(--metagent-ui-input-bg);
+  border-radius: 9px;
+}
+
+.metagent-sw-seg-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 6px !important;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--metagent-ui-muted) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 7px !important;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.metagent-sw-seg-btn:hover {
+  color: var(--metagent-ui-text) !important;
+}
+
+.metagent-sw-seg-btn.active {
+  color: var(--metagent-ui-text) !important;
+  background: var(--metagent-ui-hover) !important;
+  border-color: var(--metagent-ui-surface-border) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  cursor: default;
+}
+
+.metagent-sw-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .metagent-sw-tab {
   display: flex !important;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  align-items: center;
+  gap: 9px;
   width: 100%;
-  padding: 8px 11px !important;
+  min-height: 32px;
+  padding: 0 10px !important;
   text-align: left;
   color: #94A3B8 !important;
   background: transparent !important;
   border: 1px solid transparent !important;
   border-radius: 8px !important;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
 .metagent-sw-tab:hover {
@@ -100,24 +161,32 @@
   background: rgba(255, 255, 255, 0.05) !important;
 }
 
+/* The brand tint, flat: no shadow, no gradient sweep */
 .metagent-sw-tab.active {
   color: #FFFFFF !important;
   background: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent) 0%, color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 18%, transparent) 100%) !important;
   border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.metagent-sw-tab-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--metagent-ui-icon);
+  transition: color 0.15s ease;
+}
+
+.metagent-sw-tab:hover .metagent-sw-tab-icon,
+.metagent-sw-tab.active .metagent-sw-tab-icon {
+  color: currentColor;
 }
 
 .metagent-sw-tab-label {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.metagent-sw-tab-sub {
-  font-size: 10px;
-  color: var(--metagent-ui-muted);
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
 .metagent-sw-dirty-dot {
@@ -137,49 +206,66 @@
 .metagent-sw-pane {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   flex: 1 1 auto;
   min-width: 0;
-  padding: 16px 18px;
+  padding: 14px 18px;
   overflow-y: auto;
-  font-size: 11.5px;
+  font-size: 12px;
+  scrollbar-width: none;
 }
 
 .metagent-sw-intro {
   margin: 0;
   font-size: 11.5px;
+  line-height: 1.4;
   color: var(--metagent-ui-muted);
 }
 
+/* Cards become open sections: no box, a hairline between them */
 #metagent-settings-overlay .metagent-sw-card {
   gap: 10px;
-  padding: 12px 14px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+#metagent-settings-overlay .metagent-sw-pane > .metagent-sw-card + .metagent-sw-card,
+#metagent-settings-overlay .metagent-sw-pane > .metagent-sw-intro + .metagent-sw-card {
+  padding-top: 14px;
+  border-top: 1px solid var(--metagent-ui-line);
 }
 
 .metagent-sw-card-title {
   margin: 0;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
   color: #FFFFFF;
 }
 
 .metagent-sw-hint {
   margin: 0;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.4;
   color: var(--metagent-ui-muted);
 }
 
+/* A note that only shows text on an error stays out of the layout while empty */
+.metagent-sw-hint:empty {
+  display: none;
+}
+
 .metagent-sw-error {
   margin: 0;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--metagent-ui-error);
 }
 
 .metagent-sw-warn {
   margin: 0;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--metagent-ui-warn);
 }
 
@@ -192,16 +278,16 @@
 /* ── Colour presets (General pane) ── */
 .metagent-sw-theme-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   gap: 8px;
 }
 
 .metagent-sw-theme {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
   min-width: 0;
-  padding: 7px;
+  padding: 5px;
   font: inherit;
   text-align: left;
   color: var(--metagent-ui-text);
@@ -225,7 +311,7 @@
 
 .metagent-sw-theme-stripe {
   display: flex;
-  height: 22px;
+  height: 16px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 5px;

@@ -203,32 +203,36 @@ MetAgent.qf = MetAgent.qf || {};
   // type: text | select | check. `percent` shows select options as "50%".
   const text = (name, label, hint) => ({ name, type: "text", label, hint: hint || "" });
   const select = (name, label, options, percent) => ({ name, type: "select", label, options, percent: !!percent });
-  const check = (name, label) => ({ name, type: "check", label });
+  // wide: the field fills its whole row instead of half of it
+  const check = (name, label, wide) => ({ name, type: "check", label, wide: !!wide });
 
   qf.strategyFields = function(kind, d) {
     const draft = d || {};
-    const fields = [text("name", "Name", "Shown in the strategy window. Up to 24 characters.")];
+    // The name field caps itself at 24 characters (maxlength), so it needs no hint. Hints name the
+    // limits the validators above enforce, kept to one line under a half-width field.
+    const fields = [text("name", "Name")];
+    // Order is the form's: two per row, so related fields share a row (amounts, then the range)
     if (kind === "dlmm") {
       fields.push(
-        text("tokenPct", "Token amount (% of your balance)", "0 leaves the token side empty."),
-        text("solAmount", "SOL amount"),
-        text("rangeDown", "Range below price (%)", "0 to 99."),
-        text("rangeUp", "Range above price (%)", "0 to 1000. Meteora snaps both to the nearest bin."),
         select("shape", "Shape", qf.SHAPES),
+        text("solAmount", "SOL amount"),
+        text("tokenPct", "Token amount (%)", "0–100, 0 = none"),
+        text("rangeDown", "Range below price (%)", "0–99"),
+        text("rangeUp", "Range above price (%)", "0–1000"),
       );
     } else if (kind === "createDlmm") {
       fields.push(
         select("quote", "Quote token", qf.QUOTES),
-        text("priceOffset", "Initial price offset (%)", "Starts from Meteora's market price. 0 uses it unchanged."),
+        text("priceOffset", "Initial price offset (%)"), // no hint: it would push the last row out of view; the error names the limits
         select("baseFee", "Base fee", qf.DLMM_BASE_FEES, true),
         select("binStep", "Bin step", qf.DLMM_FEE_BIN_STEPS[draft.baseFee] || []),
         select("feeMode", "Fee collection", qf.DLMM_FEE_MODES),
-        check("liquidityMining", "Liquidity mining support"),
+        check("liquidityMining", "Liquidity mining support", true),
       );
     } else if (kind === "createDamm") {
       fields.push(
         select("quote", "Quote token", qf.QUOTES),
-        text("basePct", "Base token amount (% of your balance)", "The quote amount fills automatically. Initial price uses Meteora's market price."),
+        text("basePct", "Base token amount (%)", "% of balance; quote auto-fills."),
         select("collection", "Fee collection", qf.DAMM_COLLECTION_MODES),
       );
       if (draft.collection === "Quote + Compounding") fields.push(select("compoundPct", "Compounding", qf.COMPOUND_PERCENTS, true));

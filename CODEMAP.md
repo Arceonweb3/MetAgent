@@ -17,7 +17,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Solana keys, token accounts | `src/shared/solana.js` | `solana.isPublicKey`, `deriveTokenAccounts`, `percentOfRaw` |
 | Hotkey helpers | `src/shared/hotkey.js` | `MetAgent.hotkey.matches`, `label`, `fromEvent`, `fromStored`, `findConflicts` |
 | Colour presets | `src/theme.js`, `src/logos.js` | `themePresets`, `themeVars`, `paintTheme`, `applyTheme`, `saveTheme`, `startTheme`, `themeLogo`, `themeLogoGlow`; `PRESET_LOGOS` |
-| Icons | `src/ui/icons.js` | `MetAgent.iconHtml`, `icon` (close, gear, bell, check, copy, tick; `className` option, no inline styles) |
+| Icons | `src/ui/icons.js` | `MetAgent.iconHtml`, `icon` (close, gear, bell, check, copy, tick; Settings nav: sliders, keyboard, bars, droplet, plusSquare, plusCircle, more; `className` option, no inline styles) |
 | Feedback label, clipboard | `src/ui/helpers.js` | `MetAgent.flashLabel`, `copyText` |
 | Centred windows | `src/ui/window.js` | `MetAgent.overlayWindow` (one open at a time, dialog semantics, focus trap/restore, keys kept from the page, Escape + backdrop close, short exit animation) |
 | Motion | `styles/base.css` | Timing tokens `--metagent-motion-*`, keyframes `metagent-rise-in`, class `.metagent-stagger` (children enter one after another), reduced-motion rule for the centred windows |
@@ -32,7 +32,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Filter window: state to screen | `src/filter/sync.js` | `updateFilterModalUI` |
 | Filter window: fixed layout | `src/filter/markup.js` | `filterWindowHtml` |
 | Filter window: chips, multi-select values | `src/filter/chips.js` | `renderChipGrid`, `poolsForFilterType`, `toggleMultiSelectValue`, `pruneMultiSelect`, `paintRatioSliderBg` |
-| Settings window | `src/settings/` | `openSettingsModal(tab)`, `settingsUi`; `strategies.js` → slot list and form; `strategy-fields.js` → `sw.switchRow`, `sw.strategyFieldRenderers`; `damm-pane.js`; `backup.js` → `MetAgent.backup.build` / `parse` |
+| Settings window | `src/settings/` | `openSettingsModal(tab)`, `settingsUi`; `window.js` → `GROUPS`/`TABS` (segmented General / Quick Fill switch, icon nav, header shows the open section), `sw.refreshNavDirty`; `strategies.js` → slot rows with a ••• menu (Delete, two-step) and form; `strategy-fields.js` → `sw.switchRow`, `sw.strategyFieldRenderers`; `damm-pane.js`; `backup.js` → `MetAgent.backup.build` / `parse` |
 | Alerts window, Telegram settings, watchlist | `src/notifications/` | `createNotificationsModal`, `loadNotificationsData`, `switchNotifTab`; `storage.js` → `getNotificationSettings`, `saveNotificationSettings`, `MetAgent.watchlist`; `watchlist.js` → `renderWatchlist` |
 | Widget frame | `src/widget/shell.js` | `createWidget`, `updateHeaderTooltips`, `paintCollapsed` |
 | Widget position | `src/widget/position.js` | `restoreWidgetPosition`, `keepWidgetInView`, `pinWidgetBottom`, `clampWidgetBottom` |

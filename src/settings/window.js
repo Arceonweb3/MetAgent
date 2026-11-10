@@ -17,14 +17,33 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   const h = MetAgent.h;
   const OVERLAY_ID = "metagent-settings-overlay";
 
-  const TABS = [
-    { id: "general", label: "General", sub: "Colours, wallet & backup" },
-    { id: "dlmm", label: "DLMM positions", sub: `Up to ${MetAgent.qf.MAX_STRATEGIES.dlmm} strategies` },
-    { id: "damm", label: "DAMM v2 positions", sub: "Balance % & auto-fill" },
-    { id: "createDlmm", label: "Create DLMM", sub: `Up to ${MetAgent.qf.MAX_STRATEGIES.createDlmm} strategies` },
-    { id: "createDamm", label: "Create DAMM v2", sub: `Up to ${MetAgent.qf.MAX_STRATEGIES.createDamm} strategies` },
-    { id: "hotkeys", label: "Hotkeys", sub: "Main window & strategies" },
+  // The segmented control above the list shows one group at a time
+  const GROUPS = [
+    { id: "general", label: "General" },
+    { id: "quickfill", label: "Quick Fill" },
   ];
+
+  const TABS = [
+    { id: "general", group: "general", icon: "sliders", label: "General" },
+    { id: "hotkeys", group: "general", icon: "keyboard", label: "Hotkeys" },
+    { id: "dlmm", group: "quickfill", icon: "bars", label: "DLMM positions" },
+    { id: "damm", group: "quickfill", icon: "droplet", label: "DAMM v2 positions" },
+    { id: "createDlmm", group: "quickfill", icon: "plusSquare", label: "Create DLMM" },
+    { id: "createDamm", group: "quickfill", icon: "plusCircle", label: "Create DAMM v2" },
+  ];
+
+  const tabOf = (id) => TABS.find((t) => t.id === id) || TABS[0];
+  const tabsIn = (group) => TABS.filter((t) => t.group === group);
+  const isTabDirty = (id) => sw.panes[id]?.isDirty?.() || false;
+
+  function versionLabel() {
+    try {
+      const version = MetAgent.extApi?.runtime?.getManifest?.().version;
+      return version ? `Settings · v${version}` : "Settings";
+    } catch {
+      return "Settings";
+    }
+  }
 
   const sw = {
     tab: "general",
@@ -111,11 +130,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     sw.card.replaceChildren(
       h("div", { class: "metagent-modal-header" },
         h("div", { class: "metagent-modal-title-wrap" },
-          h("div", { class: "metagent-modal-icon-badge metagent-sw-badge" }, MetAgent.icon("gear", { size: 13 })),
-          h("div", {},
-            h("h2", { id: "metagent-sw-title", class: "metagent-modal-title", text: "Settings" }),
-            h("div", { class: "metagent-modal-subtitle", text: "Colours, Quick Fill strategies, wallet, backup and hotkeys" }),
-          ),
+          h("h2", { id: "metagent-sw-title", class: "metagent-modal-title", text: tabOf(sw.tab).label }),
         ),
         h("button", {
           type: "button",
@@ -140,7 +155,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const paneEl = sw.card.querySelector(".metagent-sw-pane");
     if (paneEl) paneEl.scrollTop = paneScroll;
     // On narrow screens the tabs scroll sideways: keep the current one visible
-    const nav = sw.card.querySelector(".metagent-sw-nav");
+    const nav = sw.card.querySelector(".metagent-sw-tabs");
     const activeTab = nav?.querySelector(".metagent-sw-tab.active");
     if (nav && activeTab && nav.scrollWidth > nav.clientWidth) {
       const offset = activeTab.getBoundingClientRect().left - nav.getBoundingClientRect().left;
@@ -157,12 +172,35 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
   };
 
+  const dirtyDot = () => h("span", { class: "metagent-sw-dirty-dot", "aria-label": "Unsaved changes" });
+
   function renderNav() {
-    const nav = h("div", { class: "metagent-sw-nav", role: "tablist", "aria-orientation": "vertical", "aria-label": "Settings sections" });
-    for (const tab of TABS) {
+    const group = tabOf(sw.tab).group;
+
+    // Segmented control: picks the group, opens its first section
+    const seg = h("div", { class: "metagent-sw-seg", role: "group", "aria-label": "Settings groups" },
+      GROUPS.map((g) => {
+        const current = g.id === group;
+        return h("button", {
+          type: "button",
+          id: `metagent-sw-seg-${g.id}`,
+          class: `metagent-sw-seg-btn${current ? " active" : ""}`,
+          "aria-pressed": current ? "true" : "false",
+          onclick: () => {
+            if (!current) sw.goTo(tabsIn(g.id)[0].id);
+          },
+        },
+          h("span", { text: g.label }),
+          !current && tabsIn(g.id).some((t) => isTabDirty(t.id)) && dirtyDot(),
+        );
+      }),
+    );
+
+    const visible = tabsIn(group);
+    const list = h("div", { class: "metagent-sw-tabs", role: "tablist", "aria-orientation": "vertical", "aria-label": "Settings sections" });
+    for (const tab of visible) {
       const selected = tab.id === sw.tab;
-      const dirty = sw.panes[tab.id]?.isDirty?.() || false;
-      nav.append(h("button", {
+      list.append(h("button", {
         type: "button",
         id: `metagent-sw-tab-${tab.id}`,
         class: `metagent-sw-tab${selected ? " active" : ""}`,
@@ -172,27 +210,47 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         tabindex: selected ? "0" : "-1",
         onclick: () => sw.goTo(tab.id),
       },
+        h("span", { class: "metagent-sw-tab-icon", "aria-hidden": "true" }, MetAgent.icon(tab.icon, { size: 15 })),
         h("span", { class: "metagent-sw-tab-label" },
           h("span", { text: tab.label }),
-          dirty && h("span", { class: "metagent-sw-dirty-dot", "aria-label": "Unsaved changes" }),
+          isTabDirty(tab.id) && dirtyDot(),
         ),
-        h("span", { class: "metagent-sw-tab-sub", text: tab.sub }),
       ));
     }
-    nav.addEventListener("keydown", (e) => {
+    // Arrow keys stay inside the group on screen
+    list.addEventListener("keydown", (e) => {
       const moves = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
       if (!moves[e.key] && e.key !== "Home" && e.key !== "End") return;
       e.preventDefault();
-      const index = TABS.findIndex((t) => t.id === sw.tab);
+      const index = visible.findIndex((t) => t.id === sw.tab);
       let next = index + (moves[e.key] || 0);
       if (e.key === "Home") next = 0;
-      if (e.key === "End") next = TABS.length - 1;
-      next = (next + TABS.length) % TABS.length;
-      sw.goTo(TABS[next].id);
-      MetAgent.$(`metagent-sw-tab-${TABS[next].id}`)?.focus();
+      if (e.key === "End") next = visible.length - 1;
+      next = (next + visible.length) % visible.length;
+      sw.goTo(visible[next].id);
+      MetAgent.$(`metagent-sw-tab-${visible[next].id}`)?.focus();
     });
-    return nav;
+
+    return h("nav", { class: "metagent-sw-nav", "aria-label": "Settings" },
+      h("div", { class: "metagent-sw-nav-label", text: versionLabel() }),
+      seg,
+      list,
+    );
   }
+
+  // Updates the unsaved dots in the navigation without a full render (keeps typing smooth)
+  sw.refreshNavDirty = function() {
+    if (!sw.card) return;
+    const group = tabOf(sw.tab).group;
+    for (const tab of tabsIn(group)) {
+      const label = sw.card.querySelector(`#metagent-sw-tab-${tab.id} .metagent-sw-tab-label`);
+      if (!label) continue;
+      const dot = label.querySelector(".metagent-sw-dirty-dot");
+      const dirty = isTabDirty(tab.id);
+      if (dirty && !dot) label.append(dirtyDot());
+      if (!dirty && dot) dot.remove();
+    }
+  };
 
   sw.goTo = function(tabId) {
     if (!TABS.some((t) => t.id === tabId)) return;

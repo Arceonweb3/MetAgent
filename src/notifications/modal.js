@@ -52,7 +52,7 @@ function buildNotificationsWindow(overlayEl) {
           </div>
         </div>
         <button class="metagent-btn-icon metagent-modal-close-btn" id="metagent-close-notifications" aria-label="Close Notifications">
-          ${MetAgent.iconHtml("close", { size: 9 })}
+          ${MetAgent.iconHtml("close", { size: 8 })}
         </button>
       </div>
 

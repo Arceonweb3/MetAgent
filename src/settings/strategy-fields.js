@@ -12,9 +12,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   const h = MetAgent.h;
 
   // A labelled on/off switch, optionally with a description under the label (warn: amber description)
-  function switchRow({ id, label, description, warn, checked, onChange }) {
+  function switchRow({ id, label, description, warn, checked, onChange, wide }) {
     const text = h("span", { class: "metagent-sw-label metagent-sw-label-inline", text: label });
-    return h("div", { class: "metagent-sw-field metagent-sw-field-check" },
+    return h("div", { class: `metagent-sw-field metagent-sw-field-check${wide ? " metagent-sw-field-wide" : ""}` },
       h("label", { class: "metagent-sw-switch-row", for: id },
         description
           ? h("span", { class: "metagent-sw-switch-text" },
@@ -76,6 +76,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         id: fieldId(field.name),
         label: field.label,
         checked: !!draft[field.name],
+        wide: field.wide,
         onChange: (checked) => edit(field.name, checked),
       });
     }

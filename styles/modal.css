@@ -16,18 +16,13 @@
   flex: 1 1 auto !important;
   min-height: 0 !important;
   max-height: calc(66vh - 84px) !important;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent) transparent;
+  /* Scrolls by wheel, trackpad and keys; no visible bar */
+  scrollbar-width: none;
   box-sizing: border-box !important;
 }
 
 .metagent-modal-body::-webkit-scrollbar {
-  width: 4px;
-}
-
-.metagent-modal-body::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent);
-  border-radius: 4px;
+  display: none;
 }
 
 .metagent-modal-grid-2 {
@@ -268,9 +263,10 @@
 
 /* ── Base Fee Multi-Select Grid ───────────────────────────────── */
 
+/* Five columns like the bin steps: six left the widest values ("0.05%") wider than the card */
 .metagent-fee-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   width: 100%;
   box-sizing: border-box;

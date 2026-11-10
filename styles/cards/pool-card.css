@@ -9,20 +9,15 @@
   max-height: calc(min(340px, 100vh - 30px) - 34px) !important;
   padding: 6px !important;
   margin: 0 !important;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent) transparent;
+  /* Scrolls by wheel, trackpad and keys; no visible bar */
+  scrollbar-width: none;
   box-sizing: border-box !important;
   display: flex !important;
   flex-direction: column !important;
 }
 
 #metagent-widget .metagent-content::-webkit-scrollbar {
-  width: 3px;
-}
-
-#metagent-widget .metagent-content::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent);
-  border-radius: 4px;
+  display: none;
 }
 
 /* ── Harmonized Pool Card (Compact, Proportional Spacing) ────────── */

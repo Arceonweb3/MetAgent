@@ -113,30 +113,81 @@
 }
 
 /* ── Hotkeys pane ── */
+/* The groups stack: the pane is too narrow for two columns next to the fixed-width recorder buttons */
 .metagent-sw-columns {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
 
+/* Rows instead of boxes: a hairline between them */
+#metagent-settings-overlay .metagent-hotkeys-list {
+  gap: 0 !important;
+  padding: 0 !important;
+}
+
 #metagent-settings-overlay .metagent-sw-hotkey-row {
   gap: 10px;
-  padding: 8px 10px !important;
+  min-height: 40px;
+  padding: 6px 4px !important;
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid var(--metagent-ui-line) !important;
+  border-radius: 0 !important;
+}
+
+#metagent-settings-overlay .metagent-sw-hotkey-row:last-child {
+  border-bottom: none !important;
+}
+
+/* A conflict keeps its danger tint, as a soft block */
+#metagent-settings-overlay .metagent-sw-hotkey-row.has-conflict {
+  padding: 6px 8px !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 6%, transparent) !important;
+  border-radius: 8px !important;
 }
 
 #metagent-settings-overlay .metagent-hotkey-title {
   flex-wrap: wrap;
-  font-size: 11.5px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
 }
 
 #metagent-settings-overlay .metagent-hotkey-desc {
-  font-size: 10px !important;
+  font-size: 10.5px !important;
   line-height: 1.35 !important;
+  color: var(--metagent-ui-muted) !important;
 }
 
 #metagent-settings-overlay .metagent-hotkey-conflict-msg {
+  font-size: 10px !important;
+}
+
+/* Key chips: neutral pills, small caps */
+/* Recorder button: one fixed size for every combination and for "Press keys…";
+   only the keys inside change. Fits "Ctrl + Alt + Shift + <key>"; longer is clipped. */
+#metagent-settings-overlay .metagent-hotkey-btn {
+  gap: 3px !important;
+  width: 184px;
+  height: 26px;
+  min-width: 0 !important;
+  padding: 0 6px !important;
+  overflow: hidden;
+}
+
+#metagent-settings-overlay .metagent-kbd {
+  padding: 2px 6px !important;
+  font-family: inherit !important;
   font-size: 9.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--metagent-ui-text) !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
 }
 
 .metagent-sw-kbd-plus {
@@ -147,15 +198,20 @@
 /* ── Footer ── */
 #metagent-settings-overlay .metagent-sw-footer {
   gap: 12px;
-  min-height: 48px;
-  padding: 9px 18px !important;
+  height: 50px !important;
+  padding: 0 18px !important;
+}
+
+/* Nothing to say and nothing to press (General, DAMM v2 save on their own): no empty bar */
+#metagent-settings-overlay .metagent-sw-footer:has(.metagent-sw-message:empty):has(.metagent-sw-actions:empty) {
+  display: none !important;
 }
 
 .metagent-sw-message {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--metagent-ui-muted);
 }
 
@@ -178,7 +234,8 @@
 #metagent-settings-overlay .metagent-btn-fapply,
 #metagent-settings-overlay .metagent-btn-freset {
   height: 30px !important;
-  font-size: 11px !important;
+  padding: 0 12px !important;
+  font-size: 12px !important;
 }
 
 /* Backup and strategy delete buttons hover like the window's other
@@ -199,13 +256,6 @@
   border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
 }
 
-/* ── Medium widths: hotkey groups stack ── */
-@media (max-width: 900px) {
-  .metagent-sw-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* ── Narrow (phones, small windows): tabs on top, one column ── */
 @media (max-width: 680px) {
   #metagent-settings-overlay {
@@ -223,28 +273,42 @@
     flex-direction: column;
   }
 
+  #metagent-settings-overlay .metagent-modal-header {
+    min-height: 52px;
+    padding: 0 12px 0 16px !important;
+  }
+
+  /* Group switch on top, the group's sections in a sideways strip under it */
   .metagent-sw-nav {
     flex: none;
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 8px;
+    gap: 8px;
+    padding: 10px 12px;
+    overflow: visible;
     border-right: none;
     border-bottom: 1px solid var(--metagent-ui-line);
+  }
+
+  .metagent-sw-nav-label {
+    display: none;
+  }
+
+  .metagent-sw-tabs {
+    flex-direction: row;
+    gap: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
   }
 
   .metagent-sw-tab {
     flex: none;
     width: auto;
-    padding: 6px 10px !important;
-  }
-
-  .metagent-sw-tab-sub {
-    display: none;
+    min-height: 34px;
+    gap: 8px;
+    padding: 0 10px !important;
   }
 
   .metagent-sw-pane {
-    padding: 12px;
+    padding: 14px 16px;
   }
 
   .metagent-sw-split,

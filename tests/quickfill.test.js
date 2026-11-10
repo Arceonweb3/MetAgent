@@ -336,7 +336,7 @@ test("isForbiddenControl allows the form options a fill needs", () => {
 const fieldNames = (kind, draft) => Array.from(qf.strategyFields(kind, draft), (f) => f.name);
 
 test("strategyFields lists every field of a DLMM position strategy", () => {
-  assert.deepEqual(fieldNames("dlmm", qf.defaultStrategies("dlmm")[0]), ["name", "tokenPct", "solAmount", "rangeDown", "rangeUp", "shape"]);
+  assert.deepEqual(fieldNames("dlmm", qf.defaultStrategies("dlmm")[0]), ["name", "shape", "solAmount", "tokenPct", "rangeDown", "rangeUp"]);
 });
 
 test("strategyFields offers only the bin steps of the chosen base fee", () => {

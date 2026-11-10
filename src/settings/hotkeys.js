@@ -131,14 +131,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
             h("span", { text: hk.name }),
             partner && h("span", { class: "metagent-hotkey-conflict-msg", text: `Same as ${local.main[partner]?.name || "another action"}` }),
           ),
-          h("div", { class: "metagent-hotkey-desc", text: hk.desc }),
         ),
         h("div", { class: "metagent-hotkey-action" }, recorderButton({ group: "main", id }, hk.label, hk.name)),
       );
     });
     return h("div", { class: "metagent-filter-card metagent-sw-card" },
       h("h3", { class: "metagent-sw-card-title", text: "Main window" }),
-      h("p", { class: "metagent-sw-hint", text: "Work on trading sites (DexScreener, GMGN, …) while you aren't typing in a field. Collapsing the main window works by hotkey only." }),
       h("div", { class: "metagent-hotkeys-list" }, rows),
     );
   }
@@ -159,7 +157,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     });
     return h("div", { class: "metagent-filter-card metagent-sw-card" },
       h("h3", { class: "metagent-sw-card-title", text: "Strategies on Meteora" }),
-      h("p", { class: "metagent-sw-hint", text: "Each number is shared by every Meteora page. They also work while you type in Meteora's own fields, so they need Alt or Ctrl/Cmd." }),
+      h("p", { class: "metagent-sw-hint", text: "Shared by every Meteora page. Need Alt or Ctrl/Cmd." }),
       h("div", { class: "metagent-hotkeys-list" }, rows),
     );
   }
@@ -174,9 +172,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     // The header tooltips follow through storage.onChanged (src/runtime/listeners.js)
     const stored = await MetAgent.saveHotkeys(clone(local.main));
     initDrafts();
-    sw.message = stored
-      ? { text: "Hotkeys saved.", kind: "ok" }
-      : { text: "Main window hotkeys couldn't be saved. Try again.", kind: "error" };
+    // Done: close the window. On a failure keep it open so the error stays readable.
+    if (stored) {
+      MetAgent.closeSettingsModal();
+      return;
+    }
+    sw.message = { text: "Main window hotkeys couldn't be saved. Try again.", kind: "error" };
     sw.render();
   }
 
@@ -193,7 +194,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     render() {
       if (!local.main) initDrafts();
       return [
-        h("p", { class: "metagent-sw-intro", text: "Click a shortcut, then press the new key combination. Escape cancels." }),
         h("div", { class: "metagent-sw-columns" }, renderMain(), renderSlots()),
       ];
     },
