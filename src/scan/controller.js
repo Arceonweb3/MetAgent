@@ -40,6 +40,13 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     s.cachedRugPending = !rugCheck && !!result.rugPending;
 
     if (pools.length === 0) {
+      // A source didn't answer (timeout, 429, 5xx): "no pools" would be a guess, and its Create
+      // links could lead to a duplicate pool. Polling goes on and replaces this once they answer.
+      if (result.partial) {
+        MetAgent.renderError("DexScreener or Meteora didn't answer, so this token may still have pools.", { onRetry: retryScan });
+        MetAgent.setStatus("Pool sources unavailable", "error");
+        return;
+      }
       MetAgent.renderNoPools(s.currentTokenMint, s.currentTokenSymbol, s.currentTokenName);
       MetAgent.setStatus("No pools", "idle");
       return;

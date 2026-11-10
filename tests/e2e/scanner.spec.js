@@ -103,18 +103,30 @@ test.describe("scanner widget", () => {
     await mockApis(context, ALL, opts);
     await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
     await waitForWidget(page);
-    // All sources failed: the background answers a partial, empty result
-    await expect(inShadow(page, ".metagent-empty, .metagent-no-pools-view").first()).toBeVisible({ timeout: 15000 });
-    const shown = (await inShadow(page, "#metagent-content").textContent()).replace(/\s+/g, " ").trim();
-    test.info().annotations.push({ type: "all-apis-down view", description: shown.slice(0, 200) });
-    const status = await inShadow(page, "#metagent-status").textContent();
-    test.info().annotations.push({ type: "all-apis-down status pill", description: status });
+    // All sources failed (a partial, empty result): an error with Retry, never "no pools" with Create links
+    await expect(inShadow(page, "#metagent-retry")).toBeVisible({ timeout: 15000 });
+    await expect(inShadow(page, ".metagent-empty-sub")).toContainText("may still have pools");
+    await expect(inShadow(page, ".metagent-create-pool-btn, .metagent-notify-btn")).toHaveCount(0);
+    await expect(inShadow(page, "#metagent-status")).toHaveText("Error");
 
-    // The APIs come back: the live poll (or Retry) replaces the view with pools
+    // The APIs come back: Retry replaces the view with pools
     opts.fail = null;
-    const retry = inShadow(page, "#metagent-retry");
-    if (await retry.isVisible()) await retry.click();
+    await inShadow(page, "#metagent-retry").click();
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3, { timeout: 20000 });
+    await expect(inShadow(page, "#metagent-status")).toHaveText("Active");
+  });
+
+  test("a token without pools while one source is down shows an error, not 'no pools'", async ({ context, page }) => {
+    const opts = { fail: { meteora: 503 } };
+    await mockApis(context, ALL, opts);
+    await page.goto(`https://dexscreener.com/solana/${NO_POOLS.mint}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, "#metagent-retry")).toBeVisible({ timeout: 15000 });
+    await expect(inShadow(page, ".metagent-create-pool-btn")).toHaveCount(0);
+    // Meteora answers again: the live poll (every 3 s without pools) switches to the real no-pools card
+    opts.fail = null;
+    await expect(inShadow(page, ".metagent-no-pools-view")).toBeVisible({ timeout: 15000 });
+    await expect(inShadow(page, ".metagent-create-pool-btn")).toHaveCount(2);
   });
 
   test("HTTP 429 pauses the host instead of hammering it", async ({ context, page }) => {

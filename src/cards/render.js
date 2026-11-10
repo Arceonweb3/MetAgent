@@ -197,15 +197,19 @@ MetAgent.renderPoolsView = function() {
 MetAgent.renderError = function(err, { onRetry } = {}) {
   const content = MetAgent.$("metagent-content");
   if (!content) return;
-  content._metagentHtml = null;
-  MetAgent.setHtml(content, html`
+  const view = html`
     <div class="metagent-empty">
       <p class="metagent-empty-title metagent-empty-title-error">Error</p>
       <p class="metagent-empty-sub">${err}</p>
       <button class="metagent-action-btn" id="metagent-retry">Retry Scan</button>
     </div>
-  `);
+  `;
   MetAgent.showLoading(false);
+  // Polls can repeat the same error: keep the DOM (and focus on Retry) when nothing changed
+  const markup = String(view);
+  if (content._metagentHtml === markup) return;
+  MetAgent.setHtml(content, view);
+  content._metagentHtml = markup;
   if (onRetry) MetAgent.$("metagent-retry")?.addEventListener("click", onRetry);
 };
 })();
