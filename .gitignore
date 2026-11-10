@@ -38,3 +38,7 @@ target_window.json
 
 # Playwright MCP test output
 .playwright-mcp/
+
+# Playwright E2E output
+test-results/
+playwright-report/

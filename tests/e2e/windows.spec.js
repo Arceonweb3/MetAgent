@@ -1,0 +1,216 @@
+// @ts-check
+// The centred windows (filter, Settings, alerts): keyboard, focus, backup, accessibility, layout
+const fs = require("node:fs");
+const AxeBuilder = require("@axe-core/playwright").default;
+const { test, expect, token, mockApis, inShadow, waitForWidget, storageGet, storageSet } = require("./fixtures");
+
+const T = token({
+  seed: "windows",
+  symbol: "WIN",
+  pools: [
+    { type: "DLMM", quote: "SOL", binStep: 80, baseFee: 0.25 },
+    { type: "DLMM", quote: "SOL", binStep: 100, baseFee: 1 },
+    { type: "DAMM v2", quote: "USDC", baseFee: 2 },
+  ],
+});
+
+async function open(page, context) {
+  await mockApis(context, [T]);
+  await page.goto(`https://dexscreener.com/solana/${T.mint}`);
+  await waitForWidget(page);
+  await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3);
+}
+
+// Element in focus, followed into the shadow root
+const focusedId = (page) => page.evaluate(() => {
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  return el?.id || el?.className || el?.tagName;
+});
+
+// Opens a Settings tab. With the General / Quick Fill switch (#metagent-sw-seg-*), a tab of the
+// other group is hidden until its group is picked; without the switch every tab is visible.
+async function settingsTab(page, tab) {
+  const btn = inShadow(page, `#metagent-sw-tab-${tab}`);
+  if (!(await btn.isVisible())) {
+    const group = ["general", "hotkeys"].includes(tab) ? "general" : "quickfill";
+    const seg = inShadow(page, `#metagent-sw-seg-${group}`);
+    if (await seg.count()) await seg.click();
+  }
+  await btn.click();
+}
+
+test.describe("windows", () => {
+  for (const [name, button, overlay] of [
+    ["filter", "#metagent-btn-filter", "#metagent-modal-overlay"],
+    ["settings", "#metagent-btn-settings", "#metagent-settings-overlay"],
+    ["alerts", "#metagent-btn-notifications", "#metagent-notifications-overlay"],
+  ]) {
+    test(`${name}: opens as a dialog, keeps Tab inside, Escape closes and focus returns`, async ({ context, page }) => {
+      // Known issue (audit 2026-11): the alerts window's tab buttons, close button and inputs have no
+      // visible focus indicator (outline: none, no replacement). Remove once styled.
+      // Same in the filter window: the ratio slider and the min-volume input.
+      test.fail(name !== "settings", "some filter / alerts controls have no visible keyboard focus");
+      await open(page, context);
+      await inShadow(page, button).focus();
+      await page.keyboard.press("Enter");
+      const dialog = inShadow(page, `${overlay} [role='dialog']`);
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toHaveAttribute("aria-modal", "true");
+
+      // 40 Tabs never leave the window
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press("Tab");
+        const inside = await page.evaluate((sel) => {
+          const root = document.querySelector("metagent-host").shadowRoot;
+          return root.querySelector(sel).contains(root.activeElement);
+        }, overlay);
+        expect(inside, `Tab #${i + 1} left the ${name} window`).toBe(true);
+      }
+      // Every control reached by Tab shows a focus indicator (outline or box-shadow)
+      const unfocusable = [];
+      for (let i = 0; i < 20; i++) {
+        await page.keyboard.press("Tab");
+        const r = await page.evaluate(() => {
+          const el = document.querySelector("metagent-host").shadowRoot.activeElement;
+          const cs = getComputedStyle(el);
+          return { id: el.id || el.className, visible: cs.outlineStyle !== "none" || cs.boxShadow !== "none" };
+        });
+        if (!r.visible && !unfocusable.includes(r.id)) unfocusable.push(r.id);
+      }
+      test.info().annotations.push({ type: `${name} controls without focus ring`, description: unfocusable.join(", ") || "none" });
+      expect(unfocusable, "controls without a visible focus indicator").toEqual([]);
+
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      expect(await focusedId(page)).toBe(button.slice(1));
+      expect(page.metagentErrors).toEqual([]);
+    });
+  }
+
+  test("settings: every tab renders; a hotkey edit is saved and a conflict is flagged", async ({ context, page, serviceWorker }) => {
+    await open(page, context);
+    await page.keyboard.press("Alt+S");
+    await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeVisible();
+    for (const tab of ["general", "hotkeys", "dlmm", "damm", "createDlmm", "createDamm"]) {
+      await settingsTab(page, tab);
+      await expect(inShadow(page, `#metagent-sw-panel-${tab}`)).toBeVisible();
+    }
+
+    await settingsTab(page, "hotkeys");
+    const recorders = inShadow(page, ".metagent-hotkey-btn");
+    // Record Alt+F (already "Open Filters") on the first main hotkey: a conflict
+    await recorders.first().click();
+    await page.keyboard.press("Alt+F");
+    await expect(inShadow(page, ".metagent-hotkey-conflict-msg").first()).toBeVisible();
+    // Record Alt+K instead: valid, then save
+    await recorders.first().click();
+    await page.keyboard.press("Alt+K");
+    await inShadow(page, "#metagent-sw-hk-save").click();
+    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_hotkeys"])).metagent_hotkeys?.toggleWidget?.code).toBe("KeyK");
+  });
+
+  test("settings: backup export and import round-trip", async ({ context, page, serviceWorker }) => {
+    // Known bug (audit 2026-11): saveNotificationSettings skips the write when its in-memory
+    // fingerprint (set by the export's read) matches, so a change made in another tab since then
+    // is not overwritten by the import. Remove once the cache is dropped / refreshed on storage changes.
+    test.fail(true, "import doesn't restore Telegram settings changed in another tab after export");
+    await open(page, context);
+    await storageSet(serviceWorker, { metagent_tg_chat_id: "777" });
+    await page.keyboard.press("Alt+S");
+    await inShadow(page, "#metagent-sw-tab-general").click();
+    const [download] = await Promise.all([page.waitForEvent("download"), inShadow(page, "#metagent-sw-export").click()]);
+    const file = await download.path();
+    const backup = JSON.parse(fs.readFileSync(file, "utf8"));
+    test.info().annotations.push({ type: "backup keys", description: Object.keys(backup).join(", ") });
+    expect(JSON.stringify(backup)).toContain("777");
+
+    // The settings dialog survived the download navigation
+    await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeVisible();
+
+    await storageSet(serviceWorker, { metagent_tg_chat_id: "changed" });
+    await inShadow(page, "#metagent-sw-import-file").setInputFiles(file);
+    // Import asks first: Keep current / Replace
+    const replace = inShadow(page, "#metagent-sw-import-replace");
+    await expect(replace).toBeVisible();
+    await replace.click();
+    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_tg_chat_id"])).metagent_tg_chat_id).toBe("777");
+  });
+
+  test("alerts: Telegram test goes to the mocked API and reports Delivered", async ({ context, page }) => {
+    const apis = await mockApis(context, [T]);
+    await page.goto(`https://dexscreener.com/solana/${T.mint}`);
+    await waitForWidget(page);
+    await page.keyboard.press("Alt+P");
+    await inShadow(page, "#metagent-tg-token").fill("123456:ABC-test");
+    await inShadow(page, "#metagent-tg-chatid").fill("42");
+    await inShadow(page, "#metagent-btn-test-telegram").click();
+    await expect(inShadow(page, "#metagent-btn-test-telegram")).toContainText("Delivered");
+    expect(apis.calls.filter((c) => c.api === "telegram")).toHaveLength(1);
+    // The token field is masked and not a password field (no password-manager prompt)
+    await expect(inShadow(page, "#metagent-tg-token")).toHaveAttribute("type", "text");
+    await expect(inShadow(page, "#metagent-tg-token")).toHaveClass(/metagent-is-masked/);
+  });
+
+  test("accessibility: axe on the widget and each window (serious + critical)", async ({ context, page }) => {
+    // Known issue (audit 2026-11): one unlabelled form control each in the filter window and the
+    // alerts window (axe "label", critical). Remove once both have labels.
+    test.fail(true, "filter + alerts windows each have an unlabelled form control");
+    await open(page, context);
+    const scan = async (label) => {
+      const result = await new AxeBuilder({ page }).include("metagent-host").withTags(["wcag2a", "wcag2aa"]).analyze();
+      const bad = result.violations.filter((v) => ["serious", "critical"].includes(v.impact));
+      const summary = bad.map((v) => `${v.id} (${v.impact}, ${v.nodes.length}x): ${v.help}`);
+      test.info().annotations.push({ type: `axe ${label}`, description: summary.join(" | ") || "clean" });
+      return bad;
+    };
+    const results = { widget: await scan("widget") };
+    for (const [key, sel] of [["Alt+F", "filter"], ["Alt+S", "settings"], ["Alt+P", "alerts"]]) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(400);
+      results[sel] = await scan(sel);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+    }
+    const total = Object.values(results).reduce((n, r) => n + r.length, 0);
+    expect.soft(total, "serious/critical axe violations (see annotations)").toBe(0);
+  });
+});
+
+// Layout at phone width: widget and windows fit, no horizontal page scroll. Screenshots for review.
+test.describe("layout @mobile", () => {
+  test("widget and windows fit a 375px viewport @mobile", async ({ context, page }, testInfo) => {
+    await open(page, context);
+    const fits = async (label, sel) => {
+      const box = await inShadow(page, sel).first().boundingBox();
+      const vw = page.viewportSize().width;
+      const scrollX = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      testInfo.annotations.push({ type: `${label} box`, description: JSON.stringify(box) });
+      expect.soft(box.x, `${label} starts off-screen`).toBeGreaterThanOrEqual(0);
+      expect.soft(box.x + box.width, `${label} overflows the viewport`).toBeLessThanOrEqual(vw + 0.5);
+      expect.soft(scrollX, "horizontal page scroll").toBe(false);
+      await page.screenshot({ path: testInfo.outputPath(`${label}-375.png`) });
+    };
+    await fits("widget", "#metagent-widget");
+    for (const [key, label, sel] of [
+      ["Alt+F", "filter", "#metagent-modal-overlay [role='dialog']"],
+      ["Alt+S", "settings", "#metagent-settings-overlay [role='dialog']"],
+      ["Alt+P", "alerts", "#metagent-notifications-overlay [role='dialog']"],
+    ]) {
+      await page.keyboard.press(key);
+      await expect(inShadow(page, sel)).toBeVisible();
+      await page.waitForTimeout(400);
+      await fits(label, sel);
+      await page.keyboard.press("Escape");
+    }
+  });
+});
+
+test("desktop screenshots in every colour preset", async ({ context, page, serviceWorker }, testInfo) => {
+  await open(page, context);
+  for (const theme of ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"]) {
+    await storageSet(serviceWorker, { metagent_theme: theme });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: testInfo.outputPath(`widget-${theme}-1280.png`) });
+  }
+});

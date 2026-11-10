@@ -1,0 +1,187 @@
+// @ts-check
+// The scanner widget on a trading site: mount, scan, filters, token switch, collapse, errors
+const { test, expect, token, mockApis, inShadow, waitForWidget, storageGet, storageSet } = require("./fixtures");
+
+const BASIC = token({
+  seed: "basic",
+  symbol: "BASIC",
+  pools: [
+    { type: "DLMM", quote: "SOL", tvl: 90_000, volume: 900_000, binStep: 80, baseFee: 0.25 },
+    { type: "DAMM v2", quote: "SOL", tvl: 40_000, volume: 300_000, baseFee: 1 },
+    { type: "DLMM", quote: "USDC", tvl: 20_000, volume: 100_000, binStep: 20, baseFee: 0.1 },
+    { type: "DAMM v1", quote: "SOL", tvl: 999_999, volume: 9_999_999, onDex: true }, // must never show
+  ],
+});
+const OTHER = token({ seed: "other", symbol: "OTHER", pools: [{ type: "DLMM", quote: "SOL", binStep: 100, baseFee: 1 }] });
+const NO_POOLS = token({ seed: "nopools", symbol: "NOPE", pools: [] });
+const UNKNOWN_FEE = token({ seed: "unknownfee", symbol: "UNK", pools: [{ type: "DLMM", quote: "SOL", baseFee: null, binStep: null, fee24h: null }] });
+const DANGER = token({ seed: "danger", symbol: "RUG", freezeAuthority: "Fr33zeAuthority1111111111111111111111111111", pools: [{ type: "DLMM", quote: "SOL" }] });
+const ALL = [BASIC, OTHER, NO_POOLS, UNKNOWN_FEE, DANGER];
+
+const cardNames = (page) => inShadow(page, ".metagent-pool-card .metagent-pool-name").allTextContents();
+
+test.describe("scanner widget", () => {
+  test("mounts in a shadow root and lists DLMM + DAMM v2 pools, never DAMM v1", async ({ context, page }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3);
+    const badges = await inShadow(page, ".metagent-type-badge").allTextContents();
+    expect(badges.sort()).toEqual(["DAMM v2", "DLMM", "DLMM"]);
+    // Sorted by volume: the top card is the 900k DLMM pool
+    await expect(inShadow(page, ".metagent-pool-card").first()).toHaveClass(/metagent-pool-top/);
+    await expect(inShadow(page, ".metagent-token-addr-label strong")).toHaveText("BASIC");
+    // Nothing but the shadow host was added to the page
+    const lightDomExtras = await page.evaluate(() =>
+      [...document.querySelectorAll("[id^='metagent'], [class*='metagent']")].length);
+    expect(lightDomExtras).toBe(0);
+    expect(await page.evaluate(() => document.querySelectorAll("metagent-host").length)).toBe(1);
+    expect(page.metagentErrors).toEqual([]);
+  });
+
+  test("unknown fee tier and bin step show a dash, not a guess", async ({ context, page }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${UNKNOWN_FEE.mint}`);
+    await waitForWidget(page);
+    const card = inShadow(page, ".metagent-pool-card").first();
+    await expect(card).toBeVisible();
+    const tiles = await card.locator(".metagent-tile").evaluateAll((els) =>
+      Object.fromEntries(els.map((e) => [e.querySelector(".metagent-tile-lbl").textContent.trim(), e.querySelector(".metagent-tile-val").textContent.trim()])));
+    expect(tiles["BASE FEE"]).toBe("—");
+    expect(tiles["BIN STEP"]).toBe("—");
+  });
+
+  test("a token switch inside the SPA rescans and resets filters", async ({ context, page }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3);
+
+    // Apply a filter: DAMM v2 only
+    await inShadow(page, "#metagent-btn-filter").click();
+    await expect(inShadow(page, "#metagent-modal-overlay")).toBeVisible();
+    await inShadow(page, "[data-group='poolType'] [data-val='damm_v2']").first().click();
+    await inShadow(page, "#metagent-btn-fapply").first().click();
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(1);
+    await expect(inShadow(page, "#metagent-filter-dot")).toBeVisible();
+
+    await page.evaluate((m) => window.go(`/solana/${m}`), OTHER.mint);
+    await expect(inShadow(page, ".metagent-token-addr-label strong")).toHaveText("OTHER");
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(1);
+    await expect(inShadow(page, ".metagent-type-badge")).toHaveText("DLMM");
+  });
+
+  test("a token without pools offers the alert card and create links", async ({ context, page }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${NO_POOLS.mint}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-no-pools-view")).toBeVisible();
+    await expect(inShadow(page, ".metagent-type-pill")).toHaveCount(3);
+    const links = await inShadow(page, ".metagent-create-pool-btn").evaluateAll((a) => a.map((x) => x.href));
+    expect(links).toHaveLength(2);
+    for (const href of links) expect(href).toContain(`metagent_mint=${NO_POOLS.mint}`);
+  });
+
+  test("the rug gate hides pools of a token with an active freeze authority", async ({ context, page }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${DANGER.mint}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-rug-gate")).toBeVisible();
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(0);
+    // Alt+1 (open #1 pool) is blocked while gated
+    const popups = [];
+    context.on("page", (p) => popups.push(p));
+    await page.keyboard.press("Alt+1");
+    await page.waitForTimeout(300);
+    expect(popups).toHaveLength(0);
+    await inShadow(page, "#metagent-rug-bypass").click();
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(1);
+  });
+
+  test("a failing API shows the error view, and Retry recovers", async ({ context, page }) => {
+    const opts = { fail: { dexscreener: 500, meteora: 500, rpc: true } };
+    await mockApis(context, ALL, opts);
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    // All sources failed: the background answers a partial, empty result
+    await expect(inShadow(page, ".metagent-empty, .metagent-no-pools-view").first()).toBeVisible({ timeout: 15000 });
+    const shown = (await inShadow(page, "#metagent-content").textContent()).replace(/\s+/g, " ").trim();
+    test.info().annotations.push({ type: "all-apis-down view", description: shown.slice(0, 200) });
+    const status = await inShadow(page, "#metagent-status").textContent();
+    test.info().annotations.push({ type: "all-apis-down status pill", description: status });
+
+    // The APIs come back: the live poll (or Retry) replaces the view with pools
+    opts.fail = null;
+    const retry = inShadow(page, "#metagent-retry");
+    if (await retry.isVisible()) await retry.click();
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3, { timeout: 20000 });
+  });
+
+  test("HTTP 429 pauses the host instead of hammering it", async ({ context, page }) => {
+    const apis = await mockApis(context, ALL, { fail: { dexscreener: 429, retryAfter: 30 } });
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    await page.waitForTimeout(8000); // several poll cycles
+    const dexCalls = apis.calls.filter((c) => c.api === "dexscreener").length;
+    // First scan: tokens + pairs lookup. After the 429, no more DexScreener requests for 30s.
+    expect(dexCalls).toBeLessThanOrEqual(2);
+    // Meteora still answers, so pools are still shown
+    await expect(inShadow(page, ".metagent-pool-card").first()).toBeVisible();
+  });
+
+  test("collapse hotkey folds the widget, persists, and other tabs follow", async ({ context, page, serviceWorker }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, "#metagent-body")).toBeVisible();
+    await page.keyboard.press("Alt+M");
+    await expect(inShadow(page, "#metagent-body")).toBeHidden();
+    expect((await storageGet(serviceWorker, ["metagent_widget_collapsed"])).metagent_widget_collapsed).toBe(true);
+
+    const second = await context.newPage();
+    await second.goto(`https://dexscreener.com/solana/${OTHER.mint}`);
+    await expect(second.locator("metagent-host #metagent-widget")).toBeVisible();
+    await expect(second.locator("metagent-host #metagent-body")).toBeHidden();
+    await storageSet(serviceWorker, { metagent_widget_collapsed: false });
+    await expect(inShadow(page, "#metagent-body")).toBeVisible();
+    await expect(second.locator("metagent-host #metagent-body")).toBeVisible();
+  });
+
+  test("a page that removes the widget host gets it back", async ({ context, page }) => {
+    // Known bug (audit 2026-11): only Quick Fill re-attaches the host (qf.widget.keepAttached); the
+    // scanner re-creates the widget only on the next token change. Remove test.fail once fixed.
+    test.fail(true, "scanner never re-attaches a removed shadow host on the same token");
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    // An SPA re-render that drops unknown nodes from <body>
+    await page.evaluate(() => document.querySelector("metagent-host").remove());
+    await page.waitForTimeout(5000); // several live-poll cycles
+    const back = await page.evaluate(() => !!document.querySelector("metagent-host"));
+    test.info().annotations.push({ type: "host re-attached after removal", description: String(back) });
+    expect(back, "widget host is not re-attached after the page removed it (same token)").toBe(true);
+  });
+
+  test("non-Solana and non-token pages fold the widget and say why", async ({ context, page }) => {
+    await mockApis(context, ALL);
+    await page.goto("https://dexscreener.com/bsc/0x1234567890abcdef1234567890abcdef12345678");
+    await expect(inShadow(page, "#metagent-widget")).toBeAttached({ timeout: 15000 });
+    // The pill only shows a state ("Idle"); the reason is in the (folded) body
+    await expect(inShadow(page, "#metagent-status")).toHaveText("Idle");
+    await expect(inShadow(page, "#metagent-body")).toBeHidden();
+    await expect(inShadow(page, ".metagent-empty-title")).toHaveText("BSC Token Detected");
+  });
+
+  test("address extraction works on other supported sites", async ({ context, page }) => {
+    await mockApis(context, ALL);
+    for (const url of [
+      `https://birdeye.so/token/${BASIC.mint}?chain=solana`,
+      `https://gmgn.ai/sol/token/${BASIC.mint}`,
+      `https://pump.fun/coin/${BASIC.mint}`,
+      `https://jup.ag/swap/SOL-${BASIC.mint}`,
+    ]) {
+      await page.goto(url);
+      await expect(inShadow(page, ".metagent-pool-card"), url).toHaveCount(3, { timeout: 15000 });
+    }
+  });
+});

@@ -126,6 +126,7 @@ The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were c
 **Tests**
 - `tests/load.js`: `loadMetAgent` runs content scripts in a `vm` sandbox; `loadBackground` runs the background against fake `fetch` / `chrome.*`. Arrays from the sandbox come from another realm: wrap them in `Array.from()` before `assert.deepEqual`.
 - `structure.test.js`: manifest lists, load order, every `MetAgent.x` / `qf.x` / `bg.x` defined, state fields declared, CSS scoping and variables, shadow stylesheets web-accessible, no CSS injected into the page, no own-element lookups on `document`, all markup through `setHtml`. `theme.test.js`: preset colours. `background.test.js`: scans, alerts, router, caches.
+- `tests/e2e/` (Playwright, not part of `npm test`): `fixtures.js` launches Chromium with the extension, stubs the host pages and mocks the APIs from `token({...})` scenarios (service-worker requests are routed via `PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS`). Specs: `scanner`, `windows` (dialogs, focus, backup, axe, 375px), `security` (hostile token names, Telegram Markdown), `quickfill` (stub DLMM form, no forbidden clicks, private-key wallet), `perf`, `live` (`@live`). Look up MetAgent's elements with `inShadow(page, sel)`; read storage through the `serviceWorker` fixture.
 
 ## Normalized pool object (`MetAgent.normalizePair`)
 

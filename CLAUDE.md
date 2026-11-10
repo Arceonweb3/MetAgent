@@ -6,9 +6,10 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox). It reads a Sol
 
 ## Develop and test
 
-- No build step, linter or runtime dependency: plain JavaScript loaded straight from the repo. `package.json` only holds the test script.
+- No build step, linter or runtime dependency: plain JavaScript loaded straight from the repo. `package.json` holds the test scripts and one dev dependency, Playwright (with axe), for the E2E tests.
 - `npm test` (Node 22+, `node:test`). One file: `node --test tests/api.test.js`. One test: `node --test --test-name-pattern="normalizePair" tests/`.
-- DOM rendering is not covered by tests: verify UI changes in the browser.
+- E2E (`tests/e2e/`, Playwright loads the unpacked extension into Chromium): `npm run test:e2e` (mocked APIs, desktop + 375px), `npm run test:e2e:live` (real APIs, Telegram mocked), `npm run test:e2e:perf` (numbers in `test-results/perf.json`). First run: `npx playwright install chromium`. Known bugs are `test.fail(...)` with a reason: remove it with the fix.
+- The E2E tests cover the main window, windows, keyboard, accessibility (axe) and a Quick Fill run on a stub of Meteora's form. Still verify UI changes in the browser, and Quick Fill on the live site.
 - Chromium: `chrome://extensions` → Developer mode → Load unpacked → repo root. After a change, reload the extension card and refresh the tab.
 - Firefox: `about:debugging#/runtime/this-firefox` → Load Temporary Add-on → `manifest.json`.
 - Logs: background → service worker inspector (Chromium) / add-on debugger (Firefox); content scripts → the page's console.
