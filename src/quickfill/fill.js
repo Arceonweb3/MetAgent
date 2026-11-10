@@ -176,7 +176,7 @@ MetAgent.qf = MetAgent.qf || {};
     if (dom.textOf(field).includes(short)) return;
 
     const trigger = await waitFor(run, () => dom.tokenPickerTrigger(dom.tokenField("Base Token")), "Base Token: picker not found");
-    trigger.click();
+    dom.safeClick(trigger);
     const search = await waitFor(run, dom.tokenDialogSearch, "Base Token: search didn't open", 3000);
     dom.setInputValue(search, mint);
     let row;

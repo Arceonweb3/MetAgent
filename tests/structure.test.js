@@ -260,6 +260,15 @@ test("only MetAgent.setHtml writes markup", () => {
   assert.deepEqual(writes, ["src/config.js"]);
 });
 
+// Quick Fill must never submit: every click on Meteora's page goes through dom.safeClick, which
+// refuses submit, wallet, swap and lock controls. Its own el.click() is the only direct one.
+test("Quick Fill clicks the page only through dom.safeClick", () => {
+  const files = allScripts().filter((file) => file.startsWith("src/quickfill/") || file === "content-quickfill.js");
+  const direct = files.flatMap((file) =>
+    read(file).split("\n").flatMap((line, i) => (/\.click\(\s*\)/.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : [])));
+  assert.deepEqual(direct, ["src/quickfill/selectors.js:65: el.click();"]);
+});
+
 // A part shared by several windows is styled in styles/base.css. Another stylesheet may adjust it
 // only under a window's scope (an ancestor in the selector), never with a rule of its own that
 // would reach every window (the old footer bug).
