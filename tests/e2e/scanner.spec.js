@@ -214,3 +214,20 @@ test.describe("scanner widget", () => {
     }
   });
 });
+
+// The logo and stylesheets are extension files (icons/logos/<preset>.png, styles/…), loaded inside the
+// shadow root. A page CSP that blocks every image and stylesheet must not block them.
+test("logo and styles load on a page whose CSP blocks all images and styles", async ({ context, page, serviceWorker }) => {
+  await mockApis(context, ALL);
+  const csp = "default-src 'none'; img-src 'none'; style-src 'none'; script-src 'none'";
+  await context.route(/^https:\/\/dexscreener\.com\//, (route) => route.request().resourceType() !== "document"
+    ? route.fulfill({ status: 204, body: "" })
+    : route.fulfill({ status: 200, contentType: "text/html", headers: { "content-security-policy": csp }, body: "<!doctype html><title>csp</title><h1>strict</h1>" }));
+  await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+  await waitForWidget(page);
+  const logo = () => inShadow(page, "#metagent-widget img.metagent-logo").evaluate((img) => ({ src: img.getAttribute("src"), loaded: img.complete && img.naturalWidth === 96 }));
+  expect(await logo()).toMatchObject({ src: expect.stringMatching(/\/icons\/logos\/default\.png$/), loaded: true });
+  expect(await inShadow(page, "#metagent-widget").evaluate((el) => getComputedStyle(el).position)).toBe("fixed");
+  await storageSet(serviceWorker, { metagent_theme: "candy" });
+  await expect.poll(logo).toMatchObject({ src: expect.stringMatching(/\/icons\/logos\/candy\.png$/), loaded: true });
+});

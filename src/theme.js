@@ -261,9 +261,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
   };
 
-  // The mascot in the preset's colours (Default: the original mark)
+  // The mascot in the preset's colours (Default: the original mark): icons/logos/<preset>.png,
+  // web-accessible so the page can show it (an extension URL isn't blocked by the page's CSP)
   MetAgent.themeLogo = function(id = currentId) {
-    return MetAgent.PRESET_LOGOS?.[MetAgent.findThemePreset(id).id] || MetAgent.METAGENT_LOGO_BASE64;
+    return MetAgent.extApi.runtime.getURL(`icons/logos/${MetAgent.findThemePreset(id).id}.png`);
   };
   const LOGO_SELECTOR = ".metagent-logo";
 

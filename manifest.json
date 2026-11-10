@@ -50,7 +50,8 @@
         "styles/filter.css",
         "styles/settings/shell.css", "styles/settings/forms.css", "styles/settings/hotkeys.css", "styles/settings/narrow.css",
         "styles/notifications/frame.css", "styles/notifications/telegram.css", "styles/notifications/watchlist.css",
-        "styles/quickfill.css"
+        "styles/quickfill.css",
+        "icons/logos/*.png"
       ],
       "matches": ["*://*/*"],
       "use_dynamic_url": true
@@ -98,7 +99,6 @@
         "src/config.js",
         "src/ui/shadow.js",
         "src/ui/icons.js",
-        "src/logos.js",
         "src/theme.js",
         "src/state.js",
         "src/widget/hotkey-store.js",
@@ -151,7 +151,6 @@
         "src/config.js",
         "src/ui/shadow.js",
         "src/ui/icons.js",
-        "src/logos.js",
         "src/theme.js",
         "src/quickfill/validate.js",
         "src/quickfill/defaults.js",

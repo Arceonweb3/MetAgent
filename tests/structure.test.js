@@ -315,7 +315,7 @@ test("shared classes from base.css have no unscoped rule in another stylesheet",
 // one with a fallback must be set by some preset (src/theme.js) or stylesheet, or it is a typo.
 test("every var(--metagent-…) in the stylesheets is defined", () => {
   const context = browserContext("https://dexscreener.com/");
-  for (const file of ["src/shared/protocol.js", "src/shared/store.js", "src/config.js", "src/logos.js", "src/theme.js"]) run(context, file);
+  for (const file of ["src/shared/protocol.js", "src/shared/store.js", "src/config.js", "src/theme.js"]) run(context, file);
   const M = context.MetAgent;
   const fromPresets = new Set(M.themePresets.flatMap((p) => Object.keys(M.themeVars(p.id))));
   const inCss = new Set();

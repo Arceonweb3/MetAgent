@@ -16,7 +16,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Rug check | `src/shared/rugcheck.js`, `src/bg/pools.js`, `src/cards/token-bar.js`, `src/cards/pool-card.js` | `evaluateTokenRugRisk`, `parseMintAccountRpc`, `fetchMintSecurity`, `bg.rugSignals`, `MetAgent.isRugGateBlocking` (`src/state.js`) |
 | Solana keys, token accounts | `src/shared/solana.js` | `solana.isPublicKey`, `deriveTokenAccounts`, `percentOfRaw` |
 | Hotkey helpers | `src/shared/hotkey.js` | `MetAgent.hotkey.matches`, `label`, `fromEvent`, `fromStored`, `findConflicts` |
-| Colour presets | `src/theme.js`, `src/logos.js` | `themePresets`, `themeVars`, `paintTheme`, `applyTheme`, `saveTheme`, `startTheme`, `themeLogo`, `themeLogoGlow`; `PRESET_LOGOS` |
+| Colour presets | `src/theme.js`, `icons/logos/<preset>.png` | `themePresets`, `themeVars`, `paintTheme`, `applyTheme`, `saveTheme`, `startTheme`, `themeLogo`, `themeLogoGlow` |
 | Icons | `src/ui/icons.js` | `MetAgent.iconHtml`, `icon` (close, gear, bell, check, copy, tick; Settings nav: sliders, keyboard, bars, droplet, plusSquare, plusCircle, more; `className` option, no inline styles) |
 | Feedback label, clipboard | `src/ui/helpers.js` | `MetAgent.flashLabel`, `copyText` |
 | Centred windows | `src/ui/window.js` | `MetAgent.overlayWindow` (one open at a time, dialog semantics, focus trap/restore, keys kept from the page, Escape + backdrop close, short exit animation) |

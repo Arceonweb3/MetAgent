@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadMetAgent, fakeStorage } = require("./load");
 
-const M = loadMetAgent(["src/shared/store.js", "src/config.js", "src/logos.js", "src/theme.js"]);
+const M = loadMetAgent(["src/shared/store.js", "src/config.js", "src/theme.js"]);
 const HEX = /^#[0-9A-F]{6}$/;
 
 // Minimal element with the CSSOM calls paintTheme uses
@@ -23,12 +23,21 @@ test("seven presets with the user's colours, default first", () => {
   assert.deepEqual([m.primary, m.secondary, m.tertiary], ["#04183B", "#2C92E5", "#ED1F9E"]);
 });
 
-test("every preset has its own mascot logo; Default and unknown ids keep the original", () => {
-  assert.equal(M.themeLogo("default"), M.METAGENT_LOGO_BASE64);
-  assert.equal(M.themeLogo("nope"), M.METAGENT_LOGO_BASE64);
-  const logos = M.themePresets.filter((p) => p.id !== "default").map((p) => M.themeLogo(p.id));
-  for (const src of logos) assert.match(src, /^data:image\/png;base64,iVBOR/);
-  assert.equal(new Set([M.METAGENT_LOGO_BASE64, ...logos]).size, 7);
+test("every preset has its own mascot logo, shipped and web-accessible; unknown ids get Default's", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const ROOT = path.join(__dirname, "..");
+  const L = loadMetAgent(["src/shared/store.js", "src/config.js", "src/theme.js"], { extApi: { runtime: { getURL: (p) => `ext://${p}` } } });
+  assert.equal(L.themeLogo("nope"), L.themeLogo("default"));
+  const logos = L.themePresets.map((p) => L.themeLogo(p.id));
+  assert.equal(new Set(logos).size, 7);
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
+  const accessible = manifest.web_accessible_resources.flatMap((r) => r.resources);
+  for (const url of logos) {
+    const file = url.replace("ext://", "");
+    assert.ok(fs.readFileSync(path.join(ROOT, file)).subarray(1, 4).toString() === "PNG", `${file} is a PNG`);
+    assert.ok(accessible.some((r) => r === file || (r.endsWith("/*.png") && file.startsWith(r.slice(0, -5)) && file.endsWith(".png"))), `${file} is web-accessible`);
+  }
 });
 
 test("logo glow uses a preset colour with a bounded alpha; Default keeps the CSS fallback", () => {
@@ -259,7 +268,7 @@ test("glow is the secondary, or a primary tint when the secondary is near-white"
 });
 
 test("paintTheme sets a preset's variables and clears them again for default", () => {
-  const T = loadMetAgent(["src/shared/store.js", "src/config.js", "src/logos.js", "src/theme.js"]);
+  const T = loadMetAgent(["src/shared/store.js", "src/config.js", "src/theme.js"]);
   const el = fakeEl();
   T.paintTheme(el);
   assert.equal(el.props.size, 0);
@@ -274,7 +283,7 @@ test("paintTheme sets a preset's variables and clears them again for default", (
 
 test("startTheme applies the saved preset and follows later changes; saveTheme stores a known id", async () => {
   const fake = fakeStorage({ metagent_theme: "jungle" });
-  const T = loadMetAgent(["src/shared/store.js", "src/config.js", "src/logos.js", "src/theme.js"], { extApi: { storage: fake.storage } });
+  const T = loadMetAgent(["src/shared/store.js", "src/config.js", "src/theme.js"], { extApi: { storage: fake.storage } });
   T.startTheme();
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(T.getThemeId(), "jungle");
