@@ -69,3 +69,33 @@ test("broken watchlist entries in storage are dropped, and load never fails", as
   assert.deepEqual(Array.from(await offline.watchlist.load()), []);
   assert.equal(await offline.watchlist.remove("A"), null, "a failed change resolves null instead of throwing");
 });
+
+// ── Telegram settings ──
+const TG = { token: "metagent_tg_token", chat: "metagent_tg_chat_id", enabled: "metagent_tg_enabled" };
+const getTg = (M) => new Promise((resolve) => M.getNotificationSettings(resolve));
+const saveTg = (M, settings) => new Promise((resolve) => M.saveNotificationSettings(settings, resolve));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test("saving unchanged Telegram settings writes nothing", async () => {
+  const fake = fakeStorage({ [TG.token]: "1:a", [TG.chat]: "42", [TG.enabled]: true });
+  const M = loadMetAgent(FILES, { extApi: fake });
+  await getTg(M);
+  let writes = 0;
+  const set = fake.storage.local.set;
+  fake.storage.local.set = (obj, cb) => { writes++; set(obj, cb); };
+  await saveTg(M, { token: "1:a", chatId: "42", enabled: true });
+  assert.equal(writes, 0);
+  await saveTg(M, { token: "1:a", chatId: "43", enabled: true });
+  assert.equal(writes, 1);
+  assert.equal(fake.data[TG.chat], "43");
+});
+
+test("a Telegram change from another tab doesn't stop this tab from writing the old value back", async () => {
+  const fake = fakeStorage({ [TG.token]: "1:a", [TG.chat]: "777", [TG.enabled]: true });
+  const M = loadMetAgent(FILES, { extApi: fake });
+  const exported = await getTg(M); // e.g. the backup export read
+  await new Promise((resolve) => fake.storage.local.set({ [TG.chat]: "changed" }, resolve)); // another tab
+  await settle();
+  await saveTg(M, exported); // the backup import
+  assert.equal(fake.data[TG.chat], "777");
+});

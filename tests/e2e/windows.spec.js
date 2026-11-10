@@ -111,10 +111,6 @@ test.describe("windows", () => {
   });
 
   test("settings: backup export and import round-trip", async ({ context, page, serviceWorker }) => {
-    // Known bug (audit 2026-11): saveNotificationSettings skips the write when its in-memory
-    // fingerprint (set by the export's read) matches, so a change made in another tab since then
-    // is not overwritten by the import. Remove once the cache is dropped / refreshed on storage changes.
-    test.fail(true, "import doesn't restore Telegram settings changed in another tab after export");
     await open(page, context);
     await storageSet(serviceWorker, { metagent_tg_chat_id: "777" });
     await page.keyboard.press("Alt+S");
@@ -128,6 +124,7 @@ test.describe("windows", () => {
     // The settings dialog survived the download navigation
     await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeVisible();
 
+    // Changed elsewhere (another tab) after the export: the import must still restore the backup
     await storageSet(serviceWorker, { metagent_tg_chat_id: "changed" });
     await inShadow(page, "#metagent-sw-import-file").setInputFiles(file);
     // Import asks first: Keep current / Replace

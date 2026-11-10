@@ -9,9 +9,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 (function() {
   const K = MetAgent.KEYS;
-  // Fingerprint of the Telegram settings last loaded or saved, so autosave, blur and close
-  // don't write again when nothing changed
-  let lastSaved = null;
+  // What storage holds for the Telegram keys, as far as this tab knows: filled by a read, by our own
+  // saves, and by changes from any tab or the background (onChanged). Autosave, blur and close skip
+  // the write when every field already matches it. Null until the first read: then every save writes.
+  let stored = null;
 
   // { token, chatId, enabled } → storage fields (only the given ones)
   function toStorage(settings) {
@@ -22,15 +23,21 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     return out;
   }
 
+  MetAgent.extApi?.storage?.onChanged?.addListener((changes, area) => {
+    if (area !== "local" || !stored) return;
+    for (const key of MetAgent.TELEGRAM_KEYS) {
+      if (changes[key]) stored = { ...stored, [key]: changes[key].newValue };
+    }
+  });
+
   // Saves Telegram settings ({ token, chatId, enabled }) to local storage
   MetAgent.saveNotificationSettings = function(settings, callback) {
     const toSave = toStorage(settings);
-    const fingerprint = JSON.stringify(toSave);
-    if (fingerprint === lastSaved) {
+    if (stored && Object.entries(toSave).every(([key, value]) => stored[key] === value)) {
       if (callback) callback();
       return;
     }
-    lastSaved = fingerprint;
+    if (stored) stored = { ...stored, ...toSave };
     MetAgent.extApi.storage.local.set(toSave, () => {
       if (callback) callback();
     });
@@ -39,9 +46,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // callback({ token, chatId, enabled })
   MetAgent.getNotificationSettings = function(callback) {
     MetAgent.extApi.storage.local.get([...MetAgent.TELEGRAM_KEYS], (localData) => {
-      const tg = MetAgent.readTelegramSettings(localData);
-      lastSaved = JSON.stringify(toStorage(tg));
-      callback(tg);
+      stored = Object.fromEntries(MetAgent.TELEGRAM_KEYS.map((key) => [key, localData?.[key]]));
+      callback(MetAgent.readTelegramSettings(localData));
     });
   };
 })();
