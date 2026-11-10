@@ -38,6 +38,13 @@
   cursor: default !important;
 }
 
+/* On-chain checks couldn't run: neutral, dashed (not a result), still opens the drawer */
+#metagent-widget .metagent-rug-unknown {
+  color: var(--metagent-ui-muted) !important;
+  background: var(--metagent-ui-surface) !important;
+  border: 1px dashed var(--metagent-ui-surface-border) !important;
+}
+
 #metagent-widget .metagent-rug-caution {
   color: var(--metagent-warn-text, #FCD34D) !important;
   background: color-mix(in srgb, var(--metagent-warn, #F59E0B) 14%, transparent) !important;

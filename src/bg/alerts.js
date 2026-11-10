@@ -145,6 +145,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       rugLine = `🚨 HIGH RISK: ${esc(rug.hardFlags.map((f) => f.short).join(" · "))}`;
     } else if (rug.status === "caution") {
       rugLine = `⚠️ Caution: ${esc(rug.cautionFlags.map((f) => f.short).join(" · "))}`;
+    } else if (rug.status === "unknown") {
+      rugLine = "❔ Rug Check: not run (on-chain data unavailable)";
     }
 
     // Not bold: legacy Markdown ignores escapes inside *…*, so token-chosen text stays outside entities

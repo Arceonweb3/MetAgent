@@ -119,7 +119,7 @@ MetAgent.normalizeEpochMs = function(ts) {
  *
  * Returns:
  *   {
- *     status: "safe" | "caution" | "danger",
+ *     status: "safe" | "caution" | "danger" | "unknown" (on-chain checks didn't run),
  *     hardFlags: [{ code, short, detail }],
  *     cautionFlags: [{ code, short, detail }],
  *     infoFlags: [{ code, short, detail }],
@@ -260,10 +260,21 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
       short: "RPC check unavailable",
       detail: "On-chain Token-2022 fee inspection timed out; using Meteora API metadata",
     });
+  } else if (!(mintMeta && mintMeta.exists)) {
+    infoFlags.push({
+      code: "onchain_unchecked",
+      short: "On-chain checks not run",
+      detail: "No mint account was read, so freeze authority and transfer tax are unchecked",
+    });
   }
 
+  // Freeze authority and the transfer tax are hard checks read from the mint account. Without it
+  // (RPC down, or no mint account) "safe" would be a guess: the result is "unknown" unless a hard
+  // flag was found anyway (from Meteora's freeze hint or the blacklist). Caution flags still list.
+  const rpcChecked = !!(mintMeta && mintMeta.exists);
   let status = "safe";
   if (hardFlags.length > 0) status = "danger";
+  else if (!rpcChecked) status = "unknown";
   else if (cautionFlags.length > 0) status = "caution";
 
   return {
@@ -284,7 +295,7 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
       mintAuthority,
       transferFeePct,
       isToken2022,
-      rpcChecked: !!(mintMeta && mintMeta.exists),
+      rpcChecked,
     },
   };
 };

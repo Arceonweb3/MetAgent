@@ -264,3 +264,25 @@ test("xStocks (MSFTx) freeze authority held by Backed is whitelisted", () => {
   assert.equal(rug.hardFlags.some((f) => f.code === "freeze_authority"), false);
   assert.equal(rug.infoFlags.some((f) => f.code === "freeze_whitelisted"), true);
 });
+
+test("evaluateTokenRugRisk never says safe when the mint account wasn't read", () => {
+  const market = { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", holders: 850, fdvUsd: 120000, poolAgeHours: 3.5 };
+
+  const rpcDown = M.evaluateTokenRugRisk({ ...market, mintMeta: { exists: false, rpcFailed: true } });
+  assert.equal(rpcDown.status, "unknown");
+  assert.equal(rpcDown.metrics.rpcChecked, false);
+  assert.deepEqual(Array.from(rpcDown.infoFlags, (f) => f.code), ["rpc_unavailable"]);
+
+  const notRead = M.evaluateTokenRugRisk({ ...market, mintMeta: null });
+  assert.equal(notRead.status, "unknown");
+  assert.deepEqual(Array.from(notRead.infoFlags, (f) => f.code), ["onchain_unchecked"]);
+
+  // Caution flags still list; the status says the hard checks didn't run
+  const young = M.evaluateTokenRugRisk({ ...market, holders: 12, mintMeta: null });
+  assert.equal(young.status, "unknown");
+  assert.deepEqual(Array.from(young.cautionFlags, (f) => f.code), ["low_holders"]);
+
+  // A hard flag found without the RPC (Meteora's freeze hint) is still danger
+  const hinted = M.evaluateTokenRugRisk({ ...market, mintMeta: null, freezeAuthorityDisabledHint: false });
+  assert.equal(hinted.status, "danger");
+});

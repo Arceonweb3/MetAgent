@@ -130,6 +130,19 @@ test.describe("scanner widget", () => {
     await expect(inShadow(page, ".metagent-create-pool-btn")).toHaveCount(2);
   });
 
+  test("with the Solana RPC down the rug pill says Unchecked, never Safe", async ({ context, page }) => {
+    await mockApis(context, ALL, { fail: { rpc: true } });
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3);
+    const pill = inShadow(page, "#metagent-rug-pill");
+    await expect(pill).toHaveText("Unchecked");
+    await pill.click();
+    await expect(inShadow(page, ".metagent-rug-drawer")).toContainText("TRANSFER TAX");
+    await expect(inShadow(page, ".metagent-rug-note-info")).toContainText("timed out");
+    if (process.env.SHOT) await inShadow(page, ".metagent-token-bar").screenshot({ path: process.env.SHOT });
+  });
+
   test("HTTP 429 pauses the host instead of hammering it", async ({ context, page }) => {
     const apis = await mockApis(context, ALL, { fail: { dexscreener: 429, retryAfter: 30 } });
     await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);

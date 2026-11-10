@@ -81,3 +81,12 @@ test("the Telegram alert escapes token-chosen text and links the pool", () => {
   assert.equal(lines.at(-1), `\`${MINT}\``);
   assert.equal(replyMarkup.inline_keyboard[0][0].url, `https://app.meteora.ag/dlmm/${DLMM_POOL}?referral_code=9AY32DUVFD`);
 });
+
+test("the Telegram alert's rug line says when the check didn't run", () => {
+  const pool = bg.findAlertPool({ mint: MINT }, [dlmm({ binStep: 80, baseFeePct: 1 })]);
+  const line = (rugInput) => bg.buildPoolAlertMessage({ mint: MINT }, pool, rugInput).text.split("\n").find((l) => /Rug Check|HIGH RISK|Caution/.test(l));
+  assert.equal(line({}), "❔ Rug Check: not run (on-chain data unavailable)");
+  assert.equal(line({ mintMeta: { exists: false, rpcFailed: true } }), "❔ Rug Check: not run (on-chain data unavailable)");
+  const clean = { exists: true, freezeAuthority: null, mintAuthority: null, transferFeePct: 0, isToken2022: false };
+  assert.equal(line({ mintMeta: clean, holders: 5000, fdvUsd: 1e6, createdAtMs: Date.now() - 48 * 3600e3 }), "🛡️ Rug Check: Safe");
+});

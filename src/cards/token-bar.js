@@ -32,6 +32,10 @@ MetAgent.renderRugPillHtml = function(rugCheck, isOpen, isPending = false) {
   if (rugCheck.status === "caution") {
     return html`<button type="button" class="metagent-rug-pill metagent-rug-caution ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Warn (${rugCheck.cautionFlags.length})</button>`;
   }
+  // On-chain checks couldn't run: never "Safe". The drawer says what is missing.
+  if (rugCheck.status === "unknown") {
+    return html`<button type="button" class="metagent-rug-pill metagent-rug-unknown ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}" title="Freeze authority and transfer tax couldn't be read on-chain">Unchecked</button>`;
+  }
   return html`<button type="button" class="metagent-rug-pill metagent-rug-safe ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Safe ✓</button>`;
 };
 
