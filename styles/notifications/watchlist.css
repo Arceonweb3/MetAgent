@@ -305,6 +305,13 @@
 
 /* Narrow viewports: content wraps more, so let panes scroll and keep all three tabs visible */
 @media (max-width: 440px) {
+  /* Wrapped text makes Telegram Setup ~10px taller than 388px allows (the Test button was cut):
+     a taller card where the screen has room */
+  .metagent-notifications-card {
+    height: min(440px, calc(100vh - 32px)) !important;
+    max-height: min(440px, calc(100vh - 32px)) !important;
+  }
+
   #metagent-notif-pane-channels,
   #metagent-notif-pane-guide,
   #metagent-notif-pane-watchlist {
