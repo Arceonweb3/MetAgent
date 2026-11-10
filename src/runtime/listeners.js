@@ -28,7 +28,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         if (!msg.tabId || !MetAgent.state.tabId || msg.tabId === MetAgent.state.tabId) MetAgent.startTitleBlink();
         return false;
       case MSG.TG_ERROR:
+        // The pill shows "Error" with the reason as its tooltip; the alerts window shows it in its footer
         MetAgent.flashStatusError(`Telegram error: ${msg.error}`, 5000);
+        MetAgent.showTelegramNote(`Telegram: ${msg.error}`, { error: true, ms: 8000 });
         // A failed background alert isn't a result of the Test button
         if (msg.source !== "alert") MetAgent.flashTestTelegramButton("Failed ✕");
         return false;

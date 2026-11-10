@@ -265,6 +265,16 @@
   display: inline-block !important;
 }
 
+/* A Telegram problem (failed test, missing credentials) shown in the same place for a few seconds */
+.metagent-autosave-tag.is-error {
+  color: var(--metagent-ui-error) !important;
+}
+
+.metagent-autosave-tag.is-error .metagent-autosave-dot {
+  background: var(--metagent-ui-error) !important;
+  box-shadow: 0 0 6px var(--metagent-ui-error) !important;
+}
+
 .metagent-btn-done {
   display: inline-flex !important;
   align-items: center !important;

@@ -11,32 +11,41 @@
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
 (function() {
-  // The pill shows a short state, never a message: a shimmer while loading / Active / Idle / Error.
-  // The detail text is kept for whoever reads the state (and future tooltips).
+  // The pill shows a short state: a shimmer while loading / Active / Idle / Error. The detail
+  // ("Auto-refresh failing: …", "Telegram error: …") is its tooltip and accessible description.
   const STATUS_LABELS = { loading: "", success: "Active", idle: "Idle", error: "Error" };
   let statusBase = { text: "", type: "idle" };
   let statusFlashTimer = null;
 
-  function paintStatus(type) {
+  function paintStatus(type, detail) {
     const el = MetAgent.$("metagent-status");
     if (!el) return;
     const known = Object.hasOwn(STATUS_LABELS, type) ? type : "idle";
     el.textContent = STATUS_LABELS[known];
     el.className = `metagent-status metagent-status-${known}`;
+    // Only details that say more than the label itself
+    const tip = detail && detail !== STATUS_LABELS[known] ? String(detail) : "";
+    if (tip) {
+      el.title = tip;
+      el.setAttribute("aria-description", tip);
+    } else {
+      el.removeAttribute("title");
+      el.removeAttribute("aria-description");
+    }
   }
 
-  // type: "loading" | "success" | "idle" | "error"
+  // type: "loading" | "success" | "idle" | "error"; text: the detail, shown as the pill's tooltip
   MetAgent.setStatus = function(text, type = "idle") {
     clearTimeout(statusFlashTimer);
     statusBase = { text, type };
-    paintStatus(type);
+    paintStatus(type, text);
   };
 
-  // Short-lived error for a failed user action: shows "Error", then returns to the previous state
+  // Short-lived error for a failed user action: shows "Error" (detail as tooltip), then the previous state
   MetAgent.flashStatusError = function(detail, ms = 2500) {
     clearTimeout(statusFlashTimer);
-    paintStatus("error");
-    statusFlashTimer = setTimeout(() => paintStatus(statusBase.type), ms);
+    paintStatus("error", detail);
+    statusFlashTimer = setTimeout(() => paintStatus(statusBase.type, statusBase.text), ms);
   };
 
   MetAgent.showLoading = function(show) {

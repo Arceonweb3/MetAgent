@@ -31,6 +31,22 @@ MetAgent.flashTestTelegramButton = function(label, ms = 2500) {
   MetAgent.flashLabel(MetAgent.$("metagent-btn-test-telegram"), label, ms);
 };
 
+// The footer note of the alerts window: "Saved automatically ✓" at rest, a short confirmation after a
+// save, or a Telegram problem (why a test failed, missing credentials) for a few seconds
+const SAVED_NOTE = "Saved automatically ✓";
+let noteTimer = null;
+MetAgent.showTelegramNote = function(text, { error = false, ms = 1500 } = {}) {
+  const note = MetAgent.$("metagent-autosave-indicator");
+  if (!note) return;
+  const paint = (t, isError) => {
+    note.classList.toggle("is-error", isError);
+    MetAgent.setHtml(note, html`<span class="metagent-autosave-dot"></span><span>${t}</span>`);
+  };
+  clearTimeout(noteTimer);
+  paint(text, error);
+  noteTimer = setTimeout(() => paint(SAVED_NOTE, false), ms);
+};
+
 // Fills the alerts window's overlay (created by MetAgent.overlayWindow) and returns its card
 function buildNotificationsWindow(overlayEl) {
   // Telegram logo, used by the header, tab, channel card, test button and guide
@@ -301,15 +317,7 @@ function buildNotificationsWindow(overlayEl) {
     updateTgStatusChip(token, chatid, isEnabled);
 
     MetAgent.saveNotificationSettings({ token, chatId: chatid, enabled: isEnabled }, () => {
-      if (showNotice) {
-        const ind = MetAgent.$("metagent-autosave-indicator");
-        if (ind) {
-          MetAgent.setHtml(ind, html`<span class="metagent-autosave-dot"></span><span>Saved ✓</span>`);
-          setTimeout(() => {
-            MetAgent.setHtml(ind, html`<span class="metagent-autosave-dot"></span><span>Saved automatically ✓</span>`);
-          }, 1500);
-        }
-      }
+      if (showNotice) MetAgent.showTelegramNote("Saved ✓");
     });
   };
 
@@ -357,7 +365,7 @@ function buildNotificationsWindow(overlayEl) {
     const tgChat = MetAgent.$("metagent-tg-chatid")?.value.trim();
 
     if (!tgToken || !tgChat) {
-      MetAgent.flashStatusError("Enter Telegram token & chat ID");
+      MetAgent.showTelegramNote(`Enter the ${!tgToken ? "bot token" : "chat ID"} first.`, { error: true, ms: 4000 });
       const targetInput = !tgToken ? MetAgent.$("metagent-tg-token") : MetAgent.$("metagent-tg-chatid");
       if (targetInput) {
         targetInput.focus();

@@ -108,6 +108,7 @@ test.describe("scanner widget", () => {
     await expect(inShadow(page, ".metagent-empty-sub")).toContainText("may still have pools");
     await expect(inShadow(page, ".metagent-create-pool-btn, .metagent-notify-btn")).toHaveCount(0);
     await expect(inShadow(page, "#metagent-status")).toHaveText("Error");
+    await expect(inShadow(page, "#metagent-status")).toHaveAttribute("title", "Pool sources unavailable");
 
     // The APIs come back: Retry replaces the view with pools
     opts.fail = null;

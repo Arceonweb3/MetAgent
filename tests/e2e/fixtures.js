@@ -178,16 +178,20 @@ async function mockApis(context, tokens, opts = {}) {
     });
   }
 
-  await mockTelegram(context, calls);
+  await mockTelegram(context, calls, opts);
   return { calls };
 }
 
-// Telegram is always mocked: no real message ever leaves the test
-async function mockTelegram(context, calls = []) {
+// Telegram is always mocked: no real message ever leaves the test.
+// opts.telegramError (read per request): answer like Telegram does for a failed send, e.g. "Bad Request: chat not found"
+async function mockTelegram(context, calls = [], opts = {}) {
   await context.route("https://api.telegram.org/**", async (route) => {
     const req = route.request();
     calls.push({ api: "telegram", path: "sendMessage", body: req.postDataJSON(), at: Date.now() });
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, result: { message_id: 1 } }) });
+    const body = opts.telegramError
+      ? { ok: false, error_code: 400, description: opts.telegramError }
+      : { ok: true, result: { message_id: 1 } };
+    await route.fulfill({ status: opts.telegramError ? 400 : 200, contentType: "application/json", body: JSON.stringify(body) });
   });
   return calls;
 }

@@ -149,6 +149,35 @@ test.describe("windows", () => {
     await expect(inShadow(page, "#metagent-tg-token")).toHaveClass(/metagent-is-masked/);
   });
 
+  test("alerts: a failed Telegram test and missing credentials say why", async ({ context, page }) => {
+    const opts = { telegramError: "Bad Request: chat not found" };
+    await mockApis(context, [T], opts);
+    await page.goto(`https://dexscreener.com/solana/${T.mint}`);
+    await waitForWidget(page);
+    await page.keyboard.press("Alt+P");
+    const note = inShadow(page, "#metagent-autosave-indicator");
+
+    // No chat ID: named in the footer, the field gets focus
+    await inShadow(page, "#metagent-tg-token").fill("123456:ABC-test");
+    await inShadow(page, "#metagent-btn-test-telegram").click();
+    await expect(note).toHaveText("Enter the chat ID first.");
+    await expect(note).toHaveClass(/is-error/);
+    await expect(inShadow(page, "#metagent-tg-chatid")).toBeFocused();
+
+    // Telegram refuses: the button says Failed, the footer says why, then returns to the saved note
+    await inShadow(page, "#metagent-tg-chatid").fill("42");
+    await inShadow(page, "#metagent-btn-test-telegram").click();
+    await expect(inShadow(page, "#metagent-btn-test-telegram")).toContainText("Failed");
+    await expect(note).toHaveText("Telegram: Bad Request: chat not found");
+    await expect(note).toHaveClass(/is-error/);
+    // The widget's pill shows "Error" with the same reason as its tooltip
+    await expect(inShadow(page, "#metagent-status")).toHaveText("Error");
+    await expect(inShadow(page, "#metagent-status")).toHaveAttribute("title", "Telegram error: Bad Request: chat not found");
+    await expect(note).toHaveText("Saved automatically ✓", { timeout: 10000 });
+    await expect(note).not.toHaveClass(/is-error/);
+    expect(page.metagentErrors).toEqual([]);
+  });
+
   test("accessibility: axe on the widget and each window (serious + critical)", async ({ context, page }) => {
     // Known issue (audit 2026-11): one unlabelled form control each in the filter window and the
     // alerts window (axe "label", critical). Remove once both have labels.
