@@ -221,6 +221,15 @@
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease !important;
 }
 
+/* Telegram token: masked text field, so the browser doesn't offer to save it as a password */
+.metagent-input-field.metagent-is-masked {
+  -webkit-text-security: disc !important;
+}
+
+.metagent-input-field.metagent-is-masked::placeholder {
+  -webkit-text-security: none !important;
+}
+
 .metagent-input-field:focus {
   border-color: var(--metagent-secondary-light, #38BDF8) !important;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 25%, transparent) !important;

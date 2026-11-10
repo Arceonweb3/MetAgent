@@ -40,7 +40,7 @@ MetAgent.MSG = Object.freeze({
 // Extension storage keys (storage.local unless noted)
 MetAgent.KEYS = Object.freeze({
   watchlist: "metagent_pending_notifs",      // local only; the page writes through MetAgent.watchlist
-  tgToken: "metagent_tg_token",              // Telegram: sync + local, local wins
+  tgToken: "metagent_tg_token",              // Telegram: local only (moves between browsers via the backup file)
   tgChatId: "metagent_tg_chat_id",
   tgEnabled: "metagent_tg_enabled",
   hotkeys: "metagent_hotkeys",
@@ -53,11 +53,11 @@ MetAgent.KEYS = Object.freeze({
 
 MetAgent.TELEGRAM_KEYS = Object.freeze([MetAgent.KEYS.tgToken, MetAgent.KEYS.tgChatId, MetAgent.KEYS.tgEnabled]);
 
-// Telegram settings from storage.sync and storage.local (local wins), as { token, chatId, enabled }.
+// Telegram settings from storage.local, as { token, chatId, enabled }.
 // `enabled` is the user's switch; whether alerts can actually be sent also needs a token and chat id.
-MetAgent.mergeTelegramSettings = function(syncData, localData) {
+MetAgent.readTelegramSettings = function(localData) {
   const K = MetAgent.KEYS;
-  const d = { ...(syncData || {}), ...(localData || {}) };
+  const d = localData || {};
   return {
     token: typeof d[K.tgToken] === "string" ? d[K.tgToken] : "",
     chatId: typeof d[K.tgChatId] === "string" ? d[K.tgChatId] : "",

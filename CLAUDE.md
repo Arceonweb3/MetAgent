@@ -35,7 +35,7 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox). It reads a Sol
 - Use `MetAgent.extApi`, never `chrome.*` directly.
 - A new host to fetch from needs an entry in `manifest.json` `host_permissions`.
 - Storage keys start with `metagent_`.
-- Stored values the pages read and write go through `MetAgent.createStore(key, { sanitize })` (`src/shared/store.js`). Never `get`/`set` a store's key directly. Exceptions: Telegram settings (written to `storage.sync` and `storage.local`, `src/notifications/storage.js`), widget position and collapsed state (plain keys).
+- Stored values the pages read and write go through `MetAgent.createStore(key, { sanitize })` (`src/shared/store.js`). Never `get`/`set` a store's key directly. Exceptions: Telegram settings (plain `storage.local` keys, `src/notifications/storage.js`; never `storage.sync`, they move between browsers only through the backup file), widget position and collapsed state (plain keys).
 - Every watchlist change in the pages goes through `MetAgent.watchlist`.
 
 **Quick Fill**

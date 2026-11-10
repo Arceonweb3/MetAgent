@@ -8,7 +8,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 
 | Feature | File | Functions / selectors |
 | :--- | :--- | :--- |
-| Message names, storage keys, payload typedef | `src/shared/protocol.js` | `MetAgent.MSG`, `KEYS`, `extApi`, `mergeTelegramSettings`, `isContextAlive`, `PoolsPayload` |
+| Message names, storage keys, payload typedef | `src/shared/protocol.js` | `MetAgent.MSG`, `KEYS`, `extApi`, `readTelegramSettings`, `isContextAlive`, `PoolsPayload` |
 | Shadow root, own-element lookups | `src/ui/shadow.js` | `MetAgent.shadowHost`, `shadowReady`, `$`, `$$`, `activeElement`, `eventTarget`, `removeStaleHosts`, `UI_STYLES` |
 | Stored values | `src/shared/store.js` | `MetAgent.createStore` → `load`, `update`, `set`, `watch` |
 | Safe markup, DOM builder, constants | `src/config.js` | `MetAgent.html`, `rawHtml`, `setHtml`, `escapeHtml`, `h`, `SOL_ADDR_RE`, `IGNORE_ADDRESSES`, `PRICE_GAP_WARN_PCT` (10), `PRICE_GAP_CRITICAL_PCT` (20), `priceGapLevel` |

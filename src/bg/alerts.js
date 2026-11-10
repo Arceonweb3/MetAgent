@@ -32,13 +32,28 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     return Array.isArray(list) ? list : [];
   }
 
-  // Telegram settings live in sync + local storage; local wins
-  async function getTelegramSettings() {
+  // Older versions also wrote the Telegram settings to storage.sync (browser account sync).
+  // Delete that copy; keep its values locally first where this browser has none of its own.
+  bg.dropSyncedTelegramSettings = async function() {
     const api = M.extApi;
     const keys = [...M.TELEGRAM_KEYS];
-    const syncData = await api.storage.sync.get(keys).catch(() => ({}));
-    const localData = await api.storage.local.get(keys);
-    const tg = M.mergeTelegramSettings(syncData, localData);
+    try {
+      const synced = await api.storage.sync.get(keys);
+      if (!keys.some((k) => k in synced)) return;
+      const local = await api.storage.local.get(keys);
+      const missing = Object.fromEntries(keys.filter((k) => k in synced && !(k in local)).map((k) => [k, synced[k]]));
+      if (Object.keys(missing).length) await api.storage.local.set(missing);
+      await api.storage.sync.remove(keys);
+    } catch (e) {
+      console.warn("[MetAgent] Could not remove the old synced Telegram settings:", e?.message || e);
+    }
+  };
+  bg.dropSyncedTelegramSettings();
+
+  // Telegram settings live in storage.local only
+  async function getTelegramSettings() {
+    const localData = await M.extApi.storage.local.get([...M.TELEGRAM_KEYS]);
+    const tg = M.readTelegramSettings(localData);
     // Alerts go out only with the switch on and both credentials set
     return { ...tg, enabled: !!(tg.token && tg.chatId) && tg.enabled };
   }

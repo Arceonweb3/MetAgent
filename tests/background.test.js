@@ -65,8 +65,8 @@ function fakeFetch(overrides = {}) {
 }
 
 // chrome.* with storage and tab messages; `sent` records every message to a tab
-function fakeBrowser(local = {}, session = {}) {
-  const data = { local: structuredClone(local), sync: {}, session };
+function fakeBrowser(local = {}, session = {}, sync = {}) {
+  const data = { local: structuredClone(local), sync: structuredClone(sync), session };
   const sent = [];
   const area = (name) => ({
     async get(keys) {
@@ -75,6 +75,7 @@ function fakeBrowser(local = {}, session = {}) {
       return out;
     },
     async set(obj) { Object.assign(data[name], structuredClone(obj)); },
+    async remove(keys) { for (const k of [].concat(keys)) delete data[name][k]; },
   });
   return {
     data, sent,
@@ -85,10 +86,10 @@ function fakeBrowser(local = {}, session = {}) {
   };
 }
 
-function setup({ local = {}, session = {}, routes = {}, router = false } = {}) {
+function setup({ local = {}, session = {}, sync = {}, routes = {}, router = false } = {}) {
   let clock = Date.UTC(2026, 10, 8, 12);
   const net = fakeFetch(routes);
-  const browser = fakeBrowser(local, session);
+  const browser = fakeBrowser(local, session, sync);
   let onMessage = null;
   if (router) {
     const event = { addListener() {} };
@@ -247,6 +248,13 @@ test("after a service worker restart, the saved caches answer a recent token at 
 
 const watchEntry = (poolType) => ({ mint: MINT, symbol: "TKN", name: "Token", poolType, tabId: 7, addedAt: 0 });
 const telegramOn = { metagent_tg_token: "123:TEST", metagent_tg_chat_id: "42", metagent_tg_enabled: true };
+
+test("old Telegram settings in browser sync are moved to local storage and deleted from sync", async () => {
+  const { browser } = setup({ sync: telegramOn, local: { metagent_tg_chat_id: "99" } });
+  await until(() => Object.keys(browser.data.sync).length === 0, "the sync cleanup");
+  assert.equal(browser.data.local.metagent_tg_token, "123:TEST", "a token only in sync is kept locally");
+  assert.equal(browser.data.local.metagent_tg_chat_id, "99", "local values win");
+});
 
 test("a scan of a watched token alerts and removes it from the watchlist (Telegram off)", async () => {
   const { bg, browser } = setup({ local: { [WATCHLIST]: [watchEntry("dlmm"), { ...watchEntry("all"), mint: SOL }] } });

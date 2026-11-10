@@ -34,7 +34,7 @@ We just released v1.1.0-beta of **MetAgent**, the open-source browser extension 
 
 **Technical details:**
 - Pure Vanilla JS & CSS (no framework bloat).
-- Manifest V3 architecture with local-first dual-storage (`chrome.storage.sync` + `chrome.storage.local`).
+- Manifest V3 architecture with local-only storage (`chrome.storage.local`): your settings and Telegram token are never synced to a cloud account and move between browsers through a backup file you export yourself.
 - Direct integration with Meteora Data APIs and DexScreener fallback.
 - 100% open source under MIT License.
 

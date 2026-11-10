@@ -1,7 +1,7 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Telegram settings and the watchlist in storage
-   Telegram settings are written to storage.sync and storage.local
-   (the background reads both, local wins: MetAgent.mergeTelegramSettings).
+   Telegram settings live in storage.local only (MetAgent.readTelegramSettings);
+   they move to another browser through the backup file, never browser sync.
    The watchlist is storage.local only, through MetAgent.createStore.
    ────────────────────────────────────────────────────────────── */
 
@@ -22,9 +22,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     return out;
   }
 
-  // Saves Telegram settings ({ token, chatId, enabled }) to sync and local storage
+  // Saves Telegram settings ({ token, chatId, enabled }) to local storage
   MetAgent.saveNotificationSettings = function(settings, callback) {
-    const api = MetAgent.extApi;
     const toSave = toStorage(settings);
     const fingerprint = JSON.stringify(toSave);
     if (fingerprint === lastSaved) {
@@ -32,34 +31,18 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       return;
     }
     lastSaved = fingerprint;
-
-    // Sync storage follows the browser profile across devices (no server involved)
-    try {
-      api.storage.sync.set(toSave, () => {
-        if (api.runtime.lastError) console.warn("[MetAgent] Sync storage write failed:", api.runtime.lastError.message);
-      });
-    } catch (e) {
-      console.warn("[MetAgent] Sync storage unavailable:", e);
-    }
-    api.storage.local.set(toSave, () => {
+    MetAgent.extApi.storage.local.set(toSave, () => {
       if (callback) callback();
     });
   };
 
-  // callback({ token, chatId, enabled }): sync first, local on top (local wins)
+  // callback({ token, chatId, enabled })
   MetAgent.getNotificationSettings = function(callback) {
-    const api = MetAgent.extApi;
-    const tgKeys = [...MetAgent.TELEGRAM_KEYS];
-    const readLocal = (syncData) => api.storage.local.get(tgKeys, (localData) => {
-      const tg = MetAgent.mergeTelegramSettings(syncData, localData);
+    MetAgent.extApi.storage.local.get([...MetAgent.TELEGRAM_KEYS], (localData) => {
+      const tg = MetAgent.readTelegramSettings(localData);
       lastSaved = JSON.stringify(toStorage(tg));
       callback(tg);
     });
-    try {
-      api.storage.sync.get(tgKeys, readLocal);
-    } catch (e) {
-      readLocal({});
-    }
   };
 })();
 
