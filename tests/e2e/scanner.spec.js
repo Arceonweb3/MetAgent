@@ -160,18 +160,21 @@ test.describe("scanner widget", () => {
   });
 
   test("a page that removes the widget host gets it back", async ({ context, page }) => {
-    // Known bug (audit 2026-11): only Quick Fill re-attaches the host (qf.widget.keepAttached); the
-    // scanner re-creates the widget only on the next token change. Remove test.fail once fixed.
-    test.fail(true, "scanner never re-attaches a removed shadow host on the same token");
     await mockApis(context, ALL);
     await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
     await waitForWidget(page);
-    // An SPA re-render that drops unknown nodes from <body>
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3);
+    // An SPA re-render that drops unknown nodes from <body>, with the filter window open
+    await page.keyboard.press("Alt+F");
+    await expect(inShadow(page, "#metagent-modal-overlay [role='dialog']")).toBeVisible();
     await page.evaluate(() => document.querySelector("metagent-host").remove());
-    await page.waitForTimeout(5000); // several live-poll cycles
-    const back = await page.evaluate(() => !!document.querySelector("metagent-host"));
-    test.info().annotations.push({ type: "host re-attached after removal", description: String(back) });
-    expect(back, "widget host is not re-attached after the page removed it (same token)").toBe(true);
+    // Back within the URL poll (150 ms), widget, cards and the open window included
+    await expect.poll(() => page.evaluate(() => document.querySelectorAll("metagent-host").length), { timeout: 2000 }).toBe(1);
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3);
+    await expect(inShadow(page, "#metagent-modal-overlay [role='dialog']")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(inShadow(page, "#metagent-modal-overlay [role='dialog']")).toBeHidden();
+    expect(page.metagentErrors).toEqual([]);
   });
 
   test("non-Solana and non-token pages fold the widget and say why", async ({ context, page }) => {

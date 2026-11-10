@@ -85,6 +85,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         MetAgent.stopAutoPoll();
         return;
       }
+      // A page re-render can remove the shadow host: put it back, with the widget and windows inside
+      if (MetAgent.state.widgetEl && !MetAgent.state.widgetEl.isConnected) MetAgent.shadowHost();
       onUrlMaybeChanged();
     }, URL_POLL_MS);
   }

@@ -87,7 +87,7 @@ The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were c
 - A new stylesheet goes in `MetAgent.UI_STYLES` and `web_accessible_resources`, nowhere else. The host stays hidden until every listed sheet has loaded. Windows inherit nothing from the page (`all: initial` on the host), so a root window sets its own font.
 - Inside the root `document.contains(el)` is false: use `el.isConnected`. `document.body.innerText` and lookups on `document` no longer see MetAgent's text.
 - Anything measured right after mounting waits for `MetAgent.shadowReady()`: the sheets load asynchronously (Quick Fill's dock, `paintCollapsed`).
-- `shadow.js` keeps its first copy when the toolbar re-runs the scanner's files, so Quick Fill and the scanner share one root on Meteora. A page re-render can remove the host: `shadowHost()` puts it back with its windows (`overlayWindow.element`, `qf.widget.keepAttached`, skipped by an orphaned script).
+- `shadow.js` keeps its first copy when the toolbar re-runs the scanner's files, so Quick Fill and the scanner share one root on Meteora. A page re-render can remove the host: `shadowHost()` puts it back with its windows (`overlayWindow.element`, `qf.widget.keepAttached`, the scanner's 150ms URL poll in `content.js`; skipped by an orphaned script).
 
 **Scan and main window**
 - A new token's scan replaces one in flight (`scanGeneration`). Filters reset when the token changes. `applyPoolsResult` drops a payload whose `seq` isn't newer than the one on screen.
