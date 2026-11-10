@@ -149,7 +149,7 @@ function buildNotificationsWindow(overlayEl) {
                       <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
                     </svg>
                   </div>
-                  <input type="text" id="metagent-tg-token" class="metagent-input-field metagent-is-masked"placeholder="e.g. 7123456789:AAH_…" autocomplete="off" spellcheck="false" />
+                  <input type="text" id="metagent-tg-token" class="metagent-input-field metagent-is-masked" placeholder="e.g. 7123456789:AAH_…" autocomplete="off" spellcheck="false" />
                   <button class="metagent-input-eye-btn" id="metagent-tg-token-eye" type="button" aria-label="Toggle token visibility">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
