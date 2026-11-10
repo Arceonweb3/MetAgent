@@ -11,7 +11,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 (function() {
   const POLL_INTERVAL_MS = 1500;
-  const POLL_MAX_INTERVAL_MS = 60000;
   // How long a pool DexScreener hasn't listed yet shimmers in its DexScreener-only boxes.
   // After that they show "—": some pools are never listed.
   const DEX_LISTING_WAIT_MS = 30000;
@@ -142,7 +141,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const s = MetAgent.state;
     const gen = pollGeneration;
     const baseInterval = s.cachedAllPools.length > 0 ? POLL_INTERVAL_MS : 3000;
-    const wait = delay ?? Math.min(POLL_MAX_INTERVAL_MS, baseInterval * 2 ** s.pollFailures);
+    // pollFailures stops at 4 (refreshLive, scan), so the wait tops out at 16 × the base interval
+    const wait = delay ?? baseInterval * 2 ** s.pollFailures;
 
     s.autoPollTimer = setTimeout(async () => {
       s.autoPollTimer = null;

@@ -79,15 +79,13 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     });
   };
 
-  const NO_MINT_ACCOUNT = { exists: false, freezeAuthority: null, mintAuthority: null, transferFeeBps: 0, transferFeePct: 0, isToken2022: false };
-
   // Freeze/mint authority and Token-2022 transfer fee of `mint`, read on-chain
   function fetchMintSecurity(mint) {
     return mintSecurity.load(mint, async () => {
       const answer = await bg.rpc("getAccountInfo", [mint, { encoding: "jsonParsed" }]);
       return answer
         ? { ...M.parseMintAccountRpc(answer.value), rpcFailed: false }
-        : { ...NO_MINT_ACCOUNT, rpcFailed: true };
+        : { ...M.NO_MINT_ACCOUNT, rpcFailed: true };
     });
   }
 

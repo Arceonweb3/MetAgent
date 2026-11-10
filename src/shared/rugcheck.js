@@ -45,21 +45,22 @@ MetAgent.INSTITUTIONAL_FREEZE_AUTHORITIES = new Set([
   "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs", // Backed / xStocks (MSFTx, AAPLx, TSLAx, NVDAx, GOOGLx)
 ]);
 
+// What a mint check reports when there is no mint account to read (also used by src/bg/pools.js)
+MetAgent.NO_MINT_ACCOUNT = Object.freeze({
+  exists: false,
+  freezeAuthority: null,
+  mintAuthority: null,
+  transferFeeBps: 0,
+  transferFeePct: 0,
+  isToken2022: false,
+});
+
 /**
  * Parses Solana JSON-RPC `getAccountInfo` (`encoding: "jsonParsed"`) result.value
  * for SPL Token and Token-2022 mint accounts.
  */
 MetAgent.parseMintAccountRpc = function(rpcValue) {
-  if (!rpcValue || !rpcValue.data) {
-    return {
-      exists: false,
-      freezeAuthority: null,
-      mintAuthority: null,
-      transferFeeBps: 0,
-      transferFeePct: 0,
-      isToken2022: false,
-    };
-  }
+  if (!rpcValue || !rpcValue.data) return { ...MetAgent.NO_MINT_ACCOUNT };
 
   const owner = rpcValue.owner || "";
   const isToken2022 = owner === MetAgent.TOKEN_2022_PROGRAM_ID;
@@ -68,14 +69,7 @@ MetAgent.parseMintAccountRpc = function(rpcValue) {
     ? rpcValue.data.parsed
     : null;
   if ((!isSplToken && !isToken2022) || !parsed || (parsed.type && parsed.type !== "mint")) {
-    return {
-      exists: false,
-      freezeAuthority: null,
-      mintAuthority: null,
-      transferFeeBps: 0,
-      transferFeePct: 0,
-      isToken2022: false,
-    };
+    return { ...MetAgent.NO_MINT_ACCOUNT };
   }
   const info = parsed.info || {};
 

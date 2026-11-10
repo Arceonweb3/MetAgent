@@ -79,7 +79,7 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
   } else if (hostname.includes("titan.exchange")) {
     // /pro?type=1&<inputMint>-<outputMint>: the pair is a bare query key (no "=value"),
     // joined by "-" (base58 has no "-"). Take every valid address among keys, values and
-    // their "-" parts; stable quote assets are dropped by the ignore list.
+    // their "-" parts. SOL is dropped by the ignore list; other quote assets (USDC, …) are sorted last below.
     for (const [k, v] of new URLSearchParams(loc.search)) {
       for (const part of `${k}-${v}`.split("-")) if (isValid(part)) addresses.add(part);
     }

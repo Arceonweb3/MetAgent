@@ -325,8 +325,13 @@ test("router: checks every input before any request, and replies on the right ch
   assert.equal((await send({ type: "METAGENT_POOL_INFO", kind: "damm-v1", pool: DLMM_LISTED })).reply.success, false);
   assert.equal(net.calls.length, 0, "nothing was fetched for a rejected request");
 
-  const pools = await send({ action: "METAGENT_FETCH_POOLS", address: MINT, addressKind: "mint" });
-  assert.equal(pools.keptOpen, true, "async reply; the older `action` name still works");
+  // Messages are routed by `type` only
+  const unnamed = await send({ action: "METAGENT_FETCH_POOLS", address: MINT, addressKind: "mint" });
+  assert.equal(unnamed.keptOpen, false);
+  assert.equal(unnamed.reply, undefined);
+
+  const pools = await send({ type: "METAGENT_FETCH_POOLS", address: MINT, addressKind: "mint" });
+  assert.equal(pools.keptOpen, true, "async reply");
   assert.equal(pools.reply.success, true);
   assert.ok(pools.reply.data.allPairs.length > 0);
 });

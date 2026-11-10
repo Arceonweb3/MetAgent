@@ -28,7 +28,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | One pool card, rug gate | `src/cards/pool-card.js` | `poolCardHtml`, `rugGateHtml` |
 | Token bar, rug pill, drawer and banner | `src/cards/token-bar.js` | `renderTokenBarHtml`, `renderTokenRugBannerHtml`, `renderRugPillHtml`, `renderRugDrawerHtml`, `bindTokenBarEvents`, `onClickOnce`, `formatPoolAge` |
 | Notify card, missing-pool card and bar | `src/cards/notify.js` | `notifyTargetsFor`, `notifyCardHtml`, `bindNotifyCard`, `missingPoolCardHtml`, `missingPoolBarHtml`, `syncNotifyButtonState` |
-| Filter window: lifecycle, control events | `src/filter/events.js` | `createFilterModal`, `open/close/toggleFilterModal`, `MetAgent.filterWindow` |
+| Filter window: lifecycle, control events | `src/filter/events.js` | `createFilterModal`, `close/toggleFilterModal`, `MetAgent.filterWindow` |
 | Filter window: state to screen | `src/filter/sync.js` | `updateFilterModalUI` |
 | Filter window: fixed layout | `src/filter/markup.js` | `filterWindowHtml` |
 | Filter window: chips, multi-select values | `src/filter/chips.js` | `renderChipGrid`, `poolsForFilterType`, `toggleMultiSelectValue`, `pruneMultiSelect`, `paintRatioSliderBg` |

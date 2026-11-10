@@ -435,7 +435,6 @@ const notificationsWindow = MetAgent.overlayWindow({
 });
 
 MetAgent.createNotificationsModal = () => notificationsWindow.create();
-MetAgent.openNotificationsModal = (tab) => notificationsWindow.open(tab);
 MetAgent.closeNotificationsModal = () => notificationsWindow.close();
 MetAgent.toggleNotificationsModal = (tab) => notificationsWindow.toggle(tab);
 })();

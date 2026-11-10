@@ -158,7 +158,6 @@ const filterWindow = MetAgent.overlayWindow({
 // once it closes: filterWindow.addCloseListener in content.js)
 MetAgent.filterWindow = filterWindow;
 MetAgent.createFilterModal = () => filterWindow.create();
-MetAgent.openFilterModal = () => filterWindow.open();
 MetAgent.closeFilterModal = () => filterWindow.close();
 MetAgent.toggleFilterModal = () => filterWindow.toggle();
 

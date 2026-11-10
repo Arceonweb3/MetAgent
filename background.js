@@ -88,8 +88,9 @@ if (typeof importScripts === "function") {
   ]);
 
   api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-    // Every sender uses `type`; `action` is still accepted from content scripts of older versions
-    const handler = handlers.get(msg?.type || msg?.action);
+    // Every message carries its name in `type` (content scripts of an older version can't message
+    // after an update: their extension context is gone)
+    const handler = handlers.get(msg?.type);
     if (!handler) return false;
     const reply = handler(msg, sender);
     if (reply instanceof Promise) {

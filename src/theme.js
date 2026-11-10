@@ -125,6 +125,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const worst = (fg) => Math.min(...backgrounds.map((bg) => contrast(fg, bg)));
     return worst(WHITE) >= worst(DARK) ? WHITE : DARK;
   }
+  // For tests/theme.test.js only (no window reads it): every preset's on-colours keep 3:1 contrast
   MetAgent.themeContrast = contrast;
 
   // Colour of translucent borders, glows and washes. A near-white secondary
@@ -185,6 +186,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const alpha = Math.min(0.5, Math.max(0.2, target / distance(colour, headerBg(p))));
     return { colour, alpha: Math.round(alpha * 1000) / 1000 };
   }
+  // For tests/theme.test.js only: the glow is checked per preset (paintTheme uses logoGlow directly)
   MetAgent.themeLogoGlow = (id) => logoGlow(MetAgent.findThemePreset(id));
 
   // CSS variables for a preset; empty for the default (the stylesheets' fallbacks apply)
