@@ -1,0 +1,79 @@
+/* MetAgent — Settings: narrow layout (phones, small windows)
+   Loads after every other Settings stylesheet: its rules override them at the same specificity. */
+
+/* ── Narrow (phones, small windows): tabs on top, one column ── */
+@media (max-width: 680px) {
+  #metagent-settings-overlay {
+    padding: 8px !important;
+  }
+
+  #metagent-settings-overlay .metagent-settings-card {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    height: calc(100vh - 16px) !important;
+    max-height: calc(100vh - 16px) !important;
+  }
+
+  .metagent-sw-layout {
+    flex-direction: column;
+  }
+
+  #metagent-settings-overlay .metagent-modal-header {
+    min-height: 52px;
+    padding: 0 12px 0 16px !important;
+  }
+
+  /* Group switch on top, the group's sections in a sideways strip under it */
+  .metagent-sw-nav {
+    flex: none;
+    gap: 8px;
+    padding: 10px 12px;
+    overflow: visible;
+    border-right: none;
+    border-bottom: 1px solid var(--metagent-ui-line);
+  }
+
+  .metagent-sw-nav-label {
+    display: none;
+  }
+
+  .metagent-sw-tabs {
+    flex-direction: row;
+    gap: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .metagent-sw-tab {
+    flex: none;
+    width: auto;
+    min-height: 34px;
+    gap: 8px;
+    padding: 0 10px !important;
+  }
+
+  .metagent-sw-pane {
+    padding: 14px 16px;
+  }
+
+  .metagent-sw-split,
+  .metagent-sw-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Two rows here: lift the fixed 52px footer height (notifications/watchlist.css) so the buttons aren't clipped */
+  #metagent-settings-overlay .metagent-sw-footer {
+    flex-wrap: wrap;
+    height: auto !important;
+    min-height: 52px;
+    padding: 8px 12px !important;
+  }
+
+  .metagent-sw-message {
+    flex-basis: 100%;
+  }
+
+  .metagent-sw-actions {
+    width: 100%;
+  }
+}

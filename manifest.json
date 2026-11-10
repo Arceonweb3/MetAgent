@@ -47,8 +47,8 @@
         "styles/base.css", "styles/widget.css",
         "styles/cards/token-bar.css", "styles/cards/pool-card.css", "styles/cards/states.css",
         "styles/cards/rug.css", "styles/cards/emphasis.css",
-        "styles/modal.css",
-        "styles/settings/shell.css", "styles/settings/forms.css", "styles/settings/hotkeys-footer.css",
+        "styles/filter.css",
+        "styles/settings/shell.css", "styles/settings/forms.css", "styles/settings/hotkeys.css", "styles/settings/narrow.css",
         "styles/notifications/frame.css", "styles/notifications/telegram.css", "styles/notifications/watchlist.css",
         "styles/quickfill.css"
       ],

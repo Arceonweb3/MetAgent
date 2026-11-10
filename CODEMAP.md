@@ -60,7 +60,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 
 ## Stylesheets
 
-`styles/base.css` loads first: UI tokens (`--metagent-ui-*` on `.metagent-root`), root reset, parts several windows share. Then per window: `widget.css` + `cards/` (main window: `token-bar`, `pool-card`, `states`, `rug`, `emphasis`), `modal.css` (filter), `settings/` (`shell`, `forms`, `hotkeys-footer`), `notifications/` (alerts: `frame`, `telegram`, `watchlist`), `quickfill.css` (strategy window; base.css loads on Meteora too).
+`styles/base.css` loads first: UI tokens (`--metagent-ui-*` on `.metagent-root`), root reset, parts several windows share. Then per window: `widget.css` + `cards/` (main window: `token-bar`, `pool-card`, `states`, `rug`, `emphasis`), `filter.css`, `settings/` (`shell` incl. footer, `forms`, `hotkeys`, then `narrow`: the phone layout, last so it overrides), `notifications/` (alerts: `frame`, `telegram`, `watchlist`), `quickfill.css` (strategy window; base.css loads on Meteora too).
 
 The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were cut from one stylesheet, so keep them in that order; a later one can override an earlier one.
 
