@@ -133,13 +133,11 @@ const urls = (net, part) => net.calls.filter((c) => c.url.includes(part)).length
 
 test("a scan sends only shown pools, with exact Meteora data, the safety check and the benchmark", async () => {
   const { bg, net } = setup();
-  const updates = [];
-  const data = await bg.getPools(MINT, { addressKind: "mint", onUpdate: (u) => updates.push(u) });
+  const data = await bg.getPools(MINT, { addressKind: "mint" });
 
   assert.deepEqual(addresses(data), [DLMM_SEARCH_ONLY, DLMM_LISTED, DAMM_UNLABELLED].sort(), "Raydium and DAMM v1 are not sent");
-  assert.equal(data.phase, 2);
   assert.equal(data.partial, false);
-  assert.equal(data.rugPending, false);
+  assert.ok(data.seq > 0);
   assert.equal(data.rugTelemetry.mintMeta.exists, true);
   assert.equal(data.rugTelemetry.holders, 1200);
   assert.equal(data.tokenSymbol, "TKN");
@@ -153,14 +151,6 @@ test("a scan sends only shown pools, with exact Meteora data, the safety check a
   assert.equal(byAddr[DAMM_UNLABELLED]._meteoraData.baseFeePct, 0.25);
   assert.equal(byAddr[DLMM_SEARCH_ONLY]._fromMeteoraSearch, true);
   assert.equal(byAddr[DLMM_SEARCH_ONLY].baseToken.address, MINT, "the watched token is on the base side");
-
-  // Progress: the first update has pools but no safety verdict yet; seq only grows
-  assert.ok(updates.length >= 1);
-  assert.equal(updates[0].phase, 1);
-  assert.equal(updates[0].rugPending, true);
-  const seqs = [...updates, data].map((u) => u.seq);
-  assert.deepEqual(seqs, [...seqs].sort((a, b) => a - b));
-  assert.equal(new Set(seqs).size, seqs.length);
 
   // A mint URL needs no pair lookup, and the Meteora search runs once per type
   assert.equal(urls(net, "/pairs/solana/"), 0);
@@ -180,8 +170,9 @@ test("a new token's first reply is the final result: nothing goes to the tab whi
 
   releaseDex();
   await served;
-  assert.equal(reply.data.phase, 2, "everything arrives together");
-  assert.equal(reply.data.rugPending, false);
+  // Everything arrives together: pools from both sources and the on-chain safety data
+  assert.deepEqual(addresses(reply.data), [DLMM_SEARCH_ONLY, DLMM_LISTED, DAMM_UNLABELLED].sort());
+  assert.equal(reply.data.rugTelemetry.mintMeta.exists, true);
   assert.equal(browser.sent.length, 0, "no partial pushes");
 });
 

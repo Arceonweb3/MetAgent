@@ -308,12 +308,9 @@ MetAgent.normalizePoolsPayload = function(res) {
   const benchmarkPrice = res.benchmarkPrice || null;
   const marketCap = res.marketCap || null;
   const partial = !!res.partial;
-  const phase = res.phase || 2;
   const stale = !!res.stale;
   const seq = res.seq || 0;
   const rawTelemetry = res.rugTelemetry || null;
-  // Early Phase 1 (DexScreener only): the safety check hasn't run yet, so don't rate the token
-  const rugPending = !!res.rugPending;
 
   if (!allPairs || allPairs.length === 0) {
     const resolvedMc = marketCap ?? rawTelemetry?.fdvUsd ?? null;
@@ -326,7 +323,7 @@ MetAgent.normalizePoolsPayload = function(res) {
     const rugCheck = hasTokenEvidence
       ? MetAgent.evaluateTokenRugRisk({ ...(rawTelemetry || {}), mint: tokenMint, fdvUsd: resolvedMc })
       : null;
-    return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, rugPending, partial, phase, stale, seq };
+    return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, partial, stale, seq };
   }
 
   // The background sends only shown pools; checked again so a pool MetAgent doesn't show never renders
@@ -334,12 +331,12 @@ MetAgent.normalizePoolsPayload = function(res) {
 
   // Benchmark price and market cap are computed by the background (MetAgent.bg.benchmark, src/bg/parse.js)
   const pools = meteoraPairs.map((p) => MetAgent.normalizePair(p, tokenMint, benchmarkPrice));
-  const rugCheck = rugPending ? null : MetAgent.evaluateTokenRugRisk({
+  const rugCheck = MetAgent.evaluateTokenRugRisk({
     ...(rawTelemetry || {}),
     mint: tokenMint,
     fdvUsd: rawTelemetry?.fdvUsd ?? marketCap,
   });
-  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, rugPending, partial, phase, stale, seq };
+  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, partial, stale, seq };
 };
 
 MetAgent.fetchAllMeteoraPools = async function(addr, opts = {}) {

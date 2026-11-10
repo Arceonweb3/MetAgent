@@ -31,7 +31,7 @@ MetAgent.MSG = Object.freeze({
   WALLET_BALANCE: "METAGENT_WALLET_BALANCE", // Quick Fill: { wallet, mint } → { success, ...balance }
   POOL_INFO: "METAGENT_POOL_INFO",           // Quick Fill: { kind, pool } → { success, data }
   // background → tab
-  POOLS_ENRICHED: "metagent_pools_enriched", // { requestedAddr, data: PoolsPayload } (progressive update)
+  POOLS_ENRICHED: "metagent_pools_enriched", // { requestedAddr, data: PoolsPayload }: the fresh result after a cached (stale) reply
   POOL_CREATED: "metagent_pool_created",     // { mint, tabId, poolType, poolUrl }: a watched token got a pool
   TG_SUCCESS: "metagent_tg_success",
   TG_ERROR: "metagent_tg_error",             // { error, source?: "alert" }
@@ -83,15 +83,13 @@ MetAgent.readTelegramSettings = function(localData) {
  *                                      pairs with `_meteoraData` (src/bg/parse.js); Meteora search pools use that shape too
  * @property {?number} benchmarkPrice   weighted-median token price in USD
  * @property {?number} marketCap
- * @property {?RugTelemetry} rugTelemetry  null while the safety check hasn't run (early update)
- * @property {boolean} rugPending        the RPC safety check is still running
+ * @property {RugTelemetry} rugTelemetry
  * @property {boolean} partial           a request that can drop pools failed (keep the last good data)
- * @property {number} phase              1 = before the per-pool details, 2 = final
- * @property {number} seq                increases with every payload; older ones arriving late are dropped
+ * @property {number} seq               increases with every payload; older ones arriving late are dropped
  * @property {boolean} [stale]           answered from the 60s cache while a fresh result is fetched
  *
  * @typedef {Object} RugTelemetry
- * @property {?Object} mintMeta          parsed mint account (src/shared/rugcheck.js parseMintAccountRpc)
+ * @property {?Object} mintMeta          parsed mint account (src/shared/rugcheck.js parseMintAccountRpc); null when no mint was resolved
  * @property {?number} holders
  * @property {?number} fdvUsd
  * @property {?number} createdAtMs

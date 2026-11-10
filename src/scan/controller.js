@@ -37,7 +37,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     s.cachedAllPools = pools;
     s.cachedMarketCap = marketCap;
     s.cachedRugCheck = rugCheck || null;
-    s.cachedRugPending = !rugCheck && !!result.rugPending;
 
     if (pools.length === 0) {
       // A source didn't answer (timeout, 429, 5xx): "no pools" would be a guess, and its Create
@@ -83,14 +82,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (!s.autoPollTimer) MetAgent.startAutoPoll();
   };
 
-  // Time from the token click (scan start) to each result, in the page console (Verbose level)
+  // Time from the token click (scan start) to the cached and the fresh result, in the page console
+  // (Verbose level). The clock stops at the fresh one.
   function logScanTiming(result) {
     const s = MetAgent.state;
     if (!s.scanStartedAt) return;
     const ms = Math.round(performance.now() - s.scanStartedAt);
-    const kind = result.stale ? "cached" : result.rugPending ? "early" : `phase ${result.phase}`;
-    console.debug(`[MetAgent] ${result.pools.length} pools in ${ms}ms (${kind})`);
-    if (!result.stale && !result.rugPending && result.phase !== 1) s.scanStartedAt = 0;
+    console.debug(`[MetAgent] ${result.pools.length} pools in ${ms}ms (${result.stale ? "cached" : "fresh"})`);
+    if (!result.stale) s.scanStartedAt = 0;
   }
 
   /* ── Live refresh & 1.5-second auto-poll ────────────────────── */
@@ -208,7 +207,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     s.cachedAllPools = [];
     s.cachedMarketCap = null;
     s.cachedRugCheck = null;
-    s.cachedRugPending = false;
     s.rugGateDismissedMint = null;
     s.isRugDrawerOpen = false;
     s.lastPayloadSeq = 0;

@@ -101,14 +101,13 @@ test("detectAddressKindFromURL classifies mint, pair, and ambiguous URLs accurat
   assert.equal(MxAxiom.detectAddressKindFromURL(MINT), "unknown");
 });
 
-test("normalizePoolsPayload normalizes Phase 1/Phase 2 payloads and excludes DAMM v1", () => {
+test("normalizePoolsPayload normalizes a payload and excludes DAMM v1", () => {
   const payload = {
     tokenMint: MINT,
     tokenSymbol: "TKN",
     tokenName: "Token",
     benchmarkPrice: 1.0,
     marketCap: 250_000,
-    phase: 1,
     stale: true,
     partial: false,
     allPairs: [
@@ -125,7 +124,6 @@ test("normalizePoolsPayload normalizes Phase 1/Phase 2 payloads and excludes DAM
   const out = M.normalizePoolsPayload(payload);
   assert.equal(out.pools.length, 1);
   assert.equal(out.pools[0].type, "DLMM");
-  assert.equal(out.phase, 1);
   assert.equal(out.stale, true);
   assert.equal(out.rugCheck?.status, "safe");
 });

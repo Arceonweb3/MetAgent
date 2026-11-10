@@ -19,12 +19,8 @@ MetAgent.formatPoolAge = function(hours) {
   return `${Math.round(hours / 24)}d`;
 };
 
-MetAgent.renderRugPillHtml = function(rugCheck, isOpen, isPending = false) {
-  if (!rugCheck) {
-    return isPending
-      ? html`<span class="metagent-rug-pill metagent-rug-pending">Checking…</span>`
-      : "";
-  }
+MetAgent.renderRugPillHtml = function(rugCheck, isOpen) {
+  if (!rugCheck) return "";
   const expanded = isOpen ? "true" : "false";
   if (rugCheck.status === "danger") {
     return html`<button type="button" class="metagent-rug-pill metagent-rug-danger ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Risk (${rugCheck.hardFlags.length})</button>`;
@@ -153,7 +149,7 @@ MetAgent.renderTokenBarHtml = function({ tokenMint, tokenSymbol, rugCheck, isRug
         </svg>
       </span>
       <div class="metagent-token-bar-right">
-        ${MetAgent.renderRugPillHtml(rugCheck, isRugDrawerOpen, MetAgent.state.cachedRugPending)}
+        ${MetAgent.renderRugPillHtml(rugCheck, isRugDrawerOpen)}
         ${marketCap != null ? html`<span class="metagent-market-ref">mc: <strong>${MetAgent.formatUSD(marketCap)}</strong></span>` : ""}
         ${poolCount != null ? html`<span class="metagent-pool-count">${poolCount} pool${poolCount !== 1 ? "s" : ""}</span>` : ""}
       </div>

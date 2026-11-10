@@ -115,7 +115,7 @@ MetAgent.renderWatchlist = function(pending) {
   const missing = items.filter(item => !item.symbol && !item.name);
   if (missing.length > 0) {
     missing.forEach(item => {
-      // fast:false = one final answer, no progressive updates pushed to this tab
+      // fast:false = one fresh final answer: no cached reply, nothing pushed to this tab later
       api.runtime.sendMessage({ type: MetAgent.MSG.FETCH_POOLS, address: item.mint, addressKind: "mint", fast: false }, (resp) => {
         if (api.runtime.lastError) return;
         if (resp?.success && (resp.data?.tokenSymbol || resp.data?.tokenName)) {

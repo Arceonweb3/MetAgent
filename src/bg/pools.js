@@ -4,9 +4,10 @@
    1. resolve the address (token mint or pair) and ask DexScreener,
       the Meteora search and the Solana RPC at once (Round 1);
    2. fetch exact details for pools that still lack them (Phase 2).
-   A widget gets a payload each time the picture improves, then
-   the final result. Results are reused for 1.2s (live polls) and
-   kept 60s for an instant answer when a token is opened again.
+   A widget gets the final result only: its window fills in all at
+   once behind the skeleton. Results are reused for 1.2s (live
+   polls) and kept 60s for an instant answer when a token is
+   opened again.
    Every fresh final result goes to bg.onFreshPools listeners
    (src/bg/alerts.js checks it against the watchlist).
    ────────────────────────────────────────────────────────────── */
@@ -28,8 +29,6 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   const SEARCH_PAGE_SIZE = 100;
   // Pools per scan whose exact details are fetched (highest volume first); the rest are estimated
   const DETAILED_POOLS = 6;
-  // Minimum gap between progress updates while Phase 2 pool details arrive
-  const PROGRESS_THROTTLE_MS = 150;
 
   // ── Caches ──
   // Every cache below that is listed in `warm` is kept across service worker restarts
@@ -97,7 +96,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
    * get an estimate; an unlabelled pool the Data API doesn't know as DLMM or DAMM v2 is rejected
    * (never shown). A pool whose request failed keeps its estimate and marks the result partial.
    */
-  async function enrichMeteoraPools(pairs, mint, { meta, onPoolDone }) {
+  async function enrichMeteoraPools(pairs, mint, { meta }) {
     const todo = pairs
       .filter((p) => M.isSupportedMeteoraPair(p) && !p._meteoraData?.isExact)
       .sort((a, b) => (b.volume?.h24 || 0) - (a.volume?.h24 || 0));
@@ -126,21 +125,20 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
         estimate(p, labelled);
         if (failed) meta.failed = true;
       }
-      onPoolDone?.();
     }));
   }
 
-  // Payloads carry an increasing number so the content script can drop an update that arrives after a
-  // newer one (the first reply and later pushes travel on different channels). Time-based, so it keeps
-  // increasing across service worker restarts.
+  // Payloads carry an increasing number so the content script can drop one that arrives after a newer
+  // one (a FETCH_POOLS reply and a POOLS_ENRICHED push travel on different channels). Time-based, so it
+  // keeps increasing across service worker restarts.
   let lastSeq = 0;
   const nextSeq = () => (lastSeq = Math.max(Date.now(), lastSeq + 1));
 
-  // A copy, so a payload already sent doesn't change while Phase 2 fills in the pools
+  // A copy, so a cached payload never shares objects with a later scan's pairs
   const copyPair = (p) => (p._meteoraData ? { ...p, _meteoraData: { ...p._meteoraData } } : { ...p });
 
   // The payload for the widget (PoolsPayload in src/shared/protocol.js). Only shown pools are sent.
-  function makePayload({ tokenMint, pairs, names, prices, rugTelemetry, rugPending, partial, phase }) {
+  function makePayload({ tokenMint, pairs, names, prices, rugTelemetry, partial }) {
     return {
       tokenMint,
       tokenSymbol: names.tokenSymbol,
@@ -149,63 +147,25 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       benchmarkPrice: prices.benchmarkPrice,
       marketCap: prices.marketCap,
       rugTelemetry,
-      rugPending,
       partial,
-      phase,
       seq: nextSeq(),
     };
   }
 
   /**
-   * One scan of `addr` (a token mint or a pair address). With `onUpdate`, a payload goes out each
-   * time the picture improves: DexScreener's pools (safety check pending) → Round 1 merged →
-   * each Phase 2 pool and the RPC answer (throttled). Resolves the final payload.
+   * One scan of `addr` (a token mint or a pair address): Round 1, then Phase 2 and the RPC safety
+   * check together. Resolves the final payload.
    */
-  async function resolveAndFetchPools(addr, { addressKind = "unknown", onUpdate = null } = {}) {
+  async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
     await warm.ready;
     const meta = { failed: false };
     let tokenMint = addr;
     let allPairs = [];
     let searches = [null, null]; // Meteora search answers, in POOL_TYPES order
 
-    // ── Progress updates (only when the caller passes onUpdate) ──
-    let emitted = false;
-    let finished = false;
-    let lastEmitAt = 0;
-    let emitTimer = null;
-    const emit = (payload) => {
-      if (!onUpdate || finished) return;
-      emitted = true;
-      lastEmitAt = Date.now();
-      onUpdate(payload);
-    };
-
-    // DexScreener usually answers in ~50ms and already labels Meteora pools as DLMM / DAMM v2 (DYN2).
-    // Its answer goes out right away; the safety check is pending (rugPending) until the RPC answers.
-    // The Meteora search never goes out on its own: it has no 24h change or cross-DEX price, so the
-    // widget keeps its skeleton until DexScreener has answered (or timed out).
-    const emitEarly = (pairs) => {
-      if (!onUpdate || emitted || !pairs.some(M.isShownPool)) return;
-      bg.repairQuotePrices(pairs, tokenMint);
-      emit(makePayload({
-        tokenMint,
-        pairs,
-        names: bg.tokenNames(pairs, tokenMint),
-        prices: bg.benchmark(pairs, tokenMint),
-        rugTelemetry: null,
-        rugPending: true,
-        partial: false,
-        phase: 1,
-      }));
-    };
-
     // ── Round 1 requests ──
     const pairsOf = (answer) => (Array.isArray(answer?.pairs) ? answer.pairs : []);
-    const fetchDexTokens = (mint) =>
-      bg.fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: T.dexscreener, meta }).then((answer) => {
-        emitEarly(pairsOf(answer));
-        return answer;
-      });
+    const fetchDexTokens = (mint) => bg.fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: T.dexscreener, meta });
     const fetchDexPair = (timeout) => bg.fetchJson(`${DEXSCREENER}/pairs/solana/${addr}`, { timeout, meta });
     const searchMeteora = (mint) =>
       Promise.all(POOL_TYPES.map((type) =>
@@ -290,12 +250,32 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     const names = bg.tokenNames(allPairs, tokenMint);
     const signals = bg.rugSignals(tokenMint, searches[0]?.data, searches[1]?.data, allPairs);
 
-    // Only a resolved mint gets a safety check: an unresolved pair address has no mint account to read.
-    // A cached RPC answer is used right away; otherwise the safety result follows as its own update.
-    let mintMeta = mintCheck ? mintSecurity.get(mintCheck.mint) ?? null : null;
-    let rugPending = !!mintCheck && !mintMeta;
+    // Only a resolved mint gets a safety check: an unresolved pair address has no mint account to read
+    let mintMeta = null;
+    const mintMetaReady = mintCheck
+      ? mintCheck.promise.then((data) => { mintMeta = data; }, () => {})
+      : Promise.resolve();
 
-    const payload = (phase) => makePayload({
+    // Phase 2 is only needed when some Meteora pools still lack exact details
+    const needsEnrich = allPairs.some((p) => M.isSupportedMeteoraPair(p) && !p._meteoraData?.isExact);
+
+    // ── Phase 2, while the RPC finishes ──
+    await Promise.all([
+      needsEnrich
+        ? enrichMeteoraPools(allPairs, tokenMint, { meta })
+            .catch((e) => console.warn("[MetAgent Background] Error enriching Meteora pools:", e.message))
+        : null,
+      mintMetaReady,
+    ]);
+
+    if (needsEnrich) {
+      // DAMM v1 and rejected pools don't count toward the final benchmark
+      const counted = allPairs.filter((p) => !(p.chainId === "solana" && M.isMeteoraDex(p.dexId) &&
+        (M.isDammV1(p) || p._meteoraData?.isRejected)));
+      bg.repairQuotePrices(counted, tokenMint); // enriched pools may know more quote prices now
+      prices = bg.benchmark(counted, tokenMint);
+    }
+    return makePayload({
       tokenMint,
       pairs: allPairs,
       names,
@@ -308,63 +288,12 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
         freezeAuthorityDisabledHint: signals.freezeAuthorityDisabledHint,
         isBlacklistedPool: signals.isBlacklistedPool,
       },
-      rugPending,
       partial: meta.failed,
-      phase,
     });
-
-    // A snapshot of the pools so far. Skipped while no pool is shown yet: that avoids flashing
-    // "No pools" before Phase 2 verifies unlabelled pools (the final result decides).
-    const emitProgress = () => {
-      if (allPairs.some(M.isShownPool)) emit(payload(1));
-    };
-    const scheduleEmit = () => {
-      if (!onUpdate || finished || emitTimer) return;
-      emitTimer = setTimeout(() => {
-        emitTimer = null;
-        emitProgress();
-      }, Math.max(0, PROGRESS_THROTTLE_MS - (Date.now() - lastEmitAt)));
-    };
-
-    const mintMetaReady = mintCheck
-      ? mintCheck.promise.then((data) => {
-          mintMeta = data;
-          if (rugPending) {
-            rugPending = false;
-            scheduleEmit();
-          }
-        }).catch(() => { rugPending = false; })
-      : Promise.resolve();
-
-    // Phase 2 is only needed when some Meteora pools still lack exact details
-    const needsEnrich = allPairs.some((p) => M.isSupportedMeteoraPair(p) && !p._meteoraData?.isExact);
-
-    // Round 1 is in: send it unless the final result is already complete
-    if (needsEnrich || rugPending) emitProgress();
-
-    // ── Phase 2: each finished pool is sent as an update, while the RPC finishes ──
-    await Promise.all([
-      needsEnrich
-        ? enrichMeteoraPools(allPairs, tokenMint, { meta, onPoolDone: scheduleEmit })
-            .catch((e) => console.warn("[MetAgent Background] Error enriching Meteora pools:", e.message))
-        : null,
-      mintMetaReady,
-    ]);
-    finished = true;
-    clearTimeout(emitTimer);
-
-    if (needsEnrich) {
-      // DAMM v1 and rejected pools don't count toward the final benchmark
-      const counted = allPairs.filter((p) => !(p.chainId === "solana" && M.isMeteoraDex(p.dexId) &&
-        (M.isDammV1(p) || p._meteoraData?.isRejected)));
-      bg.repairQuotePrices(counted, tokenMint); // enriched pools may know more quote prices now
-      prices = bg.benchmark(counted, tokenMint);
-    }
-    return payload(2);
   }
 
   // ── Serving results ──
-  const scans = new Map(); // addr -> { promise, last (latest progress payload), listeners }
+  const scans = new Map(); // addr -> promise of the scan running for it
   const freshListeners = [];
 
   // fn(payload) runs for every fresh final result (not for results reused from a cache)
@@ -372,39 +301,19 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     freshListeners.push(fn);
   };
 
-  /**
-   * The final payload for `addr`: one that settled within 1.2s, the scan already running for it,
-   * or a new scan. `onUpdate` gets the scan's progress payloads; a caller that joins a running
-   * scan first gets the latest one.
-   */
-  bg.getPools = function(addr, { addressKind = "unknown", onUpdate = null } = {}) {
+  // The final payload for `addr`: one that settled within 1.2s, the scan already running for it, or a new scan
+  bg.getPools = function(addr, { addressKind = "unknown" } = {}) {
     const settled = justSettled.get(addr);
     if (settled) return Promise.resolve(settled);
 
     const running = scans.get(addr);
-    if (running) {
-      if (onUpdate) {
-        if (running.last) {
-          try { onUpdate(running.last); } catch {}
-        }
-        running.listeners.push(onUpdate);
-      }
-      return running.promise;
-    }
+    if (running) return running;
 
-    const scan = { promise: null, last: null, listeners: onUpdate ? [onUpdate] : [] };
+    let scan = null;
     const end = () => {
       if (scans.get(addr) === scan) scans.delete(addr);
     };
-    scan.promise = resolveAndFetchPools(addr, {
-      addressKind,
-      onUpdate: (update) => {
-        scan.last = update;
-        for (const fn of scan.listeners) {
-          try { fn(update); } catch {}
-        }
-      },
-    }).then(
+    scan = resolveAndFetchPools(addr, { addressKind }).then(
       (data) => {
         end();
         if (!data.partial) {
@@ -423,7 +332,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       }
     );
     scans.set(addr, scan);
-    return scan.promise;
+    return scan;
   };
 
   /**
@@ -453,7 +362,6 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
         const recent = recentResults.get(addr) ?? (pairMints.has(addr) ? recentResults.get(pairMints.get(addr)) : undefined);
         if (recent) {
           reply(ok({ ...recent, stale: true }));
-          // Only the final result is pushed: early updates have less than the cached result on screen
           bg.getPools(addr, { addressKind }).then(push, () => {});
           return;
         }

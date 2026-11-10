@@ -17,7 +17,7 @@ const pair = (i) => ({
 // A background payload (PoolsPayload) with `pools` shown pools
 const payload = (seq, pools, extra = {}) => ({
   tokenMint: MINT, tokenSymbol: "TKN", allPairs: Array.from({ length: pools }, (_, i) => pair(i)),
-  benchmarkPrice: 1, marketCap: 1, rugTelemetry: {}, rugPending: false, partial: false, phase: 2, seq, ...extra,
+  benchmarkPrice: 1, marketCap: 1, rugTelemetry: {}, partial: false, seq, ...extra,
 });
 
 function setup() {

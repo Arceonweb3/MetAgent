@@ -105,9 +105,7 @@ MetAgent.renderPoolsView = function() {
   const resolvedMint = MetAgent.state.currentTokenMint || cachedAllPools[0]?._tokenMint || currentMint;
   // The token may be the quote side of the first pool, so prefer the resolved token symbol
   const tokenSymbol = MetAgent.state.currentTokenSymbol || cachedAllPools[0]?.baseToken?.symbol || "";
-  // Early Phase 1 lists only DexScreener's pools: a type missing there may still come from the Meteora
-  // search, so the "Notify / Create" offer waits for the full result
-  const notifyTargets = MetAgent.state.cachedRugPending ? [] : MetAgent.notifyTargetsFor(cachedAllPools);
+  const notifyTargets = MetAgent.notifyTargetsFor(cachedAllPools);
   const totalCount = cachedAllPools.length;
 
   // background.js already falls back to any pair's market cap / FDV

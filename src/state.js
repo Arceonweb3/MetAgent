@@ -56,7 +56,6 @@ MetAgent.state = {
   cachedAllPools: [],
   cachedMarketCap: null,
   cachedRugCheck: null,
-  cachedRugPending: false, // pools shown before the safety check finished (early Phase 1)
   dexListingWaitUntil: 0,   // Date.now() limit for a pool DexScreener hasn't listed yet to keep shimmering
   scanStartedAt: 0, // performance.now() of the last token scan, for the timing log
   rugGateDismissedMint: null,

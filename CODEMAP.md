@@ -2,7 +2,7 @@
 
 Load order: `manifest.json` is the source of truth (`content_scripts[0]` scanner, `content_scripts[1]` Quick Fill, `background.scripts`). Don't copy the lists here.
 
-Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → `FETCH_POOLS` → `bg.servePools` / `bg.getPools` (`src/bg/pools.js`) → progressive payloads → `MetAgent.normalizePair` → `MetAgent.applyPoolsResult` → `state.cachedAllPools` → `MetAgent.getFilteredAndSortedPools` → `MetAgent.renderPoolsView`.
+Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → `FETCH_POOLS` → `bg.servePools` / `bg.getPools` (`src/bg/pools.js`) → the final payload (or a cached one, then the fresh one as `POOLS_ENRICHED`) → `MetAgent.normalizePair` → `MetAgent.applyPoolsResult` → `state.cachedAllPools` → `MetAgent.getFilteredAndSortedPools` → `MetAgent.renderPoolsView`.
 
 ## Feature → file → function
 
