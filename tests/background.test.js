@@ -591,3 +591,16 @@ test("benchmark keeps a far-off price when the live pools agree with it, not wit
   const { benchmarkPrice } = M.bg.benchmark(metcatPairs(md, md), METCAT);
   assert.equal(benchmarkPrice, 0.08437);
 });
+
+test("the widget waits longer for a scan than the slowest scan can take", () => {
+  const M = loadBackground();
+  const T = M.bg.TIMEOUTS;
+  // RPC answers (≤ 350ms hedge + one RPC timeout) overlap the DexScreener lookups, so they add nothing
+  assert.ok(M.bg.TIMEOUTS.rpc + 350 < T.dexscreener, "the mint check finishes inside the first lookup");
+  const slowest = Math.max(
+    T.dexscreener + T.dexscreener + T.poolDetail,                 // lowercased pair URL: pair → mint lookups → details
+    T.dexscreener + T.pairRecheck + T.dexscreener + T.poolDetail, // a pair in a token-style URL (safety net)
+  );
+  assert.ok(slowest < M.SCAN_REPLY_TIMEOUT_MS,
+    `slowest scan ${slowest}ms must stay under SCAN_REPLY_TIMEOUT_MS (${M.SCAN_REPLY_TIMEOUT_MS}ms)`);
+});

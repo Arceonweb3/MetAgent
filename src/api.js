@@ -156,7 +156,7 @@ MetAgent.fetchPoolsViaBackground = function(addr, opts = {}) {
         settled = true;
         reject(new Error("Request timed out. Please try again."));
       }
-    }, 10000);
+    }, MetAgent.SCAN_REPLY_TIMEOUT_MS);
 
     const finish = (res) => {
       if (settled) return;

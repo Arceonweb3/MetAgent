@@ -51,6 +51,12 @@ MetAgent.KEYS = Object.freeze({
   warmCache: "metagent_warm_cache",          // storage.session (background): recent results, see src/bg/pools.js
 });
 
+// How long a widget waits for a FETCH_POOLS reply. It must outlast the background's slowest scan
+// (src/bg/pools.js), or a scan that is still on its way shows an error first: the worst path is a
+// token lookup, the pair recheck, the mint's lookups, then pool details (2 × dexscreener + pairRecheck
+// + poolDetail in bg.TIMEOUTS, 18.5s). tests/background.test.js keeps the two in step.
+MetAgent.SCAN_REPLY_TIMEOUT_MS = 20000;
+
 MetAgent.TELEGRAM_KEYS = Object.freeze([MetAgent.KEYS.tgToken, MetAgent.KEYS.tgChatId, MetAgent.KEYS.tgEnabled]);
 
 // Telegram settings from storage.local, as { token, chatId, enabled }.

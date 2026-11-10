@@ -16,7 +16,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   const M = MetAgent;
   const bg = M.bg = M.bg || {};
 
-  // Request timeouts in ms
+  // Request timeouts in ms. The slowest scan they add up to must stay under the widget's
+  // MetAgent.SCAN_REPLY_TIMEOUT_MS (src/shared/protocol.js; checked in tests/background.test.js).
   bg.TIMEOUTS = Object.freeze({
     dexscreener: 6000,     // token and pair lookups
     pairRecheck: 5000,     // the pair lookup for a "mint" that turned out to have no pools
