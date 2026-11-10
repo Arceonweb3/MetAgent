@@ -129,7 +129,6 @@ MetAgent.missingPoolBarHtml = function(tokenMint, tokenSymbol, tokenName, missin
 MetAgent.bindNotifyCard = function(container, tokenMint, tokenSymbol, tokenName) {
   const notifyBtn = container.querySelector('.metagent-notify-btn');
   const pillButtons = container.querySelectorAll('button.metagent-type-pill');
-  const api = MetAgent.extApi;
   // A notify card kept from the previous render is already wired and synced
   if (!notifyBtn || notifyBtn._metagentBound) return;
   notifyBtn._metagentBound = true;
@@ -169,7 +168,7 @@ MetAgent.bindNotifyCard = function(container, tokenMint, tokenSymbol, tokenName)
     }).then((result) => {
       if (!result) return;
       MetAgent.syncNotifyButtonState(result.list);
-      if (result.added) api.runtime.sendMessage({ type: MetAgent.MSG.CHECK_NOW });
+      if (result.added) MetAgent.tell({ type: MetAgent.MSG.CHECK_NOW });
     });
   });
 };

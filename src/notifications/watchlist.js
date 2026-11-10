@@ -8,7 +8,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 // Render active watchlist items in the Watchlist tab pane
 MetAgent.renderWatchlist = function(pending) {
-  const api = MetAgent.extApi;
   const listEl = MetAgent.$("metagent-pending-notifs-list");
   const badgeEl = MetAgent.$("metagent-notif-tab-badge");
   const headerText = MetAgent.$("metagent-watchlist-header-text");
@@ -116,12 +115,11 @@ MetAgent.renderWatchlist = function(pending) {
   if (missing.length > 0) {
     missing.forEach(item => {
       // fast:false = one fresh final answer: no cached reply, nothing pushed to this tab later
-      api.runtime.sendMessage({ type: MetAgent.MSG.FETCH_POOLS, address: item.mint, addressKind: "mint", fast: false }, (resp) => {
-        if (api.runtime.lastError) return;
+      MetAgent.ask({ type: MetAgent.MSG.FETCH_POOLS, address: item.mint, addressKind: "mint", fast: false }).then((resp) => {
         if (resp?.success && (resp.data?.tokenSymbol || resp.data?.tokenName)) {
           MetAgent.watchlist.fillMeta(item.mint, { symbol: resp.data.tokenSymbol, name: resp.data.tokenName });
         }
-      });
+      }, () => {});
     });
   }
 };

@@ -269,6 +269,15 @@ test("Quick Fill clicks the page only through dom.safeClick", () => {
   assert.deepEqual(direct, ["src/quickfill/selectors.js:65: el.click();"]);
 });
 
+// Content scripts message the background only through MetAgent.ask / MetAgent.tell (promise form,
+// timeout, a gone extension handled in one place). The background's tabs.sendMessage is separate.
+test("content scripts call runtime.sendMessage only inside MetAgent.ask", () => {
+  const files = allScripts().filter((file) => !file.startsWith("src/bg/") && file !== "background.js");
+  const direct = files.flatMap((file) =>
+    read(file).split("\n").flatMap((line, i) => (/runtime\.sendMessage\(/.test(line) ? [`${file}:${i + 1}`] : [])));
+  assert.deepEqual(direct, ["src/shared/protocol.js:27"]);
+});
+
 // A part shared by several windows is styled in styles/base.css. Another stylesheet may adjust it
 // only under a window's scope (an ancestor in the selector), never with a rule of its own that
 // would reach every window (the old footer bug).

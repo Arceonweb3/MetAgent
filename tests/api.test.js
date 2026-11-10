@@ -463,3 +463,42 @@ test("pool names follow Meteora's on-chain token order (SOL / AAPLCAT), not the 
   assert.equal(bg.findAlertPool({ mint: MINT, poolType: "dlmm" }, [searched]).name, "SOL / AAPLCAT");
   assert.equal(bg.findAlertPool({ mint: MINT }, [pair]).name, "SOL / AAPLCAT");
 });
+
+// ── Messaging the background: MetAgent.ask / MetAgent.tell (src/shared/protocol.js) ──
+// Promise form only: a fake whose sendMessage ignores any callback, like Firefox's `browser.*`.
+function withRuntime(sendMessage) {
+  return loadMetAgent(["src/api.js"], { extApi: { runtime: { id: "test", sendMessage } } });
+}
+
+test("fetchPoolsViaBackground sends one FETCH_POOLS and returns the reply's data", async () => {
+  const sent = [];
+  const A = withRuntime(async (msg, ...rest) => { sent.push([msg, rest.length]); return { success: true, data: { pools: [] } }; });
+  assert.deepEqual(JSON.parse(JSON.stringify(await A.fetchPoolsViaBackground(MINT, { addressKind: "mint" }))), { pools: [] });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][1], 0, "no callback argument");
+  assert.equal(sent[0][0].type, A.MSG.FETCH_POOLS);
+  assert.equal(sent[0][0].fast, true);
+});
+
+test("fetchPoolsViaBackground rejects on a failed reply, no reply, and a gone extension", async () => {
+  await assert.rejects(withRuntime(async () => ({ success: false, error: "Rate limited" })).fetchPoolsViaBackground(MINT), /Rate limited/);
+  await assert.rejects(withRuntime(async () => undefined).fetchPoolsViaBackground(MINT), /No response/);
+  await assert.rejects(withRuntime(() => { throw new Error("Extension context invalidated."); }).fetchPoolsViaBackground(MINT), /context invalidated/);
+});
+
+test("ask rejects after timeoutMs when the background never answers", async () => {
+  const A = withRuntime(() => new Promise(() => {}));
+  await assert.rejects(A.ask({ type: A.MSG.PING }, { timeoutMs: 20 }), /timed out/);
+});
+
+test("tell swallows a missing background instead of leaving an unhandled rejection", async () => {
+  const A = withRuntime(async () => { throw new Error("Could not establish connection. Receiving end does not exist."); });
+  const unhandled = [];
+  const onUnhandled = (e) => unhandled.push(e);
+  process.on("unhandledRejection", onUnhandled);
+  A.tell({ type: A.MSG.CHECK_NOW });
+  A.tell({ type: A.MSG.PING });
+  await new Promise((r) => setTimeout(r, 10));
+  process.off("unhandledRejection", onUnhandled);
+  assert.deepEqual(unhandled, []);
+});

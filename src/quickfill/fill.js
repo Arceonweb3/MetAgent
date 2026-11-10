@@ -65,9 +65,8 @@ MetAgent.qf = MetAgent.qf || {};
 
   // ── Background requests ──
   async function ask(message) {
-    const api = MetAgent.extApi;
     try {
-      return (await api.runtime.sendMessage(message)) || null;
+      return (await MetAgent.ask(message)) || null;
     } catch {
       return null; // The extension was reloaded or the background is unavailable
     }

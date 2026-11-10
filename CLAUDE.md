@@ -32,7 +32,7 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox). It reads a Sol
 - Show an unknown fee tier or bin step as "—", never a guessed value. Estimate fees from volume only when the fee tier is known.
 
 **Protocol and storage**
-- Message names (`MetAgent.MSG`) and storage keys (`MetAgent.KEYS`) live in `src/shared/protocol.js`. Never write one as a string literal. Messages carry their name in `type`.
+- Message names (`MetAgent.MSG`) and storage keys (`MetAgent.KEYS`) live in `src/shared/protocol.js`. Never write one as a string literal. Messages carry their name in `type`. Content scripts send them only with `MetAgent.ask` (needs the reply) or `MetAgent.tell` (fire and forget), never `runtime.sendMessage`.
 - Use `MetAgent.extApi`, never `chrome.*` directly.
 - A new host to fetch from needs an entry in `manifest.json` `host_permissions`.
 - Storage keys start with `metagent_`.

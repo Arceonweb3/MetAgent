@@ -360,7 +360,6 @@ function buildNotificationsWindow(overlayEl) {
 
   // Test Telegram button
   overlayEl.querySelector("#metagent-btn-test-telegram")?.addEventListener("click", () => {
-    const api = MetAgent.extApi;
     const tgToken = MetAgent.$("metagent-tg-token")?.value.trim();
     const tgChat = MetAgent.$("metagent-tg-chatid")?.value.trim();
 
@@ -377,14 +376,8 @@ function buildNotificationsWindow(overlayEl) {
 
     triggerAutoSave(true);
 
-    if (api && api.runtime) {
-      api.runtime.sendMessage({
-        type: MetAgent.MSG.TEST_TELEGRAM,
-        tgToken,
-        tgChat
-      });
-      MetAgent.flashTestTelegramButton("Sending…", 10000);
-    }
+    MetAgent.tell({ type: MetAgent.MSG.TEST_TELEGRAM, tgToken, tgChat });
+    MetAgent.flashTestTelegramButton("Sending…", 10000);
   });
 
   // Clear Watchlist button

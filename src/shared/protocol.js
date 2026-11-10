@@ -20,6 +20,24 @@ MetAgent.isContextAlive = function() {
   }
 };
 
+// The one way to message the background: resolves with its reply, rejects when the extension is gone
+// or (with `timeoutMs`) when no reply came in time. Promise form only: Chrome and Firefox both document
+// it, while a callback on Firefox's `browser.*` is not. Use MetAgent.tell when the reply doesn't matter.
+MetAgent.ask = function(message, { timeoutMs = 0 } = {}) {
+  const reply = new Promise((resolve) => resolve(MetAgent.extApi.runtime.sendMessage(message)));
+  if (!timeoutMs) return reply;
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Request timed out. Please try again.")), timeoutMs);
+  });
+  return Promise.race([reply, timeout]).finally(() => clearTimeout(timer));
+};
+
+// Fire and forget: a missing background (extension reloaded, worker starting) is not an error here
+MetAgent.tell = function(message) {
+  MetAgent.ask(message).catch(() => {});
+};
+
 // Runtime message names. Every message carries its name in `type`.
 MetAgent.MSG = Object.freeze({
   // content → background

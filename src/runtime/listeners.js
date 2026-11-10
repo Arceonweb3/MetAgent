@@ -68,10 +68,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const api = MetAgent.extApi;
 
     // This tab's id scopes alerts to the tab that set them
-    api.runtime.sendMessage({ type: MetAgent.MSG.GET_TAB_ID }, (res) => {
-      if (api.runtime.lastError) return;
+    MetAgent.ask({ type: MetAgent.MSG.GET_TAB_ID }).then((res) => {
       if (res?.tabId) MetAgent.state.tabId = res.tabId;
-    });
+    }, () => {});
 
     api.runtime.onMessage.addListener(onMessage);
     api.storage.onChanged.addListener(onStorageChanged);
@@ -84,9 +83,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       const now = Date.now();
       if (now - lastPing < WARM_PING_MS || document.hidden || !MetAgent.isContextAlive()) return;
       lastPing = now;
-      try {
-        api.runtime.sendMessage({ type: MetAgent.MSG.PING })?.catch?.(() => {});
-      } catch {}
+      MetAgent.tell({ type: MetAgent.MSG.PING });
     };
     warmBackground();
     for (const ev of ["pointermove", "pointerdown", "keydown", "scroll"]) {

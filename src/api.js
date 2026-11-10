@@ -146,58 +146,16 @@ MetAgent.detectAddressKindFromURL = function(addr, href = window.location.href) 
   return "unknown";
 };
 
-MetAgent.fetchPoolsViaBackground = function(addr, opts = {}) {
-  const api = MetAgent.extApi;
-
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        reject(new Error("Request timed out. Please try again."));
-      }
-    }, MetAgent.SCAN_REPLY_TIMEOUT_MS);
-
-    const finish = (res) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      const err = api.runtime.lastError;
-      if (err) return reject(new Error(err.message));
-      if (!res) return reject(new Error("No response from extension background"));
-      if (!res.success) return reject(new Error(res.error || "Failed to fetch pools"));
-      resolve(res.data);
-    };
-
-    try {
-      const maybePromise = api.runtime.sendMessage(
-        {
-          type: MetAgent.MSG.FETCH_POOLS,
-          address: addr,
-          addressKind: opts.addressKind || "unknown",
-          fast: opts.fast !== false,
-        },
-        finish
-      );
-      if (maybePromise && typeof maybePromise.then === "function") {
-        maybePromise
-          .then(finish)
-          .catch((err) => {
-            if (!settled) {
-              settled = true;
-              clearTimeout(timer);
-              reject(err);
-            }
-          });
-      }
-    } catch (e) {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timer);
-        reject(e);
-      }
-    }
-  });
+MetAgent.fetchPoolsViaBackground = async function(addr, opts = {}) {
+  const res = await MetAgent.ask({
+    type: MetAgent.MSG.FETCH_POOLS,
+    address: addr,
+    addressKind: opts.addressKind || "unknown",
+    fast: opts.fast !== false,
+  }, { timeoutMs: MetAgent.SCAN_REPLY_TIMEOUT_MS });
+  if (!res) throw new Error("No response from extension background");
+  if (!res.success) throw new Error(res.error || "Failed to fetch pools");
+  return res.data;
 };
 
 // MetAgent.isDammV1, MetAgent.classifyPoolType, and MetAgent.isTrustedQuotePool live in src/shared/pools.js
