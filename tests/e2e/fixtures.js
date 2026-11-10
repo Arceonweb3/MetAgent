@@ -254,8 +254,18 @@ const test = base.extend({
 const HOST = "metagent-host";
 const inShadow = (page, selector) => page.locator(`${HOST} ${selector}`); // Playwright CSS pierces open shadow roots
 
+// Ready means usable, not just present: the widget slides in, and while the host's visibility flips
+// to visible after its stylesheets load, the header buttons (transition: all) are still visibility:
+// hidden for a moment, so focus() on one silently does nothing. Wait until both have settled.
 async function waitForWidget(page) {
   await expect(inShadow(page, "#metagent-widget")).toBeVisible({ timeout: 15000 });
+  await page.waitForFunction(() => {
+    const root = document.querySelector("metagent-host")?.shadowRoot;
+    const widget = root?.getElementById("metagent-widget");
+    if (!widget) return false;
+    const settled = widget.getAnimations().every((a) => a.playState !== "running");
+    return settled && [...root.querySelectorAll("#metagent-header button")].every((b) => getComputedStyle(b).visibility === "visible");
+  }, null, { timeout: 15000 });
 }
 
 async function storageGet(serviceWorker, keys) {
