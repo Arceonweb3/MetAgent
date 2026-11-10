@@ -11,7 +11,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 // Fills the filter window's overlay (created by MetAgent.overlayWindow) and returns its card
 function buildFilterWindow(modalEl) {
-  MetAgent.setHtml(modalEl, MetAgent.filterWindowHtml());
+  modalEl.replaceChildren(MetAgent.filterWindowCard());
 
   // Modal event listeners
   modalEl.querySelector("#metagent-close-modal")?.addEventListener("click", () => MetAgent.closeFilterModal());

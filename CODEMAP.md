@@ -32,10 +32,10 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Notify card, missing-pool card and bar | `src/cards/notify.js` | `notifyTargetsFor`, `notifyCardHtml`, `bindNotifyCard`, `missingPoolCardHtml`, `missingPoolBarHtml`, `syncNotifyButtonState` |
 | Filter window: lifecycle, control events | `src/filter/events.js` | `createFilterModal`, `close/toggleFilterModal`, `MetAgent.filterWindow` |
 | Filter window: state to screen | `src/filter/sync.js` | `updateFilterModalUI` |
-| Filter window: fixed layout | `src/filter/markup.js` | `filterWindowHtml` |
+| Filter window: fixed layout | `src/filter/markup.js` | `filterWindowCard` (MetAgent.h) |
 | Filter window: chips, multi-select values | `src/filter/chips.js` | `renderChipGrid`, `poolsForFilterType`, `toggleMultiSelectValue`, `pruneMultiSelect`, `paintRatioSliderBg` |
 | Settings window | `src/settings/` | `openSettingsModal(tab)`, `settingsUi`; `window.js` → `GROUPS`/`TABS` (segmented General / Quick Fill switch, icon nav, header shows the open section), `sw.refreshNavDirty`; `strategies.js` → slot rows with a ••• menu (Delete, two-step) and form; `strategy-fields.js` → `sw.switchRow`, `sw.strategyFieldRenderers`; `damm-pane.js`; `backup.js` → `MetAgent.backup.build` / `parse` |
-| Alerts window, Telegram settings, watchlist | `src/notifications/` | `createNotificationsModal`, `loadNotificationsData`, `switchNotifTab`; `storage.js` → `getNotificationSettings`, `saveNotificationSettings`, `MetAgent.watchlist`; `watchlist.js` → `renderWatchlist`; `markup.js` → `notificationsWindowHtml` (fixed layout) |
+| Alerts window, Telegram settings, watchlist | `src/notifications/` | `createNotificationsModal`, `loadNotificationsData`, `switchNotifTab`; `storage.js` → `getNotificationSettings`, `saveNotificationSettings`, `MetAgent.watchlist`; `watchlist.js` → `renderWatchlist`; `markup.js` → `notificationsWindowCard` (fixed layout, MetAgent.h) |
 | Widget frame | `src/widget/shell.js` | `createWidget`, `updateHeaderTooltips`, `paintCollapsed` |
 | Widget position | `src/widget/position.js` | `restoreWidgetPosition`, `keepWidgetInView`, `pinWidgetBottom`, `clampWidgetBottom` |
 | Status pill, skeleton, filter dot, title blink | `src/widget/status.js` | `setStatus`, `flashStatusError`, `showLoading`, `syncFilterDot`, `startTitleBlink` |

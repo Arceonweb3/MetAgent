@@ -1,7 +1,8 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Icons (both content-script entries)
    One table for the icons several windows use. iconHtml() gives the
-   markup for innerHTML templates, icon() the element for MetAgent.h.
+   markup for innerHTML templates, icon() the element for MetAgent.h,
+   svg() any other fixed SVG as an element.
    Only static markup and numbers go in, so the template is safe.
    ────────────────────────────────────────────────────────────── */
 
@@ -45,9 +46,13 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     return MetAgent.rawHtml(`<svg width="${size}" height="${size}" viewBox="${icon.viewBox}" fill="none" aria-hidden="true"${className ? ` class="${className}"` : ""}>${body}</svg>`);
   };
 
-  MetAgent.icon = function(name, options) {
+  MetAgent.icon = (name, options) => MetAgent.svg(MetAgent.iconHtml(name, options));
+
+  // An <svg> for a window built with MetAgent.h (document.createElement can't make SVG elements).
+  // Takes fixed html`` / rawHtml() markup only, never page or API data.
+  MetAgent.svg = function(markup) {
     const t = document.createElement("template");
-    MetAgent.setHtml(t, MetAgent.iconHtml(name, options));
+    MetAgent.setHtml(t, markup);
     return t.content.firstElementChild;
   };
 })();

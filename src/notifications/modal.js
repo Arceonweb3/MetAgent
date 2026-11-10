@@ -49,7 +49,7 @@ MetAgent.showTelegramNote = function(text, { error = false, ms = 1500 } = {}) {
 
 // Fills the alerts window's overlay (created by MetAgent.overlayWindow) and returns its card
 function buildNotificationsWindow(overlayEl) {
-  MetAgent.setHtml(overlayEl, MetAgent.notificationsWindowHtml());
+  overlayEl.replaceChildren(MetAgent.notificationsWindowCard());
 
   // Close button
   overlayEl.querySelector("#metagent-close-notifications")?.addEventListener("click", () => MetAgent.closeNotificationsModal());
