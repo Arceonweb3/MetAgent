@@ -124,7 +124,7 @@ function buildNotificationsWindow(overlayEl) {
                   </span>
                 </div>
                 <label class="metagent-switch">
-                  <input type="checkbox" id="metagent-tg-enabled" class="metagent-switch-input" checked />
+                  <input type="checkbox" id="metagent-tg-enabled" class="metagent-switch-input" role="switch" aria-label="Send Telegram alerts" checked />
                   <span class="metagent-switch-track"><span class="metagent-switch-thumb"></span></span>
                 </label>
               </div>

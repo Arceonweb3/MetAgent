@@ -47,10 +47,6 @@ test.describe("windows", () => {
     ["alerts", "#metagent-btn-notifications", "#metagent-notifications-overlay"],
   ]) {
     test(`${name}: opens as a dialog, keeps Tab inside, Escape closes and focus returns`, async ({ context, page }) => {
-      // Known issue (audit 2026-11): the alerts window's tab buttons, close button and inputs have no
-      // visible focus indicator (outline: none, no replacement). Remove once styled.
-      // Same in the filter window: the ratio slider and the min-volume input.
-      test.fail(name !== "settings", "some filter / alerts controls have no visible keyboard focus");
       await open(page, context);
       await inShadow(page, button).focus();
       await page.keyboard.press("Enter");
@@ -179,9 +175,6 @@ test.describe("windows", () => {
   });
 
   test("accessibility: axe on the widget and each window (serious + critical)", async ({ context, page }) => {
-    // Known issue (audit 2026-11): one unlabelled form control each in the filter window and the
-    // alerts window (axe "label", critical). Remove once both have labels.
-    test.fail(true, "filter + alerts windows each have an unlabelled form control");
     await open(page, context);
     const scan = async (label) => {
       const result = await new AxeBuilder({ page }).include("metagent-host").withTags(["wcag2a", "wcag2aa"]).analyze();

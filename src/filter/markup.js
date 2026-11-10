@@ -118,6 +118,8 @@ MetAgent.filterWindowHtml = function() {
               max="10"
               step="0.05"
               value="0"
+              aria-label="Minimum 24h fees / TVL, in percent"
+              aria-describedby="metagent-ratio-active-txt"
             />
             <div class="metagent-slider-ticks">
               <span>0%</span>
@@ -159,7 +161,7 @@ MetAgent.filterWindowHtml = function() {
             </div>
             <div class="metagent-custom-input-wrap">
               <span class="metagent-custom-prefix">$</span>
-              <input type="number" class="metagent-custom-input" id="metagent-input-minvol" placeholder="Custom" min="0" step="1000" />
+              <input type="number" class="metagent-custom-input" id="metagent-input-minvol" placeholder="Custom" min="0" step="1000" aria-label="Custom minimum 24h volume, in USD" />
             </div>
           </div>
         </div>

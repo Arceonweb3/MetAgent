@@ -66,6 +66,12 @@
   white-space: nowrap !important;
 }
 
+/* Keyboard focus (the rule above removes the outline): the same ring as Settings */
+.metagent-notif-tab:focus-visible {
+  outline: 2px solid var(--metagent-ui-focus) !important;
+  outline-offset: -1px !important;
+}
+
 .metagent-notif-tab:hover {
   color: #FFFFFF !important;
   background: rgba(255, 255, 255, 0.05) !important;
