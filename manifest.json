@@ -129,6 +129,7 @@
         "src/settings/damm-pane.js",
         "src/settings/hotkeys.js",
         "src/notifications/watchlist.js",
+        "src/notifications/markup.js",
         "src/notifications/modal.js",
         "src/widget/position.js",
         "src/widget/shell.js",
