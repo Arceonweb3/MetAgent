@@ -39,7 +39,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Widget frame | `src/widget/shell.js` | `createWidget`, `updateHeaderTooltips`, `paintCollapsed` |
 | Widget position | `src/widget/position.js` | `restoreWidgetPosition`, `keepWidgetInView`, `pinWidgetBottom`, `clampWidgetBottom` |
 | Status pill, skeleton, filter dot, title blink | `src/widget/status.js` | `setStatus`, `flashStatusError`, `showLoading`, `syncFilterDot`, `startTitleBlink` |
-| Scan, live poll, collapse | `src/scan/controller.js` | `scan`, `applyPoolsResult`, `receivePoolsPush`, `applyDeferredResult`, `refreshLive`, `startAutoPoll`, `stopAutoPoll`, `setCollapsed`, `toggleCollapse` |
+| Scan, live poll, collapse | `src/scan/controller.js` | `scan`, `applyPoolsResult`, `receivePoolsPush`, `applyDeferredResult`, `refreshLive`, `startAutoPoll`, `stopAutoPoll`, `onWindowFocus`, `setCollapsed`, `toggleCollapse` |
 | Main window hotkeys | `src/widget/hotkeys.js`, `src/widget/hotkey-store.js` | `handleHotkey`; `hotkeyStore`, `sanitizeHotkeys`, `loadSavedHotkeys`, `saveHotkeys` |
 | Background messages, storage changes (content side) | `src/runtime/listeners.js` | `listenToExtension` |
 | Bootstrap, URL watching | `content.js` | injection guard, `init`, `watchUrl` |
@@ -94,7 +94,7 @@ The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were c
 **Scan and main window**
 - A new token's scan replaces one in flight (`scanGeneration`). Filters reset when the token changes. `applyPoolsResult` drops a payload whose `seq` isn't newer than the one on screen.
 - A `POOLS_ENRICHED` push applies only to the token on screen. An incomplete one never replaces more pools. While the filter window is open it waits in `state.deferredResult` until the window closes.
-- Auto-poll: 1.5s (3s without pools), no overlap, backoff doubling up to 24s / 48s. Paused while collapsed or the tab is hidden; skipped while the filter window is open. A `partial` result with fewer pools keeps the last good data.
+- Auto-poll: 1.5s (3s without pools), 4× slower while the window isn't focused (`document.hasFocus()`, true with focus in a page iframe; `onWindowFocus` catches up), no overlap, backoff doubling up to 24s / 48s. Paused while collapsed or the tab is hidden; skipped while the filter window is open. A `partial` result with fewer pools keeps the last good data.
 - Collapsing is by the `toggleWidget` hotkey only (no button; the gear works while collapsed). It writes `metagent_widget_collapsed` (other tabs follow) and closes the filter and alerts windows, not Settings. While Settings is open, the other shortcuts pause.
 - `state.js` has no DOM code: whoever changes state updates the view. The filter window edits `draftFilterState` and copies it into `filterState` on Apply.
 - Rug gate: a `danger` result hides the pool cards behind "Show Pools Anyway" and blocks Alt+1/2/3/C until dismissed for that token.

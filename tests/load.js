@@ -10,8 +10,9 @@ const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "u
 // The background's scripts in load order, without background.js (it only registers browser listeners)
 const BACKGROUND = manifest.background.scripts.filter((f) => f !== manifest.background.service_worker);
 
-function loadMetAgent(files, { url = "https://example.com/", extApi = null } = {}) {
-  const sandbox = { console, setTimeout, clearTimeout, URL, URLSearchParams, AbortController, Promise, TextEncoder, crypto: globalThis.crypto };
+// `globals` adds or replaces sandbox globals (e.g. a fake `document` or `setTimeout`)
+function loadMetAgent(files, { url = "https://example.com/", extApi = null, globals = {} } = {}) {
+  const sandbox = { console, setTimeout, clearTimeout, URL, URLSearchParams, AbortController, Promise, TextEncoder, crypto: globalThis.crypto, ...globals };
   sandbox.window = sandbox;
   sandbox.location = new URL(url);
   if (extApi) sandbox.chrome = extApi;

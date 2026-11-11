@@ -233,3 +233,27 @@ test("logo and styles load on a page whose CSP blocks all images and styles", as
   await storageSet(serviceWorker, { metagent_theme: "candy" });
   await expect.poll(logo).toMatchObject({ src: expect.stringMatching(/\/icons\/logos\/candy\.png$/), loaded: true });
 });
+
+// Playwright normally treats every page as focused; with that emulation off, the page's real window
+// focus decides. A visible tab whose window isn't in use polls 4× slower and catches up on focus.
+test("a window not in use polls 4× slower and speeds up again on focus", async ({ context, page }) => {
+  const apis = await mockApis(context, ALL);
+  await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+  await waitForWidget(page);
+  await expect(inShadow(page, ".metagent-pool-card").first()).toBeVisible();
+  const dexCalls = () => apis.calls.filter((c) => c.api === "dexscreener").length;
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+  expect(await page.evaluate(() => document.hasFocus())).toBe(false);
+  await page.waitForTimeout(2000); // a fast poll scheduled before the switch may still run
+  let before = dexCalls();
+  await page.waitForTimeout(6500);
+  const unfocused = dexCalls() - before;
+  await page.bringToFront(); // focus: the waiting slow poll comes forward
+  before = dexCalls();
+  await page.waitForTimeout(6500);
+  const focused = dexCalls() - before;
+  test.info().annotations.push({ type: "DexScreener requests per 6.5s", description: `unfocused ${unfocused}, focused ${focused}` });
+  expect(unfocused).toBeLessThanOrEqual(2);
+  expect(focused).toBeGreaterThanOrEqual(4);
+});

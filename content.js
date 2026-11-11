@@ -49,6 +49,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       if (document.hidden) MetAgent.stopAutoPoll();
       else MetAgent.startAutoPoll(0);
     });
+    // Poll at full speed again as soon as this window is the one in use
+    window.addEventListener("focus", MetAgent.onWindowFocus);
   }
 
   // These sites are single-page apps: a token click changes the URL without loading a page.

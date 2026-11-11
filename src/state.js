@@ -73,6 +73,7 @@ MetAgent.state = {
   isRefreshing: false,
   autoPollTimer: null,
   pollFailures: 0,       // consecutive failed auto-polls (drives the backoff)
+  lastRefreshAt: 0,      // when the last poll or scan answered (Date.now()), for catching up on focus
   lastPayloadSeq: 0,     // `seq` of the background payload on screen (older ones arriving late are dropped)
   deferredResult: null,  // { result, mint }: update that arrived while the filter modal was open
   notifyDraft: null,     // { mint, type }: alert type picked in the notify card but not saved yet

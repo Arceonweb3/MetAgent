@@ -1,8 +1,8 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Scan controller
    What the main window is doing: scanning the token in the URL,
-   refreshing it every 1.5s (live poll), or paused (collapsed, tab
-   hidden, filter window open). Results from the background are
+   refreshing it every 1.5s (live poll; 6s while its window isn't
+   focused), or paused (collapsed, tab hidden, filter window open). Results from the background are
    applied here, in order: a payload older than the one on screen
    is dropped (`seq`), an incomplete one never replaces better data.
    ────────────────────────────────────────────────────────────── */
@@ -11,6 +11,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 (function() {
   const POLL_INTERVAL_MS = 1500;
+  // A visible tab in a window you aren't using (another window in front, a second monitor) polls
+  // 4× slower; it catches up as soon as its window gets focus (MetAgent.onWindowFocus)
+  const UNFOCUSED_SLOWDOWN = 4;
   // How long a pool DexScreener hasn't listed yet shimmers in its DexScreener-only boxes.
   // After that they show "—": some pools are never listed.
   const DEX_LISTING_WAIT_MS = 30000;
@@ -124,6 +127,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       if (s.pollFailures >= 2) MetAgent.setStatus(`Auto-refresh failing: ${err.message}`, "error");
     } finally {
       s.isRefreshing = false;
+      s.lastRefreshAt = Date.now();
     }
   };
 
@@ -133,14 +137,15 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   }
 
   // Self-scheduling poll: the next refresh is only scheduled after the previous one finished,
-  // so requests never overlap. Every 1.5s with pools (3s without); failures double the wait
-  // up to 4 times: 1.5s → 3s → 6s → 12s → 24s (3s → … → 48s without pools).
+  // so requests never overlap. Every 1.5s with pools (3s without), 4× that while the window isn't
+  // focused; failures double the wait up to 4 times: 1.5s → 3s → 6s → 12s → 24s.
+  // document.hasFocus() stays true while focus is in one of the page's iframes (DexScreener's chart).
   MetAgent.startAutoPoll = function(delay) {
     MetAgent.stopAutoPoll();
     if (!canAutoPoll()) return;
     const s = MetAgent.state;
     const gen = pollGeneration;
-    const baseInterval = s.cachedAllPools.length > 0 ? POLL_INTERVAL_MS : 3000;
+    const baseInterval = (s.cachedAllPools.length > 0 ? POLL_INTERVAL_MS : 3000) * (document.hasFocus() ? 1 : UNFOCUSED_SLOWDOWN);
     // pollFailures stops at 4 (refreshLive, scan), so the wait tops out at 16 × the base interval
     const wait = delay ?? baseInterval * 2 ** s.pollFailures;
 
@@ -154,6 +159,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       }
       if (gen === pollGeneration) MetAgent.startAutoPoll();
     }, wait);
+  };
+
+  // The window got focus: a slow (unfocused) poll waiting to run comes forward, so the data is at most
+  // one normal interval old. A refresh in flight schedules the next one at the normal pace itself.
+  MetAgent.onWindowFocus = function() {
+    if (!MetAgent.state.autoPollTimer || !canAutoPoll()) return;
+    const since = Date.now() - MetAgent.state.lastRefreshAt;
+    MetAgent.startAutoPoll(Math.max(0, POLL_INTERVAL_MS - since));
   };
 
   MetAgent.stopAutoPoll = function() {
@@ -297,6 +310,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       logScanTiming(result);
 
       MetAgent.applyPoolsResult(result, mint);
+      s.lastRefreshAt = Date.now();
       MetAgent.startAutoPoll();
     } catch (err) {
       if (gen !== scanGeneration || mint !== s.currentMint) return;

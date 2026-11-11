@@ -91,3 +91,46 @@ test("a push under the open filter window waits until it closes; a token switch 
   M.applyDeferredResult();
   assert.deepEqual(shown, [2]);
 });
+
+// ── Live poll timing (startAutoPoll / onWindowFocus) ──
+function pollSetup({ focused = true, pools = 3 } = {}) {
+  const waits = [];
+  const doc = { hidden: false, focused, hasFocus() { return this.focused; } };
+  const M = loadMetAgent([...CORE, "src/widget/status.js", "src/scan/controller.js"], {
+    globals: { document: doc, setTimeout: (fn, ms) => { waits.push(ms); return waits.length; }, clearTimeout: () => {} },
+  });
+  M.state.currentMint = MINT;
+  M.state.cachedAllPools = Array.from({ length: pools }, () => ({}));
+  return { M, doc, waits };
+}
+
+test("the focused window polls every 1.5s; a visible window not in use polls 4× slower", () => {
+  const a = pollSetup({ focused: true });
+  a.M.startAutoPoll();
+  const b = pollSetup({ focused: false });
+  b.M.startAutoPoll();
+  const c = pollSetup({ focused: false, pools: 0 });
+  c.M.startAutoPoll();
+  assert.deepEqual([a.waits.at(-1), b.waits.at(-1), c.waits.at(-1)], [1500, 6000, 12000]);
+});
+
+test("focusing the window brings a slow poll forward to at most one normal interval after the last answer", () => {
+  const { M, doc, waits } = pollSetup({ focused: false });
+  M.state.lastRefreshAt = Date.now() - 5000;
+  M.startAutoPoll();
+  assert.equal(waits.at(-1), 6000);
+  doc.focused = true;
+  M.onWindowFocus();
+  assert.equal(waits.at(-1), 0, "last answer 5s old: poll now");
+  M.state.lastRefreshAt = Date.now() - 500;
+  M.onWindowFocus();
+  assert.ok(waits.at(-1) > 900 && waits.at(-1) <= 1000, `last answer 0.5s old: poll ~1s later (got ${waits.at(-1)})`);
+});
+
+test("focus does nothing while polling is off (collapsed) or a refresh is in flight", () => {
+  const { M, waits } = pollSetup({ focused: true });
+  M.onWindowFocus(); // no poll scheduled yet (a refresh in flight looks the same)
+  M.state.isCollapsed = true;
+  M.onWindowFocus();
+  assert.deepEqual(waits, []);
+});
