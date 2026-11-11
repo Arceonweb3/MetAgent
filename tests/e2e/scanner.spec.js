@@ -175,6 +175,19 @@ test.describe("scanner widget", () => {
     await expect(second.locator("metagent-host #metagent-body")).toBeVisible();
   });
 
+  test("a widget folded on one token opens again on the next token", async ({ context, page, serviceWorker }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    await page.keyboard.press("Alt+M");
+    await expect(inShadow(page, "#metagent-body")).toBeHidden();
+
+    await page.evaluate((m) => window.go(`/solana/${m}`), OTHER.mint);
+    await expect(inShadow(page, "#metagent-body")).toBeVisible();
+    await expect(inShadow(page, ".metagent-token-addr-label strong")).toHaveText("OTHER");
+    expect((await storageGet(serviceWorker, ["metagent_widget_collapsed"])).metagent_widget_collapsed).toBe(false);
+  });
+
   test("a page that removes the widget host gets it back", async ({ context, page }) => {
     await mockApis(context, ALL);
     await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);

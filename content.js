@@ -61,7 +61,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const onUrlMaybeChanged = (href = window.location.href) => {
       if (href === lastUrl) return;
       lastUrl = href;
-      MetAgent.scan({ closeAllModals: true, url: href });
+      MetAgent.scan({ closeAllModals: true, navigated: true, url: href });
     };
 
     try {

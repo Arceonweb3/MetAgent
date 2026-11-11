@@ -240,15 +240,20 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   }
 
   // closeAllModals: also close settings/notifications when the token changes (URL navigation).
+  // navigated: the URL changed inside the page (not the first scan after a page load).
   // url: the address to scan (the Navigation API knows it before window.location changes).
-  MetAgent.scan = async function({ closeAllModals = false, url } = {}) {
+  MetAgent.scan = async function({ closeAllModals = false, navigated = false, url } = {}) {
     const s = MetAgent.state;
     const href = url || window.location.href;
     const mint = MetAgent.extractAddressesFromURL(href)[0] || null;
+    let reopen = false;
 
     // Switching or leaving a token: reset filters and cached pool data. Clearing currentMint
     // also makes an in-flight scan drop its result (it no longer matches).
     if (mint !== s.currentMint) {
+      // Opening another token in this page: show it, even if the user folded the widget on the last one.
+      // A page load keeps the saved collapsed state.
+      reopen = navigated && !!mint && s.isCollapsed && !s.autoCollapsed;
       s.currentMint = null;
       resetTokenSession({ closeAllModals });
     } else if (mint && (s.isScanning || (s.cachedAllPools.length > 0 && s.widgetEl && MetAgent.$("metagent-content")?.firstChild))) {
@@ -300,6 +305,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (s.autoCollapsed) {
       s.autoCollapsed = false;
       MetAgent.setCollapsed(false, { persist: false });
+    } else if (reopen) {
+      // Saved like a hotkey expand, so a reload and the other tabs agree
+      MetAgent.setCollapsed(false);
     }
 
     try {
