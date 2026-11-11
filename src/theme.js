@@ -20,7 +20,8 @@
    so with the default preset nothing is set and every window looks
    exactly as before. Default, Jungle and Crimson set no EMPHASIS
    variables (each stylesheet reads them in a "Preset emphasis" block
-   at its end) and must stay pixel-identical when CSS changes.
+   at its end) and must stay pixel-identical when CSS is refactored
+   (a deliberate visual change may change them; see CLAUDE.md).
    A new status colour is written var(--metagent-<role>, <Default
    literal>), never a bare hex. tests/theme.test.js checks hue band,
    contrast and distinctness of every preset.

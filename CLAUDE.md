@@ -48,7 +48,7 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox). It reads a Sol
 **UI**
 - All DOM ids, CSS classes and custom elements start with `metagent-`.
 - Centred windows over the page use `MetAgent.overlayWindow` (`src/ui/window.js`).
-- CSS changes must leave the Default preset pixel-identical: compare computed styles before and after on every preset.
+- CSS changes that aren't meant to change the look (refactors, cleanups, theming) must leave the Default preset pixel-identical: compare computed styles before and after on every preset. A deliberate visual change may change Default: name it in the commit message and check it in the browser on every preset.
 
 **Release, privacy, licensing**
 - Release: bump `version` and `version_name` in `manifest.json`, the version in `README.md`, and add a `RELEASE_NOTES.md` entry. Leave `design/`, `tests/` and `node_modules/` out of a package (`*.zip`/`*.xpi`/`*.crx` are gitignored).
