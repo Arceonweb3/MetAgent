@@ -154,10 +154,14 @@ test.describe("windows", () => {
     const note = inShadow(page, "#metagent-autosave-indicator");
 
     // No chat ID: named in the footer, the field gets focus
+    // Pressed right after typing, before the token's auto-save (350ms after the last key) has run
     await inShadow(page, "#metagent-tg-token").fill("123456:ABC-test");
-    await inShadow(page, "#metagent-btn-test-telegram").click();
+    await inShadow(page, "#metagent-btn-test-telegram").evaluate((b) => b.click());
     await expect(note).toHaveText("Enter the chat ID first.");
     await expect(note).toHaveClass(/is-error/);
+    // The token typed above is saved by the same click; its "Saved ✓" must not cover the problem
+    await page.waitForTimeout(1000);
+    await expect(note).toHaveText("Enter the chat ID first.");
     await expect(inShadow(page, "#metagent-tg-chatid")).toBeFocused();
     // ...and turns red while focused (the red border used to lose to the field's !important border)
     await expect(inShadow(page, "#metagent-tg-chatid")).toHaveClass(/is-invalid/);

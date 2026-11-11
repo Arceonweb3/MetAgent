@@ -35,9 +35,14 @@ MetAgent.flashTestTelegramButton = function(label, ms = 2500) {
 // save, or a Telegram problem (why a test failed, missing credentials) for a few seconds
 const SAVED_NOTE = "Saved automatically ✓";
 let noteTimer = null;
+let errorUntil = 0; // a problem stays readable until then
 MetAgent.showTelegramNote = function(text, { error = false, ms = 1500 } = {}) {
   const note = MetAgent.$("metagent-autosave-indicator");
   if (!note) return;
+  // A save confirmation never covers a problem still on screen (pressing Test saves the typed
+  // token too, and that save finishes after the "Enter the chat ID first." note is shown)
+  if (!error && Date.now() < errorUntil) return;
+  errorUntil = error ? Date.now() + ms : 0;
   const paint = (t, isError) => {
     note.classList.toggle("is-error", isError);
     MetAgent.setHtml(note, html`<span class="metagent-autosave-dot"></span><span>${t}</span>`);
