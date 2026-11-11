@@ -196,6 +196,11 @@
   margin-left: 6px;
 }
 
+/* DLMM positions: the intro heads the slot column instead of the whole pane */
+.metagent-sw-intro-side {
+  margin-bottom: 4px;
+}
+
 /* One row per strategy: a hairline under each, the fill only on hover or when selected */
 .metagent-sw-slot-row {
   position: relative;
@@ -247,13 +252,15 @@
   min-width: 0;
 }
 
-.metagent-sw-dirty {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  line-height: 1.2;
-  color: var(--metagent-ui-muted);
+/* Unsaved dot on the slot number's top-right corner, outside the layout */
+.metagent-sw-slot-num {
+  position: relative;
+}
+
+.metagent-sw-slot-num .metagent-sw-dirty {
+  position: absolute;
+  top: -3px;
+  right: -3px;
 }
 
 .metagent-sw-dirty[hidden] {
@@ -290,8 +297,7 @@
   top: calc(100% + 4px);
   right: 4px;
   z-index: 10;
-  min-width: 170px;
-  padding: 4px;
+  padding: 3px;
   background: hsl(var(--metagent-bg-h, 252.9) 51.9% 10.6%);
   border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent);
   border-radius: 8px;
@@ -309,10 +315,13 @@
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 28px;
+  min-height: 24px;
   padding: 0 8px;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
   text-align: left;
   color: var(--metagent-ui-text);
   background: transparent;
@@ -428,5 +437,15 @@
 /* A field that takes the whole row instead of half of it */
 .metagent-sw-form-grid > .metagent-sw-field-wide {
   grid-column: 1 / -1;
+}
+
+/* A whole-row switch has no control beside it to line up with: one row, label level with the switch */
+.metagent-sw-form-grid > .metagent-sw-field-check.metagent-sw-field-wide {
+  grid-row: auto;
+  align-self: start;
+}
+
+.metagent-sw-form-grid .metagent-sw-label-inline {
+  align-self: center;
 }
 

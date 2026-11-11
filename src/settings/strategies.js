@@ -112,7 +112,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     const slotName = (slot) => draftOf(slot).name || "Unnamed";
 
-    const deleteLabel = () => (local.confirmDelete ? "Click again to delete" : "Delete strategy");
+    // Short labels keep the menu inside the narrow slot column; aria-label carries the full wording
+    const deleteLabel = () => (local.confirmDelete ? "Confirm" : "Delete");
     const deleteAria = () => `${local.confirmDelete ? "Confirm deleting" : "Delete"} strategy ${(local.openMenu ?? local.slot) + 1}`;
 
     // Updates the button in place: a full render on blur would swap out whatever was just clicked
@@ -231,16 +232,16 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
             "aria-current": current ? "true" : null,
             onclick: () => selectSlot(slot),
           },
-            h("span", { class: "metagent-sw-slot-num", text: String(slot + 1) }),
+            // The unsaved marker is a dot on the number's corner, so the row never grows
+            h("span", { class: "metagent-sw-slot-num" },
+              String(slot + 1),
+              h("span", { class: "metagent-sw-dirty-dot metagent-sw-dirty", role: "img", "aria-label": "Unsaved changes", title: "Unsaved changes", hidden: !isSlotDirty(slot) }),
+            ),
             h("span", { class: "metagent-sw-slot-text" },
               h("span", { class: "metagent-sw-slot-name", text: draft.name || "Unnamed" }),
-              // Hotkey and unsaved marker on a line under the name, so the narrow list keeps the name's width
+              // Hotkey on a line under the name, so the narrow list keeps the name's width
               h("span", { class: "metagent-sw-slot-meta" },
                 h("span", { class: "metagent-kbd", text: sw.qf.hotkeys[slot].label }),
-                h("span", { class: "metagent-sw-dirty", hidden: !isSlotDirty(slot) },
-                  h("span", { class: "metagent-sw-dirty-dot", "aria-hidden": "true" }),
-                  "Unsaved",
-                ),
               ),
             ),
           ),
@@ -323,10 +324,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         if (local.slot >= sw.qf[kind].length) local.slot = 0;
         // A draft equal to the saved value (also after another tab saved the same) isn't a change
         local.drafts = local.drafts.map((d, i) => (d && !same(d, saved(i)) ? d : null));
+        // The intro heads the slot list, so the form starts at the top of the pane
         return [
-          h("p", { class: "metagent-sw-intro", text: page.where }),
           h("div", { class: "metagent-sw-split" },
-            h("div", { class: "metagent-sw-slot-column" }, renderSlotList(), renderAddButton()),
+            h("div", { class: "metagent-sw-slot-column" },
+              h("p", { class: "metagent-sw-intro metagent-sw-intro-side", text: page.where }),
+              renderSlotList(),
+              renderAddButton(),
+            ),
             renderForm(),
           ),
         ];

@@ -216,14 +216,14 @@ MetAgent.qf = MetAgent.qf || {};
       fields.push(
         select("shape", "Shape", qf.SHAPES),
         text("solAmount", "SOL amount"),
-        text("tokenPct", "Token amount (%)", "0–100, 0 = none"),
-        text("rangeDown", "Range below price (%)", "0–99"),
-        text("rangeUp", "Range above price (%)", "0–1000"),
+        text("tokenPct", "Token amount (%)"),
+        text("rangeDown", "Range below (%)", "0–99"),
+        text("rangeUp", "Range above (%)", "0–1000"),
       );
     } else if (kind === "createDlmm") {
       fields.push(
         select("quote", "Quote token", qf.QUOTES),
-        text("priceOffset", "Initial price offset (%)"), // no hint: it would push the last row out of view; the error names the limits
+        text("priceOffset", "Price offset (%)"), // no hint: it would push the last row out of view; the error names the limits
         select("baseFee", "Base fee", qf.DLMM_BASE_FEES, true),
         select("binStep", "Bin step", qf.DLMM_FEE_BIN_STEPS[draft.baseFee] || []),
         select("feeMode", "Fee collection", qf.DLMM_FEE_MODES),
@@ -241,7 +241,7 @@ MetAgent.qf = MetAgent.qf || {};
       if (draft.feeMode === "Time Scheduler") fields.push(select("initialFee", "Initial fee", qf.dammInitialFees(draft), true));
       fields.push(
         select("feeTier", "Base fee", qf.dammFeeTiers(draft.feeMode), true),
-        check("dynamicFee", "Dynamic fee"),
+        check("dynamicFee", "Dynamic fee", true),
       );
     }
     return fields;
