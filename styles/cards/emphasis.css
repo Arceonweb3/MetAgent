@@ -11,8 +11,8 @@
 #metagent-widget .metagent-rug-caution:not(:focus-visible),
 #metagent-widget .metagent-rug-danger:not(:focus-visible),
 #metagent-widget .metagent-type-pill.active:not(:focus-visible) {
-  outline: var(--metagent-ring, none) !important;
-  outline-offset: -1px !important;
+  outline: var(--metagent-ring, none);
+  outline-offset: -1px;
 }
 
 #metagent-widget .metagent-quick-trade {
@@ -20,6 +20,6 @@
 }
 
 #metagent-widget .metagent-quick-trade:not(:focus-visible) {
-  outline: var(--metagent-btn-ring, none) !important;
-  outline-offset: -1px !important;
+  outline: var(--metagent-btn-ring, none);
+  outline-offset: -1px;
 }

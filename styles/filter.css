@@ -8,17 +8,17 @@
 /* Scrollable body of the filter window */
 
 .metagent-modal-body {
-  padding: 10px 15px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 8px !important;
-  overflow-y: auto !important;
-  flex: 1 1 auto !important;
-  min-height: 0 !important;
-  max-height: calc(66vh - 84px) !important;
+  padding: 10px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(66vh - 84px);
   /* Scrolls by wheel, trackpad and keys; no visible bar */
   scrollbar-width: none;
-  box-sizing: border-box !important;
+  box-sizing: border-box;
 }
 
 .metagent-modal-body::-webkit-scrollbar {
@@ -195,24 +195,24 @@
 }
 
 .metagent-binstep-chip.is-disabled {
-  opacity: 0.22 !important;
-  pointer-events: none !important;
-  cursor: not-allowed !important;
-  border-color: rgba(255, 255, 255, 0.03) !important;
-  background: rgba(255, 255, 255, 0.015) !important;
-  color: hsl(var(--metagent-bg-h, 248.2) 11.8% 36.5%) !important;
-  transform: none !important;
-  box-shadow: none !important;
+  opacity: 0.22;
+  pointer-events: none;
+  cursor: not-allowed;
+  border-color: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.015);
+  color: hsl(var(--metagent-bg-h, 248.2) 11.8% 36.5%);
+  transform: none;
+  box-shadow: none;
 }
 
 .metagent-binstep-chip.is-disabled .metagent-checkbox-box {
-  opacity: 0.25 !important;
+  opacity: 0.25;
   border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 .metagent-binstep-chip:disabled {
-  pointer-events: none !important;
-  cursor: not-allowed !important;
+  pointer-events: none;
+  cursor: not-allowed;
 }
 
 .metagent-checkbox-box {
@@ -240,8 +240,8 @@
 }
 
 .metagent-checkbox-box svg {
-  width: 7.5px !important;
-  height: 7.5px !important;
+  width: 7.5px;
+  height: 7.5px;
 }
 
 .metagent-binstep-val {
@@ -311,24 +311,24 @@
 }
 
 .metagent-fee-chip.is-disabled {
-  opacity: 0.22 !important;
-  pointer-events: none !important;
-  cursor: not-allowed !important;
-  border-color: rgba(255, 255, 255, 0.03) !important;
-  background: rgba(255, 255, 255, 0.015) !important;
-  color: hsl(var(--metagent-bg-h, 248.2) 11.8% 36.5%) !important;
-  transform: none !important;
-  box-shadow: none !important;
+  opacity: 0.22;
+  pointer-events: none;
+  cursor: not-allowed;
+  border-color: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.015);
+  color: hsl(var(--metagent-bg-h, 248.2) 11.8% 36.5%);
+  transform: none;
+  box-shadow: none;
 }
 
 .metagent-fee-chip.is-disabled .metagent-checkbox-box {
-  opacity: 0.25 !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  opacity: 0.25;
+  border-color: rgba(255, 255, 255, 0.08);
 }
 
 .metagent-fee-chip:disabled {
-  pointer-events: none !important;
-  cursor: not-allowed !important;
+  pointer-events: none;
+  cursor: not-allowed;
 }
 
 .metagent-fee-val {
@@ -714,8 +714,8 @@
 .metagent-binstep-chip.active:not(:focus-visible),
 .metagent-fee-chip.active:not(:focus-visible),
 .metagent-preset-btn.active:not(:focus-visible) {
-  outline: var(--metagent-ring, none) !important;
-  outline-offset: -1px !important;
+  outline: var(--metagent-ring, none);
+  outline-offset: -1px;
 }
 
 .metagent-fbtn.active {
@@ -723,6 +723,6 @@
 }
 
 .metagent-fbtn.active:not(:focus-visible) {
-  outline: var(--metagent-btn-ring, none) !important;
-  outline-offset: -1px !important;
+  outline: var(--metagent-btn-ring, none);
+  outline-offset: -1px;
 }

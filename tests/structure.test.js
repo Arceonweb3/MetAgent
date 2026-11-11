@@ -334,3 +334,28 @@ test("src/bg files only define functions while loading: no browser listeners out
     assert.doesNotMatch(read(file), /\.(onMessage|onClicked|onAlarm|onInstalled)\.addListener|alarms\.create/, file);
   }
 });
+
+// The stylesheets live in a shadow root, so page CSS can't reach them and !important is not needed
+// against the host page. The 9 left beat a more specific rule (see CODEMAP); a new one needs a reason.
+// Prefer raising the selector's specificity.
+test("only the known !important declarations are in the stylesheets", () => {
+  const found = [];
+  for (const file of STYLES) {
+    const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const sel = m[1].trim().replace(/\s+/g, " ");
+      for (const d of m[2].split(";")) if (/!\s*important/.test(d)) found.push(`${file} ${sel} { ${d.split(":")[0].trim()} }`);
+    }
+  }
+  assert.deepEqual(found.sort(), [
+    "styles/filter.css .metagent-binstep-chip.is-disabled .metagent-checkbox-box { border-color }",
+    "styles/notifications/telegram.css .metagent-input-field { border }",
+    "styles/notifications/telegram.css .metagent-input-field:focus { border-color }",
+    "styles/notifications/telegram.css .metagent-input-eye-btn { color }",
+    "styles/notifications/telegram.css .metagent-input-eye-btn:hover { color }",
+    "styles/quickfill.css .metagent-qf-icon-btn { color }",
+    "styles/quickfill.css .metagent-qf-icon-btn:hover { color }",
+    "styles/settings/forms.css .metagent-sw-input-mono { font-family }",
+    "styles/settings/forms.css .metagent-sw-input[aria-invalid=\"true\"], .metagent-sw-select-trigger[aria-invalid=\"true\"] { border-color }",
+  ].sort());
+});

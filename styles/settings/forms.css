@@ -169,7 +169,7 @@
 .metagent-sw-select-option:hover,
 .metagent-sw-select-option:focus-visible {
   background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
-  outline: none !important;
+  outline: none;
 }
 
 .metagent-sw-select-option[aria-selected="true"] {
@@ -263,12 +263,12 @@
 /* ••• button and its menu */
 #metagent-settings-overlay .metagent-sw-row-more {
   flex: none;
-  width: 26px !important;
-  height: 26px !important;
-  min-width: 26px !important;
-  min-height: 26px !important;
-  max-width: 26px !important;
-  max-height: 26px !important;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  max-width: 26px;
+  max-height: 26px;
   background: transparent;
   border-color: transparent;
   border-radius: 50%;

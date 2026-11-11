@@ -38,9 +38,9 @@
 }
 
 #metagent-widget.metagent-is-collapsed {
-  height: 34px !important;
-  min-height: 34px !important;
-  max-height: 34px !important;
+  height: 34px;
+  min-height: 34px;
+  max-height: 34px;
 }
 
 #metagent-widget::before {
@@ -76,10 +76,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  height: 34px !important;
-  min-height: 34px !important;
-  max-height: 34px !important;
-  padding: 0 10px !important;
+  height: 34px;
+  min-height: 34px;
+  max-height: 34px;
+  padding: 0 10px;
   background: var(--metagent-ui-header);
   border-bottom: 1px solid var(--metagent-ui-line);
   user-select: none;
@@ -127,9 +127,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 17px !important;
-  min-height: 17px !important;
-  max-height: 17px !important;
+  height: 17px;
+  min-height: 17px;
+  max-height: 17px;
   line-height: 1;
   font-size: 7.5px;
   font-weight: 600;
@@ -313,7 +313,7 @@
 @media (prefers-reduced-motion: reduce) {
   #metagent-widget { animation: none; }
   #metagent-widget .metagent-quick-trade,
-  #metagent-widget .metagent-quick-trade svg { transition: none !important; }
+  #metagent-widget .metagent-quick-trade svg { transition: none; }
   .metagent-skel,
   .metagent-status-loading { animation: none; }
   .metagent-loading::after { display: none; }

@@ -3,73 +3,73 @@
 /* ── Empty & Error States ────────────────────────────────────── */
 
 #metagent-widget .metagent-empty {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  flex: 1 1 auto !important;
-  min-height: 200px !important;
-  padding: 16px 12px !important;
-  text-align: center !important;
-  gap: 6px !important;
-  box-sizing: border-box !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 200px;
+  padding: 16px 12px;
+  text-align: center;
+  gap: 6px;
+  box-sizing: border-box;
 }
 
 #metagent-widget .metagent-no-pools-view {
-  display: flex !important;
-  flex-direction: column !important;
-  flex: 1 1 auto !important;
-  gap: 6px !important;
-  width: 100% !important;
-  min-height: 0 !important;
-  box-sizing: border-box !important;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+  box-sizing: border-box;
 }
 
 #metagent-widget .metagent-no-pools-view .metagent-token-bar,
 #metagent-widget .metagent-no-pools-view .metagent-rug-drawer,
 #metagent-widget .metagent-no-pools-view .metagent-token-rug-banner {
-  margin: 0 !important;
-  border-radius: 6px !important;
+  margin: 0;
+  border-radius: 6px;
 }
 
 #metagent-widget .metagent-no-pools-view .metagent-token-rug-banner {
-  padding: 4px 7px !important;
+  padding: 4px 7px;
 }
 
 #metagent-widget .metagent-no-pools-view .metagent-token-addr-label strong {
-  max-width: 96px !important;
+  max-width: 96px;
 }
 
 #metagent-widget .metagent-empty-card {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: stretch !important;
-  justify-content: center !important;
-  flex: 1 1 auto !important;
-  gap: 7px !important;
-  padding: 9px 11px !important;
-  border-radius: 7px !important;
-  background: hsl(var(--metagent-bg-h, 253) 46.9% 9.6% / 0.72) !important;
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 20%, transparent) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28) !important;
-  text-align: center !important;
-  box-sizing: border-box !important;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  flex: 1 1 auto;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  background: hsl(var(--metagent-bg-h, 253) 46.9% 9.6% / 0.72);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 20%, transparent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  text-align: center;
+  box-sizing: border-box;
 }
 
 #metagent-widget .metagent-empty-card .metagent-empty-title {
-  margin: 0 !important;
-  text-align: left !important;
-  font-size: 12px !important;
-  line-height: 1.25 !important;
-  letter-spacing: -0.1px !important;
+  margin: 0;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.25;
+  letter-spacing: -0.1px;
 }
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded {
-  padding: 0 !important;
-  background: transparent !important;
-  border: none !important;
-  border-radius: 0 !important;
-  gap: 8px !important;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  gap: 8px;
 }
 
 /* ── No-pools card ─────────────────────────────────────────────
@@ -79,283 +79,283 @@
    Dots mark the pool type: DLMM blue, DAMM v2 orange, Both half/half. */
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded {
-  gap: 0 !important;
+  gap: 0;
 }
 
 /* Pool view, one pool type missing: [Notify me] [Create] pinned to the bottom of the scroll area.
    Solid background (widget gradient's bottom color) so pool cards scroll underneath. */
 #metagent-widget .metagent-missing-pool-bar {
-  position: sticky !important;
-  bottom: -6px !important;
-  z-index: 4 !important;
-  display: grid !important;
-  grid-template-columns: 1fr 1fr !important;
-  gap: 6px !important;
-  flex-shrink: 0 !important;
-  margin: auto -6px -6px !important; /* auto: sits at the bottom even when the list is short */
-  padding: 6px !important;
-  background: hsl(var(--metagent-bg-h, 253.3) 56.3% 6.3%) !important;
-  box-shadow: 0 -8px 10px -2px hsl(var(--metagent-bg-h, 253.3) 56.3% 6.3% / 0.95) !important;
+  position: sticky;
+  bottom: -6px;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  flex-shrink: 0;
+  margin: auto -6px -6px; /* auto: sits at the bottom even when the list is short */
+  padding: 6px;
+  background: hsl(var(--metagent-bg-h, 253.3) 56.3% 6.3%);
+  box-shadow: 0 -8px 10px -2px hsl(var(--metagent-bg-h, 253.3) 56.3% 6.3% / 0.95);
 }
 
 #metagent-widget .metagent-missing-pool-bar .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn {
-  margin-top: 0 !important;
-  border-radius: 6px !important;
+  margin-top: 0;
+  border-radius: 6px;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-pills {
-  display: grid !important;
-  grid-auto-flow: column !important;
-  grid-auto-columns: 1fr !important;
-  gap: 0 !important;
-  width: 100% !important;
-  padding: 0 !important;
-  background: none !important;
-  border: none !important;
-  border-radius: 0 !important;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill,
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn,
 #metagent-widget .metagent-create-pool-btn {
-  position: relative !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 5px !important;
-  height: 26px !important;
-  padding: 0 8px !important;
-  border-radius: 6px !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  background: rgba(255, 255, 255, 0.04) !important;
-  box-shadow: none !important;
-  color: hsl(var(--metagent-bg-h, 251.4) 25.3% 83.7%) !important;
-  font-size: 10px !important;
-  font-weight: 600 !important;
-  line-height: 1 !important;
-  text-decoration: none !important;
-  white-space: nowrap !important;
-  box-sizing: border-box !important;
-  cursor: pointer !important;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: none;
+  color: hsl(var(--metagent-bg-h, 251.4) 25.3% 83.7%);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn svg {
-  margin-right: 0 !important;
+  margin-right: 0;
 }
 
 /* Joined block: borders overlap by 1px, only the block's outer corners are rounded */
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill {
-  border-radius: 0 !important;
+  border-radius: 0;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill + .metagent-type-pill {
-  margin-left: -1px !important;
+  margin-left: -1px;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill:first-child {
-  border-top-left-radius: 6px !important;
+  border-top-left-radius: 6px;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill:last-child {
-  border-top-right-radius: 6px !important;
+  border-top-right-radius: 6px;
 }
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn {
-  margin-top: -1px !important;
-  border-radius: 0 0 6px 6px !important;
+  margin-top: -1px;
+  border-radius: 0 0 6px 6px;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill:hover:not(.active),
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn:not(.is-scheduled):hover,
 #metagent-widget .metagent-create-pool-btn:hover {
-  z-index: 1 !important;
-  background: rgba(255, 255, 255, 0.07) !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
-  color: #FFFFFF !important;
+  z-index: 1;
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill.active {
-  z-index: 2 !important;
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent) !important;
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 60%, transparent) !important;
-  box-shadow: none !important;
-  color: #FFFFFF !important;
+  z-index: 2;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 60%, transparent);
+  box-shadow: none;
+  color: #FFFFFF;
 }
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn.is-scheduled {
-  background: color-mix(in srgb, var(--metagent-ok, #10B981) 12%, transparent) !important;
-  border-color: color-mix(in srgb, var(--metagent-ok, #10B981) 40%, transparent) !important;
-  color: var(--metagent-ok-text, #34D399) !important;
+  background: color-mix(in srgb, var(--metagent-ok, #10B981) 12%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ok, #10B981) 40%, transparent);
+  color: var(--metagent-ok-text, #34D399);
 }
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn.is-scheduled:hover {
-  z-index: 1 !important;
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
-  color: var(--metagent-danger-text, #FDA4AF) !important;
+  z-index: 1;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 14%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent);
+  color: var(--metagent-danger-text, #FDA4AF);
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill::before,
 #metagent-widget .metagent-create-pool-btn::before {
-  content: "" !important;
-  width: 5px !important;
-  height: 5px !important;
-  border-radius: 50% !important;
-  flex-shrink: 0 !important;
-  background: linear-gradient(90deg, var(--metagent-dlmm, #8B5CF6) 50%, var(--metagent-damm, #38BDF8) 50%) !important;
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, var(--metagent-dlmm, #8B5CF6) 50%, var(--metagent-damm, #38BDF8) 50%);
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="dlmm"]::before,
 #metagent-widget .metagent-create-pool-btn[data-type="dlmm"]::before {
-  background: var(--metagent-dlmm, #8B5CF6) !important;
+  background: var(--metagent-dlmm, #8B5CF6);
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="damm"]::before,
 #metagent-widget .metagent-create-pool-btn[data-type="damm"]::before {
-  background: var(--metagent-damm, #38BDF8) !important;
+  background: var(--metagent-damm, #38BDF8);
 }
 
 #metagent-widget .metagent-create-pool-links {
-  display: grid !important;
-  grid-auto-flow: column !important;
-  grid-auto-columns: 1fr !important;
-  gap: 6px !important;
-  width: 100% !important;
-  margin-top: 3px !important;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+  width: 100%;
+  margin-top: 3px;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill:focus-visible,
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-btn:focus-visible,
 #metagent-widget .metagent-create-pool-btn:focus-visible {
-  z-index: 3 !important;
-  outline: 2px solid var(--metagent-secondary-light, #A78BFA) !important;
-  outline-offset: 1px !important;
+  z-index: 3;
+  outline: 2px solid var(--metagent-secondary-light, #A78BFA);
+  outline-offset: 1px;
 }
 
 #metagent-widget .metagent-empty-icon {
-  margin-bottom: 4px !important;
-  opacity: 0.7 !important;
+  margin-bottom: 4px;
+  opacity: 0.7;
 }
 
 #metagent-widget .metagent-empty-title {
-  font-size: 12.5px !important;
-  font-weight: 700 !important;
-  color: #FFFFFF !important;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #FFFFFF;
 }
 
 #metagent-widget .metagent-empty-sub {
-  font-size: 9.5px !important;
-  color: var(--metagent-ui-icon) !important;
-  font-family: "SF Mono", "Fira Code", monospace !important;
-  margin-bottom: 6px !important;
+  font-size: 9.5px;
+  color: var(--metagent-ui-icon);
+  font-family: "SF Mono", "Fira Code", monospace;
+  margin-bottom: 6px;
 }
 
 #metagent-widget .metagent-action-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  padding: 5px 12px !important;
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 15%, transparent) !important;
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent) !important;
-  border-radius: 6px !important;
-  color: var(--metagent-tertiary-soft, #FFA066) !important;
-  font-size: 10px !important;
-  font-weight: 600 !important;
-  text-decoration: none !important;
-  cursor: pointer !important;
-  transition: all 0.15s ease !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 12px;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
+  border-radius: 6px;
+  color: var(--metagent-tertiary-soft, #FFA066);
+  font-size: 10px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
 }
 
 #metagent-widget .metagent-action-btn:hover {
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent) !important;
-  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 50%, transparent) !important;
-  color: #FFFFFF !important;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 50%, transparent);
+  color: #FFFFFF;
 }
 
 #metagent-widget .metagent-notify-card {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  gap: 7px !important;
-  width: 100% !important;
-  padding: 8px 10px !important;
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 7%, transparent) !important;
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent) !important;
-  border-radius: 8px !important;
-  box-sizing: border-box !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent);
+  border-radius: 8px;
+  box-sizing: border-box;
 }
 
 #metagent-widget .metagent-notify-pills {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 2px !important;
-  background: rgba(0, 0, 0, 0.42) !important;
-  padding: 2px !important;
-  border-radius: 5px !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(0, 0, 0, 0.42);
+  padding: 2px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 #metagent-widget .metagent-type-pill {
-  border: none !important;
-  background: transparent !important;
-  color: #94A3B8 !important;
-  font-size: 8.5px !important;
-  font-weight: 600 !important;
-  padding: 3px 6.5px !important;
-  border-radius: 3.5px !important;
-  cursor: pointer !important;
-  transition: all 0.15s ease !important;
-  line-height: 1 !important;
-  white-space: nowrap !important;
-  user-select: none !important;
+  border: none;
+  background: transparent;
+  color: #94A3B8;
+  font-size: 8.5px;
+  font-weight: 600;
+  padding: 3px 6.5px;
+  border-radius: 3.5px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
 }
 
 #metagent-widget .metagent-type-pill:hover {
-  color: #FFFFFF !important;
-  background: rgba(255, 255, 255, 0.08) !important;
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 #metagent-widget .metagent-type-pill[data-type="dlmm"]:hover:not(.active) {
-  color: var(--metagent-dlmm-text, #C4B5FD) !important;
+  color: var(--metagent-dlmm-text, #C4B5FD);
 }
 
 #metagent-widget .metagent-type-pill[data-type="damm"]:hover:not(.active) {
-  color: var(--metagent-damm-text, #7DD3FC) !important;
+  color: var(--metagent-damm-text, #7DD3FC);
 }
 
 #metagent-widget .metagent-type-pill.active {
-  background: var(--metagent-secondary, #8B5CF6) !important;
-  color: var(--metagent-on-secondary, #FFFFFF) !important;
-  box-shadow: 0 1px 5px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 45%, transparent) !important;
+  background: var(--metagent-secondary, #8B5CF6);
+  color: var(--metagent-on-secondary, #FFFFFF);
+  box-shadow: 0 1px 5px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 45%, transparent);
 }
 
 #metagent-widget .metagent-type-pill.active[data-type="dlmm"] {
-  background: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 30%, transparent) !important;
-  color: var(--metagent-dlmm-text, #C4B5FD) !important;
-  box-shadow: inset 0 0 0 1px var(--metagent-dlmm, #8B5CF6), 0 1px 5px color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 45%, transparent) !important;
+  background: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 30%, transparent);
+  color: var(--metagent-dlmm-text, #C4B5FD);
+  box-shadow: inset 0 0 0 1px var(--metagent-dlmm, #8B5CF6), 0 1px 5px color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 45%, transparent);
 }
 
 #metagent-widget .metagent-type-pill.active[data-type="damm"] {
-  background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 30%, transparent) !important;
-  color: var(--metagent-damm-text, #7DD3FC) !important;
-  box-shadow: inset 0 0 0 1px var(--metagent-damm, #38BDF8), 0 1px 5px color-mix(in srgb, var(--metagent-damm, #38BDF8) 45%, transparent) !important;
+  background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 30%, transparent);
+  color: var(--metagent-damm-text, #7DD3FC);
+  box-shadow: inset 0 0 0 1px var(--metagent-damm, #38BDF8), 0 1px 5px color-mix(in srgb, var(--metagent-damm, #38BDF8) 45%, transparent);
 }
 
 #metagent-widget .metagent-notify-btn {
-  width: 100% !important;
-  box-sizing: border-box !important;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 #metagent-widget .metagent-notify-btn.is-scheduled {
-  background: color-mix(in srgb, var(--metagent-ok, #10B981) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--metagent-ok, #10B981) 42%, transparent) !important;
-  color: var(--metagent-ok-text, #34D399) !important;
+  background: color-mix(in srgb, var(--metagent-ok, #10B981) 14%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ok, #10B981) 42%, transparent);
+  color: var(--metagent-ok-text, #34D399);
 }
 
 #metagent-widget .metagent-notify-btn.is-scheduled:hover {
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 16%, transparent) !important;
-  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent) !important;
-  color: var(--metagent-danger-text, #FDA4AF) !important;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 16%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent);
+  color: var(--metagent-danger-text, #FDA4AF);
 }
 
