@@ -282,7 +282,3 @@
   fill: var(--metagent-danger-text, #FDA4AF);
 }
 
-.metagent-empty-title-error {
-  color: var(--metagent-danger, #F43F5E);
-}
-

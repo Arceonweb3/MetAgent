@@ -1,6 +1,6 @@
 // @ts-check
 // The scanner widget on a trading site: mount, scan, filters, token switch, collapse, errors
-const { test, expect, token, mockApis, inShadow, waitForWidget, storageGet, storageSet } = require("./fixtures");
+const { test, expect, token, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet } = require("./fixtures");
 
 const BASIC = token({
   seed: "basic",
@@ -106,6 +106,8 @@ test.describe("scanner widget", () => {
     // All sources failed (a partial, empty result): an error with Retry, never "no pools" with Create links
     await expect(inShadow(page, "#metagent-retry")).toBeVisible({ timeout: 15000 });
     await expect(inShadow(page, ".metagent-empty-sub")).toContainText("may still have pools");
+    // the "Error" title is red, not the white of other empty views
+    await expect.poll(async () => { const [v, want] = await computedVsExpected(inShadow(page, ".metagent-empty-title-error"), "color", "var(--metagent-danger, #F43F5E)"); return v === want || v; }, { timeout: 1500 }).toBe(true);
     await expect(inShadow(page, ".metagent-create-pool-btn, .metagent-notify-btn")).toHaveCount(0);
     await expect(inShadow(page, "#metagent-status")).toHaveText("Error");
     await expect(inShadow(page, "#metagent-status")).toHaveAttribute("title", "Pool sources unavailable");

@@ -238,6 +238,7 @@
   gap: 6px;
 }
 
+/* Later than telegram.css and as specific, so these win over the field's and the eye button's base and :focus / :hover rules */
 .metagent-input-eye-btn.is-revealed {
   color: var(--metagent-secondary-light, #38BDF8);
 }

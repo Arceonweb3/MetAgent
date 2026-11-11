@@ -79,7 +79,7 @@ The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were c
 **Markup and styling**
 - `MetAgent.setHtml` is the only `innerHTML` write. A value that needs markup is built with `html```; a nested plain template string gets escaped, so nest `html``` results instead. `outerHTML` is only read (`patchContent` compares blocks).
 - `flashLabel` restores content, class and inline style, so a `show` function can add a class such as `is-copied`.
-- The stylesheets use `!important` only where a rule must beat a more specific one (9 left). Don't add new ones: raise the selector's specificity instead. Three rules still have no visible effect today: `.metagent-input-field.is-invalid` and `.metagent-input-eye-btn.is-revealed` lose to an `!important`, `.metagent-empty-title-error` loses to `#metagent-widget .metagent-empty-title`.
+- The stylesheets use `!important` only where a rule must beat a more specific one (5 left, listed in `tests/structure.test.js`). Don't add new ones: raise the selector's specificity instead.
 
 **Splitting a file**
 - A helper one file needs from another goes on `MetAgent` as a flat name (`MetAgent.poolCardHtml`), so `tests/structure.test.js` can see it and check the load order. It can't see names under `MetAgent.settingsUi` (`sw.*`).

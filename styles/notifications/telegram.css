@@ -210,7 +210,7 @@
   height: 33px;
   box-sizing: border-box;
   background: rgba(0, 0, 0, 0.42);
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 7.5px;
   padding: 0 34px 0 30px;
   color: #F8FAFC;
@@ -231,7 +231,7 @@
 }
 
 .metagent-input-field:focus {
-  border-color: var(--metagent-secondary-light, #38BDF8) !important;
+  border-color: var(--metagent-secondary-light, #38BDF8);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 25%, transparent);
   background: rgba(0, 0, 0, 0.6);
 }
@@ -243,7 +243,7 @@
   transform: translateY(-50%);
   background: transparent;
   border: none;
-  color: #71717A !important;
+  color: #71717A;
   cursor: pointer;
   padding: 2.5px;
   border-radius: 4px;
@@ -255,7 +255,7 @@
 }
 
 .metagent-input-eye-btn:hover {
-  color: #FFFFFF !important;
+  color: #FFFFFF;
 }
 
 /* Actions Row */

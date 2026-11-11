@@ -2,7 +2,7 @@
 // The centred windows (filter, Settings, alerts): keyboard, focus, backup, accessibility, layout
 const fs = require("node:fs");
 const AxeBuilder = require("@axe-core/playwright").default;
-const { test, expect, token, mockApis, inShadow, waitForWidget, storageGet, storageSet } = require("./fixtures");
+const { test, expect, token, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet } = require("./fixtures");
 
 const T = token({
   seed: "windows",
@@ -159,6 +159,15 @@ test.describe("windows", () => {
     await expect(note).toHaveText("Enter the chat ID first.");
     await expect(note).toHaveClass(/is-error/);
     await expect(inShadow(page, "#metagent-tg-chatid")).toBeFocused();
+    // ...and turns red while focused (the red border used to lose to the field's !important border)
+    await expect(inShadow(page, "#metagent-tg-chatid")).toHaveClass(/is-invalid/);
+    await expect.poll(async () => { const [v, want] = await computedVsExpected(inShadow(page, "#metagent-tg-chatid"), "border-top-color", "var(--metagent-ui-field-error, #EF4444)"); return v === want || v; }, { timeout: 1500 }).toBe(true);
+
+    // The eye button shows the token and stays highlighted while it is shown
+    const eye = inShadow(page, ".metagent-input-eye-btn").first();
+    await eye.click();
+    await expect(eye).toHaveClass(/is-revealed/);
+    await expect.poll(async () => { const [v, want] = await computedVsExpected(eye, "color", "var(--metagent-secondary-light, #38BDF8)"); return v === want || v; }, { timeout: 1500 }).toBe(true);
 
     // Telegram refuses: the button says Failed, the footer says why, then returns to the saved note
     await inShadow(page, "#metagent-tg-chatid").fill("42");

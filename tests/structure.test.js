@@ -336,7 +336,7 @@ test("src/bg files only define functions while loading: no browser listeners out
 });
 
 // The stylesheets live in a shadow root, so page CSS can't reach them and !important is not needed
-// against the host page. The 9 left beat a more specific rule (see CODEMAP); a new one needs a reason.
+// against the host page. The 5 left beat a more specific rule (see CODEMAP); a new one needs a reason.
 // Prefer raising the selector's specificity.
 test("only the known !important declarations are in the stylesheets", () => {
   const found = [];
@@ -349,10 +349,6 @@ test("only the known !important declarations are in the stylesheets", () => {
   }
   assert.deepEqual(found.sort(), [
     "styles/filter.css .metagent-binstep-chip.is-disabled .metagent-checkbox-box { border-color }",
-    "styles/notifications/telegram.css .metagent-input-field { border }",
-    "styles/notifications/telegram.css .metagent-input-field:focus { border-color }",
-    "styles/notifications/telegram.css .metagent-input-eye-btn { color }",
-    "styles/notifications/telegram.css .metagent-input-eye-btn:hover { color }",
     "styles/quickfill.css .metagent-qf-icon-btn { color }",
     "styles/quickfill.css .metagent-qf-icon-btn:hover { color }",
     "styles/settings/forms.css .metagent-sw-input-mono { font-family }",

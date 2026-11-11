@@ -252,6 +252,17 @@ const test = base.extend({
 
 // ── Helpers working inside the shadow root ──
 const HOST = "metagent-host";
+
+// [actual, expected] computed values of `prop` on the element: expected is `cssValue` (e.g. a var() with
+// its fallback) resolved by a probe placed next to the element, so it follows the active preset
+const computedVsExpected = (locator, prop, cssValue) => locator.evaluate((el, [prop, cssValue]) => {
+  const probe = document.createElement("span");
+  probe.style.setProperty(prop, cssValue);
+  el.parentNode.append(probe);
+  const expected = getComputedStyle(probe).getPropertyValue(prop);
+  probe.remove();
+  return [getComputedStyle(el).getPropertyValue(prop), expected];
+}, [prop, cssValue]);
 const inShadow = (page, selector) => page.locator(`${HOST} ${selector}`); // Playwright CSS pierces open shadow roots
 
 // Ready means usable, not just present: the widget slides in, and while the host's visibility flips
@@ -276,6 +287,6 @@ async function storageSet(serviceWorker, values) {
 }
 
 module.exports = {
-  test, expect, token, mockApis, mockTelegram, address, inShadow, waitForWidget, storageGet, storageSet,
+  test, expect, token, mockApis, mockTelegram, address, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet,
   datapiPool, dexPair, WSOL, USDC,
 };

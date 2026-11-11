@@ -244,6 +244,10 @@
   color: #FFFFFF;
 }
 
+#metagent-widget .metagent-empty-title-error {
+  color: var(--metagent-danger, #F43F5E);
+}
+
 #metagent-widget .metagent-empty-sub {
   font-size: 9.5px;
   color: var(--metagent-ui-icon);
