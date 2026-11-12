@@ -133,6 +133,33 @@ test("extractAddressesFromURL ignores Birdeye pages for other chains", () => {
   assert.deepEqual([...Mx.extractAddressesFromURL()], []);
 });
 
+test("extractAddressesFromURL finds nothing on a known site's wallet, profile or other-chain page", () => {
+  const WALLET = "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1";
+  // An EVM address without zeros: its "x…" part looks like base58 to a generic URL scan
+  const EVM = "0x9d1E9d4a7Bf3eAc5c8F2e7dB8a6cF3e1B2a4c5D6";
+  for (const url of [
+    `https://gmgn.ai/sol/address/${WALLET}`,
+    `https://gmgn.ai/bsc/token/${EVM}`,
+    `https://birdeye.so/token/${EVM}?chain=ethereum`,
+    `https://birdeye.so/profile/${WALLET}`,
+    `https://solscan.io/account/${WALLET}`,
+    `https://axiom.trade/portfolio?wallet=${WALLET}`,
+    `https://www.dextools.io/app/en/ether/pair-explorer/${EVM}`,
+  ]) {
+    assert.deepEqual([...M.extractAddressesFromURL(url)], [], url);
+  }
+});
+
+test("extractAddressesFromURL reads DEXTools Solana pairs, and any address on other sites (toolbar icon)", () => {
+  for (const url of [
+    `https://www.dextools.io/app/solana/pair-explorer/${MINT}`,
+    `https://www.dextools.io/app/en/solana/pair-explorer/${MINT}?t=1`,
+    `https://example.com/anything/${MINT}`,
+  ]) {
+    assert.deepEqual([...M.extractAddressesFromURL(url)], [MINT], url);
+  }
+});
+
 test("classifyPoolType: DLMM, DAMM v2, and DAMM v1 excluded", () => {
   assert.equal(M.classifyPoolType({ labels: ["DLMM"] }), "DLMM");
   assert.equal(M.classifyPoolType({ labels: ["DYN2"] }), "DAMM v2");

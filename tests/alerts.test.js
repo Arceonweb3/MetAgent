@@ -51,6 +51,18 @@ test("alerts ignore DAMM v1, rejected, unverified and non-Solana pools", () => {
   assert.equal(bg.findAlertPool(notif, [{ ...dlmm(), chainId: "ethereum" }]), null, "not Solana");
 });
 
+test("alerts ignore pools paired with an untrusted quote (the window hides them and offers Notify me)", () => {
+  const SCAM = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
+  const untrusted = { ...dlmm(), quoteToken: { address: SCAM, symbol: "USDC" } };
+  const notif = { mint: MINT, poolType: "dlmm" };
+  assert.equal(bg.findAlertPool(notif, [untrusted]), null, "a fake USDC quote doesn't alert");
+  assert.equal(bg.findAlertPool(notif, [untrusted, dlmm()]).address, DLMM_POOL, "a SOL pool still alerts");
+
+  // The token on the quote side (SOL-first pool) still counts as trusted
+  const solFirst = { ...dlmm(), baseToken: { address: SOL, symbol: "SOL" }, quoteToken: { address: MINT, symbol: "TKN" } };
+  assert.equal(bg.findAlertPool(notif, [solFirst]).address, DLMM_POOL);
+});
+
 test("getMissingPoolTypes decides which alert targets the widget offers", () => {
   assert.deepEqual(Array.from(M.getMissingPoolTypes([])), ["dlmm", "damm"]);
   assert.deepEqual(Array.from(M.getMissingPoolTypes([{ type: "DAMM v2" }])), ["dlmm"]);

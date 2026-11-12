@@ -104,7 +104,7 @@ The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were c
 - Pool names follow Meteora's on-chain token order; base/quote stay watched-token-first for price math. A trusted quote is checked by contract address, so a fake "USDC" doesn't pass.
 
 **Alerts**
-- One path: each fresh final scan result → `bg.alertFromPools` (registered with `bg.onFreshPools`), filtered by the token's target (DLMM, DAMM v2 or both). Scans come from open widgets and from the 1-min `pool_notifier` alarm (`bg.checkWatchlist`).
+- One path: each fresh final scan result → `bg.alertFromPools` (registered with `bg.onFreshPools`), filtered by the token's target (DLMM, DAMM v2 or both).  Only pools with a trusted quote (`MetAgent.isTrustedQuotePool`) alert: the window hides the others by default and offers "Notify me" for them. Scans come from open widgets and from the 1-min `pool_notifier` alarm (`bg.checkWatchlist`).
 - An entry leaves `metagent_pending_notifs` only after Telegram confirms delivery (right away when Telegram is off). A failed send is kept and retried after ~55s (or Telegram's `retry_after`).
 - A per-mint in-flight lock plus a watchlist re-read prevent duplicate alerts. The background writes the watchlist directly, re-reading it right before.
 - In the alerts window, watchlist changes re-render only the list, never the Telegram inputs, so typing isn't overwritten.

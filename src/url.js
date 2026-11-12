@@ -103,12 +103,14 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
       if (tok && isValid(tok[1])) addresses.add(tok[1]);
     }
     return [...addresses].filter(isValid);
-  }
-
-  // Fallback: scan URL for base58 string
-  if (addresses.size === 0) {
-    const matches = url.match(MetAgent.SOL_ADDR_RE) || [];
-    for (const m of matches) {
+  } else if (hostname.includes("dextools.io")) {
+    // /app/(<lang>/)solana/pair-explorer/<pair>; other chains have no Meteora pools
+    const match = pathname.match(/\/solana\/pair-explorer\/([A-Za-z0-9]{32,44})(?:\/|$)/);
+    if (match) addresses.add(match[1]);
+  } else {
+    // Any other site (opened with the toolbar icon): the first Solana-looking address in the URL.
+    // Known sites above never get here: their wallet, profile and other-chain pages must show "No token".
+    for (const m of url.match(MetAgent.SOL_ADDR_RE) || []) {
       if (isValid(m)) {
         addresses.add(m);
         break;

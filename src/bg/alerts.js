@@ -92,11 +92,13 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     return target === "all" || type === (target === "dlmm" ? "DLMM" : "DAMM v2");
   };
 
-  // The pool that should alert this watchlist entry, from a scan's pools, or null
+  // The pool that should alert this watchlist entry, from a scan's pools, or null.
+  // Only pools paired with a trusted quote (SOL, USDC, …) count: the window hides the others by default
+  // ("Verified quotes only") and offers "Notify me" as if they didn't exist, so they must not alert either.
   bg.findAlertPool = function(notif, pairs) {
     if (!notif?.mint) return null;
     for (const p of pairs || []) {
-      if (!M.isShownPool(p)) continue;
+      if (!M.isShownPool(p) || !M.isTrustedQuotePool(p, notif.mint)) continue;
       const type = M.classifyPoolType(p);
       if (!wantsType(notif, type)) continue;
       return {

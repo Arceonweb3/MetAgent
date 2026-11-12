@@ -11,7 +11,7 @@ A browser extension (Chromium + Firefox) that reads the Solana token on the page
 
 ## ⚡ Key Features
 
-- **Auto-detection**: Finds the token address in the URL on DexScreener, Birdeye, GMGN, BullX, Photon, pump.fun, Axiom, Jupiter, Raydium, Solscan, FOMO and Titan. On any other site, click the toolbar icon to scan.
+- **Auto-detection**: Finds the token address in the URL on DexScreener, Birdeye, GMGN, BullX, Photon, pump.fun, Axiom, Jupiter, Raydium, Solscan, FOMO, Titan and DEXTools (Solana pairs). On any other site, click the toolbar icon to scan.
 - **Top Meteora pools**: Lists DLMM and DAMM v2 pools with 24h yield, fees, volume, TVL, base fee and bin step, plus a 1-click **Trade** link. Refreshes live while the widget is open.
 - **Filter & sort**: By pool type, bin step, fee tier, minimum volume and yield. **Verified Quotes Only** hides spoofed or exotic quote tokens, and pools priced away from the market are flagged.
 - **Alerts**: Watch a token that has no pool yet and get a Telegram or browser notification when a DLMM pool, a DAMM v2 pool, or either goes live.
