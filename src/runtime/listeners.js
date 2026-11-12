@@ -24,8 +24,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         MetAgent.receivePoolsPush(msg);
         return false;
       case MSG.POOL_CREATED:
-        // Only the tab that set the alert blinks (every tab when the entry has no tab id)
-        if (!msg.tabId || !MetAgent.state.tabId || msg.tabId === MetAgent.state.tabId) MetAgent.startTitleBlink();
+        // The background picked this tab to show the alert (bg.sendToWatchTab); the reply confirms it
+        MetAgent.startTitleBlink();
+        sendResponse?.({ shown: true });
         return false;
       case MSG.TG_ERROR:
         // The pill shows "Error" with the reason as its tooltip; the alerts window shows it in its footer
@@ -33,6 +34,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         MetAgent.showTelegramNote(`Telegram: ${msg.error}`, { error: true, ms: 8000 });
         // A failed background alert isn't a result of the Test button
         if (msg.source !== "alert") MetAgent.flashTestTelegramButton("Failed ✕");
+        sendResponse?.({ shown: true });
         return false;
       case MSG.TG_SUCCESS:
         MetAgent.flashTestTelegramButton("Delivered ✓");

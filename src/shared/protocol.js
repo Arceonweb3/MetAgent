@@ -50,9 +50,9 @@ MetAgent.MSG = Object.freeze({
   POOL_INFO: "METAGENT_POOL_INFO",           // Quick Fill: { kind, pool } → { success, data }
   // background → tab
   POOLS_ENRICHED: "metagent_pools_enriched", // { requestedAddr, data: PoolsPayload }: the fresh result after a cached (stale) reply
-  POOL_CREATED: "metagent_pool_created",     // { mint, tabId, poolType, poolUrl }: a watched token got a pool
+  POOL_CREATED: "metagent_pool_created",     // { mint, poolType, poolUrl }: a watched token got a pool → { shown: true }
   TG_SUCCESS: "metagent_tg_success",
-  TG_ERROR: "metagent_tg_error",             // { error, source?: "alert" }
+  TG_ERROR: "metagent_tg_error",             // { error, source?: "alert" } → { shown: true }
 });
 
 // Extension storage keys (storage.local unless noted)

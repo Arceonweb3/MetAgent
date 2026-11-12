@@ -64,8 +64,11 @@ function fakeFetch(overrides = {}) {
   return net;
 }
 
-// chrome.* with storage and tab messages; `sent` records every message to a tab
-function fakeBrowser(local = {}, session = {}, sync = {}) {
+// chrome.* with storage and tab messages; `sent` records every message a tab took.
+// `tabs`: { id, active?, lastAccessed?, metagent? }. A MetAgent tab answers like the scanner does
+// ({ shown: true }); any other tab rejects, like a tab without a listener.
+const DEFAULT_TABS = [{ id: 1, metagent: true }, { id: 2, metagent: true }, { id: 7, metagent: true }];
+function fakeBrowser(local = {}, session = {}, sync = {}, tabs = DEFAULT_TABS) {
   const data = { local: structuredClone(local), sync: structuredClone(sync), session };
   const sent = [];
   const area = (name) => ({
@@ -81,15 +84,23 @@ function fakeBrowser(local = {}, session = {}, sync = {}) {
     data, sent,
     api: {
       storage: { local: area("local"), sync: area("sync"), session: area("session") },
-      tabs: { query: async () => [{ id: 1 }, { id: 2 }], sendMessage: async (tabId, msg) => { sent.push({ tabId, msg }); } },
+      tabs: {
+        list: tabs,
+        query: async () => tabs.map(({ metagent, ...tab }) => tab),
+        sendMessage: async (tabId, msg) => {
+          if (!tabs.find((t) => t.id === tabId)?.metagent) throw new Error("Could not establish connection. Receiving end does not exist.");
+          sent.push({ tabId, msg });
+          return { shown: true };
+        },
+      },
     },
   };
 }
 
-function setup({ local = {}, session = {}, sync = {}, routes = {}, router = false } = {}) {
+function setup({ local = {}, session = {}, sync = {}, routes = {}, router = false, tabs } = {}) {
   let clock = Date.UTC(2026, 10, 8, 12);
   const net = fakeFetch(routes);
-  const browser = fakeBrowser(local, session, sync);
+  const browser = fakeBrowser(local, session, sync, tabs);
   let onMessage = null;
   if (router) {
     const event = { addListener() {} };
@@ -286,8 +297,44 @@ test("a scan of a watched token alerts and removes it from the watchlist (Telegr
   await until(() => browser.data.local[WATCHLIST].length === 1, "the watchlist update");
   assert.equal(browser.data.local[WATCHLIST][0].mint, SOL, "only the alerted entry leaves");
   const created = browser.sent.filter((s) => s.msg.type === "metagent_pool_created");
-  assert.equal(created.length, 2, "every tab hears about it");
+  assert.equal(created.length, 1, "one tab shows it");
+  assert.equal(created[0].tabId, 7, "the tab that set the entry, while it is open");
   assert.equal(created[0].msg.poolType, "DLMM");
+});
+
+test("the browser alert goes to the tab in use when the entry's tab is gone (or has no MetAgent)", async () => {
+  const tabs = [
+    { id: 3, lastAccessed: 100, metagent: true },
+    { id: 4, active: true, lastAccessed: 50, metagent: false }, // e.g. a page MetAgent doesn't run on
+    { id: 5, active: true, lastAccessed: 90, metagent: true },
+  ];
+  const { bg, browser } = setup({ local: { [WATCHLIST]: [watchEntry("dlmm")] }, tabs });
+  await bg.getPools(MINT, { addressKind: "mint" });
+  await until(() => browser.data.local[WATCHLIST].length === 0, "the alert");
+  assert.deepEqual(browser.sent.filter((s) => s.msg.type === "metagent_pool_created").map((s) => s.tabId), [5]);
+});
+
+test("Telegram off and no MetAgent tab open: the alert waits on the watchlist until a tab can show it", async () => {
+  const tabs = [{ id: 9, active: true, metagent: false }];
+  const { bg, browser } = setup({ local: { [WATCHLIST]: [watchEntry("dlmm")] }, tabs });
+  const data = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(await bg.alertFromPools(data), false, "not delivered");
+  assert.equal(browser.data.local[WATCHLIST].length, 1, "kept");
+
+  tabs.push({ id: 10, metagent: true }); // the user opens a trading page
+  assert.equal(await bg.alertFromPools(data), true);
+  assert.equal(browser.data.local[WATCHLIST].length, 0);
+  assert.equal(browser.sent.find((s) => s.msg.type === "metagent_pool_created").tabId, 10);
+});
+
+test("Telegram on: a delivered alert leaves the watchlist even with no MetAgent tab open", async () => {
+  const { bg, browser } = setup({
+    local: { [WATCHLIST]: [watchEntry("dlmm")], ...telegramOn },
+    routes: { "api.telegram.org": { json: { ok: true } } },
+    tabs: [],
+  });
+  await bg.getPools(MINT, { addressKind: "mint" });
+  await until(() => browser.data.local[WATCHLIST].length === 0, "the watchlist update");
 });
 
 test("a watched token whose target type has no pool yet isn't alerted", async () => {
@@ -322,6 +369,18 @@ test("Telegram: the alert names the pool; a failed send keeps the entry, tells i
   telegramAnswer = { ok: true };
   assert.equal(await bg.alertFromPools(data), false);
   assert.equal(urls(net, "api.telegram.org"), 1);
+});
+
+test("Telegram: a failed alert's error reaches an open tab when the entry's tab was closed", async () => {
+  const { browser, bg } = setup({
+    local: { [WATCHLIST]: [watchEntry("dlmm")], ...telegramOn },
+    routes: { "api.telegram.org": { json: { ok: false, description: "Forbidden: bot was blocked by the user" } } },
+    tabs: [{ id: 2, active: true, metagent: true }],
+  });
+  await bg.getPools(MINT, { addressKind: "mint" });
+  await until(() => browser.sent.some((s) => s.msg.type === "metagent_tg_error"), "the error message");
+  const errors = browser.sent.filter((s) => s.msg.type === "metagent_tg_error");
+  assert.deepEqual(errors.map((s) => s.tabId), [2], "one tab, not lost and not every tab");
 });
 
 test("Telegram: a delivered alert removes the entry", async () => {

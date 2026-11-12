@@ -46,7 +46,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Router, toolbar click, alarm | `background.js` | message `Map`, `action.onClicked`, `pool_notifier` alarm |
 | Requests, 429 pause, RPC | `src/bg/http.js` | `bg.fetchJson`, `postJson`, `rpc`, `hedgedFirst`, `TIMEOUTS` |
 | Caches | `src/bg/cache.js` | `bg.createCache`, `sessionMirror` |
-| Messages to tabs | `src/bg/tabs.js` | `bg.sendToTab`, `broadcast` |
+| Messages to tabs | `src/bg/tabs.js` | `bg.sendToTab`, `broadcast`, `sendToWatchTab` (alert and alert failure: one MetAgent tab that confirms it) |
 | Reading API answers (pure; `repairQuotePrices` edits the pairs it gets) | `src/bg/parse.js` | `bg.meteoraData`, `searchPairs`, `estimateMeteoraData`, `repairQuotePrices`, `benchmark`, `rugSignals`, `tokenNames`, `targetMintOfPair` |
 | Token scan | `src/bg/pools.js` | `resolveAndFetchPools`, `enrichMeteoraPools`, `bg.getPools`, `servePools`, `datapiPool`, `onFreshPools` |
 | Watchlist alerts, Telegram | `src/bg/alerts.js` | `bg.alertFromPools`, `checkWatchlist`, `findAlertPool`, `buildPoolAlertMessage`, `escapeTgMarkdown`, `sendTelegram`, `sendTestAlert` |
@@ -105,7 +105,8 @@ The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were c
 
 **Alerts**
 - One path: each fresh final scan result → `bg.alertFromPools` (registered with `bg.onFreshPools`), filtered by the token's target (DLMM, DAMM v2 or both).  Only pools with a trusted quote (`MetAgent.isTrustedQuotePool`) alert: the window hides the others by default and offers "Notify me" for them. Scans come from open widgets and from the 1-min `pool_notifier` alarm (`bg.checkWatchlist`).
-- An entry leaves `metagent_pending_notifs` only after Telegram confirms delivery (right away when Telegram is off). A failed send is kept and retried after ~55s (or Telegram's `retry_after`).
+- An entry leaves `metagent_pending_notifs` only after Telegram confirms delivery, or, with Telegram off, a MetAgent tab confirmed the browser alert (`{ shown: true }`). A failed send is kept and retried after ~55s (or Telegram's `retry_after`).
+- The browser alert (title blink) and an alert failure go to one tab (`bg.sendToWatchTab`): the one that set the entry if still open, else the tab in use, else the most recent. Saved tab ids can point to another tab after a browser restart; any MetAgent tab will do.
 - A per-mint in-flight lock plus a watchlist re-read prevent duplicate alerts. The background writes the watchlist directly, re-reading it right before.
 - In the alerts window, watchlist changes re-render only the list, never the Telegram inputs, so typing isn't overwritten.
 

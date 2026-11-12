@@ -20,6 +20,22 @@ const ALL = [BASIC, OTHER, NO_POOLS, UNKNOWN_FEE, DANGER];
 
 const cardNames = (page) => inShadow(page, ".metagent-pool-card .metagent-pool-name").allTextContents();
 
+test.describe("watchlist alert", () => {
+  test("with Telegram off, the alert blinks an open tab when the tab that set it is gone", async ({ context, page, serviceWorker }) => {
+    await mockApis(context, ALL);
+    // OTHER is watched from a tab that no longer exists (id 999); the user is now on BASIC
+    await storageSet(serviceWorker, { metagent_pending_notifs: [{ mint: OTHER.mint, symbol: "OTHER", name: "", poolType: "all", tabId: 999, addedAt: 0 }] });
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+
+    await serviceWorker.evaluate(() => self.MetAgent.bg.checkWatchlist());
+    // The real tab answered { shown: true } (only then does the entry leave) and blinks its title
+    await expect(page).toHaveTitle("(1) Pool Found!", { timeout: 5000 });
+    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_pending_notifs"])).metagent_pending_notifs).toEqual([]);
+    expect(page.metagentErrors).toEqual([]);
+  });
+});
+
 test.describe("scanner widget", () => {
   test("mounts in a shadow root and lists DLMM + DAMM v2 pools, never DAMM v1", async ({ context, page }) => {
     await mockApis(context, ALL);

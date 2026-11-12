@@ -193,8 +193,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
         if (!res?.ok) {
           const retryAfterMs = (Number(res?.parameters?.retry_after) || 0) * 1000;
           alertRetryAt.set(key, Date.now() + Math.max(ALERT_RETRY_MS, retryAfterMs));
-          // Only the tab that created the watch entry hears about it (retries run every ~55s)
-          bg.sendToTab(current.tabId, {
+          // One tab hears about it (retries run every ~55s): the one that set the entry, if still open
+          bg.sendToWatchTab(current.tabId, {
             type: M.MSG.TG_ERROR,
             source: "alert",
             error: `${res?.description || "Unknown Telegram Error"} (alert kept, will retry)`,
@@ -204,13 +204,16 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       }
       alertRetryAt.delete(key);
 
-      bg.broadcast({
+      // The browser alert: one MetAgent tab blinks its title
+      const shownIn = await bg.sendToWatchTab(current.tabId, {
         type: M.MSG.POOL_CREATED,
         mint: current.mint,
-        tabId: current.tabId,
         poolType: pool.type,
         poolUrl: pool.url,
       });
+      // With Telegram off that is the only alert: with no MetAgent tab open it wasn't delivered, so the
+      // entry stays and the next check (1-min alarm) tries again
+      if (!tg.enabled && shownIn == null) return false;
 
       // Re-read before writing: the user may have changed the watchlist meanwhile. Only this entry goes.
       const remaining = (await readWatchlist()).filter((n) => !sameMint(n?.mint, notif.mint));
