@@ -296,7 +296,8 @@ test("content scripts call storage.local only inside MetAgent.extStorage", () =>
   const files = allScripts().filter((file) => !file.startsWith("src/bg/") && file !== "background.js");
   const direct = files.flatMap((file) =>
     read(file).split("\n").flatMap((line, i) => (/storage\.local\s*[.[]/.test(line) ? [`${file}:${i + 1}`] : [])));
-  assert.deepEqual(direct, ["src/shared/store.js:25"]);
+  // One call, inside extStorage (checked by file, so a comment edit above it doesn't break the test)
+  assert.deepEqual(direct.map((at) => at.split(":")[0]), ["src/shared/store.js"]);
 });
 
 // A part shared by several windows is styled in styles/base.css. Another stylesheet may adjust it
