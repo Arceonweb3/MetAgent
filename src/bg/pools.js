@@ -4,6 +4,7 @@
    1. resolve the address (token mint or pair) and ask DexScreener,
       the Meteora search and the Solana RPC at once (Round 1);
    2. fetch exact details for pools that still lack them (Phase 2).
+   The Meteora search answer is reused for 5s (SEARCH_REUSE_MS).
    A widget gets the final result only: its window fills in all at
    once behind the skeleton. Results are reused for 1.2s (live
    polls) and kept 60s for an instant answer when a token is
@@ -29,6 +30,10 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   const SEARCH_PAGE_SIZE = 100;
   // Pools per scan whose exact details are fetched (highest volume first); the rest are estimated
   const DETAILED_POOLS = 6;
+  // How long a Meteora search answer is reused. The search is the slowest request of a scan
+  // (0.6–2.5s, ~180 KB per type) and live polls run every 1.5s, so most polls reuse it: Meteora's
+  // TVL, fees and new pools refresh every 5s, DexScreener's price, volume and 24h change every poll.
+  const SEARCH_REUSE_MS = 5000;
 
   // ── Caches ──
   // Every cache below that is listed in `warm` is kept across service worker restarts
@@ -48,6 +53,10 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   // TVL move). A pool the API doesn't know (not indexed yet, or not this type) is cached as null for 15s,
   // so polling doesn't ask again every time. A failed request caches nothing.
   const datapiPools = bg.createCache({ ttl: (info) => (info ? 4e3 : 15e3), max: 200 });
+  // Meteora `pools?query=` answers by "<type>:<mint>". Scans only read them (bg.searchPairs and
+  // bg.rugSignals build new objects), so one answer can serve several scans. Only an answer is kept:
+  // a failed search is asked again by the next poll.
+  const searchAnswers = bg.createCache({ ttl: (answer) => (answer ? SEARCH_REUSE_MS : 0), max: 50 });
 
   const warm = bg.sessionMirror(M.KEYS.warmCache, {
     mints: { cache: knownMints },
@@ -165,9 +174,19 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     const pairsOf = (answer) => (Array.isArray(answer?.pairs) ? answer.pairs : []);
     const fetchDexTokens = (mint) => bg.fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: T.dexscreener, meta });
     const fetchDexPair = (timeout) => bg.fetchJson(`${DEXSCREENER}/pairs/solana/${addr}`, { timeout, meta });
+    // Reused for SEARCH_REUSE_MS; a scan that joins a search still running shares its request
     const searchMeteora = (mint) =>
       Promise.all(POOL_TYPES.map((type) =>
-        bg.fetchJson(`${DATAPI[type]}/pools?query=${encodeURIComponent(mint)}&page_size=${SEARCH_PAGE_SIZE}`, { timeout: T.meteoraSearch, meta })
+        searchAnswers.load(`${type}:${mint}`, async () => {
+          const searchMeta = { failed: false };
+          const url = `${DATAPI[type]}/pools?query=${encodeURIComponent(mint)}&page_size=${SEARCH_PAGE_SIZE}`;
+          const answer = await bg.fetchJson(url, { timeout: T.meteoraSearch, meta: searchMeta });
+          if (searchMeta.failed) throw new Error("Meteora search unavailable");
+          return answer;
+        }).catch(() => {
+          meta.failed = true;
+          return null;
+        })
       ));
 
     // The RPC safety check is started here but not awaited: pools are shown before it answers

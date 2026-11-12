@@ -195,6 +195,39 @@ test("a result is reused for 1.2s, then a recent one answers at once (stale) and
   assert.equal(push.msg.data.stale, undefined);
 });
 
+test("the Meteora search answer is reused for 5s, DexScreener is asked every poll", async () => {
+  const { bg, net, tick } = setup();
+  await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(urls(net, "pools?query="), 2);
+
+  tick(1300); // past the 1.2s result cache: a full scan, but the search answers are still fresh
+  const second = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(urls(net, "pools?query="), 2, "no new search within 5s");
+  assert.equal(urls(net, "dexscreener.com/latest/dex/tokens/"), 2, "DexScreener is asked again");
+  assert.deepEqual(addresses(second), [DLMM_SEARCH_ONLY, DLMM_LISTED, DAMM_UNLABELLED].sort(), "the reused answer gives the same pools");
+  assert.equal(second.partial, false);
+
+  tick(3800); // 5.1s after the first search
+  await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(urls(net, "pools?query="), 4, "searched again once 5s have passed");
+});
+
+test("a failed Meteora search isn't kept: the result is partial and the next poll searches again", async () => {
+  let down = true;
+  const { bg, net, tick } = setup({ routes: {
+    "dlmm.datapi.meteora.ag/pools?query=": () => (down ? { status: 503, json: {} } : { json: { data: [] } }),
+  } });
+  const first = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(first.partial, true);
+  assert.equal(urls(net, "dlmm.datapi.meteora.ag/pools?query="), 1);
+
+  down = false;
+  tick(1300);
+  const second = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(urls(net, "dlmm.datapi.meteora.ag/pools?query="), 2, "asked again on the next poll");
+  assert.equal(second.partial, false);
+});
+
 test("a failed detail request marks the result partial and isn't kept, so the next poll retries", async () => {
   const { bg, net } = setup({ routes: {
     [`damm-v2.datapi.meteora.ag/pools/${DAMM_UNLABELLED}`]: { status: 503, json: {} },
