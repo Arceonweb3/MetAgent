@@ -33,21 +33,21 @@ MetAgent.isDammV1 = function(pair) {
   return false;
 };
 
-// Quote tokens MetAgent trusts (checked by contract address, so a fake "USDC" doesn't pass).
-//   kind "sol": SOL itself (prices quoted in SOL convert with SOL's USD price)
-//   kind "usd": a US-dollar stablecoin, worth $1 when no USD price is known
-//   no kind: trusted, but its USD price must come from an API (EURC ≈ $1.10, liquid-staked SOL)
-// The sets below are derived from this list, so a new quote token is added in one place.
 // Mints other files name in code (Quick Fill quotes, the ignore list). The rest live only in the list below.
 MetAgent.MINTS = Object.freeze({
   WSOL: "So11111111111111111111111111111111111111112",
   USDC: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
 });
 
+// Quote tokens MetAgent trusts (checked by contract address, so a fake "USDC" doesn't pass).
+//   kind "sol": SOL itself (prices quoted in SOL convert with SOL's USD price). Pools and APIs name SOL
+//     by the wrapped-SOL mint; 1111…1 is the System Program, not a token (it stays in IGNORE_ADDRESSES)
+//   kind "usd": a US-dollar stablecoin, worth $1 when no USD price is known
+//   no kind: trusted, but its USD price must come from an API (EURC ≈ $1.10, liquid-staked SOL)
+// The sets below are derived from this list, so a new quote token is added in one place.
 (function() {
   const QUOTE_TOKENS = [
     { mint: MetAgent.MINTS.WSOL, name: "Wrapped SOL", kind: "sol" },
-    { mint: "11111111111111111111111111111111", name: "Native SOL", kind: "sol" },
     { mint: MetAgent.MINTS.USDC, name: "USDC (Circle)", kind: "usd" },
     { mint: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", name: "USDT (Tether)", kind: "usd" },
     { mint: "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo", name: "PYUSD (PayPal / Paxos)", kind: "usd" },

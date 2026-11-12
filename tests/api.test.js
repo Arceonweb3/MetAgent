@@ -551,7 +551,9 @@ test("quote token sets: every USD stablecoin is trusted; EURC and liquid-staked 
   const USDS = "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA";
   const EURC = "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr";
   const MSOL = "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So";
-  assert.equal(M.TRUSTED_QUOTE_MINTS.size, 12);
+  assert.equal(M.TRUSTED_QUOTE_MINTS.size, 11);
+  assert.equal(M.TRUSTED_QUOTE_MINTS.has("11111111111111111111111111111111"), false, "the System Program is not a token");
+  assert.deepEqual([...M.SOL_MINTS_LOWER], [SOL.toLowerCase()]);
   for (const m of M.STABLE_USD_MINTS_LOWER) assert.ok(M.TRUSTED_QUOTE_MINTS_LOWER.has(m), m);
   for (const m of M.SOL_MINTS_LOWER) assert.ok(M.TRUSTED_QUOTE_MINTS_LOWER.has(m), m);
   for (const m of [USDC, "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", PYUSD, USDG, USDS]) {
