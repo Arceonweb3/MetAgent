@@ -239,6 +239,10 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   };
 
   let checking = false;
+  // Watched tokens scanned at the same time. One scan takes ~1–3s, so one at a time made a long
+  // watchlist (20+ tokens) take longer than the 1-min alarm. More at once means bigger request bursts
+  // (DexScreener, Meteora); a host answering 429 is paused anyway (src/bg/http.js).
+  const WATCH_SCANS_AT_ONCE = 3;
 
   /**
    * The 1-min alarm (and CHECK_NOW): scans every watched token, so a token nobody has open still
@@ -248,13 +252,18 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     if (checking) return; // the alarm and CHECK_NOW can fire together
     checking = true;
     try {
-      for (const notif of await readWatchlist()) {
-        const mint = notif?.mint;
-        // A failed Telegram alert waits for its retry time: no lookups until then
-        if (!M.solana.isPublicKey(mint) || waitingForRetry(mint)) continue;
-        await bg.getPools(mint, { addressKind: "mint" }).catch((e) =>
-          console.warn("[MetAgent Background] Watchlist check failed for", mint, e?.message));
-      }
+      // A failed Telegram alert waits for its retry time: no lookups until then. (A token listed twice
+      // joins its running scan in bg.getPools, so it is still asked once.)
+      const queue = (await readWatchlist()).map((notif) => notif?.mint)
+        .filter((mint) => M.solana.isPublicKey(mint) && !waitingForRetry(mint));
+      const worker = async () => {
+        while (queue.length) {
+          const mint = queue.shift();
+          await bg.getPools(mint, { addressKind: "mint" }).catch((e) =>
+            console.warn("[MetAgent Background] Watchlist check failed for", mint, e?.message));
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(WATCH_SCANS_AT_ONCE, queue.length) }, worker));
     } finally {
       checking = false;
     }

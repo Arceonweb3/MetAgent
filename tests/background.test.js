@@ -392,6 +392,26 @@ test("Telegram: a delivered alert removes the entry", async () => {
   await until(() => browser.data.local[WATCHLIST].length === 0, "the watchlist update");
 });
 
+test("the watchlist check scans up to 3 watched tokens at a time, each once", async () => {
+  const { base58Encode } = setup().M.solana;
+  const mints = Array.from({ length: 7 }, (_, i) => base58Encode(new Uint8Array(32).fill(i + 1)));
+  const entry = (mint) => ({ mint, symbol: "", name: "", poolType: "all", addedAt: 0 });
+  // A duplicate entry and an invalid one are skipped
+  const fresh = setup({ local: { [WATCHLIST]: [...mints.map(entry), entry(mints[0]), entry("not-a-mint")] } });
+
+  let release;
+  fresh.net.holdDex = new Promise((resolve) => { release = resolve; });
+  const tokenLookups = () => new Set(fresh.net.calls.filter((c) => c.url.includes("/latest/dex/tokens/")).map((c) => c.url)).size;
+  const done = fresh.bg.checkWatchlist();
+  await until(() => tokenLookups() === 3, "three scans started");
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(tokenLookups(), 3, "no fourth scan while three are running");
+
+  release();
+  await done;
+  assert.equal(tokenLookups(), 7, "every watched token scanned once");
+});
+
 test("the watchlist check scans each watched token (the same alert path as a widget)", async () => {
   const { bg, browser, net } = setup({ local: { [WATCHLIST]: [watchEntry("all")] } });
   await bg.checkWatchlist();

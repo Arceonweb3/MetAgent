@@ -104,7 +104,7 @@ The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were c
 - Pool names follow Meteora's on-chain token order; base/quote stay watched-token-first for price math. A trusted quote is checked by contract address, so a fake "USDC" doesn't pass.
 
 **Alerts**
-- One path: each fresh final scan result → `bg.alertFromPools` (registered with `bg.onFreshPools`), filtered by the token's target (DLMM, DAMM v2 or both).  Only pools with a trusted quote (`MetAgent.isTrustedQuotePool`) alert: the window hides the others by default and offers "Notify me" for them. Scans come from open widgets and from the 1-min `pool_notifier` alarm (`bg.checkWatchlist`).
+- One path: each fresh final scan result → `bg.alertFromPools` (registered with `bg.onFreshPools`), filtered by the token's target (DLMM, DAMM v2 or both).  Only pools with a trusted quote (`MetAgent.isTrustedQuotePool`) alert: the window hides the others by default and offers "Notify me" for them. Scans come from open widgets and from the 1-min `pool_notifier` alarm (`bg.checkWatchlist`, 3 watched tokens at a time).
 - An entry leaves `metagent_pending_notifs` only after Telegram confirms delivery, or, with Telegram off, a MetAgent tab confirmed the browser alert (`{ shown: true }`). A failed send is kept and retried after ~55s (or Telegram's `retry_after`).
 - The browser alert (title blink) and an alert failure go to one tab (`bg.sendToWatchTab`): the one that set the entry if still open, else the tab in use, else the most recent. Saved tab ids can point to another tab after a browser restart; any MetAgent tab will do.
 - A per-mint in-flight lock plus a watchlist re-read prevent duplicate alerts. The background writes the watchlist directly, re-reading it right before.
