@@ -22,7 +22,8 @@ MetAgent.fetchPoolsViaBackground = async function(addr, opts = {}) {
 // MetAgent.isDammV1, MetAgent.classifyPoolType, and MetAgent.isTrustedQuotePool live in src/shared/pools.js
 
 MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
-  const poolType = MetAgent.classifyPoolType(p) || "DLMM";
+  // Only shown pools get here (normalizePoolsPayload filters with isShownPool), so the type is known
+  const poolType = MetAgent.classifyPoolType(p);
   const meteoraData = p._meteoraData || {};
   // An unknown fee tier shows "—"; fees are only estimated from volume when the tier is known
   const baseFeePct = meteoraData.baseFeePct ?? null;
@@ -142,7 +143,8 @@ MetAgent.normalizePoolsPayload = function(res) {
     return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, partial, stale, seq };
   }
 
-  // The background sends only shown pools; checked again so a pool MetAgent doesn't show never renders
+  // The background sends only shown pools. Kept as the guard normalizePair relies on: every pool here has a
+  // type (DLMM or DAMM v2), and a pool MetAgent doesn't show (DAMM v1, rejected) never renders
   const meteoraPairs = allPairs.filter(MetAgent.isShownPool);
 
   // Benchmark price and market cap are computed by the background (MetAgent.bg.benchmark, src/bg/parse.js)
