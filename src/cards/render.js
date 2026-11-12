@@ -94,10 +94,10 @@ MetAgent.renderPoolsView = function() {
   const content = MetAgent.$("metagent-content");
   if (!content) return;
 
-  const { cachedAllPools: allPools, currentMint, cachedMarketCap, filterState } = MetAgent.state;
+  const { currentMint, cachedMarketCap, filterState } = MetAgent.state;
   // Pools hidden by "Verified quotes only" count as non-existent: the window looks as if they were never there
-  const cachedAllPools = allPools && filterState.onlyTrustedQuotes ? allPools.filter((p) => p.isTrustedQuote) : allPools;
-  if (!cachedAllPools || cachedAllPools.length === 0) {
+  const cachedAllPools = MetAgent.visiblePools();
+  if (cachedAllPools.length === 0) {
     MetAgent.renderNoPools(MetAgent.state.currentTokenMint || currentMint, MetAgent.state.currentTokenSymbol, MetAgent.state.currentTokenName);
     return;
   }

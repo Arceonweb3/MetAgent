@@ -6,9 +6,18 @@
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
-MetAgent.getFilteredAndSortedPools = function() {
+// The pools the window treats as existing: with "Verified quotes only" on (the default), pools paired
+// with an untrusted quote count as if they weren't there (pool count, missing types, the no-pools view).
+// The one place that filter is applied; the filter window's chips work from the draft and read all pools.
+MetAgent.visiblePools = function() {
   const { filterState, cachedAllPools } = MetAgent.state;
-  let list = [...cachedAllPools];
+  return filterState.onlyTrustedQuotes ? cachedAllPools.filter((p) => p.isTrustedQuote) : [...cachedAllPools];
+};
+
+// The visible pools after the other filters, sorted: what the cards and the pool hotkeys show
+MetAgent.getFilteredAndSortedPools = function() {
+  const { filterState } = MetAgent.state;
+  let list = MetAgent.visiblePools();
 
   // Filter by pool type
   if (filterState.poolType === "dlmm") {
@@ -47,11 +56,6 @@ MetAgent.getFilteredAndSortedPools = function() {
   // Filter out gapped pools if enabled
   if (filterState.hideGapped) {
     list = list.filter((p) => p.priceWarning === "none");
-  }
-
-  // Filter for verified quote tokens (SOL, USDC, USDT, etc.) to filter out scam/unusual quote tokens
-  if (filterState.onlyTrustedQuotes) {
-    list = list.filter((p) => p.isTrustedQuote);
   }
 
   // Sort

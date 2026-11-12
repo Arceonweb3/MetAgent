@@ -25,7 +25,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Formatters | `src/formatters.js` | `formatUSD`, `formatFeeRate`, `formatPctChange`, `truncateAddr` |
 | URL → token address | `src/url.js` | `extractAddressesFromURL`, `detectAddressKindFromURL`, `detectOtherChain` |
 | Scan reply → pool objects | `src/scan/payload.js` | `fetchAllMeteoraPools`, `fetchPoolsViaBackground`, `normalizePoolsPayload`, `normalizePair` |
-| Filter + sort | `src/filter/apply.js` | `getFilteredAndSortedPools` |
+| Filter + sort | `src/filter/apply.js` | `visiblePools` (the one "Verified quotes only" filter), `getFilteredAndSortedPools` |
 | Pool list, no-pools and error views | `src/cards/render.js` | `renderPoolsView`, `renderNoPools`, `renderError` |
 | One pool card, rug gate | `src/cards/pool-card.js` | `poolCardHtml`, `rugGateHtml` |
 | Token bar, rug pill, drawer and banner | `src/cards/token-bar.js` | `renderTokenBarHtml`, `renderTokenRugBannerHtml`, `renderRugPillHtml`, `renderRugDrawerHtml`, `bindTokenBarEvents`, `onClickOnce`, `formatPoolAge` |

@@ -307,6 +307,21 @@ test("getFilteredAndSortedPools filters by type and sorts by the chosen metric",
   assert.deepEqual(Array.from(Mx.getFilteredAndSortedPools(), (p) => p.fee24h), [9]);
 });
 
+test("visiblePools drops untrusted-quote pools while 'Verified quotes only' is on, and the cards follow it", () => {
+  const Mx = loadMetAgent(CORE);
+  Mx.state.cachedAllPools = [
+    { type: "DLMM", volume24h: 100, isTrustedQuote: true },
+    { type: "DLMM", volume24h: 900, isTrustedQuote: false },
+  ];
+  assert.deepEqual(Array.from(Mx.visiblePools(), (p) => p.volume24h), [100]);
+  assert.deepEqual(Array.from(Mx.getFilteredAndSortedPools(), (p) => p.volume24h), [100]);
+
+  Mx.state.filterState.onlyTrustedQuotes = false;
+  assert.deepEqual(Array.from(Mx.visiblePools(), (p) => p.volume24h), [100, 900]);
+  assert.deepEqual(Array.from(Mx.getFilteredAndSortedPools(), (p) => p.volume24h), [900, 100]);
+  assert.notEqual(Mx.visiblePools(), Mx.state.cachedAllPools, "a copy: sorting it never reorders the state");
+});
+
 test("meteoraPoolUsdPrice handles TOKEN-SOL, SOL-TOKEN, and zero-price pools without -100% bugs", () => {
   const SOL = "So11111111111111111111111111111111111111112";
   // TOKEN as token_x, SOL as token_y: current_price = 0.0001 SOL * $100 = $0.01
