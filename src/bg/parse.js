@@ -62,11 +62,12 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     const { poolUsdPrice, tokenOracleUsd, quoteMint, quoteUsd } = bg.meteoraPoolUsdPrice(info, tokenMint);
     return {
       fee24h: num(info.fees?.["24h"]),
+      // 24h fees / TVL in %. The API's `apr` (DLMM only) is not yearly: it is this same number
+      // (checked 12 Nov 2026), so it isn't read. The yearly APR is this × 365 (normalizePair).
       feeTvlRatio24h: num(info.fee_tvl_ratio?.["24h"]),
       tvl: num(info.tvl), // dust TVL (< $0.001) is zeroed in normalizePair
       baseFeePct: num(info.pool_config?.base_fee_pct),
       binStep: num(info.pool_config?.bin_step ?? info.bin_step),
-      apr: num(info.apr),
       poolUsdPrice,
       tokenOracleUsd,
       quoteMint,   // the pool's other token, and its USD price per Meteora (used by bg.repairQuotePrices)
@@ -98,7 +99,6 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       tvl,
       baseFeePct,
       binStep: p._meteoraData?.binStep ?? null,
-      apr: feeTvlRatio24h,
       verifiedType: type,
       isDlmm,
       isDammV2: !isDlmm,

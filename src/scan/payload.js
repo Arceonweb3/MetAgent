@@ -36,9 +36,6 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
 
   // 24h Fee/TVL yield percentage (the exact Fee/24h yield rate, e.g. 28.3% or 27%)
   let fee24hPct = meteoraData.feeTvlRatio24h != null ? parseFloat(meteoraData.feeTvlRatio24h) : null;
-  if ((fee24hPct == null || isNaN(fee24hPct)) && meteoraData.apr != null && meteoraData.apr > 0) {
-    fee24hPct = parseFloat(meteoraData.apr);
-  }
   if ((fee24hPct == null || isNaN(fee24hPct)) && tvl >= 1.0 && fee24hUsd > 0) {
     fee24hPct = (fee24hUsd / tvl) * 100;
   }
