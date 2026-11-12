@@ -61,7 +61,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   const sameModifiers = (a, b) => !!a.alt === !!b.alt && !!a.ctrl === !!b.ctrl && !!a.shift === !!b.shift;
 
-  // Same key combination. Older saves may only have keyChar, so that counts too.
+  // Same key combination: one key press would fire both. Mirrors hotkey.matches, which also fires on the
+  // typed character, so the same character counts too (Alt+1 and Alt+Numpad1 both fire on either key).
   hotkey.same = function(a, b) {
     if (!a || !b) return false;
     const sameKey = (a.code && a.code === b.code) || (a.keyChar && a.keyChar === b.keyChar);

@@ -25,6 +25,18 @@ test("findConflicts reports both actions of a clash", () => {
   assert.equal(conflicts.toggleFilter, "openSettings");
 });
 
+test("hotkeys that one key press would both fire count as the same (Alt+1 and Alt+Numpad1)", () => {
+  const digit1 = hotkey.fromStored({ code: "Digit1", alt: true });
+  const numpad1 = hotkey.fromStored({ code: "Numpad1", alt: true });
+  const press = (code, key) => ({ code, key, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false });
+  // matches fires on the typed character too, so each key fires both hotkeys...
+  assert.equal(hotkey.matches(press("Numpad1", "1"), digit1), true);
+  assert.equal(hotkey.matches(press("Digit1", "1"), numpad1), true);
+  // ...and same / findConflicts must report the clash
+  assert.equal(hotkey.same(digit1, numpad1), true);
+  assert.equal(hotkey.same(digit1, hotkey.fromStored({ code: "Digit2", alt: true })), false);
+});
+
 test("a different modifier is not a conflict", () => {
   const draft = JSON.parse(JSON.stringify(M.defaultHotkeys));
   draft.openSettings = { ...draft.openSettings, code: "KeyF", keyChar: "F", shift: true };
