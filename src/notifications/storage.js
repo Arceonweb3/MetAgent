@@ -30,25 +30,32 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
   });
 
-  // Saves Telegram settings ({ token, chatId, enabled }) to local storage
-  MetAgent.saveNotificationSettings = function(settings, callback) {
+  // Saves Telegram settings ({ token, chatId, enabled }) to local storage. Resolves true once stored
+  // (or nothing changed), false when storage failed. Never rejects.
+  MetAgent.saveNotificationSettings = async function(settings) {
     const toSave = toStorage(settings);
-    if (stored && Object.entries(toSave).every(([key, value]) => stored[key] === value)) {
-      if (callback) callback();
-      return;
-    }
+    if (stored && Object.entries(toSave).every(([key, value]) => stored[key] === value)) return true;
     if (stored) stored = { ...stored, ...toSave };
-    MetAgent.extApi.storage.local.set(toSave, () => {
-      if (callback) callback();
-    });
+    try {
+      await MetAgent.extStorage.set(toSave);
+      return true;
+    } catch (e) {
+      stored = null; // unknown now: the next save writes
+      console.warn("[MetAgent] Could not save the Telegram settings:", e?.message || e);
+      return false;
+    }
   };
 
-  // callback({ token, chatId, enabled })
-  MetAgent.getNotificationSettings = function(callback) {
-    MetAgent.extApi.storage.local.get([...MetAgent.TELEGRAM_KEYS], (localData) => {
+  // Resolves { token, chatId, enabled }; the defaults when storage can't be read. Never rejects.
+  MetAgent.getNotificationSettings = async function() {
+    let localData;
+    try {
+      localData = await MetAgent.extStorage.get([...MetAgent.TELEGRAM_KEYS]);
       stored = Object.fromEntries(MetAgent.TELEGRAM_KEYS.map((key) => [key, localData?.[key]]));
-      callback(MetAgent.readTelegramSettings(localData));
-    });
+    } catch (e) {
+      console.warn("[MetAgent] Could not read the Telegram settings:", e?.message || e);
+    }
+    return MetAgent.readTelegramSettings(localData);
   };
 })();
 

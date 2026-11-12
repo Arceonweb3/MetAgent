@@ -45,7 +45,7 @@ test("createStore: load falls back to the default when storage is gone; watch se
   const seen = [];
   store.watch((n) => seen.push(n));
   await store.set(2);
-  await new Promise((r) => fake.storage.local.set({ n: "junk" }, r)); // another tab, another version
+  await fake.storage.local.set({ n: "junk" }); // another tab, another version
   assert.deepEqual(seen, [2, 0]);
 });
 

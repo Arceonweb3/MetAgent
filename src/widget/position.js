@@ -40,9 +40,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // dragging still existed (metagent_widget_pos) would put it back at an old spot with a gap,
   // so they are dropped instead of restored. A future way to move the window restores here.
   MetAgent.restoreWidgetPosition = function() {
-    try {
-      MetAgent.extApi.storage.local.remove(MetAgent.KEYS.widgetPos);
-    } catch {}
+    MetAgent.extStorage.remove(MetAgent.KEYS.widgetPos).catch(() => {});
   };
 
   // Window resized: keep the widget inside, as close to its wanted spot as fits.

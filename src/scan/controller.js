@@ -184,9 +184,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const s = MetAgent.state;
     s.isCollapsed = !!collapsed;
     if (persist) {
-      try {
-        MetAgent.extApi.storage.local.set({ [MetAgent.KEYS.widgetCollapsed]: s.isCollapsed });
-      } catch {}
+      // Not saved only when the extension was reloaded: this tab still folds, the others don't follow
+      MetAgent.extStorage.set({ [MetAgent.KEYS.widgetCollapsed]: s.isCollapsed }).catch(() => {});
     }
     MetAgent.paintCollapsed(s.isCollapsed);
 

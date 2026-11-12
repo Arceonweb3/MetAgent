@@ -19,28 +19,15 @@
 var MetAgent = window.MetAgent = window.MetAgent || {};
 
 (function() {
-  const local = () => MetAgent.extApi?.storage?.local;
-
-  // Works with both the callback style (chrome) and the promise style (Firefox `browser`)
-  function call(method, arg) {
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      const done = (value) => {
-        if (settled) return;
-        settled = true;
-        const err = MetAgent.extApi?.runtime?.lastError;
-        if (err) reject(new Error(err.message || "Storage error"));
-        else resolve(value);
-      };
-      try {
-        const result = local()[method](arg, done);
-        if (result && typeof result.then === "function") result.then(done, (e) => { settled = true; reject(e); });
-      } catch (e) {
-        settled = true;
-        reject(e);
-      }
-    });
-  }
+  // storage.local in promise form, the one way the pages call it (tests/structure.test.js). Chrome and
+  // Firefox both document the promise form; a callback on Firefox's `browser.*` is not. A synchronous
+  // throw (the extension was reloaded: this script lost its API) becomes a rejection too.
+  const call = (method, arg) => Promise.resolve().then(() => MetAgent.extApi.storage.local[method](arg));
+  MetAgent.extStorage = {
+    get: (keys) => call("get", keys),
+    set: (values) => call("set", values),
+    remove: (keys) => call("remove", keys),
+  };
 
   MetAgent.createStore = function(key, { sanitize }) {
     let queue = Promise.resolve();

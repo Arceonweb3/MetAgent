@@ -33,7 +33,7 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox). It reads a Sol
 
 **Protocol and storage**
 - Message names (`MetAgent.MSG`) and storage keys (`MetAgent.KEYS`) live in `src/shared/protocol.js`. Never write one as a string literal. Messages carry their name in `type`. Content scripts send them only with `MetAgent.ask` (needs the reply) or `MetAgent.tell` (fire and forget), never `runtime.sendMessage`.
-- Use `MetAgent.extApi`, never `chrome.*` directly.
+- Use `MetAgent.extApi`, never `chrome.*` directly. Content scripts reach `storage.local` only through `MetAgent.extStorage` (promise form) or `MetAgent.createStore`, never with callbacks.
 - A new host to fetch from needs an entry in `manifest.json` `host_permissions`.
 - Storage keys start with `metagent_`.
 - Stored values the pages read and write go through `MetAgent.createStore(key, { sanitize })` (`src/shared/store.js`). Never `get`/`set` a store's key directly. Exceptions: Telegram settings (plain `storage.local` keys, `src/notifications/storage.js`; never `storage.sync`, they move between browsers only through the backup file), widget position and collapsed state (plain keys).

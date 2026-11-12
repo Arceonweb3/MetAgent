@@ -93,11 +93,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }, URL_POLL_MS);
   }
 
-  // Read the shared collapsed state immediately (zero artificial startup delay)
-  try {
-    const key = MetAgent.KEYS.widgetCollapsed;
-    MetAgent.extApi.storage.local.get([key], (res) => init(res?.[key] === true));
-  } catch {
-    init(false);
-  }
+  // Read the shared collapsed state first; without it (storage failed) start expanded
+  const key = MetAgent.KEYS.widgetCollapsed;
+  MetAgent.extStorage.get([key]).then((res) => res?.[key] === true, () => false).then(init);
 })();

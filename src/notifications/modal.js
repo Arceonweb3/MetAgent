@@ -111,8 +111,10 @@ function buildNotificationsWindow(overlayEl) {
 
     updateTgStatusChip(token, chatid, isEnabled);
 
-    MetAgent.saveNotificationSettings({ token, chatId: chatid, enabled: isEnabled }, () => {
-      if (showNotice) MetAgent.showTelegramNote("Saved ✓");
+    MetAgent.saveNotificationSettings({ token, chatId: chatid, enabled: isEnabled }).then((ok) => {
+      if (!showNotice) return;
+      if (ok) MetAgent.showTelegramNote("Saved ✓");
+      else MetAgent.showTelegramNote("Couldn't save. Reload the page and try again.", { error: true, ms: 8000 });
     });
   };
 
@@ -183,7 +185,7 @@ function buildNotificationsWindow(overlayEl) {
 
 // Load saved notifications data when opening
 MetAgent.loadNotificationsData = function() {
-  MetAgent.getNotificationSettings((res) => {
+  MetAgent.getNotificationSettings().then((res) => {
     const tokenInput = MetAgent.$("metagent-tg-token");
     const chatInput = MetAgent.$("metagent-tg-chatid");
     const enabledInput = MetAgent.$("metagent-tg-enabled");

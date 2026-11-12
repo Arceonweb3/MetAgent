@@ -171,7 +171,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   }
 
   function exportBackup() {
-    MetAgent.getNotificationSettings((tg) => {
+    MetAgent.getNotificationSettings().then((tg) => {
       const text = MetAgent.backup.build({
         quickfill: sw.qf,
         hotkeys: MetAgent.state.hotkeys,
@@ -226,8 +226,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         // The header tooltips follow through storage.onChanged (src/runtime/listeners.js)
         hotkeysStored = await MetAgent.saveHotkeys(candidate.hotkeys);
       }
+      let telegramStored = true;
       if (candidate.telegram) {
-        MetAgent.saveNotificationSettings({
+        telegramStored = await MetAgent.saveNotificationSettings({
           token: candidate.telegram.token,
           chatId: candidate.telegram.chatId,
           enabled: candidate.telegram.enabled,
@@ -239,8 +240,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       sw.panes.createDlmm?.discardAll?.();
       sw.panes.createDamm?.discardAll?.();
       sw.panes.damm?.discardAll?.();
-      if (hotkeysStored) sw.setMessage("Backup restored.", "ok");
-      else sw.setMessage("Backup restored, but the main window hotkeys couldn't be saved.", "error");
+      const failed = [!hotkeysStored && "the main window hotkeys", !telegramStored && "the Telegram settings"].filter(Boolean);
+      if (!failed.length) sw.setMessage("Backup restored.", "ok");
+      else sw.setMessage(`Backup restored, but ${failed.join(" and ")} couldn't be saved.`, "error");
     }
     sw.render();
     MetAgent.$("metagent-sw-import")?.focus();

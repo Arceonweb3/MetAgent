@@ -10,7 +10,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | :--- | :--- | :--- |
 | Message names, storage keys, payload typedef, messaging the background | `src/shared/protocol.js` | `MetAgent.MSG`, `KEYS`, `extApi`, `ask` / `tell`, `readTelegramSettings`, `isContextAlive`, `PoolsPayload` |
 | Shadow root, own-element lookups | `src/ui/shadow.js` | `MetAgent.shadowHost`, `shadowReady`, `$`, `$$`, `activeElement`, `eventTarget`, `removeStaleHosts`, `UI_STYLES` |
-| Stored values | `src/shared/store.js` | `MetAgent.createStore` → `load`, `update`, `set`, `watch` |
+| Stored values | `src/shared/store.js` | `MetAgent.createStore` → `load`, `update`, `set`, `watch`; `MetAgent.extStorage` (`get`/`set`/`remove`, promise form: the only direct storage.local calls in the pages) |
 | Safe markup, DOM builder, constants | `src/config.js` | `MetAgent.html`, `rawHtml`, `setHtml`, `escapeHtml`, `h`, `SOL_ADDR_RE`, `IGNORE_ADDRESSES`, `PRICE_GAP_WARN_PCT` (10), `PRICE_GAP_CRITICAL_PCT` (20), `priceGapLevel` |
 | Pool helpers (content + background) | `src/shared/pools.js` | `classifyPoolType`, `isShownPool`, `isDammV1`, `isTrustedQuotePool`, `poolDisplayName`, `tokenUsdPrice`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `getMissingPoolTypes`, `isAddressLike` |
 | Rug check | `src/shared/rugcheck.js`, `src/bg/pools.js`, `src/cards/token-bar.js`, `src/cards/pool-card.js` | `evaluateTokenRugRisk`, `parseMintAccountRpc`, `fetchMintSecurity`, `bg.rugSignals`, `MetAgent.isRugGateBlocking` (`src/state.js`) |

@@ -41,25 +41,37 @@ function loadBackground({ fetch = null, extApi = null, now = null, router = fals
   return sandbox.MetAgent;
 }
 
-// Fake chrome.storage.local with async callbacks and storage.onChanged, like the real API
+// Fake chrome.storage.local in promise form (answers after a random few ms) with storage.onChanged.
+// Passing a callback throws: the pages use the promise form only (MetAgent.extStorage).
 function fakeStorage(initial = {}) {
   const data = { ...initial };
   const listeners = [];
-  const later = (fn) => setTimeout(fn, Math.random() * 5);
+  const later = (fn) => new Promise((resolve) => setTimeout(() => resolve(fn()), Math.random() * 5));
+  const noCallback = (cb) => { if (cb !== undefined) throw new TypeError("storage.local: use the promise form, not a callback"); };
+  const write = (changes) => listeners.forEach((fn) => fn(changes, "local"));
   return {
     data,
     storage: {
       local: {
         get(keys, cb) {
-          later(() => cb(Object.fromEntries([].concat(keys).filter((k) => k in data).map((k) => [k, structuredClone(data[k])]))));
+          noCallback(cb);
+          return later(() => Object.fromEntries([].concat(keys).filter((k) => k in data).map((k) => [k, structuredClone(data[k])])));
         },
         set(obj, cb) {
-          later(() => {
+          noCallback(cb);
+          return later(() => {
             const changes = {};
             for (const [k, v] of Object.entries(obj)) changes[k] = { oldValue: data[k], newValue: structuredClone(v) };
             Object.assign(data, structuredClone(obj));
-            listeners.forEach((fn) => fn(changes, "local"));
-            if (cb) cb();
+            write(changes);
+          });
+        },
+        remove(keys, cb) {
+          noCallback(cb);
+          return later(() => {
+            const changes = {};
+            for (const k of [].concat(keys)) if (k in data) { changes[k] = { oldValue: data[k] }; delete data[k]; }
+            if (Object.keys(changes).length) write(changes);
           });
         },
       },

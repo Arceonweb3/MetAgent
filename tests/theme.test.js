@@ -293,6 +293,6 @@ test("startTheme applies the saved preset and follows later changes; saveTheme s
   assert.equal(fake.data.metagent_theme, "crimson");
 
   // Another tab saved something this version doesn't know: Default
-  await new Promise((r) => fake.storage.local.set({ metagent_theme: "<b>neon</b>" }, r));
+  await fake.storage.local.set({ metagent_theme: "<b>neon</b>" });
   assert.equal(T.getThemeId(), "default");
 });

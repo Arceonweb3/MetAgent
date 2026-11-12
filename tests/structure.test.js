@@ -290,6 +290,15 @@ test("content scripts call runtime.sendMessage only inside MetAgent.ask", () => 
   assert.deepEqual(direct, ["src/shared/protocol.js:27"]);
 });
 
+// Content scripts use storage.local only through MetAgent.extStorage (promise form; src/shared/store.js),
+// directly or via MetAgent.createStore. A callback on Firefox's browser.* isn't documented.
+test("content scripts call storage.local only inside MetAgent.extStorage", () => {
+  const files = allScripts().filter((file) => !file.startsWith("src/bg/") && file !== "background.js");
+  const direct = files.flatMap((file) =>
+    read(file).split("\n").flatMap((line, i) => (/storage\.local\s*[.[]/.test(line) ? [`${file}:${i + 1}`] : [])));
+  assert.deepEqual(direct, ["src/shared/store.js:25"]);
+});
+
 // A part shared by several windows is styled in styles/base.css. Another stylesheet may adjust it
 // only under a window's scope (an ancestor in the selector), never with a rule of its own that
 // would reach every window (the old footer bug).
