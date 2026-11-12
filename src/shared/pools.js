@@ -33,31 +33,33 @@ MetAgent.isDammV1 = function(pair) {
   return false;
 };
 
-// Authentic trusted quote token mints on Solana (SOL, USDC, USDT, and verified major assets)
-MetAgent.TRUSTED_QUOTE_MINTS = new Set([
-  "So11111111111111111111111111111111111111112",  // Wrapped SOL
-  "11111111111111111111111111111111",             // Native SOL
-  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC (Circle)
-  "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT (Tether)
-  "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo", // PYUSD (PayPal / Paxos)
-  "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH", // USDG (Global Dollar / Paxos)
-  "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr", // EURC (Circle Euro)
-  "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA",  // USDS (Sky / Maker)
-  "jupSoLaHXQiZZTSfEWMTRRfpnygnwq8DgCvDVmgrWhD",  // JupSOL
-  "bSo13r4TkiE4KumL71LsHTPpL2EuBYLFx6h9HP3piy1",  // bSOL
-  "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",  // mSOL
-  "5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm", // INF
-]);
-
-MetAgent.TRUSTED_QUOTE_MINTS_LOWER = new Set(
-  [...MetAgent.TRUSTED_QUOTE_MINTS].map((m) => m.toLowerCase())
-);
-
-// Wrapped + native SOL, lowercased (DexScreener pair URLs and some APIs lowercase addresses)
-MetAgent.SOL_MINTS_LOWER = new Set([
-  "so11111111111111111111111111111111111111112",
-  "11111111111111111111111111111111",
-]);
+// Quote tokens MetAgent trusts (checked by contract address, so a fake "USDC" doesn't pass).
+//   kind "sol": SOL itself (prices quoted in SOL convert with SOL's USD price)
+//   kind "usd": a US-dollar stablecoin, worth $1 when no USD price is known
+//   no kind: trusted, but its USD price must come from an API (EURC ≈ $1.10, liquid-staked SOL)
+// The sets below are derived from this list, so a new quote token is added in one place.
+(function() {
+  const QUOTE_TOKENS = [
+    { mint: "So11111111111111111111111111111111111111112", name: "Wrapped SOL", kind: "sol" },
+    { mint: "11111111111111111111111111111111", name: "Native SOL", kind: "sol" },
+    { mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", name: "USDC (Circle)", kind: "usd" },
+    { mint: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", name: "USDT (Tether)", kind: "usd" },
+    { mint: "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo", name: "PYUSD (PayPal / Paxos)", kind: "usd" },
+    { mint: "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH", name: "USDG (Global Dollar / Paxos)", kind: "usd" },
+    { mint: "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA", name: "USDS (Sky)", kind: "usd" },
+    { mint: "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr", name: "EURC (Circle Euro)" },
+    { mint: "jupSoLaHXQiZZTSfEWMTRRfpnygnwq8DgCvDVmgrWhD", name: "JupSOL" },
+    { mint: "bSo13r4TkiE4KumL71LsHTPpL2EuBYLFx6h9HP3piy1", name: "bSOL" },
+    { mint: "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So", name: "mSOL" },
+    { mint: "5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm", name: "INF" },
+  ];
+  // Lowercased sets: DexScreener pair URLs and some APIs lowercase addresses
+  const lower = (tokens) => new Set(tokens.map((t) => t.mint.toLowerCase()));
+  MetAgent.TRUSTED_QUOTE_MINTS = new Set(QUOTE_TOKENS.map((t) => t.mint));
+  MetAgent.TRUSTED_QUOTE_MINTS_LOWER = lower(QUOTE_TOKENS);
+  MetAgent.SOL_MINTS_LOWER = lower(QUOTE_TOKENS.filter((t) => t.kind === "sol"));
+  MetAgent.STABLE_USD_MINTS_LOWER = lower(QUOTE_TOKENS.filter((t) => t.kind === "usd"));
+})();
 
 // Solana Meteora pair that is not DAMM v1 (it may still be unlabeled until enrichment verifies it)
 MetAgent.isSupportedMeteoraPair = function(p) {
@@ -168,11 +170,6 @@ MetAgent.getMissingPoolTypes = function(pools) {
   return missing;
 };
 
-MetAgent.STABLE_USD_MINTS_LOWER = new Set([
-  "epjfwdd5aufqssqem2qn1xzybapc8g4weggkzwytdt1v", // USDC
-  "es9vmfrzacermjfrf4h2fyd4kconky11mcce8benwnyb", // USDT
-]);
-
 // USD price of the watched token as quoted by a pair, or null when the pair can't tell us.
 // Prefers live Meteora active-bin USD price (`_meteoraData.poolUsdPrice`) when available;
 // otherwise uses DexScreener's `priceUsd` or derives it for inverted/custom pairs.
@@ -193,7 +190,7 @@ MetAgent.tokenUsdPrice = function(pair, tokenMint, solPriceUsd = null) {
     if (Number.isFinite(priceUsd) && priceUsd > 0) {
       return priceUsd;
     }
-    // If priceUsd is missing but priceNative is in a stable USD asset (USDC, USDT, etc.)
+    // If priceUsd is missing but priceNative is in a US-dollar stablecoin (STABLE_USD_MINTS_LOWER)
     if (Number.isFinite(priceNative) && priceNative > 0) {
       if (MetAgent.STABLE_USD_MINTS_LOWER.has(quoteAddr)) {
         return priceNative;

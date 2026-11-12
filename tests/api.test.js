@@ -529,3 +529,32 @@ test("tell swallows a missing background instead of leaving an unhandled rejecti
   process.off("unhandledRejection", onUnhandled);
   assert.deepEqual(unhandled, []);
 });
+
+test("quote token sets: every USD stablecoin is trusted; EURC and liquid-staked SOL are trusted but not $1", () => {
+  const PYUSD = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo";
+  const USDG = "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH";
+  const USDS = "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA";
+  const EURC = "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr";
+  const MSOL = "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So";
+  assert.equal(M.TRUSTED_QUOTE_MINTS.size, 12);
+  for (const m of M.STABLE_USD_MINTS_LOWER) assert.ok(M.TRUSTED_QUOTE_MINTS_LOWER.has(m), m);
+  for (const m of M.SOL_MINTS_LOWER) assert.ok(M.TRUSTED_QUOTE_MINTS_LOWER.has(m), m);
+  for (const m of [USDC, "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", PYUSD, USDG, USDS]) {
+    assert.ok(M.STABLE_USD_MINTS_LOWER.has(m.toLowerCase()), m);
+  }
+  for (const m of [EURC, MSOL, SOL]) assert.equal(M.STABLE_USD_MINTS_LOWER.has(m.toLowerCase()), false, m);
+  assert.ok(M.SOL_MINTS_LOWER.has(SOL.toLowerCase()));
+});
+
+test("a pool quoted in PYUSD / USDG / USDS gets the $1 fallback (EURC doesn't)", () => {
+  const quoted = (quote) => ({ baseToken: { address: MINT }, quoteToken: { address: quote }, priceNative: "0.02" });
+  for (const stable of ["2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo", "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH", "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA"]) {
+    assert.equal(M.tokenUsdPrice(quoted(stable), MINT), 0.02, `DexScreener pair without priceUsd, ${stable}`);
+    // Meteora pool whose quote token came without a USD price
+    const pool = { current_price: "0.02", token_x: { address: MINT }, token_y: { address: stable } };
+    assert.equal(bg.meteoraPoolUsdPrice(pool, MINT).poolUsdPrice, 0.02, `Meteora pool, ${stable}`);
+  }
+  const EURC = "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr";
+  assert.equal(M.tokenUsdPrice(quoted(EURC), MINT), null, "EURC is not a dollar");
+  assert.equal(bg.meteoraPoolUsdPrice({ current_price: "0.02", token_x: { address: MINT }, token_y: { address: EURC } }, MINT).poolUsdPrice, null);
+});
