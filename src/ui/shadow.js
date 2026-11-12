@@ -48,8 +48,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   // `all: initial` cuts every inherited value from the page (font, colour, line height…).
   // The host is a 0×0 fixed box on top of everything; the windows inside are position: fixed.
+  // pointer-events is already auto under `all: initial`; spelled out because it is the one a page broke.
   const HOST_STYLE = {
     all: "initial",
+    "pointer-events": "auto",
     display: "block",
     position: "fixed",
     top: "0",
@@ -65,14 +67,37 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   const linked = new Set();
   let ready = Promise.resolve();
 
-  function setHostStyle(name, value) {
-    host.style.setProperty(name, value, "important");
+  let hostVisibility = null; // Set by addSheet while sheets load
+  let ownCss = ""; // The host's inline style as MetAgent last wrote it
+
+  function writeHostStyle() {
+    host.removeAttribute("style");
+    const style = hostVisibility ? { ...HOST_STYLE, visibility: hostVisibility } : HOST_STYLE;
+    for (const [name, value] of Object.entries(style)) host.style.setProperty(name, value, "important");
+    ownCss = host.style.cssText;
+  }
+
+  function setHostVisibility(value) {
+    hostVisibility = value;
+    writeHostStyle();
+  }
+
+  // Some pages change the host's own inline style at runtime (axiom.trade left it on
+  // pointer-events: none, so every click went through MetAgent to the page until a reload).
+  // Put it back whenever it differs from what MetAgent wrote. Writing it fires the observer
+  // once more, which then finds nothing to do.
+  function guardHost() {
+    new MutationObserver(() => {
+      if (host.style.cssText !== ownCss) writeHostStyle();
+      for (const name of ["inert", "hidden"]) if (host.hasAttribute(name)) host.removeAttribute(name);
+    }).observe(host, { attributes: true, attributeFilter: ["style", "inert", "hidden"] });
   }
 
   function createHost() {
     host = document.createElement(HOST_TAG);
-    for (const [name, value] of Object.entries(HOST_STYLE)) setHostStyle(name, value);
+    writeHostStyle();
     root = host.attachShadow({ mode: "open" });
+    guardHost();
   }
 
   // One <link> per sheet. Hides the host until every sheet asked for so far has loaded (or failed).
@@ -95,9 +120,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const firstWindow = [...root.children].find((el) => el.tagName !== "LINK");
     root.insertBefore(link, firstWindow || null);
 
-    setHostStyle("visibility", "hidden");
+    setHostVisibility("hidden");
     const mine = ready = Promise.all([ready, loaded]).then(() => {});
-    mine.then(() => { if (ready === mine) setHostStyle("visibility", "visible"); });
+    mine.then(() => { if (ready === mine) setHostVisibility("visible"); });
   }
 
   // The shadow root, created on first use. A host the page removed (an SPA re-rendering

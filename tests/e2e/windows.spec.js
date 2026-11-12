@@ -106,6 +106,25 @@ test.describe("windows", () => {
     await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_hotkeys"])).metagent_hotkeys?.toggleWidget?.code).toBe("KeyK");
   });
 
+  // axiom.trade set pointer-events: none on the host mid-use: clicks fell through to the page for good
+  test("the page can't make MetAgent click-through by restyling its host", async ({ context, page }) => {
+    await open(page, context);
+    await page.keyboard.press("Alt+S");
+    await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeVisible();
+    await page.evaluate(() => {
+      const host = document.querySelector("metagent-host");
+      host.style.pointerEvents = "none";
+      host.setAttribute("inert", "");
+    });
+    await expect.poll(() => page.evaluate(() => {
+      const host = document.querySelector("metagent-host");
+      return [getComputedStyle(host).pointerEvents, host.hasAttribute("inert")];
+    })).toEqual(["auto", false]);
+    // Still clickable: the tab switch lands in the window, not on the page behind it
+    await settingsTab(page, "createDamm");
+    await expect(inShadow(page, "#metagent-sw-panel-createDamm")).toBeVisible();
+  });
+
   test("settings: backup export and import round-trip", async ({ context, page, serviceWorker }) => {
     await open(page, context);
     await storageSet(serviceWorker, { metagent_tg_chat_id: "777" });
