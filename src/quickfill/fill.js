@@ -12,6 +12,9 @@
    - Time Scheduler with a 50% initial fee removes "Quote +
      Compounding" (qf.dammInitialFees), so fees are set before the
      collection mode.
+   - Clicking a quote token, even the one already selected, clears
+     Initial Price; the market-price button fills it a moment after
+     the click, with exactly the price in the button's text.
    - "Permanently lock" and Start Time are never touched.
    After changing this file or selectors.js, test on the live site
    with the unpacked extension: the page can't be mocked meaningfully.
@@ -192,37 +195,56 @@ MetAgent.qf = MetAgent.qf || {};
     }, "Base Token: selection didn't apply");
   }
 
+  // Clicking a quote, even the one already selected, makes Meteora clear Initial Price, so a quote that
+  // is already selected isn't clicked: a price the user typed stays.
   async function selectQuoteToken(run, quote) {
     const { dom } = qf;
-    const pill = await waitFor(run, () => dom.fieldButton("Quote Token", quote), `Quote Token: ${quote} isn't available`);
-    dom.safeClick(pill);
     const mint = QUOTE_MINTS[quote];
     const short = `${mint.slice(0, 4)}...${mint.slice(-4)}`;
-    await waitFor(run, () => {
+    const isSelected = () => {
       const field = dom.tokenField("Quote Token");
-      return field && dom.textOf(field).includes(short);
-    }, `Quote Token: ${quote} didn't apply`, 4000);
+      return !!field && dom.textOf(field).includes(short);
+    };
+    if (isSelected()) return;
+    const pill = await waitFor(run, () => dom.fieldButton("Quote Token", quote), `Quote Token: ${quote} isn't available`);
+    dom.safeClick(pill);
+    await waitFor(run, isSelected, `Quote Token: ${quote} didn't apply`, 4000);
   }
 
-  // Uses the page's market price button, which fills the right quote unit. A price the user typed themselves is kept.
+  /**
+   * Initial Price from the page's market-price button (it is in the right quote unit), plus the offset.
+   * The offset is applied to the price in the button's text, never to the field: the field changes a
+   * moment after the click, so reading it right away can return the price that was there before.
+   * Without a market price, a price the user typed is kept as is (no offset). Resolves { price, typed }.
+   */
   async function setInitialPrice(run, quote, offset) {
     const { dom } = qf;
-    const input = await waitFor(run, () => {
+    const getInput = () => {
       const found = dom.fieldInput("Initial Price");
       return found && !found.disabled ? found : null;
-    }, "Initial Price: field isn't available");
+    };
+    await waitFor(run, getInput, "Initial Price: field isn't available");
 
-    const button = await waitFor(run, () => dom.marketPriceButton(quote) || (input.value ? "manual" : null), "No market price for this token. Type the initial price, then press the hotkey again.", 5000);
-    if (button === "manual") return input.value;
+    const found = await waitFor(run, () => dom.marketPriceButton(quote) || (getInput()?.value ? "typed" : null),
+      "No market price for this token. Type the initial price, then press the hotkey again.", 5000);
+    if (found === "typed") return { price: getInput().value, typed: true };
 
-    dom.safeClick(button);
-    const estimate = await waitFor(run, () => dom.fieldInput("Initial Price")?.value, "Initial Price: market price didn't apply", 2000);
-    if (Number(offset) === 0) return estimate;
+    const market = qf.marketPriceOf(dom.textOf(found));
+    if (!market) throw new FillError("Initial Price: couldn't read the market price");
+    dom.safeClick(found);
+    await waitFor(run, () => qf.sameAmount(getInput()?.value ?? "", market), "Initial Price: market price didn't apply", 2000);
+    if (Number(offset) === 0) return { price: market, typed: false };
 
-    const adjusted = qf.applyOffset(estimate, offset);
+    const adjusted = qf.applyOffset(market, offset);
     if (!adjusted) throw new FillError("Initial Price: couldn't apply the offset");
-    await setAmount(run, () => dom.fieldInput("Initial Price"), adjusted, "Initial Price");
-    return adjusted;
+    await setAmount(run, getInput, adjusted, "Initial Price");
+    return { price: adjusted, typed: false };
+  }
+
+  // "price 0.0031 SOL", or for a price the user typed "your price 0.5 SOL (offset not applied)"
+  function priceText({ price, typed }, quote, offset) {
+    if (!typed) return `price ${price} ${quote}`;
+    return `your price ${price} ${quote}${Number(offset) !== 0 ? " (offset not applied)" : ""}`;
   }
 
   // ── Page runners ──
@@ -361,7 +383,7 @@ MetAgent.qf = MetAgent.qf || {};
     await chooseDropdown(run, "Bin Step", strategy.binStep);
     await clickOption(run, "Fee Collection Mode", strategy.feeMode);
     await clickOption(run, "Liquidity Mining Support", strategy.liquidityMining ? "Yes" : "No");
-    return `${strategy.name}: price ${price} ${strategy.quote}, ${strategy.baseFee}% / bin ${strategy.binStep}. Check it, then confirm yourself.`;
+    return `${strategy.name}: ${priceText(price, strategy.quote, strategy.priceOffset)}, ${strategy.baseFee}% / bin ${strategy.binStep}. Check it, then confirm yourself.`;
   }
 
   async function fillCreateDamm(run, ctx, strategy) {
@@ -414,7 +436,7 @@ MetAgent.qf = MetAgent.qf || {};
     if (!qf.sameAmount(dom.fieldInput("Base Token Amount")?.value ?? "", baseAmount)) throw new FillError("Base Token Amount: the amount changed while filling");
 
     const exists = dom.poolAlreadyExists() ? " Note: Meteora says this pool already exists." : "";
-    return `${strategy.name}: price ${price} ${strategy.quote}, ${baseAmount || "no"} base tokens, ${strategy.feeMode} ${strategy.feeTier}%.${exists} Check it, then confirm yourself.`;
+    return `${strategy.name}: ${priceText(price, strategy.quote, "0")}, ${baseAmount || "no"} base tokens, ${strategy.feeMode} ${strategy.feeTier}%.${exists} Check it, then confirm yourself.`;
   }
 
   // ── Entry points ──

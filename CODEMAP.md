@@ -51,7 +51,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Token scan | `src/bg/pools.js` | `resolveAndFetchPools`, `enrichMeteoraPools`, `bg.getPools`, `servePools`, `datapiPool`, `onFreshPools` |
 | Watchlist alerts, Telegram | `src/bg/alerts.js` | `bg.alertFromPools`, `checkWatchlist`, `findAlertPool`, `buildPoolAlertMessage`, `escapeTgMarkdown`, `sendTelegram`, `sendTestAlert` |
 | Quick Fill wallet balance, pool tokens | `src/bg/quickfill.js` | `bg.walletBalance`, `quickFillPoolInfo` |
-| Quick Fill rules, validation, amounts | `src/quickfill/validate.js` | `qf.validateStrategy`, `strategyFields`, `dammInitialFees`, `parseRoute`, `isForbiddenControl`, `checkWallet`, `checkHotkey`, `isPlainHotkey`, `hotkeyNote`, `applyOffset` |
+| Quick Fill rules, validation, amounts | `src/quickfill/validate.js` | `qf.validateStrategy`, `strategyFields`, `dammInitialFees`, `parseRoute`, `marketPriceOf`, `isForbiddenControl`, `checkWallet`, `checkHotkey`, `isPlainHotkey`, `hotkeyNote`, `applyOffset` |
 | Quick Fill defaults, stored settings, backup files | `src/quickfill/defaults.js` | `qf.defaultSettings`, `newStrategy`, `addStrategy`, `removeStrategy`, `sanitizeSettings`, `parseImport`, `checkImportedSettings` |
 | Quick Fill settings | `src/quickfill/store.js` | `qf.store` (`metagent_quickfill`) |
 | Meteora DOM lookups, the only click path | `src/quickfill/selectors.js` | `qf.dom.safeClick`, `fieldButton`, `tokenField`, `dropdownOptions`, `qf.isOwnUi` |

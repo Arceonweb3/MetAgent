@@ -295,6 +295,14 @@ MetAgent.qf = MetAgent.qf || {};
     return MetAgent.solana.rawToDecimal(((scaled * factor) / 10000n).toString(), decimals);
   };
 
+  // The price in Meteora's market-price button ("0.003256 SOL per JUP." → "0.003256"), or null.
+  // It is exactly what the button enters into Initial Price (checked on the live page).
+  qf.marketPriceOf = function(text) {
+    const match = /^([\d.,]+) \S+ per .+\.$/.exec(String(text || "").trim());
+    const price = match ? match[1].replace(/,/g, "") : "";
+    return PLAIN_NUMBER.test(price) && Number(price) > 0 ? price : null;
+  };
+
   // Compares a filled amount ("12,345.50") with the wanted one ("12345.5")
   qf.sameAmount = function(shown, wanted) {
     const clean = (v) => {

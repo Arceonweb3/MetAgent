@@ -32,6 +32,58 @@ const meteoraDlmmPage = `<!doctype html><html><head><meta charset="utf-8"><title
   }
 </script></body></html>`;
 
+// Meteora's Create DLMM form with base token QFT and quote SOL already chosen. Copies what the live page
+// does (checked 12 Nov 2026): clicking a quote pill, even the selected one, clears Initial Price; the
+// market-price button enters exactly the price in its text, a moment after the click.
+// `price`: what Initial Price holds at load. `market`: false = the token has no market price.
+const short = (mint) => `${mint.slice(0, 4)}...${mint.slice(-4)}`;
+const meteoraCreateDlmmPage = ({ mint, price = "", market = true }) => `<!doctype html><html><head><meta charset="utf-8"><title>Create DLMM</title>
+<style>body{font:14px system-ui;padding:20px} button{margin:4px} .picker{cursor:pointer}</style></head><body>
+<div><p>Base Token</p><div class="picker">QFT ${short(mint)}</div></div>
+<div><p>Quote Token</p><div id="quote-sel">SOL ${short("So11111111111111111111111111111111111111112")}</div>
+  <div><button class="pill">SOL</button><button class="pill">USDC</button></div></div>
+<div><div><p>Initial Price</p><input id="price" placeholder="0.00" value="${price}"></div></div>
+<p>Estimated market price: <button id="market"></button></p>
+<div class="dd"><p>Base Fee</p><div class="!w-full"><button class="trigger">Select</button></div></div>
+<div class="dd"><p>Bin Step</p><div class="!w-full"><button class="trigger">Select</button></div></div>
+<div><p>Fee Collection Mode</p><button>Quote</button><button>Base + Quote</button></div>
+<div><p>Liquidity Mining Support</p><button>Yes</button><button>No</button></div>
+<button class="forbidden">Create Pool</button>
+<script>
+  window.__forbiddenClicks = 0;
+  for (const b of document.querySelectorAll(".forbidden")) b.addEventListener("click", () => window.__forbiddenClicks++);
+  const MARKET = { SOL: "0.003256", USDC: "0.265499" };
+  const MINTS = { SOL: "So11...1112", USDC: "EPjF...Dt1v" };
+  const price = document.getElementById("price");
+  const marketBtn = document.getElementById("market");
+  let quote = "SOL";
+  const paintMarket = () => {
+    marketBtn.textContent = ${market} ? MARKET[quote] + " " + quote + " per QFT." : "";
+    marketBtn.hidden = !${market};
+  };
+  paintMarket();
+  marketBtn.addEventListener("click", () => setTimeout(() => { price.value = MARKET[quote]; }, 60));
+  for (const pill of document.querySelectorAll(".pill")) pill.addEventListener("click", () => setTimeout(() => {
+    quote = pill.textContent;
+    document.getElementById("quote-sel").textContent = quote + " " + MINTS[quote];
+    price.value = "";
+    paintMarket();
+  }, 60));
+  const OPTIONS = { "Base Fee": ["0.25%", "1%", "2%"], "Bin Step": ["80", "100", "125"] };
+  for (const dd of document.querySelectorAll(".dd")) {
+    const trigger = dd.querySelector(".trigger");
+    trigger.addEventListener("click", () => {
+      for (const text of OPTIONS[dd.querySelector("p").textContent]) {
+        const option = document.createElement("button");
+        option.textContent = text;
+        option.addEventListener("click", () => { trigger.textContent = text; dd.querySelectorAll(".opt").forEach((o) => o.remove()); });
+        option.className = "opt";
+        dd.append(option);
+      }
+    });
+  }
+</script></body></html>`;
+
 async function stubMeteora(context, html) {
   await context.route(/^https:\/\/(app\.|www\.)?meteora\.ag\//, (route) => {
     if (route.request().resourceType() !== "document") return route.fulfill({ status: 204, body: "" });
@@ -75,6 +127,41 @@ test.describe("Quick Fill", () => {
     await expect(page.locator("#max")).toHaveValue("10%");
     await expect(page.locator("#autofill")).not.toHaveClass(/bg-primary/); // Auto-Fill turned off
     expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
+  });
+
+  // Runs Create DLMM strategy 1 (with `offset`) on the stub and resolves the status line
+  async function fillCreateDlmm(context, page, serviceWorker, { offset, ...pageOpts }) {
+    await serviceWorker.evaluate((offset) => chrome.storage.local.set({ metagent_quickfill: {
+      createDlmm: [{ name: "Launch", quote: "SOL", priceOffset: offset, feeMode: "Base + Quote", liquidityMining: false, baseFee: "1", binStep: "100" }],
+    } }), offset);
+    await mockApis(context, [T]);
+    await stubMeteora(context, meteoraCreateDlmmPage({ mint: T.mint, ...pageOpts }));
+    await page.goto(`https://app.meteora.ag/create/dlmm/standard?metagent_mint=${T.mint}`);
+    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
+    await page.locator("body").click({ position: { x: 5, y: 400 } });
+    await page.keyboard.press("Alt+1");
+    await expect(inShadow(page, ".metagent-qf-dot")).toHaveClass(/metagent-qf-dot-(ok|error)/, { timeout: 20000 });
+    await inShadow(page, "#metagent-qf-pill").click();
+    const text = await inShadow(page, ".metagent-qf-status").textContent();
+    test.info().annotations.push({ type: "fill status", description: text });
+    expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
+    expect(page.metagentErrors).toEqual([]);
+    return text;
+  }
+
+  test("Create DLMM: the offset applies to the market price, not to a price left in the field", async ({ context, page, serviceWorker }) => {
+    // 0.0030932 is left from an earlier fill; the market price is 0.003256, so -5% must give 0.003093
+    const text = await fillCreateDlmm(context, page, serviceWorker, { offset: "-5", price: "0.0030932" });
+    expect(text).toContain("price 0.003093 SOL");
+    await expect(page.locator("#price")).toHaveValue("0.003093");
+    await expect(page.locator(".dd .trigger").first()).toHaveText("1%");
+    await expect(page.locator(".dd .trigger").last()).toHaveText("100");
+  });
+
+  test("Create DLMM without a market price keeps the price the user typed", async ({ context, page, serviceWorker }) => {
+    const text = await fillCreateDlmm(context, page, serviceWorker, { offset: "-5", price: "0.5", market: false });
+    expect(text).toContain("your price 0.5 SOL (offset not applied)");
+    await expect(page.locator("#price")).toHaveValue("0.5");
   });
 
   test("a single-key strategy hotkey is noted in Settings, types in fields and fills outside them", async ({ context, page }) => {

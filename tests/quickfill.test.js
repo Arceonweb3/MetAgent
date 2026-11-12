@@ -304,6 +304,15 @@ test("poolSides handles pools without SOL", () => {
   assert.equal(stable.solSide.symbol, "SOL");
 });
 
+test("marketPriceOf reads the price from Meteora's market-price button", () => {
+  assert.equal(qf.marketPriceOf("0.003256 SOL per JUP."), "0.003256");
+  assert.equal(qf.marketPriceOf("1,234.5 USDC per WBTC."), "1234.5");
+  assert.equal(qf.marketPriceOf("0.00000003 SOL per Bonk."), "0.00000003");
+  for (const text of ["", "SOL per JUP.", "0 SOL per JUP.", "0.003256 SOL per JUP", "1.2.3 SOL per X.", "abc"]) {
+    assert.equal(qf.marketPriceOf(text), null, text);
+  }
+});
+
 test("applyOffset keeps precision on tiny prices", () => {
   assert.equal(qf.applyOffset("0.0000000302946095", "0"), "0.0000000302946095");
   assert.equal(qf.applyOffset("0.00000002", "50"), "0.00000003");
