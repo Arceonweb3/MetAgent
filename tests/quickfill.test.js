@@ -136,11 +136,21 @@ test("create DAMM follows Meteora's rule: compounding on Time Scheduler needs a 
   assert.equal(qf.dammInitialFees({ ...base, collection: "Quote" }).length, 2);
 });
 
-test("checkHotkey requires a modifier and rejects clashes", () => {
+test("checkHotkey allows plain letters and digits, and rejects clashes", () => {
   const hk = (patch) => ({ code: "Digit1", alt: true, ctrl: false, shift: false, ...patch });
   assert.equal(qf.checkHotkey(hk()), null);
-  assert.ok(qf.checkHotkey(hk({ alt: false })));
-  assert.ok(qf.checkHotkey(hk({ alt: false, shift: true })));
+  // No Alt/Ctrl: allowed for letters and digits, with a note
+  assert.equal(qf.checkHotkey(hk({ alt: false })), null);
+  assert.equal(qf.checkHotkey(hk({ alt: false, code: "KeyD" })), null);
+  assert.equal(qf.checkHotkey(hk({ alt: false, shift: true })), null);
+  assert.equal(qf.checkHotkey(hk({ alt: false, code: "Numpad3" })), null);
+  assert.ok(qf.hotkeyNote(hk({ alt: false })));
+  assert.equal(qf.hotkeyNote(hk()), null);
+  // …but not keys the page itself needs
+  for (const code of ["Tab", "Enter", "Space", "Backspace", "ArrowUp", "F5"]) {
+    assert.ok(qf.checkHotkey(hk({ alt: false, code })), code);
+  }
+  assert.ok(qf.checkHotkey(hk({ alt: false }), [hk({ alt: false })]));
   assert.ok(qf.checkHotkey(hk({ code: "KeyT" })));
   assert.ok(qf.checkHotkey(hk({ code: "KeyE", alt: false, ctrl: true })));
   assert.ok(qf.checkHotkey(hk(), [hk()]));
@@ -253,7 +263,7 @@ test("parseImport rejects malformed files without returning settings", () => {
     "negative amount": (() => { const f = valid(); f.dlmm[0].solAmount = "-1"; return JSON.stringify(f); })(),
     "bad bin step": (() => { const f = valid(); f.createDlmm[0].binStep = "9999"; return JSON.stringify(f); })(),
     "too few strategies": (() => { const f = valid(); f.dlmm.pop(); return JSON.stringify(f); })(),
-    "bare hotkey": (() => { const f = valid(); f.hotkeys[0].alt = false; return JSON.stringify(f); })(),
+    "bare Tab hotkey": (() => { const f = valid(); Object.assign(f.hotkeys[0], { alt: false, code: "Tab" }); return JSON.stringify(f); })(),
     "duplicate hotkeys": (() => { const f = valid(); f.hotkeys[1] = f.hotkeys[0]; return JSON.stringify(f); })(),
     "non-boolean option": JSON.stringify({ ...valid(), autoTickRisk: "yes" }),
   };

@@ -244,8 +244,8 @@ MetAgent.qf = MetAgent.qf || {};
     if (keys.length === 1) return keys[0].label;
     const first = keys[0].label;
     const last = keys[keys.length - 1].label;
-    // "Alt + 1" and "Alt + 5" read as "Alt + 1–5"; different modifiers stay written out
-    const modifiers = (label) => label.slice(0, label.lastIndexOf(" + ") + 3);
+    // "Alt + 1" and "Alt + 5" read as "Alt + 1–5", "1" and "5" as "1–5"; different modifiers stay written out
+    const modifiers = (label) => label.includes(" + ") ? label.slice(0, label.lastIndexOf(" + ") + 3) : "";
     return modifiers(first) === modifiers(last) ? `${first}–${last.slice(modifiers(last).length)}` : `${first} – ${last}`;
   }
 

@@ -77,6 +77,43 @@ test.describe("Quick Fill", () => {
     expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
   });
 
+  test("a single-key strategy hotkey is noted in Settings, types in fields and fills outside them", async ({ context, page }) => {
+    await mockApis(context, [T]);
+    await stubMeteora(context, meteoraDlmmPage);
+
+    // Record a bare "1" for strategy hotkey 1: accepted, with a note instead of an error
+    await page.goto(`https://dexscreener.com/solana/${T.mint}`);
+    await expect(inShadow(page, "#metagent-widget")).toBeVisible({ timeout: 15000 });
+    await page.keyboard.press("Alt+S");
+    await inShadow(page, "#metagent-sw-tab-hotkeys").click();
+    await inShadow(page, "#metagent-sw-hk-slots-0").click();
+    await page.keyboard.press("1");
+    await expect(inShadow(page, "#metagent-sw-hk-slots-0")).toHaveAttribute("aria-label", /currently 1\. No Alt or Ctrl/);
+    await expect(inShadow(page, ".metagent-hotkey-warn-msg")).toHaveCount(1);
+    await expect(inShadow(page, ".metagent-hotkey-conflict-msg")).toHaveCount(0);
+    await inShadow(page, "#metagent-sw-hk-save").click();
+    await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeHidden();
+
+    await page.goto(`https://app.meteora.ag/dlmm/${POOL}`);
+    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
+    await expect(inShadow(page, ".metagent-qf-pill-keys")).toHaveText("1");
+
+    // In a text field the key is just a character
+    await page.locator("#amt-token").click();
+    await page.keyboard.press("1");
+    await expect(page.locator("#amt-token")).toHaveValue("1");
+    await page.waitForTimeout(500);
+    await expect(inShadow(page, ".metagent-qf-dot")).not.toHaveClass(/metagent-qf-dot-(ok|error)/);
+
+    // Outside a field it fills
+    await page.locator("body").click({ position: { x: 5, y: 300 } });
+    await page.keyboard.press("1");
+    await expect(inShadow(page, ".metagent-qf-dot")).toHaveClass(/metagent-qf-dot-(ok|error)/, { timeout: 20000 });
+    await expect(page.locator("#amt-sol")).toHaveValue("0.1");
+    expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
+    expect(page.metagentErrors).toEqual([]);
+  });
+
   test("a private key pasted as the wallet is refused and never stored or echoed", async ({ context, page, serviceWorker }) => {
     await mockApis(context, [T]);
     await page.goto(`https://dexscreener.com/solana/${T.mint}`);

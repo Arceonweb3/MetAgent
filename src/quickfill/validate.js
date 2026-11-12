@@ -248,10 +248,19 @@ MetAgent.qf = MetAgent.qf || {};
   };
 
   // ── Hotkeys ──
+  // A hotkey without Alt or Ctrl/Cmd (a bare letter, or Shift + letter). Allowed, but it is skipped
+  // while the cursor is in a text field (src/quickfill/hotkeys.js), so it can't eat typed characters.
+  qf.isPlainHotkey = (hk) => !!hk && !hk.alt && !hk.ctrl;
+  const PLAIN_KEY = /^(Key[A-Z]|Digit[0-9]|Numpad[0-9])$/;
+
+  // The note shown under a plain hotkey in Settings, or null
+  qf.hotkeyNote = (hk) => qf.isPlainHotkey(hk) ? "No Alt or Ctrl/Cmd: it won't fire while you type in a field" : null;
+
   // Keys Meteora itself uses (/ search, Cmd+E swap, Alt+T notifications)
   qf.checkHotkey = function(hk, others) {
     if (!hk || !/^[A-Za-z0-9]+$/.test(String(hk.code || ""))) return "Press a key";
-    if (!hk.alt && !hk.ctrl) return "Include Alt or Ctrl/Cmd, so normal typing can't trigger it";
+    // Tab, Enter, Space, arrows… alone would break using the page itself
+    if (qf.isPlainHotkey(hk) && !PLAIN_KEY.test(hk.code)) return "Without Alt or Ctrl/Cmd, use a letter or digit";
     if (hk.ctrl && !hk.alt && hk.code === "KeyE") return "Meteora uses this for Swap";
     if (hk.alt && !hk.ctrl && hk.code === "KeyT") return "Meteora uses this for notifications";
     return (others || []).some((other) => MetAgent.hotkey.same(other, hk)) ? "Another strategy hotkey already uses this" : null;

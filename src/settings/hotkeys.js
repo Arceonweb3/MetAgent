@@ -4,8 +4,9 @@
    - Main window (trading sites): metagent_hotkeys, conflicts are
      shown and block saving.
    - Strategies (Meteora): the 5 Quick Fill slots in
-     metagent_quickfill, checked with qf.checkHotkey (needs Alt or
-     Ctrl, avoids Meteora's own keys).
+     metagent_quickfill, checked with qf.checkHotkey (avoids
+     Meteora's own keys). A key without Alt or Ctrl is allowed and
+     gets a note (qf.hotkeyNote).
    The two groups never run on the same page, so they may share keys.
    ────────────────────────────────────────────────────────────── */
 
@@ -105,19 +106,24 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     return out;
   }
 
-  function recorderButton(rec, label, name) {
+  // `warning`: a short badge shown after the keys, inside the fixed-size button, so it never moves the row
+  function recorderButton(rec, label, name, warning) {
     const isRec = local.recording?.group === rec.group && local.recording?.id === rec.id;
     return h("button", {
       type: "button",
       id: recorderId(rec),
       class: `metagent-hotkey-btn${isRec ? " is-recording" : ""}`,
-      "aria-label": isRec ? `Recording ${name}. Press the new keys, or Escape to cancel.` : `Change ${name}, currently ${label}`,
+      "aria-label": isRec ? `Recording ${name}. Press the new keys, or Escape to cancel.` : `Change ${name}, currently ${label}${warning ? `. ${warning.text}` : ""}`,
+      title: !isRec && warning ? warning.text : null,
       onclick: () => {
         setRecording(isRec ? null : rec);
         sw.render();
         focusRecorder(rec);
       },
-    }, isRec ? h("span", { text: "Press keys…" }) : kbd(label));
+    }, isRec ? h("span", { text: "Press keys…" }) : [
+      ...kbd(label),
+      warning && h("span", { class: "metagent-hotkey-warn-msg", "aria-hidden": "true", text: warning.badge }),
+    ]);
   }
 
   function renderMain() {
@@ -144,6 +150,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   function renderSlots() {
     const rows = local.slots.map((hk, slot) => {
       const error = local.slotErrors[slot];
+      const note = qf.hotkeyNote(hk);
       return h("div", { class: `metagent-hotkey-row metagent-sw-hotkey-row${error ? " has-conflict" : ""}` },
         h("div", { class: "metagent-hotkey-meta" },
           h("div", { class: "metagent-hotkey-title" },
@@ -152,12 +159,13 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           ),
           h("div", { class: "metagent-hotkey-desc", text: SLOT_USE[slot] }),
         ),
-        h("div", { class: "metagent-hotkey-action" }, recorderButton({ group: "slots", id: slot }, hk.label, `strategy hotkey ${slot + 1}`)),
+        h("div", { class: "metagent-hotkey-action" }, recorderButton({ group: "slots", id: slot }, hk.label, `strategy hotkey ${slot + 1}`,
+          note && { badge: "Off while typing", text: note })),
       );
     });
     return h("div", { class: "metagent-filter-card metagent-sw-card" },
       h("h3", { class: "metagent-sw-card-title", text: "Strategies on Meteora" }),
-      h("p", { class: "metagent-sw-hint", text: "Shared by every Meteora page. Need Alt or Ctrl/Cmd." }),
+      h("p", { class: "metagent-sw-hint", text: "Shared by every Meteora page. A single letter or digit works too, but not while you type in a field." }),
       h("div", { class: "metagent-hotkeys-list" }, rows),
     );
   }
