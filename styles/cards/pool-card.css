@@ -376,11 +376,6 @@
   color: var(--metagent-ok, #10B981);
 }
 
-/* 24h change (up): same green as the 24h fees value */
-#metagent-widget .metagent-change-up {
-  color: var(--metagent-ok-text, #34D399);
-}
-
 #metagent-widget .metagent-red {
   color: var(--metagent-danger, #F43F5E);
 }

@@ -55,7 +55,7 @@ MetAgent.poolCardHtml = function(pool, isTop) {
   const feeUsdStr = MetAgent.formatUSD(pool.fee24h);
   const volStr = MetAgent.formatUSD(pool.volume24h);
   const tvlStr = MetAgent.formatUSD(pool.tvl);
-  // formatPctChange returns its own <span> markup (a number with a fixed class)
+  // formatPctChange returns its own <span> markup with the colour class (green / red): the one source of that colour
   const changeStr = MetAgent.formatPctChange(pool.priceChange24h);
 
   const waitingForDex = MetAgent.poolWaitsForDexListing(pool);
@@ -128,7 +128,7 @@ MetAgent.poolCardHtml = function(pool, isTop) {
         </div>
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">24H CHANGE</span>
-          <span class="metagent-tile-val ${pool.priceChange24h > 0 ? "metagent-change-up" : pool.priceChange24h < 0 ? "metagent-red" : ""}">${changeStr ? MetAgent.rawHtml(changeStr) : orSkeleton("—", waitingForDex)}</span>
+          <span class="metagent-tile-val">${changeStr ? MetAgent.rawHtml(changeStr) : orSkeleton("—", waitingForDex)}</span>
         </div>
         <div class="metagent-tile ${priceDiffTileClass}">
           <span class="metagent-tile-lbl metagent-tile-lbl-row">
