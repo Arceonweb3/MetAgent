@@ -23,7 +23,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Motion | `styles/base.css` | Timing tokens `--metagent-motion-*`, keyframes `metagent-rise-in`, class `.metagent-stagger` (children enter one after another), reduced-motion rule for the centred windows |
 | State, filter defaults | `src/state.js` | `MetAgent.state`, `defaultFilterState`, `defaultHotkeys`, `isFilterActive`, `resetFilterState`, `cloneFilterState`, `poolWaitsForDexListing` |
 | Formatters | `src/formatters.js` | `formatUSD`, `formatFeeRate`, `formatPctChange`, `truncateAddr` |
-| URL → token address | `src/url.js` | `extractAddressesFromURL`, `detectAddressKindFromURL`, `detectOtherChain` |
+| URL → token address | `src/url.js` | `extractAddressesFromURL` (site rules first), `addressInURLFallback` (any URL shape the rules miss; skips wallet pages and other chains), `detectAddressKindFromURL`, `detectOtherChain` |
 | Scan reply → pool objects | `src/scan/payload.js` | `fetchAllMeteoraPools`, `fetchPoolsViaBackground`, `normalizePoolsPayload`, `normalizePair` |
 | Filter + sort | `src/filter/apply.js` | `visiblePools` (the one "Verified quotes only" filter), `getFilteredAndSortedPools` |
 | Pool list, no-pools and error views | `src/cards/render.js` | `renderPoolsView`, `renderNoPools`, `renderError` |

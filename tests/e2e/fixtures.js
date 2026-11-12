@@ -208,7 +208,7 @@ function hostPageHtml(title) {
 }
 
 async function stubHostPages(context) {
-  const hosts = /^https?:\/\/(?:[a-z0-9-]+\.)*(dexscreener\.com|birdeye\.so|gmgn\.ai|pump\.fun|jup\.ag|solscan\.io)\//;
+  const hosts = /^https?:\/\/(?:[a-z0-9-]+\.)*(dexscreener\.com|birdeye\.so|gmgn\.ai|pump\.fun|jup\.ag|solscan\.io|axiom\.trade)\//;
   await context.route(hosts, (route) => {
     if (route.request().resourceType() !== "document") return route.fulfill({ status: 204, body: "" });
     return route.fulfill({ status: 200, contentType: "text/html", body: hostPageHtml(new URL(route.request().url()).hostname) });

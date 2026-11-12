@@ -25,7 +25,6 @@ MetAgent.detectOtherChain = function(href = window.location.href) {
 
 MetAgent.extractAddressesFromURL = function(href = window.location.href) {
   const loc = new URL(href);
-  const url = loc.href;
   const hostname = loc.hostname;
   const pathname = loc.pathname;
   const addresses = new Set();
@@ -47,8 +46,10 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
     const match = pathname.match(/\/sol\/token\/([A-Za-z0-9]{32,44})/);
     if (match) addresses.add(match[1]);
   } else if (hostname.includes("axiom.trade")) {
-    const match = pathname.match(/\/t\/([A-Za-z0-9]{32,44})/);
-    if (match) addresses.add(match[1]);
+    // /t/<mint> and /token/<mint>?chain=sol (other URL shapes go through the fallback below)
+    const match = pathname.match(/\/(?:t|token)\/([A-Za-z0-9]{32,44})/);
+    const chain = new URLSearchParams(loc.search).get("chain");
+    if (match && (!chain || chain === "sol")) addresses.add(match[1]);
   } else if (hostname.includes("bullx.io")) {
     const match = pathname.match(/\/([A-Za-z0-9]{32,44})/);
     const params = new URLSearchParams(loc.search);
@@ -107,19 +108,50 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
     // /app/(<lang>/)solana/pair-explorer/<pair>; other chains have no Meteora pools
     const match = pathname.match(/\/solana\/pair-explorer\/([A-Za-z0-9]{32,44})(?:\/|$)/);
     if (match) addresses.add(match[1]);
-  } else {
-    // Any other site (opened with the toolbar icon): the first Solana-looking address in the URL.
-    // Known sites above never get here: their wallet, profile and other-chain pages must show "No token".
-    for (const m of url.match(MetAgent.SOL_ADDR_RE) || []) {
-      if (isValid(m)) {
-        addresses.add(m);
-        break;
-      }
-    }
   }
 
-  return [...addresses].filter(isValid);
+  // No site rule matched: a URL shape the rules above don't know (sites change them, and add
+  // referral prefixes or query forms), or any other site opened with the toolbar icon.
+  const valid = [...addresses].filter(isValid);
+  if (valid.length) return valid;
+  const fallback = MetAgent.addressInURLFallback(loc);
+  return fallback ? [fallback] : [];
 };
+
+/**
+ * The first whole Solana address in a URL's path, query values or hash, or null when the URL is
+ * clearly not a Solana token page: a wallet / profile page, or another chain. "Whole" means not glued
+ * to other letters or digits, so the "x…" part of an EVM address (0x…) never counts, while a referral
+ * prefix like "code_<mint>" still does.
+ */
+MetAgent.addressInURLFallback = (function() {
+  const WHOLE_ADDRESS = /(?<![A-Za-z0-9])[1-9A-HJ-NP-Za-km-z]{32,44}(?![A-Za-z0-9])/g;
+  // Path segments of wallet, account and profile pages (the address there is a wallet, not a token)
+  const NOT_TOKEN_SEGMENT = /^(address|addresses|account|accounts|portfolio|profile|profiles|wallet|wallets|tracker|user|users|holder|holders|trader|traders|maker|makers)$/i;
+  // Query parameters that hold a wallet or a referral, never the token
+  const NOT_TOKEN_PARAM = /^(wallet|wallets|owner|account|user|maker|trader|holder|ref|referral|r)$/i;
+  // Chain names in a path (near its start) or a chain= parameter that mean "not Solana"
+  const OTHER_CHAINS = new Set(["eth", "ethereum", "bsc", "bnb", "base", "arbitrum", "arb", "polygon", "matic",
+    "avax", "avalanche", "optimism", "blast", "tron", "trx", "sui", "ton", "aptos", "linea", "zksync", "scroll",
+    "mantle", "sonic", "hype", "hyperliquid", "robinhood", "ink", "abstract", "unichain", "berachain", "monad",
+    "cronos", "fantom", "celo", "near", "bitcoin", "btc"]);
+  const SOLANA_CHAIN = /^(sol|solana|1399811149)$/i;
+
+  return function(loc) {
+    const decode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+    const segments = loc.pathname.split("/").filter(Boolean).map(decode);
+    if (segments.some((s) => NOT_TOKEN_SEGMENT.test(s))) return null;
+    if (segments.slice(0, 3).some((s) => OTHER_CHAINS.has(s.toLowerCase()))) return null;
+    const params = [...new URLSearchParams(loc.search)];
+    if (params.some(([k, v]) => /^(chain|chainid|chain_id|network)$/i.test(k) && v && !SOLANA_CHAIN.test(v))) return null;
+
+    const places = [...segments, ...params.filter(([k]) => !NOT_TOKEN_PARAM.test(k)).map(([, v]) => v), loc.hash];
+    for (const place of places) {
+      for (const [m] of place.matchAll(WHOLE_ADDRESS)) if (MetAgent.isValidSolanaAddress(m)) return m;
+    }
+    return null;
+  };
+})();
 
 /**
  * Infers whether the extracted URL address is guaranteed to be a token mint ("mint"),

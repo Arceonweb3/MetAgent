@@ -20,6 +20,17 @@ const ALL = [BASIC, OTHER, NO_POOLS, UNKNOWN_FEE, DANGER];
 
 const cardNames = (page) => inShadow(page, ".metagent-pool-card .metagent-pool-name").allTextContents();
 
+test.describe("token page detection", () => {
+  test("an Axiom /token/ page opens the widget with the token's pools (regression)", async ({ context, page }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://axiom.trade/token/${BASIC.mint}?chain=sol&chains=sol,robinhood,eth&pulseChains=sol&trackerChains=sol,robinhood,bnb,base,eth,hype,arc,ink&discoverChains=sol`);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3);
+    await expect(inShadow(page, ".metagent-token-addr-label strong")).toHaveText("BASIC");
+    expect(page.metagentErrors).toEqual([]);
+  });
+});
+
 test.describe("watchlist alert", () => {
   test("with Telegram off, the alert blinks an open tab when the tab that set it is gone", async ({ context, page, serviceWorker }) => {
     await mockApis(context, ALL);

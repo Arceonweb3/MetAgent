@@ -150,6 +150,37 @@ test("extractAddressesFromURL finds nothing on a known site's wallet, profile or
   }
 });
 
+test("extractAddressesFromURL finds the token on Axiom's /token/ page (regression: B8 dropped it)", () => {
+  const url = "https://axiom.trade/token/2T56GBrvcyeWWyhUAzsTFW4AcFag1nr7xyzrtZn7pump?chain=sol&chains=sol,robinhood,eth&pulseChains=sol&trackerChains=sol,robinhood,bnb,base,eth,hype,arc,ink&discoverChains=sol";
+  assert.deepEqual([...M.extractAddressesFromURL(url)], ["2T56GBrvcyeWWyhUAzsTFW4AcFag1nr7xyzrtZn7pump"]);
+  assert.deepEqual([...M.extractAddressesFromURL(`https://axiom.trade/token/${MINT}?chain=eth`)], [], "another chain");
+});
+
+test("a URL shape no site rule knows still finds the token (fallback): referral prefixes, query forms", () => {
+  for (const url of [
+    `https://axiom.trade/meme/${MINT}?chain=sol`,
+    `https://neo.bullx.io/terminal?chainId=1399811149&address=${MINT}`,
+    `https://raydium.io/swap/?inputMint=sol&outputMint=${MINT}`,
+    `https://gmgn.ai/sol/token/aBcD1234_${MINT}`,
+    `https://photon-sol.tinyastro.io/en/lp/${MINT}?handle=x`,
+  ]) {
+    assert.deepEqual([...M.extractAddressesFromURL(url)], [MINT], url);
+  }
+});
+
+test("the fallback skips wallet pages and other chains, including Tron's Solana-like addresses", () => {
+  const WALLET = "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1";
+  for (const url of [
+    `https://neo.bullx.io/terminal?chainId=1&address=${MINT}`,
+    `https://gmgn.ai/tron/token/TXL6rJbvmjD46zeN1JssfgxvSo99qC8MRT`,
+    `https://axiom.trade/tracker?wallet=${WALLET}`,
+    `https://example.com/wallets/${WALLET}`,
+    `https://example.com/swap?user=${WALLET}`,
+  ]) {
+    assert.deepEqual([...M.extractAddressesFromURL(url)], [], url);
+  }
+});
+
 test("extractAddressesFromURL reads DEXTools Solana pairs, and any address on other sites (toolbar icon)", () => {
   for (const url of [
     `https://www.dextools.io/app/solana/pair-explorer/${MINT}`,
