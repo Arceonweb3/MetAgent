@@ -29,6 +29,10 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
   const pathname = loc.pathname;
   const addresses = new Set();
   const isValid = MetAgent.isValidSolanaAddress;
+  const params = new URLSearchParams(loc.search);
+  // Swap pages name two tokens: the real token first, quote assets (USDC, …) last, so [0] is what gets scanned
+  const tokensFirst = (list) => list.filter(isValid)
+    .sort((a, b) => (MetAgent.TRUSTED_QUOTE_MINTS?.has(a) ? 1 : 0) - (MetAgent.TRUSTED_QUOTE_MINTS?.has(b) ? 1 : 0));
 
   if (hostname.includes("dexscreener.com")) {
     const match = pathname.match(/\/solana\/([A-Za-z0-9]{32,44})/);
@@ -37,13 +41,15 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
     if (match && !MetAgent.IGNORE_ADDRESSES?.has(match[1])) return [match[1]];
     // Only /solana/<address> counts; skip the URL fallback so other chains (/bsc/0x…) aren't scanned.
     return [];
-  } else if (hostname.includes("birdeye.so")) {
+  } else if (hostname.includes("birdeye.so") || hostname.includes("birdeyeterminal.com")) {
+    // birdeye.so now redirects to birdeyeterminal.com: /solana/token/<mint> (older: /token/<mint>?chain=solana)
     const match = pathname.match(/\/token\/([A-Za-z0-9]{32,44})/);
     const params = new URLSearchParams(loc.search);
     const chain = params.get("chain");
     if (match && (!chain || chain === "solana")) addresses.add(match[1]);
   } else if (hostname.includes("gmgn.ai")) {
-    const match = pathname.match(/\/sol\/token\/([A-Za-z0-9]{32,44})/);
+    // /sol/token/<mint>, also with a referral prefix: /sol/token/solscan_<mint>
+    const match = pathname.match(/\/sol\/token\/(?:[A-Za-z0-9]+_)?([A-Za-z0-9]{32,44})(?:[/?#]|$)/);
     if (match) addresses.add(match[1]);
   } else if (hostname.includes("axiom.trade")) {
     // /t/<mint> and /token/<mint>?chain=sol (other URL shapes go through the fallback below)
@@ -70,6 +76,9 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
     const match = pathname.match(/\/sol\/.*?([A-Za-z0-9]{32,44})/);
     if (match) addresses.add(match[1]);
   } else if (hostname.includes("raydium.io")) {
+    // /swap/?inputMint=sol&outputMint=<mint> (checked 12 Nov 2026); other pages: an address in the path
+    const swap = tokensFirst(["outputMint", "inputMint"].map((k) => params.get(k) || ""));
+    if (swap.length) return swap;
     const match = pathname.match(/\/([A-Za-z0-9]{32,44})/);
     if (match) addresses.add(match[1]);
   } else if (hostname.includes("fomo.family")) {
@@ -81,29 +90,28 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
     // /pro?type=1&<inputMint>-<outputMint>: the pair is a bare query key (no "=value"),
     // joined by "-" (base58 has no "-"). Take every valid address among keys, values and
     // their "-" parts. SOL is dropped by the ignore list; other quote assets (USDC, …) are sorted last below.
-    for (const [k, v] of new URLSearchParams(loc.search)) {
+    for (const [k, v] of params) {
       for (const part of `${k}-${v}`.split("-")) if (isValid(part)) addresses.add(part);
     }
-    // Real tokens first: Titan keeps a quote asset (USDC) on one side, so [0] must be the other
-    const quotes = MetAgent.TRUSTED_QUOTE_MINTS;
-    return [...addresses].sort((a, b) => (quotes?.has(a) ? 1 : 0) - (quotes?.has(b) ? 1 : 0));
+    // Titan keeps a quote asset (USDC) on one side, so [0] must be the other
+    return tokensFirst([...addresses]);
   } else if (hostname.includes("jup.ag")) {
     // Only the trading app (jup.ag, www.jup.ag) shows tokens. Other subdomains
     // (community., station., ...) have nothing to do with a token and must not
     // fall through to the generic URL scan below.
     if (hostname === "jup.ag" || hostname === "www.jup.ag") {
-      const params = new URLSearchParams(loc.search);
-      ["inputMint", "outputMint"].forEach((key) => {
+      // ?sell=<mint>&buy=<mint> (the swap page, checked 12 Nov 2026) and the older ?inputMint=&outputMint=
+      for (const key of ["buy", "outputMint", "sell", "inputMint"]) {
         const val = params.get(key);
         if (val && isValid(val)) addresses.add(val);
-      });
+      }
       // /swap/SOL-<mint> and /tokens/<mint>
       const swap = pathname.match(/^\/swap\/([^/-]+)-([^/-]+)/);
       if (swap) [swap[1], swap[2]].forEach((v) => { if (isValid(v)) addresses.add(v); });
       const tok = pathname.match(/^\/tokens\/([A-Za-z0-9]{32,44})/);
       if (tok && isValid(tok[1])) addresses.add(tok[1]);
     }
-    return [...addresses].filter(isValid);
+    return tokensFirst([...addresses]);
   } else if (hostname.includes("dextools.io")) {
     // /app/(<lang>/)solana/pair-explorer/<pair>; other chains have no Meteora pools
     const match = pathname.match(/\/solana\/pair-explorer\/([A-Za-z0-9]{32,44})(?:\/|$)/);
@@ -171,7 +179,7 @@ MetAgent.detectAddressKindFromURL = function(addr, href = window.location.href) 
     }
     return "unknown";
   }
-  if (hostname.includes("birdeye.so") && /\/token\/[A-Za-z0-9]{32,44}/.test(pathname)) return "mint";
+  if ((hostname.includes("birdeye.so") || hostname.includes("birdeyeterminal.com")) && /\/token\/[A-Za-z0-9]{32,44}/.test(pathname)) return "mint";
   if (hostname.includes("gmgn.ai") && /\/sol\/token\/[A-Za-z0-9]{32,44}/.test(pathname)) return "mint";
   if (hostname.includes("pump.fun")) return "mint";
   if (hostname.includes("solscan.io") && /\/token\/[A-Za-z0-9]{32,44}/.test(pathname)) return "mint";

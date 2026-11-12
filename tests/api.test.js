@@ -156,6 +156,32 @@ test("extractAddressesFromURL finds the token on Axiom's /token/ page (regressio
   assert.deepEqual([...M.extractAddressesFromURL(`https://axiom.trade/token/${MINT}?chain=eth`)], [], "another chain");
 });
 
+test("real token URLs collected from the live sites (12 Nov 2026) find the token", () => {
+  const PUMP = "2T56GBrvcyeWWyhUAzsTFW4AcFag1nr7xyzrtZn7pump";
+  const cases = {
+    [`https://birdeyeterminal.com/solana/token/${PUMP}`]: [PUMP],            // birdeye.so redirects here
+    [`https://birdeyeterminal.com/solana/supercharts/${PUMP}`]: [PUMP],
+    [`https://birdeyeterminal.com/solana/token/undefined/${PUMP}?chain=solana`]: [PUMP],
+    [`https://gmgn.ai/sol/token/${PUMP}`]: [PUMP],
+    [`https://gmgn.ai/sol/token/solscan_${PUMP}?utm_source=solscan`]: [PUMP],
+    [`https://axiom.trade/t/${PUMP}/@solscanio?chain=sol&utm_source=solscan`]: [PUMP],
+    [`https://pump.fun/coin/${PUMP}?signup=1&referral=Solscan_HQ`]: [PUMP],
+    [`https://photon-sol.tinyastro.io/en/r/solscanofficial/${PUMP}?utm_source=solscan`]: [PUMP],
+    [`https://www.defined.fi/token/sol/${PUMP}`]: [PUMP],
+    [`https://www.dextools.io/app/en/solana/pair-explorer/${PUMP}?utm_source=solscan`]: [PUMP],
+    [`https://solscan.io/token/${PUMP}`]: [PUMP],
+    [`https://raydium.io/swap/?inputMint=sol&outputMint=${PUMP}`]: [PUMP],
+    [`https://raydium.io/swap/?inputMint=${PUMP}&outputMint=${USDC}`]: [PUMP, USDC],
+    [`https://jup.ag/?sell=${USDC}&buy=${PUMP}`]: [PUMP, USDC],
+    [`https://jup.ag/?sell=${PUMP}&buy=${SOL}`]: [PUMP],
+    [`https://titan.exchange/pro?type=1&${USDC}-${PUMP}`]: [PUMP, USDC],
+  };
+  for (const [url, expected] of Object.entries(cases)) {
+    assert.deepEqual([...M.extractAddressesFromURL(url)], expected, url);
+  }
+  assert.equal(M.detectAddressKindFromURL(PUMP, `https://birdeyeterminal.com/solana/token/${PUMP}`), "mint");
+});
+
 test("a URL shape no site rule knows still finds the token (fallback): referral prefixes, query forms", () => {
   for (const url of [
     `https://axiom.trade/meme/${MINT}?chain=sol`,

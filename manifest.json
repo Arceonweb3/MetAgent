@@ -64,6 +64,8 @@
         "*://*.dexscreener.com/*",
         "*://birdeye.so/*",
         "*://*.birdeye.so/*",
+        "*://birdeyeterminal.com/*",
+        "*://*.birdeyeterminal.com/*",
         "*://gmgn.ai/*",
         "*://*.gmgn.ai/*",
         "*://axiom.trade/*",
