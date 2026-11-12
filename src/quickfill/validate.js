@@ -143,7 +143,7 @@ MetAgent.qf = MetAgent.qf || {};
         tokenPct: qf.checkPercent(s.tokenPct),
         solAmount: qf.checkSolAmount(s.solAmount),
         rangeDown: checkRange(s.rangeDown, 0, 99, 2),
-        rangeUp: checkRange(s.rangeUp, 0, 1000, 2),
+        rangeUp: checkRange(s.rangeUp, 0, 2000, 2),
         shape: oneOf(qf.SHAPES)(s.shape),
       };
       if (!errors.rangeDown && !errors.rangeUp && Number(s.rangeDown) === 0 && Number(s.rangeUp) === 0) {
@@ -218,7 +218,7 @@ MetAgent.qf = MetAgent.qf || {};
         text("solAmount", "SOL amount"),
         text("tokenPct", "Token amount (%)"),
         text("rangeDown", "Range below (%)", "0–99"),
-        text("rangeUp", "Range above (%)", "0–1000"),
+        text("rangeUp", "Range above (%)", "0–2000"),
       );
     } else if (kind === "createDlmm") {
       fields.push(

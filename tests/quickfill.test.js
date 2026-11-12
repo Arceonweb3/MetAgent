@@ -82,7 +82,8 @@ test("DLMM strategy limits", () => {
   assert.deepEqual(clone(qf.validateStrategy("dlmm", good)), {});
   const bad = (patch) => qf.validateStrategy("dlmm", { ...good, ...patch });
   assert.ok(bad({ rangeDown: "100" }).rangeDown);
-  assert.ok(bad({ rangeUp: "1000.5" }).rangeUp);
+  assert.deepEqual(clone(bad({ rangeUp: "2000" })), {});
+  assert.ok(bad({ rangeUp: "2000.5" }).rangeUp);
   assert.ok(bad({ rangeDown: "0", rangeUp: "0" }).rangeUp);
   assert.deepEqual(clone(bad({ rangeDown: "0", rangeUp: "50" })), {});
   assert.ok(bad({ shape: "Zigzag" }).shape);
