@@ -8,10 +8,14 @@
      on every read and before every write. sanitize(undefined) is
      the default value.
    - update(mutate) queues read → change → sanitize → write, so two
-     quick edits (or this tab and another) never overwrite each other.
+     quick edits in this tab never overwrite each other. The queue is
+     per tab: another tab (or the background, which writes the
+     watchlist in src/bg/alerts.js) isn't in it. Every write re-reads
+     first, so only two writes within the same few milliseconds can
+     lose one change; for values people edit by hand that is accepted
+     instead of a cross-tab lock.
    - watch(fn) hears every change, from any tab (this one too).
-   The background writes the watchlist directly (src/bg/alerts.js),
-   re-reading it right before each write. No DOM.
+   No DOM.
    Small switches that change often (collapsed, position) stay
    plain keys.
    ────────────────────────────────────────────────────────────── */
