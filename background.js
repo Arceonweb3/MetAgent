@@ -17,7 +17,7 @@
 // Chrome's service worker imports the scripts here; Firefox lists the same ones in manifest.json background.scripts
 if (typeof importScripts === "function") {
   importScripts(
-    "src/shared/protocol.js", "src/shared/pools.js", "src/shared/rugcheck.js", "src/shared/solana.js",
+    "src/shared/protocol.js", "src/shared/pools.js", "src/shared/solana.js", "src/shared/rugcheck.js",
     "src/bg/http.js", "src/bg/cache.js", "src/bg/tabs.js", "src/bg/parse.js",
     "src/bg/pools.js", "src/bg/alerts.js", "src/bg/quickfill.js"
   );

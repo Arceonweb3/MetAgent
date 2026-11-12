@@ -64,6 +64,8 @@ MetAgent.qf = MetAgent.qf || {};
 
   // How many strategies each page can hold (it starts with one). Slot n uses hotkey n.
   qf.MAX_STRATEGIES = { dlmm: 5, createDlmm: 3, createDamm: 3 };
+  // Strategy hotkeys: one per slot of the page with the most strategies
+  qf.HOTKEY_SLOTS = Math.max(...Object.values(qf.MAX_STRATEGIES));
 
   // ── Routes ──
   qf.parseRoute = function(pathname) {
@@ -271,7 +273,7 @@ MetAgent.qf = MetAgent.qf || {};
   // `trustedQuotes` is a Set of quote mints (SOL, USDC, ...).
   qf.poolSides = function(info, trustedQuotes) {
     const { tokenX, tokenY } = info;
-    const wsol = MetAgent.solana.WSOL_MINT;
+    const wsol = MetAgent.MINTS.WSOL;
     const solSide = tokenX.mint === wsol ? tokenX : tokenY.mint === wsol ? tokenY : null;
     let tokenSide;
     if (solSide) {

@@ -38,11 +38,17 @@ MetAgent.isDammV1 = function(pair) {
 //   kind "usd": a US-dollar stablecoin, worth $1 when no USD price is known
 //   no kind: trusted, but its USD price must come from an API (EURC ≈ $1.10, liquid-staked SOL)
 // The sets below are derived from this list, so a new quote token is added in one place.
+// Mints other files name in code (Quick Fill quotes, the ignore list). The rest live only in the list below.
+MetAgent.MINTS = Object.freeze({
+  WSOL: "So11111111111111111111111111111111111111112",
+  USDC: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+});
+
 (function() {
   const QUOTE_TOKENS = [
-    { mint: "So11111111111111111111111111111111111111112", name: "Wrapped SOL", kind: "sol" },
+    { mint: MetAgent.MINTS.WSOL, name: "Wrapped SOL", kind: "sol" },
     { mint: "11111111111111111111111111111111", name: "Native SOL", kind: "sol" },
-    { mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", name: "USDC (Circle)", kind: "usd" },
+    { mint: MetAgent.MINTS.USDC, name: "USDC (Circle)", kind: "usd" },
     { mint: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", name: "USDT (Tether)", kind: "usd" },
     { mint: "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo", name: "PYUSD (PayPal / Paxos)", kind: "usd" },
     { mint: "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH", name: "USDG (Global Dollar / Paxos)", kind: "usd" },

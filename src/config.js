@@ -10,10 +10,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 MetAgent.SOL_ADDR_RE = /[1-9A-HJ-NP-Za-km-z]{32,44}/g;
 
 MetAgent.IGNORE_ADDRESSES = new Set([
-  "11111111111111111111111111111111",
-  "So11111111111111111111111111111111111111112",
-  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+  "11111111111111111111111111111111", // System Program
+  MetAgent.MINTS.WSOL,
+  MetAgent.solana.PROGRAMS.TOKEN,
+  MetAgent.solana.PROGRAMS.ATA,
   "SysvarRent111111111111111111111111111111111",
 ]);
 

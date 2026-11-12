@@ -12,9 +12,9 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Shadow root, own-element lookups | `src/ui/shadow.js` | `MetAgent.shadowHost`, `shadowReady`, `$`, `$$`, `activeElement`, `eventTarget`, `removeStaleHosts`, `UI_STYLES` |
 | Stored values | `src/shared/store.js` | `MetAgent.createStore` → `load`, `update`, `set`, `watch`; `MetAgent.extStorage` (`get`/`set`/`remove`, promise form: the only direct storage.local calls in the pages) |
 | Safe markup, DOM builder, constants | `src/config.js` | `MetAgent.html`, `rawHtml`, `setHtml`, `escapeHtml`, `h`, `SOL_ADDR_RE`, `IGNORE_ADDRESSES`, `PRICE_GAP_WARN_PCT` (10), `PRICE_GAP_CRITICAL_PCT` (20), `priceGapLevel` |
-| Pool helpers (content + background) | `src/shared/pools.js` | `classifyPoolType`, `isShownPool`, `isDammV1`, `isTrustedQuotePool`, `poolDisplayName`, `tokenUsdPrice`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `getMissingPoolTypes`, `isAddressLike` |
+| Pool helpers (content + background) | `src/shared/pools.js` | `MINTS` (WSOL, USDC), the quote token list (`TRUSTED_QUOTE_MINTS`, `SOL_MINTS_LOWER`, `STABLE_USD_MINTS_LOWER`), `classifyPoolType`, `isShownPool`, `isDammV1`, `isTrustedQuotePool`, `poolDisplayName`, `tokenUsdPrice`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `getMissingPoolTypes`, `isAddressLike` |
 | Rug check | `src/shared/rugcheck.js`, `src/bg/pools.js`, `src/cards/token-bar.js`, `src/cards/pool-card.js` | `evaluateTokenRugRisk`, `parseMintAccountRpc`, `fetchMintSecurity`, `bg.rugSignals`, `MetAgent.isRugGateBlocking` (`src/state.js`) |
-| Solana keys, token accounts | `src/shared/solana.js` | `solana.isPublicKey`, `deriveTokenAccounts`, `percentOfRaw` |
+| Solana keys, token accounts | `src/shared/solana.js` | `solana.PROGRAMS` (token, Token-2022, ATA program ids), `solana.isPublicKey`, `deriveTokenAccounts`, `percentOfRaw` |
 | Hotkey helpers | `src/shared/hotkey.js` | `MetAgent.hotkey.matches`, `label`, `fromEvent`, `fromStored`, `findConflicts` |
 | Colour presets | `src/theme.js`, `icons/logos/<preset>.png` | `themePresets`, `themeVars`, `paintTheme`, `applyTheme`, `saveTheme`, `startTheme`, `themeLogo`, `themeLogoGlow` |
 | Icons | `src/ui/icons.js` | `MetAgent.iconHtml`, `icon` (close, gear, bell, check, copy, tick; Settings nav: sliders, keyboard, bars, droplet, plusSquare, plusCircle, more; `className` option, no inline styles) |

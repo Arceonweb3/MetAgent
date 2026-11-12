@@ -56,7 +56,7 @@ MetAgent.qf = MetAgent.qf || {};
       autoTickRisk: false,
       dammAutoFill: true,
       dammPercent: "100",
-      hotkeys: [1, 2, 3, 4, 5].map(defaultHotkey),
+      hotkeys: Array.from({ length: qf.HOTKEY_SLOTS }, (_, i) => defaultHotkey(i + 1)),
       dlmm: qf.defaultStrategies("dlmm"),
       createDlmm: qf.defaultStrategies("createDlmm"),
       createDamm: qf.defaultStrategies("createDamm"),
@@ -141,7 +141,7 @@ MetAgent.qf = MetAgent.qf || {};
       }
     }
 
-    if (!Array.isArray(data.hotkeys) || data.hotkeys.length !== 5) return { error: "This backup has invalid hotkeys." };
+    if (!Array.isArray(data.hotkeys) || data.hotkeys.length !== qf.HOTKEY_SLOTS) return { error: "This backup has invalid hotkeys." };
     const seen = [];
     for (const raw of data.hotkeys) {
       const hk = MetAgent.hotkey.fromStored(raw);

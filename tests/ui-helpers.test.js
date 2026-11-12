@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadMetAgent } = require("./load");
 
-const M = loadMetAgent(["src/config.js", "src/ui/helpers.js"]);
+const M = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/config.js", "src/ui/helpers.js"]);
 
 // Just enough of an element for flashLabel: markup, text and the style attribute
 function fakeEl(html, style = null) {

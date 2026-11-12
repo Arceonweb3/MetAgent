@@ -80,7 +80,7 @@ function fakeStorage(initial = {}) {
   };
 }
 
-const CORE = ["src/shared/pools.js", "src/shared/rugcheck.js", "src/shared/solana.js", "src/shared/hotkey.js", "src/shared/store.js", "src/config.js", "src/state.js", "src/formatters.js", "src/url.js", "src/scan/payload.js", "src/filter/apply.js"];
+const CORE = ["src/shared/pools.js", "src/shared/solana.js", "src/shared/rugcheck.js", "src/shared/hotkey.js", "src/shared/store.js", "src/config.js", "src/state.js", "src/formatters.js", "src/url.js", "src/scan/payload.js", "src/filter/apply.js"];
 
 // A Quick Fill-only backup file (the older format the importer still reads)
 function quickFillBackup(qf, settings) {

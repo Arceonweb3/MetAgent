@@ -14,10 +14,13 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
 
 MetAgent.solana = (function() {
   const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-  const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
-  const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
-  const WSOL_MINT = "So11111111111111111111111111111111111111112";
+  // The token programs (normal SPL and Token-2022) and the associated-token-account program.
+  // The one definition: the rug check (mint owner) and the ignore list read them from here.
+  const PROGRAMS = Object.freeze({
+    TOKEN: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    TOKEN_2022: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    ATA: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+  });
 
   // Field prime and curve constant of ed25519
   const P = 2n ** 255n - 19n;
@@ -116,8 +119,8 @@ MetAgent.solana = (function() {
     if (!isPublicKey(wallet) || !isPublicKey(mint)) return null;
     const owner = base58Decode(wallet);
     const mintBytes = base58Decode(mint);
-    const ataProgram = base58Decode(ATA_PROGRAM);
-    return Promise.all([TOKEN_PROGRAM, TOKEN_2022_PROGRAM].map((program) =>
+    const ataProgram = base58Decode(PROGRAMS.ATA);
+    return Promise.all([PROGRAMS.TOKEN, PROGRAMS.TOKEN_2022].map((program) =>
       findProgramAddress([owner, base58Decode(program), mintBytes], ataProgram)
     ));
   }
@@ -152,7 +155,7 @@ MetAgent.solana = (function() {
   }
 
   return {
-    WSOL_MINT,
+    PROGRAMS,
     base58Decode,
     base58Encode,
     isPublicKey,

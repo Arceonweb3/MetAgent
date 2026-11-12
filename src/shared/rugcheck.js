@@ -9,8 +9,6 @@
 var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   (typeof window !== "undefined" ? window : self).MetAgent || {};
 
-MetAgent.SPL_TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-MetAgent.TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 
 MetAgent.RUG_THRESHOLDS = {
   MIN_HOLDERS: 100,
@@ -63,8 +61,8 @@ MetAgent.parseMintAccountRpc = function(rpcValue) {
   if (!rpcValue || !rpcValue.data) return { ...MetAgent.NO_MINT_ACCOUNT };
 
   const owner = rpcValue.owner || "";
-  const isToken2022 = owner === MetAgent.TOKEN_2022_PROGRAM_ID;
-  const isSplToken = owner === MetAgent.SPL_TOKEN_PROGRAM_ID;
+  const isToken2022 = owner === MetAgent.solana.PROGRAMS.TOKEN_2022;
+  const isSplToken = owner === MetAgent.solana.PROGRAMS.TOKEN;
   const parsed = rpcValue.data && typeof rpcValue.data === "object" && !Array.isArray(rpcValue.data)
     ? rpcValue.data.parsed
     : null;

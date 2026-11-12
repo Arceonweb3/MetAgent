@@ -32,7 +32,7 @@ MetAgent.qf = MetAgent.qf || {};
   const POLL_MS = 60;
   const DAMM_BALANCE_RETRY_MS = 500;
   const DAMM_BALANCE_WINDOW_MS = 15000;
-  const QUOTE_MINTS = { SOL: MetAgent.solana.WSOL_MINT, USDC: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" };
+  const QUOTE_MINTS = { SOL: MetAgent.MINTS.WSOL, USDC: MetAgent.MINTS.USDC };
 
   let currentRun = null;
 

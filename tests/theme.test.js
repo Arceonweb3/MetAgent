@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadMetAgent, fakeStorage } = require("./load");
 
-const M = loadMetAgent(["src/shared/store.js", "src/config.js", "src/theme.js"]);
+const M = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/shared/store.js", "src/config.js", "src/theme.js"]);
 const HEX = /^#[0-9A-F]{6}$/;
 
 // Minimal element with the CSSOM calls paintTheme uses
@@ -27,7 +27,7 @@ test("every preset has its own mascot logo, shipped and web-accessible; unknown 
   const fs = require("node:fs");
   const path = require("node:path");
   const ROOT = path.join(__dirname, "..");
-  const L = loadMetAgent(["src/shared/store.js", "src/config.js", "src/theme.js"], { extApi: { runtime: { getURL: (p) => `ext://${p}` } } });
+  const L = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/shared/store.js", "src/config.js", "src/theme.js"], { extApi: { runtime: { getURL: (p) => `ext://${p}` } } });
   assert.equal(L.themeLogo("nope"), L.themeLogo("default"));
   const logos = L.themePresets.map((p) => L.themeLogo(p.id));
   assert.equal(new Set(logos).size, 7);
@@ -268,7 +268,7 @@ test("glow is the secondary, or a primary tint when the secondary is near-white"
 });
 
 test("paintTheme sets a preset's variables and clears them again for default", () => {
-  const T = loadMetAgent(["src/shared/store.js", "src/config.js", "src/theme.js"]);
+  const T = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/shared/store.js", "src/config.js", "src/theme.js"]);
   const el = fakeEl();
   T.paintTheme(el);
   assert.equal(el.props.size, 0);
@@ -283,7 +283,7 @@ test("paintTheme sets a preset's variables and clears them again for default", (
 
 test("startTheme applies the saved preset and follows later changes; saveTheme stores a known id", async () => {
   const fake = fakeStorage({ metagent_theme: "jungle" });
-  const T = loadMetAgent(["src/shared/store.js", "src/config.js", "src/theme.js"], { extApi: { storage: fake.storage } });
+  const T = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/shared/store.js", "src/config.js", "src/theme.js"], { extApi: { storage: fake.storage } });
   T.startTheme();
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(T.getThemeId(), "jungle");

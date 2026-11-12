@@ -35,7 +35,7 @@
   "background": {
     "service_worker": "background.js",
     "scripts": [
-      "src/shared/protocol.js", "src/shared/pools.js", "src/shared/rugcheck.js", "src/shared/solana.js",
+      "src/shared/protocol.js", "src/shared/pools.js", "src/shared/solana.js", "src/shared/rugcheck.js",
       "src/bg/http.js", "src/bg/cache.js", "src/bg/tabs.js", "src/bg/parse.js",
       "src/bg/pools.js", "src/bg/alerts.js", "src/bg/quickfill.js",
       "background.js"
@@ -92,8 +92,8 @@
       "js": [
         "src/shared/protocol.js",
         "src/shared/pools.js",
-        "src/shared/rugcheck.js",
         "src/shared/solana.js",
+        "src/shared/rugcheck.js",
         "src/shared/hotkey.js",
         "src/shared/store.js",
         "src/config.js",
