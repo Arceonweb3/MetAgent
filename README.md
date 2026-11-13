@@ -2,7 +2,7 @@
 
 [![Discord](https://img.shields.io/badge/Discord-Join%20Support-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/FH5gyR6m7)
 
-> **Version**: `v1.4.0-beta` (in development; latest stable: `v1.3.4`)  
+> **Version**: `v1.4.0`  
 > ⚠️ **Disclaimer**: MetAgent is an independent community project. It is **in no way an official product of Meteora and is not affiliated with, endorsed by, or connected to the Meteora team**.
 
 A browser extension (Chromium + Firefox) that reads the Solana token on the page you are viewing and shows its best Meteora liquidity pools in a small floating widget.
@@ -24,13 +24,17 @@ A browser extension (Chromium + Firefox) that reads the Solana token on the page
 
 ## 🚀 Installation
 
+Download `MetAgent-v1.4.0.zip` from the [latest release](https://github.com/Arceonweb3/MetAgent/releases/latest) and unzip it (you get a `MetAgent-v1.4.0` folder). Or clone this repository: the repo root works the same way.
+
 ### Chrome / Brave / Edge
 1. Open `chrome://extensions/` and enable **Developer mode**.
-2. Click **Load unpacked** and select the `MetAgent` folder.
+2. Click **Load unpacked** and select the unzipped `MetAgent-v1.4.0` folder (or the cloned `MetAgent` folder).
+3. Keep the folder: the browser loads the extension from it.
 
 ### Firefox
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on…** and select `manifest.json`.
+2. Click **Load Temporary Add-on…** and select `manifest.json` in that folder (or the zip itself).
+3. Firefox removes temporary add-ons when it closes; load it again after a restart.
 
 ---
 

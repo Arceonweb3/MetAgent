@@ -10,7 +10,8 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { test: base, chromium, expect } = require("@playwright/test");
 
-const EXTENSION_PATH = path.resolve(__dirname, "../..");
+// The unpacked extension: the repo root, or a release package unzipped elsewhere (METAGENT_EXTENSION_PATH)
+const EXTENSION_PATH = process.env.METAGENT_EXTENSION_PATH ? path.resolve(process.env.METAGENT_EXTENSION_PATH) : path.resolve(__dirname, "../..");
 const WSOL = "So11111111111111111111111111111111111111112";
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const SPL_TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";

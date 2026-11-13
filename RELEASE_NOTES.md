@@ -1,26 +1,46 @@
 # Release Notes
 
-## [v1.4.0-beta] - In development
+## [v1.4.0] - 2026-11-13
 
-> Beta: these features are still being tested and may change before the stable v1.4.0 release.
+**Download**: `MetAgent-v1.4.0.zip` from the GitHub release (install steps in the README).
 
 ### ⚡ Quick Fill on Meteora
 - **Fill forms by hotkey**: On Meteora pool and Standard create pages, hotkeys (`Alt + 1` to `Alt + 5` by default) fill the position and create-pool forms from your saved strategies.
 - **It only fills, it never submits**: Every click is checked first. Submit, wallet, swap and lock buttons are never pressed, and "Permanently lock" and Start Time are never touched.
 - **Balances**: Add your **public** wallet address to fill amounts as a % of your balance. Balances are read through public Solana RPCs and stored only in your browser.
+- **Strategies per page**: Add and delete strategies (up to 5 on a DLMM pool, 3 per create page). On a DLMM pool page the Quick Fill window sits right next to Meteora's Swap button.
+- **Single-key hotkeys**: A strategy hotkey can be a plain letter or digit; it doesn't fire while you type in a field.
+- **Wider DLMM range**: "Range above" goes up to 2000%.
+- **Create DLMM price**: The price offset is applied to the current market price, also when you press a strategy twice. Without a market price, a price you typed is kept (the offset is not applied, and the status says so).
 
 ### ⚙️ New Settings Window
-- **One window for everything**: The gear button (or `Alt + S`) opens Settings: strategies, wallet address, colours, backup and every hotkey.
-- **Backup**: Export your strategies, wallet address, hotkeys, Telegram settings and colour preset to a file, and import it on another browser or computer.
-- **Collapse by hotkey**: The collapse button is gone; `Alt + M` collapses and expands the widget.
+- **One window for everything**: The gear button (or `Alt + S`) opens Settings: strategies, wallet address, colours, backup and every hotkey, grouped in a side navigation with compact forms.
+- **Backup**: Export your strategies, wallet address, hotkeys, Telegram settings and colour preset to a file, and import it on another browser or computer. A failed save is reported instead of silently ignored.
+- **Collapse by hotkey**: The collapse button is gone; `Alt + M` collapses and expands the widget. Opening another token on the same site opens it again.
 
-### 🎨 Colour Presets
-- **7 presets**: Default, Amethyst, Blaze, Candy, Jungle, Crimson and Midnight, applied to every MetAgent window in all tabs.
+### 🎨 Look & Feel
+- **7 colour presets**: Default, Amethyst, Blaze, Candy, Jungle, Crimson and Midnight, applied to every MetAgent window in all tabs.
 - **Clearer presets**: On Amethyst, Blaze and Candy, active buttons and value colours keep the preset's colour instead of turning grey. Amethyst, Blaze, Candy and Midnight get thin outlines on badges and chips and a subtle shadow under solid buttons.
-- **24h change**: A positive 24h change uses the same green as the 24h fees value.
+- **Unaffected by the site**: Every MetAgent window is isolated from the page, so a trading site's styles can't break it, and the widget comes back if the page removes it.
+- **Calmer windows**: The widget sits flush in the bottom-right corner, windows open and close with short animations, and hover tooltips and window dragging are gone.
+- **Accessibility**: Every control has a name for screen readers and a visible keyboard focus.
 
-### 🌐 More Sites
-- **FOMO** and **Titan** token pages are now detected.
+### 📊 Pools & Prices
+- **New pools show up sooner**: Pools DexScreener hasn't listed yet appear right away; their DexScreener-only values shimmer until it does.
+- **No false "no pools"**: When DexScreener or Meteora doesn't answer, the widget shows an error with Retry instead of "No pools" (whose Create links could lead to a duplicate pool).
+- **Better prices**: Wrong DexScreener USD prices for pairs in less common quote tokens are repaired before the benchmark, and PYUSD, USDG and USDS count as $1 like USDC and USDT.
+- **Rug check**: Shows "Unchecked" instead of "Safe" when the on-chain checks couldn't run.
+- **Lighter polling**: A window you aren't using refreshes 4× slower and catches up when you return.
+
+### 🔔 Alerts
+- **Never lost**: A browser alert goes to an open MetAgent tab (the one you set it in, if still open). With Telegram off, a watched token stays on the watchlist until a tab could show its alert.
+- **No surprise alerts**: Pools hidden by "Verified Quotes Only" no longer trigger an alert.
+- **Faster checks**: The background check scans three watched tokens at a time.
+- **Telegram**: The bot token stays out of browser sync and password managers; problems are shown in the alerts window until you can read them; the setup fits phone-width screens.
+
+### 🌐 Sites
+- **New**: FOMO, Titan, **Birdeye Terminal** (birdeye.so now redirects there), DEXTools Solana pairs, Jupiter swap pages (`?sell=…&buy=…`), Raydium swap pages, Axiom `/token/` pages and GMGN referral links.
+- **Fewer false tokens**: Wallet, profile and other-chain pages (e.g. a GMGN wallet or a BSC token) are no longer read as Solana tokens.
 
 ### 🐞 Fixes
 - **Backup export**: Exporting no longer closes the Settings window or resets the scanner.
