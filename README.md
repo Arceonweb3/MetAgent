@@ -67,10 +67,10 @@ Questions or bug reports: [Discord](https://discord.gg/FH5gyR6m7)
 
 ## ⚠️ Disclaimer
 
-MetAgent is an independent open-source tool and is **not affiliated with, endorsed by, or connected to Meteora**. Official site: [meteora.ag](https://meteora.ag).
+MetAgent is an independent, source-available tool and is **not affiliated with, endorsed by, or connected to Meteora**. Official site: [meteora.ag](https://meteora.ag).
 
 Trading and providing liquidity carry financial risk. Do your own research and verify pool addresses and prices before transacting.
 
 ## 📜 License
 
-MIT. See [LICENSE](LICENSE).
+[MIT with the Commons Clause](LICENSE). You may use, copy, modify and share MetAgent for any purpose, including trading and making money with it. You may not sell MetAgent itself, or a paid product or service based substantially on it.

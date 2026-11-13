@@ -1,6 +1,7 @@
 {
   "name": "metagent",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "description": "Dev scripts only. The extension itself has no build step or runtime dependencies; Playwright is for the E2E tests.",
   "scripts": {
     "test": "node --test \"tests/*.test.js\"",

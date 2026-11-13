@@ -1,10 +1,37 @@
+"Commons Clause" License Condition v1.0
+
+The Software is provided to you by the Licensor under the License, as defined
+below, subject to the following condition.
+
+Without limiting other conditions in the License, the grant of rights under the
+License will not include, and the License does not grant to you, the right to
+Sell the Software.
+
+For purposes of the foregoing, "Sell" means practicing any or all of the rights
+granted to you under the License to provide to third parties, for a fee or other
+consideration (including without limitation fees for hosting or consulting/
+support services related to the Software), a product or service whose value
+derives, entirely or substantially, from the functionality of the Software. Any
+license notice or attribution required by the License must also include this
+Commons Clause License Condition notice.
+
+For clarity: using the Software for any purpose, including trading, providing
+liquidity or otherwise making money for yourself, is permitted. Only selling
+the Software, or a product or service based substantially on it, is not.
+
+Software: MetAgent
+License: MIT
+Licensor: MetAgent Contributors
+
+---
+
 MIT License
 
-Copyright (c) 2026 MetAgent
+Copyright (c) 2026 MetAgent Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
-of MetAgent and associated documentation files (the "Met Agent"), to deal
-in the MetAgent without restriction, including without limitation the rights
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
 to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 copies of the Software, and to permit persons to whom the Software is
 furnished to do so, subject to the following conditions:
