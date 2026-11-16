@@ -25,6 +25,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     poolDetail: 1500,      // one pool's details during a scan: a slow pool keeps its estimate
     alertPoolDetail: 2800, // a pool's bin step / base fee for a Telegram alert
     quickFillPool: 4000,   // a pool's tokens for Quick Fill
+    walletLp: 8000,        // one wallet-history request (src/bg/wallet.js)
     rpc: 3200,             // one Solana RPC endpoint
     telegram: 10000,
   });
@@ -158,14 +159,26 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
    * only starts if the first is slow or fails, so a fast RPC costs one request.
    */
   bg.rpc = function(method, params) {
+    return rpcCall(method, params, (result) =>
+      (result && typeof result === "object" && "value" in result ? { value: result.value } : null));
+  };
+
+  /**
+   * Like bg.rpc for methods whose result isn't { value } (getTransaction): resolves the result
+   * object, or null when every endpoint failed or the node doesn't have it.
+   */
+  bg.rpcResult = function(method, params) {
+    return rpcCall(method, params, (result) => (result && typeof result === "object" ? result : null));
+  };
+
+  function rpcCall(method, params, pick) {
     const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
     const starters = SOLANA_RPC_URLS
       .filter((url) => !isPaused(url))
       .map((url) => async (signal) => {
         const res = await request(url, { method: "POST", body, timeout: bg.TIMEOUTS.rpc, signal });
-        const result = res.ok ? res.json?.result : null;
-        return result && typeof result === "object" && "value" in result ? { value: result.value } : null;
+        return res.ok ? pick(res.json?.result) : null;
       });
     return bg.hedgedFirst(starters, RPC_HEDGE_MS);
-  };
+  }
 })();

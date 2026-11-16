@@ -12,6 +12,8 @@
      pools.js      scanning a token's pools, serving results
      alerts.js     watchlist alerts and Telegram
      quickfill.js  wallet balance and pool tokens for Quick Fill
+     wallet.js     a wallet's LP history (the wallet view)
+     strategy.js   a DLMM position's strategy (Spot / Curve / Bid-Ask)
    ────────────────────────────────────────────────────────────── */
 
 // Chrome's service worker imports the scripts here; Firefox lists the same ones in manifest.json background.scripts
@@ -19,7 +21,7 @@ if (typeof importScripts === "function") {
   importScripts(
     "src/shared/protocol.js", "src/shared/pools.js", "src/shared/solana.js", "src/shared/rugcheck.js",
     "src/bg/http.js", "src/bg/cache.js", "src/bg/tabs.js", "src/bg/parse.js",
-    "src/bg/pools.js", "src/bg/alerts.js", "src/bg/quickfill.js"
+    "src/bg/pools.js", "src/bg/alerts.js", "src/bg/quickfill.js", "src/bg/wallet.js", "src/bg/strategy.js"
   );
 }
 
@@ -72,6 +74,24 @@ if (typeof importScripts === "function") {
         (data) => (data ? { success: true, data } : { success: false, error: "Pool not found" }),
         () => ({ success: false, error: "Pool lookup failed" })
       );
+    }],
+
+    [MSG.FETCH_WALLET_LP, (msg, sender) => {
+      const request = bg.parseWalletLpRequest(msg);
+      if (!request) return { success: false, error: "Invalid wallet request" };
+      // A wallet with many open pools takes a while: the tab hears how far it got
+      const tabId = sender.tab?.id;
+      const onProgress = tabId == null ? null : (p) => bg.sendToTab(tabId, { type: MSG.WALLET_LP_PROGRESS, wallet: request.wallet, ...p });
+      return bg.walletLpHistory({ ...request, onProgress });
+    }],
+
+    [MSG.FETCH_LP_STRATEGIES, (msg) => {
+      const list = Array.isArray(msg.positions) ? msg.positions : [];
+      if (!list.length || list.length > 20 || !list.every((p) => M.solana.isPublicKey(p?.address))) {
+        return { success: false, error: "Invalid positions" };
+      }
+      return bg.lpStrategies(list.map((p) => ({ address: p.address, closed: p.closed === true })))
+        .then((strategies) => ({ success: true, strategies }));
     }],
 
     [MSG.TEST_TELEGRAM, (msg, sender) => {

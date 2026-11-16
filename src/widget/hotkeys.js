@@ -51,6 +51,16 @@ MetAgent.handleHotkey = function(e) {
   // If widget is not mounted or collapsed, other in-widget shortcuts don't fire
   if (!s.widgetEl || s.isCollapsed) return;
 
+  // The wallet view has no pool list: the filter, copy and open-pool shortcuts don't apply there
+  if (s.mode === "wallet") {
+    if (MetAgent.hotkey.matches(e, hk.toggleNotifications)) {
+      e.preventDefault();
+      e.stopPropagation();
+      MetAgent.toggleNotificationsModal();
+    }
+    return;
+  }
+
   // 2. Open / Close Filters
   if (MetAgent.hotkey.matches(e, hk.toggleFilter)) {
     e.preventDefault();

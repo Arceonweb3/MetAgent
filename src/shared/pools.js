@@ -67,6 +67,21 @@ MetAgent.MINTS = Object.freeze({
   MetAgent.STABLE_USD_MINTS_LOWER = lower(QUOTE_TOKENS.filter((t) => t.kind === "usd"));
 })();
 
+/**
+ * The base side of a pool: the token that isn't a quote. Takes the two tokens as { mint, symbol }
+ * in any order and returns one of them. A USD stablecoin is the strongest quote, then SOL and the
+ * other trusted quotes, then any other token; the weaker quote is the base, so SOL / USDC has SOL as
+ * its base and TOKEN / SOL has TOKEN. When both are equally strong, the first one (token X) is the base.
+ */
+MetAgent.baseTokenOf = function(x, y) {
+  const rank = (t) => {
+    const mint = String(t?.mint || "").toLowerCase();
+    if (MetAgent.STABLE_USD_MINTS_LOWER.has(mint)) return 2;
+    return MetAgent.TRUSTED_QUOTE_MINTS_LOWER.has(mint) ? 1 : 0;
+  };
+  return rank(y) < rank(x) ? y : x;
+};
+
 // Solana Meteora pair that is not DAMM v1 (it may still be unlabeled until enrichment verifies it)
 MetAgent.isSupportedMeteoraPair = function(p) {
   return !!p && p.chainId === "solana" && MetAgent.isMeteoraDex(p.dexId) && !MetAgent.isDammV1(p);

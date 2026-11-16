@@ -1,7 +1,8 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — URL → token address
+   MetAgent — URL → token address (or wallet)
    Reads the Solana mint or pair address from a trading site's URL,
    says whether it is a mint or a pair, and spots non-Solana pages.
+   On a wallet or profile page it reads the wallet instead.
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
@@ -23,6 +24,57 @@ MetAgent.detectOtherChain = function(href = window.location.href) {
   return m && m[1] !== "solana" ? m[1] : null;
 };
 
+// Path segments of wallet, account and profile pages (the address there is a wallet, not a token)
+MetAgent.NOT_TOKEN_SEGMENT = /^(address|addresses|account|accounts|portfolio|profile|profiles|wallet|wallets|tracker|user|users|holder|holders|trader|traders|maker|makers)$/i;
+
+/**
+ * The wallet a supported site's wallet or profile page shows, or null. Only URL shapes checked on
+ * the live sites (15 Nov 2026) count; on these pages the main window shows the wallet's LP history.
+ */
+MetAgent.extractWalletFromURL = function(href = window.location.href) {
+  const loc = new URL(href);
+  const host = loc.hostname;
+  const path = loc.pathname;
+  const on = (domain) => host === domain || host.endsWith(`.${domain}`);
+  let wallet = null;
+  if (on("gmgn.ai")) wallet = path.match(/^\/sol\/address\/(?:[A-Za-z0-9]+_)?([1-9A-HJ-NP-Za-km-z]{32,44})(?:\/|$)/)?.[1];
+  else if (on("pump.fun")) wallet = path.match(/^\/profile\/([1-9A-HJ-NP-Za-km-z]{32,44})(?:\/|$)/)?.[1];
+  else if (on("solscan.io")) wallet = path.match(/^\/account\/([1-9A-HJ-NP-Za-km-z]{32,44})(?:\/|$)/)?.[1];
+  else if (host === "jup.ag" || host === "www.jup.ag") wallet = path.match(/^\/portfolio\/([1-9A-HJ-NP-Za-km-z]{32,44})(?:\/|$)/)?.[1];
+  // Axiom's portfolio and wallet tracker keep the wallet out of the URL and the page: not supported
+  return wallet && MetAgent.solana.isPublicKey(wallet) && !MetAgent.IGNORE_ADDRESSES?.has(wallet) ? wallet : null;
+};
+
+/**
+ * The username of a pump.fun profile page addressed by name (/profile/<username>), or null.
+ * /profile/<wallet> is extractWalletFromURL's; the wallet behind a name is only in the page.
+ */
+MetAgent.pumpProfileName = function(href = window.location.href) {
+  const loc = new URL(href);
+  if (loc.hostname !== "pump.fun" && !loc.hostname.endsWith(".pump.fun")) return null;
+  const segment = loc.pathname.match(/^\/profile\/([^/]+)\/?$/)?.[1];
+  if (!segment) return null;
+  let name;
+  try { name = decodeURIComponent(segment); } catch { return null; }
+  return MetAgent.solana.isPublicKey(name) ? null : name;
+};
+
+/**
+ * The wallet of the pump.fun profile `name` as its page shows it (checked live, 16 Nov 2026), or null.
+ * The profile header (data-testid="profile-identity-band") holds the owner's picture, whose alt text
+ * names the wallet in the page's language ("Profilbild von <wallet>"), next to follower avatars
+ * that also link wallets: only the picture inside the avatar button counts. The header's <h1> must
+ * be `name`, so the previous profile's header, still on screen after an in-page navigation, is never read.
+ */
+MetAgent.walletFromPumpProfile = function(doc, name) {
+  const band = doc.querySelector('[data-testid="profile-identity-band"]');
+  if (!band || band.querySelector("h1")?.textContent.trim() !== name) return null;
+  const alt = band.querySelector('[data-testid="profile-avatar-lightbox-trigger"] img[alt]')?.getAttribute("alt") || "";
+  const matches = alt.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/g) || [];
+  const wallet = matches.length === 1 ? matches[0] : null;
+  return wallet && MetAgent.solana.isPublicKey(wallet) && !MetAgent.IGNORE_ADDRESSES?.has(wallet) ? wallet : null;
+};
+
 MetAgent.extractAddressesFromURL = function(href = window.location.href) {
   const loc = new URL(href);
   const hostname = loc.hostname;
@@ -30,6 +82,8 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
   const addresses = new Set();
   const isValid = MetAgent.isValidSolanaAddress;
   const params = new URLSearchParams(loc.search);
+  // A wallet or profile path: the rules that take any address in the path must not read the wallet as a token
+  const walletPath = pathname.split("/").some((s) => MetAgent.NOT_TOKEN_SEGMENT.test(s));
   // Swap pages name two tokens: the real token first, quote assets (USDC, …) last, so [0] is what gets scanned
   const tokensFirst = (list) => list.filter(isValid)
     .sort((a, b) => (MetAgent.TRUSTED_QUOTE_MINTS?.has(a) ? 1 : 0) - (MetAgent.TRUSTED_QUOTE_MINTS?.has(b) ? 1 : 0));
@@ -57,12 +111,12 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
     const chain = new URLSearchParams(loc.search).get("chain");
     if (match && (!chain || chain === "sol")) addresses.add(match[1]);
   } else if (hostname.includes("bullx.io")) {
-    const match = pathname.match(/\/([A-Za-z0-9]{32,44})/);
+    const match = !walletPath && pathname.match(/\/([A-Za-z0-9]{32,44})/);
     const params = new URLSearchParams(loc.search);
     const chain = params.get("chainId");
     if (match && (!chain || chain === "1399811149")) addresses.add(match[1]);
   } else if (hostname.includes("photon-sol")) {
-    const match = pathname.match(/\/([A-Za-z0-9]{32,44})/);
+    const match = !walletPath && pathname.match(/\/([A-Za-z0-9]{32,44})/);
     if (match) addresses.add(match[1]);
   } else if (hostname.includes("pump.fun")) {
     // Only /<mint> or /coin(s)/<mint> are token pages. /profile/<wallet>, /board etc. are not,
@@ -73,13 +127,13 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
     const match = pathname.match(/\/token\/([A-Za-z0-9]{32,44})/);
     if (match) addresses.add(match[1]);
   } else if (hostname.includes("defined.fi")) {
-    const match = pathname.match(/\/sol\/.*?([A-Za-z0-9]{32,44})/);
+    const match = !walletPath && pathname.match(/\/sol\/.*?([A-Za-z0-9]{32,44})/);
     if (match) addresses.add(match[1]);
   } else if (hostname.includes("raydium.io")) {
     // /swap/?inputMint=sol&outputMint=<mint> (checked 12 Nov 2026); other pages: an address in the path
     const swap = tokensFirst(["outputMint", "inputMint"].map((k) => params.get(k) || ""));
     if (swap.length) return swap;
-    const match = pathname.match(/\/([A-Za-z0-9]{32,44})/);
+    const match = !walletPath && pathname.match(/\/([A-Za-z0-9]{32,44})/);
     if (match) addresses.add(match[1]);
   } else if (hostname.includes("fomo.family")) {
     // /tokens/solana/<mint>; the referral (?r=...) is ignored. Return early so the
@@ -134,8 +188,7 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
  */
 MetAgent.addressInURLFallback = (function() {
   const WHOLE_ADDRESS = /(?<![A-Za-z0-9])[1-9A-HJ-NP-Za-km-z]{32,44}(?![A-Za-z0-9])/g;
-  // Path segments of wallet, account and profile pages (the address there is a wallet, not a token)
-  const NOT_TOKEN_SEGMENT = /^(address|addresses|account|accounts|portfolio|profile|profiles|wallet|wallets|tracker|user|users|holder|holders|trader|traders|maker|makers)$/i;
+  const NOT_TOKEN_SEGMENT = MetAgent.NOT_TOKEN_SEGMENT;
   // Query parameters that hold a wallet or a referral, never the token
   const NOT_TOKEN_PARAM = /^(wallet|wallets|owner|account|user|maker|trader|holder|ref|referral|r)$/i;
   // Chain names in a path (near its start) or a chain= parameter that mean "not Solana"

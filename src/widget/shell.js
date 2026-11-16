@@ -65,6 +65,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       </div>
     `);
 
+    // The wallet view is taller and wider (styles/cards/wallet.css)
+    if (MetAgent.state.mode === "wallet") el.dataset.mode = "wallet";
     MetAgent.paintTheme(el);
     // Corner before the first paint, so it never shows up in the wrong one
     MetAgent.applyWidgetCorner(MetAgent.getWidgetCorner(), el);

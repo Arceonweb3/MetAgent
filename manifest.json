@@ -37,7 +37,7 @@
     "scripts": [
       "src/shared/protocol.js", "src/shared/pools.js", "src/shared/solana.js", "src/shared/rugcheck.js",
       "src/bg/http.js", "src/bg/cache.js", "src/bg/tabs.js", "src/bg/parse.js",
-      "src/bg/pools.js", "src/bg/alerts.js", "src/bg/quickfill.js",
+      "src/bg/pools.js", "src/bg/alerts.js", "src/bg/quickfill.js", "src/bg/wallet.js", "src/bg/strategy.js",
       "background.js"
     ]
   },
@@ -46,7 +46,7 @@
       "resources": [
         "styles/base.css", "styles/widget.css",
         "styles/cards/token-bar.css", "styles/cards/pool-card.css", "styles/cards/states.css",
-        "styles/cards/rug.css", "styles/cards/emphasis.css",
+        "styles/cards/rug.css", "styles/cards/emphasis.css", "styles/cards/wallet.css",
         "styles/filter.css",
         "styles/settings/shell.css", "styles/settings/forms.css", "styles/settings/hotkeys.css", "styles/settings/narrow.css",
         "styles/notifications/frame.css", "styles/notifications/telegram.css", "styles/notifications/watchlist.css",
@@ -117,6 +117,7 @@
         "src/cards/token-bar.js",
         "src/cards/pool-card.js",
         "src/cards/render.js",
+        "src/cards/wallet.js",
         "src/filter/chips.js",
         "src/filter/markup.js",
         "src/filter/sync.js",
@@ -135,6 +136,7 @@
         "src/notifications/markup.js",
         "src/notifications/modal.js",
         "src/widget/shell.js",
+        "src/scan/wallet.js",
         "src/scan/controller.js",
         "src/widget/hotkeys.js",
         "src/runtime/listeners.js",

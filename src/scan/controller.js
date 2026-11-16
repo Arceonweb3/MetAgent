@@ -238,12 +238,70 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     MetAgent.scan();
   }
 
+  // A wallet or profile page: the main window shows the wallet's LP history (src/scan/wallet.js)
+  function showWallet(wallet, { closeAllModals, navigated }) {
+    const s = MetAgent.state;
+    const isNewWallet = s.mode !== "wallet" || s.wallet !== wallet;
+    // Drops a token scan still in flight
+    scanGeneration++;
+    s.isScanning = false;
+    if (isNewWallet) {
+      s.currentMint = null;
+      resetTokenSession({ closeAllModals });
+    }
+    // Set before the widget is built, so it is never painted at the token views' size first
+    s.mode = "wallet";
+    if (!s.widgetEl?.isConnected) MetAgent.createWidget();
+    // Folded by MetAgent on a page without a token: open it again. Folded by the user: open it only
+    // for another wallet opened inside the page, like a token (a page load keeps the saved state).
+    if (s.autoCollapsed) {
+      s.autoCollapsed = false;
+      MetAgent.setCollapsed(false, { persist: false });
+    } else if (navigated && isNewWallet && s.isCollapsed) {
+      MetAgent.setCollapsed(false);
+    }
+    MetAgent.walletScan(wallet);
+  }
+
+  // A pump.fun profile addressed by name: its header renders after the URL changes, so watch the
+  // page until it shows the wallet, then scan again. One watch at a time (every scan() stops it,
+  // so leaving the page ends it too); gives up after a while.
+  const PUMP_PROFILE_WAIT_MS = 15000;
+  let stopProfileWatch = null;
+  function watchPumpProfile(name, { navigated, url }) {
+    stopProfileWatch?.();
+    const observer = new MutationObserver(() => {
+      if (MetAgent.walletFromPumpProfile(document, name)) {
+        stop();
+        MetAgent.scan({ navigated, url });
+      }
+    });
+    const timer = setTimeout(() => stop(), PUMP_PROFILE_WAIT_MS);
+    function stop() {
+      observer.disconnect();
+      clearTimeout(timer);
+      if (stopProfileWatch === stop) stopProfileWatch = null;
+    }
+    stopProfileWatch = stop;
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["alt"] });
+  }
+
   // closeAllModals: also close settings/notifications when the token changes (URL navigation).
   // navigated: the URL changed inside the page (not the first scan after a page load).
   // url: the address to scan (the Navigation API knows it before window.location changes).
   MetAgent.scan = async function({ closeAllModals = false, navigated = false, url } = {}) {
     const s = MetAgent.state;
     const href = url || window.location.href;
+    stopProfileWatch?.();
+    const profileName = MetAgent.pumpProfileName(href);
+    const wallet = MetAgent.extractWalletFromURL(href) || (profileName && MetAgent.walletFromPumpProfile(document, profileName));
+    // Not rendered yet: carry on as a page without a token until the header shows the wallet
+    if (profileName && !wallet) watchPumpProfile(profileName, { navigated, url: href });
+    if (wallet) {
+      showWallet(wallet, { closeAllModals, navigated });
+      return;
+    }
+    if (s.mode === "wallet") MetAgent.leaveWalletMode();
     const mint = MetAgent.extractAddressesFromURL(href)[0] || null;
     let reopen = false;
 

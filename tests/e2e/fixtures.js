@@ -104,6 +104,117 @@ function dexPair(t, p) {
   };
 }
 
+/**
+ * A wallet with LP history (the wallet view, src/bg/wallet.js): one open DLMM position, `closed`
+ * closed DLMM positions (4 per pool, newest first), one open and three closed DAMM v2 positions.
+ * symbols: the closed pools' base tokens in turn (default "TEST"); pool i's base is symbols[i % length].
+ */
+function wallet({ seed, closed = 24, symbols = ["TEST"] }) {
+  const now = Math.floor(Date.now() / 1000);
+  const addr = address(`wallet:${seed}`);
+  const row = (id, { createdAt, closedAt = null, pnl = 1.5 }) => ({
+    positionAddress: address(`position:${seed}:${id}`), isClosed: closedAt != null, createdAt, closedAt,
+    isOutOfRange: false, minPrice: "1", maxPrice: "1.05", pnlUsd: String(pnl), pnlPctChange: String(pnl / 2), pnlSol: "0.01",
+    allTimeDeposits: { total: { usd: "250" } }, allTimeWithdrawals: { total: { usd: "240" } }, allTimeFees: { total: { usd: "3.2" } },
+    unrealizedPnl: closedAt == null ? { balances: 120, unclaimedFeeTokenX: { usd: "0.4" } } : undefined,
+  });
+  const meta = (pool, symbol, mint, extra = {}) => ({ poolAddress: pool, tokenX: symbol, tokenXMint: mint, tokenY: "SOL", tokenYMint: WSOL, binStep: 80, ...extra });
+  const openPool = address(`wallet-pool:${seed}:open`);
+  const closedPools = [];
+  for (let i = 0; i * 4 < closed; i++) {
+    const symbol = symbols[i % symbols.length];
+    const lastClosedAt = now - 3600 * (i + 1);
+    const rows = [];
+    for (let k = 0; k < 4 && i * 4 + k < closed; k++) {
+      const closedAt = lastClosedAt - 300 * k;
+      rows.push(row(`${i}:${k}`, { createdAt: closedAt - 1800, closedAt, pnl: k === 1 ? -0.8 : 1.5 }));
+    }
+    closedPools.push({ meta: meta(address(`wallet-pool:${seed}:${i}`), symbol, address(`wallet-mint:${symbol}`), { lastClosedAt }), rows });
+  }
+  const damm = (id, { createdAt, closedAt = null }) => ({
+    position_address: address(`damm-position:${seed}:${id}`), pool_address: address(`damm-pool:${seed}`), is_closed: closedAt != null,
+    created_at: createdAt, closed_at: closedAt, token_x: { address: address("wallet-mint:DAMMY"), symbol: "DAMMY" }, token_y: { address: WSOL, symbol: "SOL" },
+    total_deposits: { amount_x_usd: 50, amount_y_usd: 50 }, total_withdraws: { amount_x_usd: 45, amount_y_usd: 50 },
+    total_claimed_fees: { amount_x_usd: 1, amount_y_usd: 1 }, pnl: -2, pnl_change_pct: -2, unrealized_pnl: 0.5, unrealized_pnl_change_pct: 0.5,
+    current_position: closedAt == null ? { current_deposits: { amount_x_usd: 60, amount_y_usd: 40 }, unclaimed_fees: { amount_x_usd: 0.2, amount_y_usd: 0.1 } } : undefined,
+  });
+  return {
+    address: addr,
+    dlmmOpen: { meta: meta(openPool, "TEST", address("wallet-mint:TEST")), rows: [row("open", { createdAt: now - 600 })] },
+    dlmmClosed: closedPools,
+    dammOpen: [damm("open", { createdAt: now - 900 })],
+    dammClosed: [0, 1, 2].map((k) => damm(k, { createdAt: now - 7000 * (k + 1) - 900, closedAt: now - 7000 * (k + 1) })),
+  };
+}
+
+// A DLMM rebalance_liquidity instruction (src/bg/strategy.js) adding one bid-side shape:
+// Spot (flat) or Bid-Ask (growing away from the price)
+const DLMM_PROGRAM = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
+function rebalanceInstruction(shape) {
+  const b = [];
+  const int = (v, n) => { let x = BigInt.asUintN(n * 8, BigInt(v)); for (let i = 0; i < n; i++) { b.push(Number(x & 0xffn)); x >>= 8n; } };
+  b.push(92, 4, 176, 193, 119, 185, 83, 9);
+  int(-500, 4); int(10, 2); int(0, 1); int(0, 1);
+  for (let i = 0; i < 4; i++) int(0, 8);
+  int(0, 1); b.push(...new Array(31).fill(0));
+  int(0, 4); // no removes
+  int(1, 4); // one add: bid side, delta ids -20..0
+  int(-20, 4); int(0, 4);
+  int(0, 8); int(shape === "Bid-Ask" ? 1 : 100, 8); int(0, 8); int(shape === "Bid-Ask" ? 10 : 0, 8);
+  int(0, 1); int(0, 1); b.push(...new Array(16).fill(0));
+  return base58(Uint8Array.from(b));
+}
+
+// Every position's add event points at a transaction "sig:<position>"; even closed pools used Bid-Ask
+function strategyAnswers(wallets) {
+  const shapes = new Map();
+  for (const w of wallets) {
+    for (const row of w.dlmmOpen.rows) shapes.set(row.positionAddress, "Spot");
+    w.dlmmClosed.forEach((c, i) => c.rows.forEach((row) => shapes.set(row.positionAddress, i % 2 ? "Spot" : "Bid-Ask")));
+  }
+  return {
+    events: (position) => (shapes.has(position)
+      ? { events: [{ eventType: "add", signature: `sig:${position}`, amountXUsd: "0", amountYUsd: "250", positionAddress: position }] }
+      : null),
+    transaction: (signature) => {
+      const position = signature.slice(4);
+      if (!shapes.has(position)) return null;
+      return { transaction: { message: { instructions: [{ programId: DLMM_PROGRAM, accounts: [position], data: rebalanceInstruction(shapes.get(position)) }] } }, meta: { innerInstructions: [] } };
+    },
+  };
+}
+
+// Answers the wallet endpoints of the Meteora data APIs, or returns null for another path
+function walletAnswer(wallets, type, url) {
+  const p = url.pathname;
+  const events = type === "DLMM" && p.match(/^\/positions\/([^/]+)\/historical$/)?.[1];
+  if (events) return strategyAnswers(wallets).events(events) || { events: [] };
+  const user = url.searchParams.get("user") || p.match(/^\/wallets\/([^/]+)\//)?.[1];
+  const w = wallets.find((x) => x.address === user);
+  if (type === "DLMM") {
+    if (p === "/portfolio/open") return { pools: w ? [w.dlmmOpen.meta] : [], total: { totalPositions: w ? 1 : 0, pnl: "1.5", balances: "120" }, hasNext: false };
+    if (p === "/portfolio") {
+      const page = Number(url.searchParams.get("page") || 1);
+      const size = Number(url.searchParams.get("page_size") || 20);
+      const list = w ? w.dlmmClosed.slice((page - 1) * size, page * size) : [];
+      return { pools: list.map((c) => c.meta), hasNext: !!w && page * size < w.dlmmClosed.length };
+    }
+    if (p === "/portfolio/total") return { totalPnlUsd: w ? "42.5" : "0", totalClosedPositions: w ? w.dlmmClosed.reduce((n, c) => n + c.rows.length, 0) : 0 };
+    const pool = p.match(/^\/positions\/([^/]+)\/pnl$/)?.[1];
+    if (pool && w) {
+      const hit = pool === w.dlmmOpen.meta.poolAddress ? w.dlmmOpen : w.dlmmClosed.find((c) => c.meta.poolAddress === pool);
+      const status = url.searchParams.get("status") || "all";
+      const rows = (hit ? hit.rows : []).filter((r) => status === "all" || (status === "closed") === r.isClosed);
+      return { positions: rows, hasNext: false };
+    }
+    return null;
+  }
+  if (p.endsWith("/open_positions")) return { data: w ? w.dammOpen : [], total: { pnl: 0.5, balances: 100 }, total_positions: w ? w.dammOpen.length : 0, next_cursor: null };
+  if (p.endsWith("/closed_positions")) return { data: w ? w.dammClosed : [], next_cursor: null };
+  if (p.match(/^\/wallets\/[^/]+\/total$/)) return { total_pnl_usd: "-6", total_closed_positions: w ? w.dammClosed.length : 0 };
+  return null;
+}
+
 function mintAccount(t) {
   return {
     owner: SPL_TOKEN,
@@ -116,6 +227,7 @@ function mintAccount(t) {
  *   tokens: token() results
  *   opts.fail: { dexscreener?: number (status), meteora?: number, rpc?: boolean }
  *   opts.delayMs: added to every API answer
+ *   opts.wallets: wallet() results the wallet endpoints know
  */
 async function mockApis(context, tokens, opts = {}) {
   const calls = [];
@@ -150,6 +262,8 @@ async function mockApis(context, tokens, opts = {}) {
       calls.push({ api: type, path: url.pathname + url.search, at: Date.now() });
       await delay();
       if (opts.fail?.meteora) return json(route, { error: "fail" }, opts.fail.meteora);
+      const walletReply = walletAnswer(opts.wallets || [], type, url);
+      if (walletReply) return json(route, walletReply);
       if (url.pathname === "/pools") {
         const t = byMint.get(url.searchParams.get("query"));
         const data = t ? t.pools.filter((p) => p.type === type).map((p) => datapiPool(t, p)) : [];
@@ -171,6 +285,10 @@ async function mockApis(context, tokens, opts = {}) {
       if (body?.method === "getAccountInfo") {
         const t = byMint.get(body.params[0]);
         return json(route, { jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value: t ? mintAccount(t) : null } });
+      }
+      if (body?.method === "getTransaction") {
+        const tx = strategyAnswers(opts.wallets || []).transaction(body.params[0]);
+        return json(route, { jsonrpc: "2.0", id: body.id, result: tx });
       }
       if (body?.method === "getMultipleAccounts") {
         return json(route, { jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value: body.params[0].map(() => null) } });
@@ -288,6 +406,6 @@ async function storageSet(serviceWorker, values) {
 }
 
 module.exports = {
-  test, expect, token, mockApis, mockTelegram, address, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet,
+  test, expect, token, wallet, mockApis, mockTelegram, address, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet,
   datapiPool, dexPair, WSOL, USDC,
 };

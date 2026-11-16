@@ -48,7 +48,10 @@ MetAgent.MSG = Object.freeze({
   TEST_TELEGRAM: "test_telegram_notification", // { tgToken, tgChat } → answered with TG_SUCCESS / TG_ERROR
   WALLET_BALANCE: "METAGENT_WALLET_BALANCE", // Quick Fill: { wallet, mint } → { success, ...balance }
   POOL_INFO: "METAGENT_POOL_INFO",           // Quick Fill: { kind, pool } → { success, data }
+  FETCH_WALLET_LP: "METAGENT_FETCH_WALLET_LP", // { wallet, page, filter: { token, exclude, status, from, to }, fresh } → WalletLpReply
+  FETCH_LP_STRATEGIES: "METAGENT_FETCH_LP_STRATEGIES", // { positions: [{ address, closed }] } → { success, strategies: { [address]: LpStrategy|null } }
   // background → tab
+  WALLET_LP_PROGRESS: "metagent_wallet_lp_progress", // { wallet, done, total }: open pools read so far for a page in flight
   POOLS_ENRICHED: "metagent_pools_enriched", // { requestedAddr, data: PoolsPayload }: the fresh result after a cached (stale) reply
   POOL_CREATED: "metagent_pool_created",     // { mint, poolType, poolUrl }: a watched token got a pool → { shown: true }
   TG_SUCCESS: "metagent_tg_success",
@@ -82,6 +85,18 @@ MetAgent.URL_PARAMS = Object.freeze({
 // token lookup, the pair recheck, the mint's lookups, then pool details (2 × dexscreener + pairRecheck
 // + poolDetail in bg.TIMEOUTS, 18.5s). tests/background.test.js keeps the two in step.
 MetAgent.SCAN_REPLY_TIMEOUT_MS = 20000;
+
+// How long the wallet view waits for a FETCH_WALLET_LP reply: a page can take a few rounds of
+// requests (bg.TIMEOUTS.walletLp each), see src/bg/wallet.js
+MetAgent.WALLET_LP_REPLY_TIMEOUT_MS = 30000;
+
+// The wallet view's page limits: the newest page the background serves (10 positions each), and how
+// many tokens one view can hide (filter.exclude)
+MetAgent.WALLET_LP_MAX_PAGE = 50;
+MetAgent.WALLET_LP_MAX_HIDDEN = 10;
+// The highest page number the pager offers on `page` (1, …, page+2, at least 1–5). The background
+// loads far enough to tell whether that page exists, so the pager shows only pages with positions.
+MetAgent.walletPagerReach = (page) => Math.min(MetAgent.WALLET_LP_MAX_PAGE, Math.max(5, page + 2));
 
 MetAgent.TELEGRAM_KEYS = Object.freeze([MetAgent.KEYS.tgToken, MetAgent.KEYS.tgChatId, MetAgent.KEYS.tgEnabled]);
 
@@ -121,4 +136,49 @@ MetAgent.readTelegramSettings = function(localData) {
  * @property {?number} createdAtMs
  * @property {?boolean} freezeAuthorityDisabledHint
  * @property {boolean} isBlacklistedPool
+ */
+
+/**
+ * A wallet's LP history page (FETCH_WALLET_LP reply), built by src/bg/wallet.js.
+ *
+ * @typedef {Object} WalletLpReply
+ * @property {boolean} success
+ * @property {string} [error]            when success is false
+ * @property {number} page               1-based
+ * @property {LpPosition[]} positions    at most 10, newest event first
+ * @property {boolean} hasMore           an older page may exist
+ * @property {?number} lastPage          the last page once every position is loaded, else null (unknown)
+ * @property {number} pagesKnown         pages known to have positions (at least up to walletPagerReach(page) when they exist)
+ * @property {string[]} failed           sources that didn't answer: "DLMM" and/or "DAMM v2"
+ * @property {boolean} scanCapped        a token search stopped after the newest pools (see src/bg/wallet.js)
+ * @property {WalletLpSummary} summary
+ *
+ * @typedef {Object} LpPosition
+ * @property {string} address            position account
+ * @property {string} pool
+ * @property {"DLMM"|"DAMM v2"} type
+ * @property {string} name               "X / Y" in Meteora's token order
+ * @property {{mint: string, symbol: string}} base   the non-quote side (MetAgent.baseTokenOf)
+ * @property {"open"|"closed"} status
+ * @property {?boolean} inRange          DLMM open positions only
+ * @property {?number} createdAt         unix seconds
+ * @property {?number} closedAt
+ * @property {?number} holdSec           open → now, or open → close
+ * @property {?number} depositUsd
+ * @property {?number} withdrawUsd
+ * @property {?number} feesUsd           claimed, plus unclaimed for an open position
+ * @property {?number} valueUsd          an open position's current value
+ * @property {?number} pnlUsd
+ * @property {?number} pnlPct            already in percent
+ * @property {?number} pnlSol
+ * @property {?number} rangeWidthPct     DLMM: (max - min) / min of the price range, in percent
+ * @property {?number} binStep
+ * @property {string} meteoraUrl
+ *
+ * @typedef {Object} WalletLpSummary   all-time, not filtered; a null number means its source failed
+ * @property {?number} closedPnlUsd
+ * @property {?number} closedCount
+ * @property {?number} openPnlUsd
+ * @property {?number} openCount
+ * @property {?number} openValueUsd
  */

@@ -23,6 +23,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       case MSG.POOLS_ENRICHED:
         MetAgent.receivePoolsPush(msg);
         return false;
+      case MSG.WALLET_LP_PROGRESS:
+        MetAgent.receiveWalletProgress(msg);
+        return false;
       case MSG.POOL_CREATED:
         // The background picked this tab to show the alert (bg.sendToWatchTab); the reply confirms it
         MetAgent.startTitleBlink();

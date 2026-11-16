@@ -1,0 +1,189 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Wallet view controller
+   Loads the wallet's LP history from the background (FETCH_WALLET_LP,
+   src/bg/wallet.js) one page at a time, only when asked: page 1 when
+   the wallet opens, the next one when the user clicks it. Loaded
+   pages stay in MetAgent.state.walletView, so going back costs no
+   request. Asking for a page past the end shows the last page. A
+   filter change starts again at page 1. Once a page is on
+   screen, its DLMM positions' strategies (Spot / Curve / Bid-Ask,
+   FETCH_LP_STRATEGIES, src/bg/strategy.js) fill in.
+   The view is src/cards/wallet.js; src/scan/controller.js calls
+   MetAgent.walletScan when the URL is a wallet page.
+   ────────────────────────────────────────────────────────────── */
+
+var MetAgent = window.MetAgent = window.MetAgent || {};
+
+(function() {
+  const DAY = 86400;
+  MetAgent.WALLET_RANGE_SECONDS = Object.freeze({ "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "90d": 90 * DAY });
+
+  // The view's filter as the background takes it: { token, exclude, status, from, to } in unix seconds (local dates)
+  MetAgent.walletRequestFilter = function(f, now = Date.now()) {
+    const exclude = (f.hide || []).map((h) => h.term);
+    const out = { token: f.token || "", exclude, status: f.status || "all", from: null, to: null };
+    const seconds = MetAgent.WALLET_RANGE_SECONDS[f.range];
+    if (seconds) {
+      out.from = Math.floor(now / 1000) - seconds;
+    } else if (f.range === "custom") {
+      const day = (value, endOfDay) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return null;
+        const ms = new Date(`${value}T${endOfDay ? "23:59:59" : "00:00:00"}`).getTime();
+        return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+      };
+      out.from = day(f.from, false);
+      out.to = day(f.to, true);
+      // Dates entered the wrong way round: swap them rather than show nothing
+      if (out.from != null && out.to != null && out.from > out.to) [out.from, out.to] = [day(f.to, false), day(f.from, true)];
+    }
+    return out;
+  };
+
+  const handlers = {
+    onFilter: (filter) => setFilter(filter),
+    onPage: (n) => loadPage(n),
+    onRefresh: () => refresh(),
+    onRetry: () => loadPage(MetAgent.state.walletView?.page || 1),
+  };
+
+  function paint() {
+    MetAgent.renderWalletView(MetAgent.state.wallet, handlers);
+  }
+
+  // The strategies of the DLMM positions on the page on screen that aren't known yet
+  async function loadStrategies() {
+    const s = MetAgent.state;
+    const v = s.walletView;
+    const reply = v?.pages[v.page];
+    if (!reply) return;
+    const wanted = reply.positions.filter((p) => p.type === "DLMM" && v.strategies[p.address] === undefined);
+    if (!wanted.length) return;
+    wanted.forEach((p) => { v.strategies[p.address] = "loading"; });
+    MetAgent.paintWalletView();
+    let answer;
+    try {
+      answer = await MetAgent.ask({
+        type: MetAgent.MSG.FETCH_LP_STRATEGIES,
+        positions: wanted.map((p) => ({ address: p.address, closed: p.status === "closed" })),
+      }, { timeoutMs: MetAgent.WALLET_LP_REPLY_TIMEOUT_MS });
+    } catch {
+      answer = null;
+    }
+    if (s.walletView !== v) return;
+    for (const p of wanted) {
+      // null: couldn't be told (shows "—"). No answer at all: asked again when the page is shown again.
+      if (answer?.success) v.strategies[p.address] = answer.strategies?.[p.address] ?? null;
+      else delete v.strategies[p.address];
+    }
+    MetAgent.paintWalletView();
+  }
+
+  async function loadPage(page, { fresh = false } = {}) {
+    const s = MetAgent.state;
+    const v = s.walletView;
+    const wallet = s.wallet;
+    if (!v || !wallet) return;
+    // Already loaded: just show it
+    if (!fresh && v.pages[page]) {
+      v.page = page;
+      v.error = null;
+      paint();
+      loadStrategies();
+      return;
+    }
+    const seq = ++v.seq;
+    v.loading = true;
+    v.progress = null;
+    v.error = null;
+    v.page = page;
+    MetAgent.setStatus("Loading", "loading");
+    paint();
+
+    let reply;
+    try {
+      reply = await MetAgent.ask({
+        type: MetAgent.MSG.FETCH_WALLET_LP,
+        wallet,
+        page,
+        filter: MetAgent.walletRequestFilter(v.filter),
+        fresh,
+      }, { timeoutMs: MetAgent.WALLET_LP_REPLY_TIMEOUT_MS });
+    } catch (err) {
+      reply = { success: false, error: err?.message || "No answer from MetAgent's background" };
+    }
+    // Another wallet, filter or page was asked for meanwhile: that one paints
+    if (s.walletView !== v || s.wallet !== wallet || seq !== v.seq) return;
+    // A page past the end (its number was offered before the end was known): show the last one instead
+    if (reply?.success && reply.lastPage != null && page > reply.lastPage) {
+      v.loading = false;
+      loadPage(reply.lastPage);
+      return;
+    }
+    v.loading = false;
+    v.progress = null;
+    if (reply?.success) {
+      v.pages[page] = reply;
+      MetAgent.setStatus(reply.failed?.length ? `${reply.failed.join(" and ")} data unavailable` : "Active", reply.failed?.length ? "error" : "success");
+    } else {
+      v.error = reply?.error || "Request failed";
+      MetAgent.setStatus(v.error, "error");
+    }
+    paint();
+    if (reply?.success) loadStrategies();
+  }
+
+  // The background reads a wallet's open pools before page 1 can be sorted: show how far it got
+  MetAgent.receiveWalletProgress = function(msg) {
+    const v = MetAgent.state.walletView;
+    if (!v?.loading || msg.wallet !== MetAgent.state.wallet) return;
+    if (!Number.isInteger(msg.done) || !Number.isInteger(msg.total)) return;
+    v.progress = { done: msg.done, total: msg.total };
+    MetAgent.paintWalletProgress();
+  };
+
+  function setFilter(filter) {
+    const v = MetAgent.state.walletView;
+    if (!v) return;
+    if (JSON.stringify(filter) === JSON.stringify(v.filter)) return;
+    v.filter = { ...filter };
+    v.pages = {};
+    loadPage(1);
+  }
+
+  // Refresh: forget the loaded pages and ask the background to skip its caches
+  function refresh() {
+    const v = MetAgent.state.walletView;
+    if (!v) return;
+    v.pages = {};
+    v.strategies = {};
+    loadPage(1, { fresh: true });
+  }
+
+  /**
+   * Shows `wallet`'s LP history in the widget (which must exist). The same wallet again keeps its
+   * loaded pages and filter; another one starts fresh at page 1.
+   */
+  MetAgent.walletScan = function(wallet) {
+    const s = MetAgent.state;
+    s.mode = "wallet";
+    if (s.widgetEl) s.widgetEl.dataset.mode = "wallet";
+    if (s.wallet === wallet && s.walletView) {
+      paint();
+      if (!s.walletView.pages[s.walletView.page] && !s.walletView.loading) loadPage(s.walletView.page);
+      return;
+    }
+    s.wallet = wallet;
+    s.walletView = MetAgent.newWalletView();
+    paint();
+    loadPage(1);
+  };
+
+  // Back to the token views (another page than a wallet's)
+  MetAgent.leaveWalletMode = function() {
+    const s = MetAgent.state;
+    s.mode = "token";
+    s.wallet = null;
+    s.walletView = null;
+    if (s.widgetEl) delete s.widgetEl.dataset.mode;
+  };
+})();

@@ -49,6 +49,9 @@ MetAgent.cloneFilterState = function(fs = defaultFilterState) {
 
 MetAgent.state = {
   tabId: null,           // this tab's id (asked once from the background), scopes alerts to the tab that set them
+  mode: "token",         // "token": a token's pools | "wallet": a wallet's LP history (src/scan/wallet.js)
+  wallet: null,          // the wallet on screen in wallet mode
+  walletView: null,      // wallet mode: { filter, pages, page, loading, error, seq } (MetAgent.newWalletView)
   currentMint: null,
   currentTokenMint: null,
   currentTokenSymbol: null,
@@ -80,6 +83,23 @@ MetAgent.state = {
   filterState: MetAgent.cloneFilterState(defaultFilterState),
   draftFilterState: MetAgent.cloneFilterState(defaultFilterState),
   hotkeys: JSON.parse(JSON.stringify(defaultHotkeys)),
+};
+
+// The wallet view's state for a newly opened wallet.
+// filter.status: "all" | "open" | "closed"; filter.range: "all" | "24h" | "7d" | "30d" | "90d" | "custom";
+// filter.from / filter.to: "YYYY-MM-DD" (custom range only, either may be empty)
+MetAgent.newWalletView = function() {
+  return {
+    // hide: tokens hidden from the list, [{ term (address or ticker), label (what its chip shows) }]
+    filter: { token: "", hide: [], status: "all", range: "all", from: "", to: "" },
+    pages: {},       // page number -> WalletLpReply (src/shared/protocol.js)
+    page: 1,         // the page on screen
+    loading: false,
+    progress: null,  // { done, total }: open pools read so far while a page loads
+    error: null,     // message of the last failed load
+    seq: 0,          // increases with every load, so only the newest reply is shown
+    strategies: {},  // position address -> LpStrategy, null (unknown) or "loading"
+  };
 };
 
 MetAgent.isFilterActive = function() {

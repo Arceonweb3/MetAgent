@@ -1,0 +1,593 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Background: a wallet's LP history
+   The wallet view (src/cards/wallet.js) shows a wallet's Meteora
+   LP positions, DLMM and DAMM v2, open and closed, newest event
+   first, 10 per page. Each page is loaded only when asked for, plus
+   enough positions to tell which pages the pager can offer.
+
+   Sources (Meteora's public data APIs, OpenAPI at /api-docs/openapi.json):
+     DLMM    /portfolio/open?user=      pools with open positions
+             /portfolio?user=           pools with closed positions, newest close first
+             /positions/<pool>/pnl?user= the positions in one pool (status=open / closed)
+             /portfolio/total?user=     all-time totals
+     DAMM v2 /wallets/<w>/open_positions, /closed_positions (cursor), /total
+
+   DLMM has no "every position of a wallet" call, so a page merges
+   streams: the open positions (every open pool is read first: an
+   open position's sort key is its open time, which no list gives),
+   the closed pools one by one in the order of their last close, and
+   DAMM v2's closed list. Each stream knows the newest sort key it
+   can still yield; a page is complete once 10·page positions are at
+   least that new.
+
+   Sort key: a position's last event, its close time, or its open
+   time while it is still open.
+
+   Speed (measured on a wallet with 80 open pools, 15 Nov 2026): the
+   open pools dominate the first page (one request each), so they are
+   read 16 at a time and the tab hears the progress; "Closed" skips
+   them. Later pages usually need no request at all.
+   ────────────────────────────────────────────────────────────── */
+
+var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
+  (typeof window !== "undefined" ? window : self).MetAgent || {};
+
+(function() {
+  const M = MetAgent;
+  const bg = M.bg = M.bg || {};
+
+  const DLMM_API = "https://dlmm.datapi.meteora.ag";
+  const DAMM_API = "https://damm-v2.datapi.meteora.ag";
+  const PER_PAGE = 10;
+  const POOL_LIST_SIZE = 50;      // DLMM /portfolio and /portfolio/open: page_size maximum
+  const POOL_ROWS_SIZE = 100;     // DLMM /positions/<pool>/pnl: page_size maximum
+  const DAMM_PAGE_SIZE = 100;     // DAMM v2 open and closed positions: limit used
+  // A query reads at most this many pages of the DLMM pool list and of DAMM v2's closed list
+  // (250 pools, 500 positions). A token search on a busy wallet stops there and says so.
+  bg.WALLET_LP_SCAN_PAGES = 5;
+  const OPEN_POOL_PAGES = 4;      // open pools read at most (200 pools)
+  const MAX_REQUESTS = 16;        // per page request, after the first round
+  const CONCURRENCY = 3;          // closed pools at once (fetched only as far as the page needs)
+  bg.WALLET_LP_OPEN_CONCURRENCY = 16; // open pools at once (all are needed for page 1; 16 and 24 measured without a 429)
+  const DAY = 86400;
+  const MAX_DAYS = 365;           // DLMM's days_back maximum; DAMM v2 is asked for the same span
+  const STATUSES = new Set(["all", "open", "closed"]);
+
+  const nowSec = () => Math.floor(Date.now() / 1000);
+  const num = (v) => {
+    if (v == null || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const int = (v) => {
+    const n = num(v);
+    return n == null ? null : Math.floor(n);
+  };
+  const sum = (...values) => {
+    const known = values.filter((v) => v != null);
+    return known.length ? known.reduce((a, b) => a + b, 0) : null;
+  };
+  const str = (v) => (typeof v === "string" ? v : "");
+  // DAMM v2 amounts: { amount_x_usd, amount_y_usd } (amount_usd in some answers)
+  const usdOf = (t) => (t ? num(t.amount_usd) ?? sum(num(t.amount_x_usd), num(t.amount_y_usd)) : null);
+  const tokenOf = (mint, symbol) => ({ mint: str(mint), symbol: str(symbol).trim() || "?" });
+
+  /* ── The request ─────────────────────────────────────────────── */
+
+  // Letters and digits of any script, plus . _ - (a leading $ is dropped)
+  const SYMBOL_RE = /^[\p{L}\p{N}._-]{1,20}$/u;
+
+  /**
+   * Checks a FETCH_WALLET_LP message. Returns { wallet, page, fresh, filter } or null.
+   * filter: { token: an address (token mint or pool), or a lowercased ticker, or "", tokenIsAddress,
+   *           exclude: hidden tokens, each an address (token mint or pool) or a lowercased ticker,
+   *           status: "all" | "open" | "closed", from, to (unix seconds or null) }
+   */
+  bg.parseWalletLpRequest = function(msg) {
+    if (!msg || !M.solana.isPublicKey(msg.wallet)) return null;
+    const page = msg.page ?? 1;
+    if (!Number.isInteger(page) || page < 1 || page > M.WALLET_LP_MAX_PAGE) return null;
+    const f = msg.filter && typeof msg.filter === "object" ? msg.filter : {};
+    let token = typeof f.token === "string" ? f.token.trim() : "";
+    if (token.startsWith("$")) token = token.slice(1);
+    const tokenIsAddress = !!token && M.solana.isPublicKey(token);
+    if (token && !tokenIsAddress && !SYMBOL_RE.test(token)) return null;
+    // Hidden tokens: addresses as they are, tickers lowercased, no duplicates
+    const hidden = f.exclude ?? [];
+    if (!Array.isArray(hidden) || hidden.length > M.WALLET_LP_MAX_HIDDEN) return null;
+    const exclude = new Set();
+    for (const item of hidden) {
+      if (typeof item !== "string") return null;
+      const term = item.trim().replace(/^\$/, "");
+      if (M.solana.isPublicKey(term)) exclude.add(term);
+      else if (SYMBOL_RE.test(term)) exclude.add(term.toLowerCase());
+      else return null;
+    }
+    const status = f.status ?? "all";
+    if (!STATUSES.has(status)) return null;
+    const time = (v) => (v == null ? null : Number.isInteger(v) && v >= 0 && v <= 4e9 ? v : undefined);
+    const from = time(f.from);
+    const to = time(f.to);
+    if (from === undefined || to === undefined || (from != null && to != null && from > to)) return null;
+    return {
+      wallet: msg.wallet,
+      page,
+      fresh: msg.fresh === true,
+      filter: { token: tokenIsAddress ? token : token.toLowerCase(), tokenIsAddress, exclude: [...exclude].sort(), status, from, to },
+    };
+  };
+
+  /* ── Positions (pure) ────────────────────────────────────────── */
+
+  function finish(p) {
+    const end = p.status === "closed" ? p.closedAt : nowSec();
+    p.holdSec = p.createdAt != null && end != null && end >= p.createdAt ? end - p.createdAt : null;
+    p.meteoraUrl = M.meteoraPoolUrl(p.type, p.pool);
+    return p;
+  }
+
+  // A DLMM pool from /portfolio or /portfolio/open
+  bg.dlmmPoolMeta = function(item) {
+    return {
+      pool: str(item?.poolAddress),
+      x: tokenOf(item?.tokenXMint, item?.tokenX),
+      y: tokenOf(item?.tokenYMint, item?.tokenY),
+      binStep: num(item?.binStep),
+      lastClosedAt: int(item?.lastClosedAt),
+    };
+  };
+
+  // One row of DLMM /positions/<pool>/pnl, with its pool from bg.dlmmPoolMeta
+  bg.dlmmLpPosition = function(row, meta) {
+    const closed = row?.isClosed === true;
+    const live = row?.unrealizedPnl || {};
+    const unclaimed = closed ? null : sum(
+      num(live.unclaimedFeeTokenX?.usd), num(live.unclaimedFeeTokenY?.usd),
+      num(live.unclaimedRewardTokenX?.usd), num(live.unclaimedRewardTokenY?.usd)
+    );
+    const min = num(row?.minPrice);
+    const max = num(row?.maxPrice);
+    return finish({
+      address: str(row?.positionAddress),
+      pool: meta.pool,
+      type: "DLMM",
+      name: `${meta.x.symbol} / ${meta.y.symbol}`,
+      base: M.baseTokenOf(meta.x, meta.y),
+      status: closed ? "closed" : "open",
+      inRange: closed || row?.isOutOfRange == null ? null : !row.isOutOfRange,
+      createdAt: int(row?.createdAt),
+      closedAt: closed ? int(row?.closedAt) : null,
+      depositUsd: num(row?.allTimeDeposits?.total?.usd),
+      withdrawUsd: num(row?.allTimeWithdrawals?.total?.usd),
+      feesUsd: sum(num(row?.allTimeFees?.total?.usd), unclaimed),
+      valueUsd: closed ? null : num(live.balances),
+      pnlUsd: num(row?.pnlUsd),
+      pnlPct: num(row?.pnlPctChange),
+      pnlSol: num(row?.pnlSol),
+      rangeWidthPct: min != null && max != null && min > 0 && max >= min ? ((max - min) / min) * 100 : null,
+      binStep: meta.binStep,
+    });
+  };
+
+  // One row of DAMM v2 open_positions (closed = false) or closed_positions (closed = true)
+  bg.dammLpPosition = function(row, closed) {
+    const x = tokenOf(row?.token_x?.address, row?.token_x?.symbol);
+    const y = tokenOf(row?.token_y?.address, row?.token_y?.symbol);
+    const unclaimed = closed ? null : usdOf(row?.current_position?.unclaimed_fees);
+    return finish({
+      address: str(row?.position_address),
+      pool: str(row?.pool_address),
+      type: "DAMM v2",
+      name: x.symbol !== "?" || y.symbol !== "?" ? `${x.symbol} / ${y.symbol}` : str(row?.pool_name) || "? / ?",
+      base: M.baseTokenOf(x, y),
+      status: closed ? "closed" : "open",
+      inRange: null,
+      createdAt: int(row?.created_at),
+      closedAt: closed ? int(row?.closed_at) : null,
+      depositUsd: usdOf(row?.total_deposits),
+      withdrawUsd: usdOf(row?.total_withdraws),
+      feesUsd: sum(usdOf(row?.total_claimed_fees), unclaimed),
+      valueUsd: closed ? null : usdOf(row?.current_position?.current_deposits),
+      pnlUsd: num(closed ? row?.pnl : row?.unrealized_pnl),
+      pnlPct: num(closed ? row?.pnl_change_pct : row?.unrealized_pnl_change_pct),
+      pnlSol: num(row?.pnl_sol),
+      rangeWidthPct: null,
+      binStep: null,
+    });
+  };
+
+  bg.lpSortKey = (p) => (p.status === "closed" ? p.closedAt ?? p.createdAt : p.createdAt) ?? 0;
+
+  // A term matches the pool's base token (never the quote side) by ticker or mint, or the pool address
+  const termMatches = (base, pool, term) => (M.solana.isPublicKey(term)
+    ? base.mint === term || pool === term
+    : base.symbol.toLowerCase() === term);
+
+  // The pool matches the search term (if any) and none of the hidden ones
+  const poolMatches = (base, pool, f) => (!f.token || termMatches(base, pool, f.token))
+    && !(f.exclude || []).some((term) => termMatches(base, pool, term));
+
+  // A position matches when its pool matches, its status is the one asked for, and its lifetime
+  // [open, close or now] overlaps [from, to]
+  bg.lpMatchesFilter = function(p, f, now = nowSec()) {
+    if (!poolMatches(p.base, p.pool, f)) return false;
+    if (f.status && f.status !== "all" && p.status !== f.status) return false;
+    const start = p.createdAt ?? 0;
+    const end = p.status === "closed" ? p.closedAt ?? start : now;
+    if (f.from != null && end < f.from) return false;
+    if (f.to != null && start > f.to) return false;
+    return true;
+  };
+
+  /* ── Requests ────────────────────────────────────────────────── */
+
+  // The same URL asked again within 60s (the summary and the first page, a filter change) shares one
+  // answer. A failure is not kept. `gen` changes on Refresh, so a refresh never reads an old answer.
+  const answers = bg.createCache({ ttl: 60000, max: 300 });
+  const generations = new Map(); // wallet -> refresh count
+
+  function get(q, url) {
+    return answers.load(`${q.gen}|${url}`, async () => {
+      const json = await bg.fetchJson(url, { timeout: bg.TIMEOUTS.walletLp });
+      if (json == null || typeof json !== "object") throw new Error("No answer");
+      return json;
+    });
+  }
+
+  async function attempt(q, source, fn, onFail) {
+    try {
+      await fn();
+    } catch {
+      q.failed.add(source);
+      onFail?.();
+    }
+  }
+
+  async function mapLimit(items, limit, fn) {
+    const queue = [...items];
+    const worker = async () => {
+      while (queue.length) await fn(queue.shift());
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, queue.length) }, worker));
+  }
+
+  const daysBack = (f) => (f.from == null ? MAX_DAYS : Math.min(MAX_DAYS, Math.max(1, Math.ceil((nowSec() - f.from) / DAY))));
+  const wants = (q, status) => q.filter.status === "all" || q.filter.status === status;
+
+  /* ── A query: one wallet + filter, its pages loaded so far ───── */
+
+  function newQuery(wallet, filter, gen) {
+    return {
+      wallet, filter, gen,
+      started: false,
+      onProgress: null,
+      positions: [],          // matching positions, any order (sorted when a page is read)
+      seen: new Set(),        // position addresses already read
+      failed: new Set(),      // "DLMM" | "DAMM v2"
+      scanCapped: false,
+      closedFetched: new Set(), // closed-list pools whose closed positions were asked for
+      dlmmQueue: [],          // closed-list pools not asked for yet, newest close first
+      dlmmListPage: 0,
+      dlmmListDone: false,
+      dlmmListBound: Infinity, // newest close a pool not listed yet can have
+      dlmmMore: new Map(),    // pool -> { meta, status, page, bound }: a pool with more than one page of positions
+      dammCursor: null,
+      dammPages: 0,
+      dammDone: false,
+      dammBound: Infinity,
+      chain: Promise.resolve(),
+    };
+  }
+
+  function add(q, p) {
+    if (!p.address || q.seen.has(p.address)) return;
+    q.seen.add(p.address);
+    if (bg.lpMatchesFilter(p, q.filter)) q.positions.push(p);
+  }
+
+  // One pool's open or closed positions
+  async function fetchDlmmPool(q, meta, status, page = 1) {
+    const url = `${DLMM_API}/positions/${encodeURIComponent(meta.pool)}/pnl?user=${q.wallet}&status=${status}&page=${page}&page_size=${POOL_ROWS_SIZE}`;
+    const data = await get(q, url);
+    const rows = Array.isArray(data.positions) ? data.positions : [];
+    const list = rows.map((row) => bg.dlmmLpPosition(row, meta));
+    list.forEach((p) => add(q, p));
+    const key = `${status}|${meta.pool}`;
+    if (data.hasNext === true && list.length) {
+      q.dlmmMore.set(key, { meta, status, page: page + 1, bound: status === "open" ? Infinity : Math.min(...list.map(bg.lpSortKey)) });
+    } else {
+      q.dlmmMore.delete(key);
+    }
+    return list.length;
+  }
+
+  function takePoolList(q, items) {
+    for (const item of items) {
+      const meta = bg.dlmmPoolMeta(item);
+      if (meta.lastClosedAt != null) q.dlmmListBound = meta.lastClosedAt;
+      if (!M.solana.isPublicKey(meta.pool) || q.closedFetched.has(meta.pool)) continue;
+      if (!poolMatches(M.baseTokenOf(meta.x, meta.y), meta.pool, q.filter)) continue;
+      q.dlmmQueue.push(meta);
+    }
+  }
+
+  // The next page of the closed-pool list. With a search, every page up to the cap is read at once
+  // after the first (its total says how many there are): the matches can be anywhere in the list.
+  async function fetchDlmmPoolList(q) {
+    if (q.dlmmListPage >= bg.WALLET_LP_SCAN_PAGES) {
+      q.dlmmListDone = true;
+      q.scanCapped = true;
+      return 1;
+    }
+    const url = (page) => `${DLMM_API}/portfolio?user=${q.wallet}&page=${page}&page_size=${POOL_LIST_SIZE}&days_back=${daysBack(q.filter)}`;
+    const first = ++q.dlmmListPage;
+    const data = await get(q, url(first));
+    const items = Array.isArray(data.pools) ? data.pools : [];
+    takePoolList(q, items);
+    if (data.hasNext !== true || !items.length) {
+      q.dlmmListDone = true;
+      return 1;
+    }
+    if (!q.filter.token || first !== 1) return 1;
+    const pages = Math.ceil((num(data.totalCount) || 0) / (num(data.pageSize) || POOL_LIST_SIZE));
+    // No usable total: read on page by page
+    if (pages <= 1) return 1;
+    const last = Math.min(pages, bg.WALLET_LP_SCAN_PAGES);
+    const rest = [];
+    for (let page = 2; page <= last; page++) rest.push(page);
+    const answers = await Promise.all(rest.map((page) => get(q, url(page))));
+    answers.forEach((a) => takePoolList(q, Array.isArray(a.pools) ? a.pools : []));
+    q.dlmmListPage = last;
+    q.dlmmListDone = true;
+    if (pages > last) q.scanCapped = true;
+    return 1 + rest.length;
+  }
+
+  // The next few closed-list pools, in parallel. Returns how many requests it made.
+  async function fetchQueuedPools(q) {
+    const batch = q.dlmmQueue.splice(0, CONCURRENCY).filter((meta) => !q.closedFetched.has(meta.pool));
+    batch.forEach((meta) => q.closedFetched.add(meta.pool));
+    await Promise.all(batch.map((meta) => attempt(q, "DLMM", () => fetchDlmmPool(q, meta, "closed"))));
+    return batch.length;
+  }
+
+  async function fetchDammClosed(q) {
+    if (q.dammPages >= bg.WALLET_LP_SCAN_PAGES) {
+      q.dammDone = true;
+      q.scanCapped = true;
+      return 1;
+    }
+    q.dammPages++;
+    // Without start_time the API picks its own range: ask for the same span as DLMM
+    const start = q.filter.from ?? nowSec() - MAX_DAYS * DAY;
+    let url = `${DAMM_API}/wallets/${q.wallet}/closed_positions?limit=${DAMM_PAGE_SIZE}&start_time=${start}`;
+    if (q.poolOnly) url += `&pool=${q.filter.token}`;
+    if (q.dammCursor) url += `&next_cursor=${encodeURIComponent(q.dammCursor)}`;
+    try {
+      const data = await get(q, url);
+      const rows = Array.isArray(data.data) ? data.data : [];
+      const list = rows.map((row) => bg.dammLpPosition(row, true));
+      list.forEach((p) => add(q, p));
+      q.dammCursor = typeof data.next_cursor === "string" && data.next_cursor ? data.next_cursor : null;
+      if (!q.dammCursor || !list.length) q.dammDone = true;
+      else q.dammBound = Math.min(...list.map(bg.lpSortKey));
+    } catch {
+      q.failed.add("DAMM v2");
+      q.dammDone = true;
+    }
+    return 1;
+  }
+
+  // Every open DLMM pool, all its pages: page 1 tells how many there are, the rest come at once
+  async function fetchDlmmOpenPools(q) {
+    const f = q.filter;
+    const mintParam = f.tokenIsAddress && !q.poolOnly ? `&token_mint=${f.token}` : "";
+    const url = (page) => `${DLMM_API}/portfolio/open?user=${q.wallet}&page=${page}&page_size=${POOL_LIST_SIZE}${mintParam}`;
+    const first = await get(q, url(1));
+    const lists = [first];
+    const pages = Math.min(OPEN_POOL_PAGES, Math.ceil((num(first.totalCount) || 0) / (num(first.pageSize) || POOL_LIST_SIZE)));
+    if (first.hasNext === true && pages > 1) {
+      lists.push(...await Promise.all(Array.from({ length: pages - 1 }, (_, i) => get(q, url(i + 2)))));
+    }
+    const metas = lists.flatMap((d) => (Array.isArray(d.pools) ? d.pools : [])).map(bg.dlmmPoolMeta)
+      .filter((meta) => M.solana.isPublicKey(meta.pool) && poolMatches(M.baseTokenOf(meta.x, meta.y), meta.pool, f));
+    let done = 0;
+    q.onProgress?.({ done, total: metas.length });
+    await mapLimit(metas, bg.WALLET_LP_OPEN_CONCURRENCY, async (meta) => {
+      await attempt(q, "DLMM", () => fetchDlmmPool(q, meta, "open"));
+      q.onProgress?.({ done: ++done, total: metas.length });
+    });
+  }
+
+  // A search for an address: is it a pool this wallet used? Then only that pool is read.
+  async function checkPoolAddress(q) {
+    const pool = q.filter.token;
+    const meta = { pool, x: tokenOf("", "?"), y: tokenOf("", "?"), binStep: null, lastClosedAt: null };
+    const [dlmm, damm] = await Promise.all([
+      get(q, `${DLMM_API}/positions/${pool}/pnl?user=${q.wallet}&status=all&page_size=1`).catch(() => null),
+      get(q, `${DAMM_API}/wallets/${q.wallet}/open_positions?limit=1&pool=${pool}`).catch(() => null),
+    ]);
+    const dlmmRows = Array.isArray(dlmm?.positions) ? dlmm.positions.length : 0;
+    const dammRows = Array.isArray(damm?.data) ? damm.data.length : 0;
+    if (!dlmmRows && !dammRows) return false;
+    q.poolOnly = true;
+    if (dlmmRows) {
+      // Its tokens: the pool list item would be best, but the open list (by mint) and the
+      // position rows don't carry them; the pool itself does
+      const info = await get(q, `${DLMM_API}/pools/${pool}`).catch(() => null);
+      if (info) {
+        meta.x = tokenOf(info.token_x?.address, info.token_x?.symbol);
+        meta.y = tokenOf(info.token_y?.address, info.token_y?.symbol);
+        meta.binStep = num(info.pool_config?.bin_step);
+      }
+      const statuses = q.filter.status === "all" ? ["open", "closed"] : [q.filter.status];
+      await Promise.all(statuses.map((status) => attempt(q, "DLMM", () => fetchDlmmPool(q, meta, status))));
+    }
+    q.dlmmListDone = true;
+    if (wants(q, "open")) {
+      await attempt(q, "DAMM v2", async () => {
+        const data = await get(q, `${DAMM_API}/wallets/${q.wallet}/open_positions?limit=${DAMM_PAGE_SIZE}&pool=${pool}`);
+        (Array.isArray(data.data) ? data.data : []).forEach((row) => add(q, bg.dammLpPosition(row, false)));
+      });
+    }
+    if (wants(q, "closed")) await fetchDammClosed(q);
+    else q.dammDone = true;
+    return true;
+  }
+
+  // Open positions first (every one is needed for the newest-first order), plus the first page of
+  // each closed list
+  async function firstRound(q) {
+    const f = q.filter;
+    if (f.tokenIsAddress && await checkPoolAddress(q)) return;
+    const mintParam = f.tokenIsAddress ? `&token_mint=${f.token}` : "";
+    const jobs = [];
+    if (wants(q, "open")) {
+      jobs.push(attempt(q, "DLMM", () => fetchDlmmOpenPools(q)));
+      jobs.push(attempt(q, "DAMM v2", async () => {
+        const data = await get(q, `${DAMM_API}/wallets/${q.wallet}/open_positions?limit=${DAMM_PAGE_SIZE}${mintParam}`);
+        (Array.isArray(data.data) ? data.data : []).forEach((row) => add(q, bg.dammLpPosition(row, false)));
+      }));
+    }
+    if (wants(q, "closed")) {
+      jobs.push(fetchDammClosed(q));
+      jobs.push(attempt(q, "DLMM", () => fetchDlmmPoolList(q), () => { q.dlmmListDone = true; }));
+    } else {
+      q.dammDone = true;
+      q.dlmmListDone = true;
+    }
+    await Promise.all(jobs);
+  }
+
+  // The streams that may still hold positions, each with the newest sort key it can still yield
+  function pending(q) {
+    const list = [];
+    if (!q.dammDone) list.push({ bound: q.dammBound, run: () => fetchDammClosed(q) });
+    for (const [key, more] of q.dlmmMore) {
+      list.push({
+        bound: more.bound,
+        run: async () => {
+          q.dlmmMore.delete(key);
+          await attempt(q, "DLMM", () => fetchDlmmPool(q, more.meta, more.status, more.page));
+          return 1;
+        },
+      });
+    }
+    if (q.dlmmQueue.length) {
+      list.push({ bound: q.dlmmQueue[0].lastClosedAt ?? Infinity, run: () => fetchQueuedPools(q) });
+    } else if (!q.dlmmListDone) {
+      list.push({
+        bound: q.dlmmListBound,
+        run: async () => {
+          let n = 1;
+          await attempt(q, "DLMM", async () => { n = await fetchDlmmPoolList(q); }, () => { q.dlmmListDone = true; });
+          return n;
+        },
+      });
+    }
+    return list;
+  }
+
+  // The newest sort key a position not loaded yet can have; -Infinity when everything is loaded.
+  // Only closed positions are still unloaded, and one that closed before `from` can't match.
+  function frontier(q) {
+    const top = Math.max(-Infinity, ...pending(q).map((s) => s.bound));
+    return q.filter.from != null && top < q.filter.from ? -Infinity : top;
+  }
+
+  // Loads until `target` positions are certainly the newest and at least `count` are loaded (so the
+  // pager knows which pages exist), or every stream is read
+  async function fill(q, target, count = target) {
+    if (!q.started) {
+      q.started = true;
+      await firstRound(q);
+    }
+    let requests = 0;
+    while (requests < MAX_REQUESTS) {
+      const top = frontier(q);
+      if (top === -Infinity) break;
+      if (q.positions.length >= count && q.positions.filter((p) => bg.lpSortKey(p) >= top).length >= target) break;
+      const next = pending(q).reduce((a, b) => (b.bound > a.bound ? b : a));
+      requests += (await next.run()) || 1;
+    }
+  }
+
+  function pageOf(q, page) {
+    q.positions.sort((a, b) => bg.lpSortKey(b) - bg.lpSortKey(a) || (a.address < b.address ? -1 : 1));
+    const start = (page - 1) * PER_PAGE;
+    return {
+      positions: q.positions.slice(start, start + PER_PAGE),
+      hasMore: q.positions.length > start + PER_PAGE || frontier(q) !== -Infinity,
+      lastPage: frontier(q) === -Infinity ? Math.max(1, Math.ceil(q.positions.length / PER_PAGE)) : null,
+      pagesKnown: Math.max(1, Math.ceil(q.positions.length / PER_PAGE)),
+      failed: [...q.failed].sort(),
+      scanCapped: q.scanCapped,
+    };
+  }
+
+  /* ── Summary: all-time, not filtered ─────────────────────────── */
+
+  // A summary with a missing number (a source failed) is kept only briefly
+  const summaries = bg.createCache({ ttl: (s) => (Object.values(s).some((v) => v == null) ? 5000 : 60000), max: 20 });
+
+  function summaryOf(q) {
+    return summaries.load(`${q.gen}|${q.wallet}`, async () => {
+      const w = q.wallet;
+      const tryGet = (url) => get(q, url).catch(() => null);
+      // The open-position URLs match the unfiltered first round's, so those answers are shared
+      const [dlmmTotal, dammTotal, dlmmOpen, dammOpen] = await Promise.all([
+        tryGet(`${DLMM_API}/portfolio/total?user=${w}`),
+        tryGet(`${DAMM_API}/wallets/${w}/total`),
+        tryGet(`${DLMM_API}/portfolio/open?user=${w}&page=1&page_size=${POOL_LIST_SIZE}`),
+        tryGet(`${DAMM_API}/wallets/${w}/open_positions?limit=${DAMM_PAGE_SIZE}`),
+      ]);
+      const both = (a, b) => (a == null || b == null ? null : a + b);
+      return {
+        closedPnlUsd: both(num(dlmmTotal?.totalPnlUsd), num(dammTotal?.total_pnl_usd)),
+        closedCount: both(num(dlmmTotal?.totalClosedPositions), num(dammTotal?.total_closed_positions)),
+        openPnlUsd: both(num(dlmmOpen?.total?.pnl), num(dammOpen?.total?.pnl)),
+        openCount: both(num(dlmmOpen?.total?.totalPositions ?? dlmmOpen?.totalPositions), num(dammOpen?.total_positions)),
+        openValueUsd: both(num(dlmmOpen?.total?.balances), num(dammOpen?.total?.balances)),
+      };
+    });
+  }
+
+  /* ── Entry point ─────────────────────────────────────────────── */
+
+  const queries = bg.createCache({ ttl: 5 * 60 * 1000, max: 20 });
+
+  /**
+   * One page of a wallet's LP history (request from bg.parseWalletLpRequest). Resolves a
+   * WalletLpReply (src/shared/protocol.js). onProgress({ done, total }) hears the open pools read.
+   */
+  bg.walletLpHistory = async function({ wallet, page, filter, fresh, onProgress = null }) {
+    if (fresh) generations.set(wallet, (generations.get(wallet) || 0) + 1);
+    const gen = generations.get(wallet) || 0;
+    const key = `${gen}|${wallet}|${filter.token}|${(filter.exclude || []).join(",")}|${filter.status}|${filter.from ?? ""}|${filter.to ?? ""}`;
+    let q = queries.get(key);
+    // Page 1 again after a failure: start over, so the source that failed is asked again
+    if (!q || (page === 1 && q.failed.size)) {
+      q = newQuery(wallet, filter, gen);
+      queries.set(key, q);
+    }
+    // One page at a time per query: a second request waits, then reads what the first one loaded
+    const run = q.chain.then(async () => {
+      q.onProgress = onProgress;
+      try {
+        // Enough positions to show this page, and to tell whether the pager's last number has any
+        const reach = (M.walletPagerReach(page) - 1) * PER_PAGE + 1;
+        const [summary] = await Promise.all([summaryOf(q), fill(q, page * PER_PAGE, reach)]);
+        return { page, ...pageOf(q, page), summary };
+      } finally {
+        q.onProgress = null;
+      }
+    });
+    q.chain = run.catch(() => {});
+    const reply = await run;
+    if (reply.failed.length === 2 && !reply.positions.length) {
+      queries.delete(key);
+      return { success: false, error: "Meteora's data API didn't answer. Try again shortly." };
+    }
+    return { success: true, ...reply };
+  };
+})();
