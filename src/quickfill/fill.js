@@ -16,6 +16,10 @@
      Initial Price; the market-price button fills it a moment after
      the click, with exactly the price in the button's text.
    - "Permanently lock" and Start Time are never touched.
+   Auto-start (opt-in per DLMM strategy, and for the DAMM v2 pool page;
+   never on create pages, never on the automatic fill on page load):
+   after the fill is read back, startPosition clicks the form's own
+   submit button through dom.startPosition. The wallet still asks.
    After changing this file or selectors.js, test on the live site
    with the unpacked extension: the page can't be mocked meaningfully.
    ────────────────────────────────────────────────────────────── */
@@ -32,6 +36,7 @@ MetAgent.qf = MetAgent.qf || {};
   const POLL_MS = 60;
   const DAMM_BALANCE_RETRY_MS = 500;
   const DAMM_BALANCE_WINDOW_MS = 15000;
+  const START_WAIT_MS = 3000; // Meteora enables its submit button a moment after the amounts change
   const QUOTE_MINTS = { SOL: MetAgent.MINTS.WSOL, USDC: MetAgent.MINTS.USDC };
 
   let currentRun = null;
@@ -261,6 +266,36 @@ MetAgent.qf = MetAgent.qf || {};
     if (!qf.dom.createPositionTabActive()) throw new FillError("Open the Create Position tab first.");
   }
 
+  // Auto-start: clicks the position form's submit button once the fill has been checked. It never starts
+  // with the wrong wallet connected or an unticked risk box, and stops with the filled summary when
+  // Meteora's button isn't ready, so the user can still check the form and start it by hand.
+  async function startPosition(run, ctx, summary) {
+    const { dom } = qf;
+    const notStarted = (why) => new FillError(`${summary} Not started: ${why}`);
+    if (walletWarning(ctx.settings)) throw notStarted("the connected wallet isn't your saved wallet.");
+    const risk = dom.riskCheckbox();
+    if (risk && risk.dataset.state !== "checked") throw notStarted("tick the unverified-token box, then start it yourself.");
+
+    const ready = () => {
+      const button = dom.startButton();
+      return button && !button.disabled && qf.isStartControl(dom.textOf(button)) ? button : null;
+    };
+    let button;
+    try {
+      button = await waitFor(run, ready, "", START_WAIT_MS);
+    } catch (e) {
+      if (e instanceof Cancelled) throw e;
+      const shown = dom.startButton();
+      const label = shown ? dom.textOf(shown) : "";
+      if (!shown) throw notStarted("Meteora's start button wasn't found. Start it yourself.");
+      if (!qf.isStartControl(label)) throw notStarted(`Meteora's button says "${label}". Start it yourself.`);
+      throw notStarted(`Meteora's "${label}" button is disabled. Check the form.`);
+    }
+    if (run.cancelled) throw new Cancelled();
+    dom.startPosition(button);
+    return `${summary} Started: approve it in your wallet.`;
+  }
+
   async function fillDlmmPool(run, ctx, strategy) {
     const { dom } = qf;
     const { settings, route } = ctx;
@@ -467,23 +502,29 @@ MetAgent.qf = MetAgent.qf || {};
     if (fields.length) throw new FillError(`This strategy has an invalid value (${fields[0]}). Edit it first.`);
   }
 
-  qf.fillStrategy = function(ctx, slot) {
+  // start: the user pressed the hotkey or clicked (only then may auto-start run). Create pages never start.
+  qf.fillStrategy = function(ctx, slot, { start = false } = {}) {
     const { kind } = ctx.route;
     const key = { dlmmPool: "dlmm", createDlmm: "createDlmm", createDamm: "createDamm" }[kind];
     const strategy = ctx.settings[key]?.[slot];
     if (!strategy) return Promise.resolve(false);
     const runners = { dlmmPool: fillDlmmPool, createDlmm: fillCreateDlmm, createDamm: fillCreateDamm };
-    return execute(ctx, (run) => {
+    const startAfter = start && kind === "dlmmPool" && strategy.autoStart === true;
+    return execute(ctx, async (run) => {
       assertValid(key, strategy);
-      return runners[kind](run, ctx, strategy);
+      const summary = await runners[kind](run, ctx, strategy);
+      return startAfter ? startPosition(run, ctx, summary) : summary;
     }, `Filling "${strategy.name}"...`);
   };
 
-  qf.fillDamm = function(ctx, { retryUntilFunded = false } = {}) {
-    return execute(ctx, (run) => {
+  // start: as above. The automatic fill on page load never passes it.
+  qf.fillDamm = function(ctx, { retryUntilFunded = false, start = false } = {}) {
+    const startAfter = start && ctx.settings.dammAutoStart === true;
+    return execute(ctx, async (run) => {
       const error = qf.checkDammPercent(ctx.settings.dammPercent);
       if (error) throw new FillError(`DAMM percentage: ${error}`);
-      return fillDammPool(run, ctx, { retryUntilFunded });
+      const summary = await fillDammPool(run, ctx, { retryUntilFunded });
+      return startAfter ? startPosition(run, ctx, summary) : summary;
     }, "Filling...");
   };
 })(MetAgent.qf);

@@ -344,6 +344,45 @@ test("isForbiddenControl blocks every submit, wallet and lock control", () => {
   }
 });
 
+test("isStartControl allows only the position form's start labels", () => {
+  for (const label of ["Add Liquidity", "add  liquidity", "Add Position", "Create Position", "Deposit"]) {
+    assert.equal(qf.isStartControl(label), true, label);
+    assert.equal(qf.isForbiddenControl(label), true, `${label} stays refused by safeClick`);
+  }
+  for (const label of ["Wallet Not Connected", "Connect Wallet", "Swap", "Create Pool", "Create", "Add", "Ape In 0.1",
+    "Confirm", "Sign transaction", "Permanently lock", "Add Liquidity and lock", "Withdraw", "", null]) {
+    assert.equal(qf.isStartControl(label), false, String(label));
+  }
+});
+
+test("auto-start defaults to off, and settings saved before it keep their strategies", () => {
+  const defaults = qf.defaultSettings();
+  assert.equal(defaults.dlmm[0].autoStart, false);
+  assert.equal(defaults.dammAutoStart, false);
+  const old = { dlmm: [{ name: "Old", tokenPct: "0", solAmount: "2", rangeDown: "5", rangeUp: "5", shape: "Curve" }] };
+  const clean = qf.sanitizeSettings(old);
+  assert.equal(clean.dlmm[0].name, "Old");
+  assert.equal(clean.dlmm[0].autoStart, false);
+  assert.equal(clean.dammAutoStart, false);
+  assert.equal(qf.sanitizeSettings({ dlmm: [{ ...old.dlmm[0], autoStart: "yes" }] }).dlmm[0].name, "Spot tight");
+  assert.equal(qf.sanitizeSettings({ dlmm: [{ ...old.dlmm[0], autoStart: true }], dammAutoStart: true }).dammAutoStart, true);
+});
+
+test("parseImport accepts backups from before auto-start and restores it when present", () => {
+  const file = JSON.parse(quickFillBackup(qf, qf.defaultSettings()));
+  delete file.dammAutoStart;
+  delete file.dlmm[0].autoStart;
+  const old = qf.parseImport(JSON.stringify(file));
+  assert.equal(old.error, undefined);
+  assert.equal(old.settings.dlmm[0].autoStart, false);
+  assert.equal(old.settings.dammAutoStart, false);
+  const on = qf.parseImport(JSON.stringify({ ...file, dammAutoStart: true, dlmm: [{ ...file.dlmm[0], autoStart: true }] }));
+  assert.equal(on.settings.dammAutoStart, true);
+  assert.equal(on.settings.dlmm[0].autoStart, true);
+  assert.ok(qf.parseImport(JSON.stringify({ ...file, dammAutoStart: "yes" })).error);
+  assert.ok(qf.parseImport(JSON.stringify({ ...file, dlmm: [{ ...file.dlmm[0], autoStart: 1 }] })).error);
+});
+
 test("isForbiddenControl allows the form options a fill needs", () => {
   for (const label of ["Spot", "Curve", "Bid Ask", "Quote", "Base + Quote", "Quote + Compounding", "Yes", "No", "SOL", "USDC",
     "Fixed", "Time Scheduler", "Market Cap Scheduler", "Linear", "Exponential", "50%", "99%", "1%", "100", "Select Bonk",
@@ -356,7 +395,7 @@ test("isForbiddenControl allows the form options a fill needs", () => {
 const fieldNames = (kind, draft) => Array.from(qf.strategyFields(kind, draft), (f) => f.name);
 
 test("strategyFields lists every field of a DLMM position strategy", () => {
-  assert.deepEqual(fieldNames("dlmm", qf.defaultStrategies("dlmm")[0]), ["name", "shape", "solAmount", "tokenPct", "rangeDown", "rangeUp"]);
+  assert.deepEqual(fieldNames("dlmm", qf.defaultStrategies("dlmm")[0]), ["name", "shape", "solAmount", "tokenPct", "rangeDown", "rangeUp", "autoStart"]);
 });
 
 test("strategyFields offers only the bin steps of the chosen base fee", () => {

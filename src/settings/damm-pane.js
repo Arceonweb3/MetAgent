@@ -65,6 +65,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
             onChange: (on) => sw.saveQf((s) => ({ ...s, dammAutoFill: on })),
           }),
           switchRow({
+            id: "metagent-sw-damm-autostart",
+            label: qf.AUTO_START_LABEL,
+            description: "Not on page load. You still approve in your wallet.",
+            warn: true,
+            checked: sw.qf.dammAutoStart,
+            onChange: (on) => sw.saveQf((s) => ({ ...s, dammAutoStart: on })),
+          }),
+          switchRow({
             id: "metagent-sw-damm-risk",
             label: "Auto-tick Meteora's unverified-token warning",
             description: "Removes a safety prompt. Only turn this on if you check tokens yourself.",

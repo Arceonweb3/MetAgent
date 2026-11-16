@@ -40,7 +40,8 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox). It reads a Sol
 - Every watchlist change in the pages goes through `MetAgent.watchlist`.
 
 **Quick Fill**
-- It only fills; it must never submit. Every page click goes through `dom.safeClick`, which refuses submit, wallet, swap and lock controls via `qf.isForbiddenControl`. Don't weaken either.
+- It only fills, except for auto-start: an opt-in (off by default) per DLMM pool strategy (`autoStart`) and for the DAMM v2 pool page (`dammAutoStart`). Only after a hotkey or click (never on the DAMM page-load fill), never on create pages, it clicks the position form's own submit button, and the user's wallet still has to approve.
+- Every page click goes through `dom.safeClick`, which refuses submit, wallet, swap and lock controls via `qf.isForbiddenControl`, or through `dom.startPosition` (auto-start only, called only by `startPosition` in `fill.js`), which clicks only `dom.startButton()` with an exact `qf.isStartControl` label. Don't weaken any of them; `tests/structure.test.js` enforces the two click paths.
 - The wallet field holds a public address only. `qf.checkWallet` refuses anything shaped like a private key and never echoes it.
 - Keep the scanner widget in `content_scripts[0]`: the toolbar-click injection reads that list.
 - Its tests cover pure logic only. After changing `selectors.js` or `fill.js`, test on the live site.

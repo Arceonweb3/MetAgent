@@ -260,13 +260,16 @@ test("only MetAgent.setHtml writes markup", () => {
   assert.deepEqual(writes, ["src/config.js"]);
 });
 
-// Quick Fill must never submit: every click on Meteora's page goes through dom.safeClick, which
-// refuses submit, wallet, swap and lock controls. Its own el.click() is the only direct one.
-test("Quick Fill clicks the page only through dom.safeClick", () => {
+// Every click on Meteora's page goes through dom.safeClick, which refuses submit, wallet, swap and lock
+// controls, or dom.startPosition (auto-start, opt-in), which clicks only the position form's own submit
+// button. Their two el.click() calls are the only direct ones, and startPosition has a single caller.
+test("Quick Fill clicks the page only through dom.safeClick and dom.startPosition", () => {
   const files = allScripts().filter((file) => file.startsWith("src/quickfill/") || file === "content-quickfill.js");
   const direct = files.flatMap((file) =>
     read(file).split("\n").flatMap((line, i) => (/\.click\(\s*\)/.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : [])));
-  assert.deepEqual(direct, ["src/quickfill/selectors.js:65: el.click();"]);
+  assert.deepEqual(direct.map((line) => line.replace(/:\d+:/, ":")), ["src/quickfill/selectors.js: el.click();", "src/quickfill/selectors.js: el.click();"]);
+  const starters = allScripts().flatMap((file) => (read(file).match(/\bdom\.startPosition\(/g) || []).map(() => file));
+  assert.deepEqual(starters, ["src/quickfill/fill.js"]);
 });
 
 // Storage keys, message names and URL parameters (all `metagent_…`) are written only in protocol.js

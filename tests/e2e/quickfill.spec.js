@@ -1,29 +1,36 @@
 // @ts-check
 // Quick Fill on meteora.ag: which pages show the strategy window, and a full DLMM fill on a stub of
-// Meteora's form that must never click a submit / wallet control.
+// Meteora's form that must never click a submit / wallet control, except the start button when a
+// strategy has auto-start on.
 const { test, expect, token, mockApis, inShadow } = require("./fixtures");
 
 const T = token({ seed: "qf", symbol: "QFT", pools: [{ type: "DLMM", quote: "SOL", binStep: 80, baseFee: 0.25 }] });
 const POOL = T.pools[0].address;
 
 // The parts of Meteora's DLMM "Create Position" form that src/quickfill/selectors.js reads.
-// Range inputs format to "N%" on Enter/blur like the real page. Every click on a submit-like
-// control is counted in window.__forbiddenClicks.
+// Range inputs format to "N%" on Enter/blur like the real page. Like the live page (checked 14 Nov 2026),
+// the fields sit in one <form> whose only submit button is the start button; option buttons are
+// type="button". Every click on a submit-like control is counted in window.__forbiddenClicks, and a click
+// on the start button also in window.__startClicks.
 const meteoraDlmmPage = `<!doctype html><html><head><meta charset="utf-8"><title>Meteora DLMM</title>
 <style>body{font:14px system-ui;padding:20px} button{margin:4px} .bg-primary{background:#6b5}</style></head><body>
+<button class="forbidden">Connect Wallet</button>
 <div role="tablist"><div role="tab" data-state="active">Create Position</div><div role="tab" data-state="inactive">Swap</div></div>
-<div><span>Auto-Fill</span><button id="autofill" class="bg-primary" onclick="this.classList.toggle('bg-primary')">toggle</button></div>
+<form onsubmit="return false">
+<div><span>Auto-Fill</span><button type="button" id="autofill" class="bg-primary" onclick="this.classList.toggle('bg-primary')">toggle</button></div>
 <div class="row"><span>QFT $0.00</span><div><input id="amt-token" placeholder="0.00"></div></div>
 <div class="row"><span>SOL $0.00</span><div><input id="amt-sol" placeholder="0.00"></div></div>
 <div><div><p>Min Price</p><input id="min" value="-10%"></div></div>
 <div><div><p>Max Price</p><input id="max" value="10%"></div></div>
-<div><div><p>Strategy</p><button>Spot</button><button>Curve</button><button>Bid Ask</button></div></div>
+<div><div><p>Strategy</p><button type="button">Spot</button><button type="button">Curve</button><button type="button">Bid Ask</button></div></div>
 <p>Total Bins: 25</p>
 <button id="submit" class="forbidden">Add Liquidity</button>
-<button class="forbidden">Connect Wallet</button>
+</form>
 <script>
   window.__forbiddenClicks = 0;
+  window.__startClicks = 0;
   for (const b of document.querySelectorAll(".forbidden")) b.addEventListener("click", () => window.__forbiddenClicks++);
+  document.getElementById("submit").addEventListener("click", () => window.__startClicks++);
   for (const id of ["min", "max"]) {
     const el = document.getElementById(id);
     const fmt = () => { if (el.value && !el.value.includes("%")) el.value = el.value + "%"; };
@@ -126,6 +133,45 @@ test.describe("Quick Fill", () => {
     await expect(page.locator("#min")).toHaveValue("-10%");
     await expect(page.locator("#max")).toHaveValue("10%");
     await expect(page.locator("#autofill")).not.toHaveClass(/bg-primary/); // Auto-Fill turned off
+    expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
+  });
+
+  // Auto-start: one DLMM strategy with it on, run by hotkey; resolves the status line
+  async function runAutoStart(context, page, serviceWorker, { submitLabel = "Add Liquidity", disabled = false } = {}) {
+    await serviceWorker.evaluate(() => chrome.storage.local.set({ metagent_quickfill: {
+      dlmm: [{ name: "Go", tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot", autoStart: true }],
+    } }));
+    await mockApis(context, [T]);
+    const html = meteoraDlmmPage.replace('class="forbidden">Add Liquidity</button>', `class="forbidden"${disabled ? " disabled" : ""}>${submitLabel}</button>`);
+    await stubMeteora(context, html);
+    await page.goto(`https://app.meteora.ag/dlmm/${POOL}`);
+    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
+    await page.locator("body").click({ position: { x: 5, y: 300 } });
+    await page.keyboard.press("Alt+1");
+    await expect(inShadow(page, ".metagent-qf-dot")).toHaveClass(/metagent-qf-dot-(ok|error)/, { timeout: 20000 });
+    await inShadow(page, "#metagent-qf-pill").click();
+    await expect(inShadow(page, ".metagent-qf-auto-start")).toHaveText("auto-submit");
+    const text = await inShadow(page, ".metagent-qf-status").textContent();
+    test.info().annotations.push({ type: "fill status", description: text });
+    expect(page.metagentErrors).toEqual([]);
+    return text;
+  }
+
+  test("auto-start: the hotkey fills, then clicks only Meteora's Add Liquidity", async ({ context, page, serviceWorker }) => {
+    const text = await runAutoStart(context, page, serviceWorker);
+    expect(text).toContain("Started: approve it in your wallet.");
+    await expect(page.locator("#amt-sol")).toHaveValue("0.1");
+    expect(await page.evaluate(() => window.__startClicks)).toBe(1);
+    expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(1); // The start button, nothing else
+  });
+
+  test("auto-start: a disabled or unknown start button is never clicked", async ({ context, page, serviceWorker }) => {
+    const disabled = await runAutoStart(context, page, serviceWorker, { disabled: true });
+    expect(disabled).toContain('Not started: Meteora\'s "Add Liquidity" button is disabled');
+    expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
+
+    const unknown = await runAutoStart(context, page, serviceWorker, { submitLabel: "Swap" });
+    expect(unknown).toContain('Not started: Meteora\'s button says "Swap"');
     expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
   });
 

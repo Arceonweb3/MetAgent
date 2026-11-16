@@ -449,3 +449,8 @@
   align-self: center;
 }
 
+/* A switch with a note under its label: label and note stack, both left-aligned */
+.metagent-sw-form-grid .metagent-sw-switch-text > .metagent-sw-label-inline {
+  align-self: flex-start;
+}
+

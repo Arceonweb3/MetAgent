@@ -147,6 +147,7 @@ MetAgent.qf = MetAgent.qf || {};
         rangeDown: checkRange(s.rangeDown, 0, 99, 2),
         rangeUp: checkRange(s.rangeUp, 0, 2000, 2),
         shape: oneOf(qf.SHAPES)(s.shape),
+        autoStart: isBool(s.autoStart),
       };
       if (!errors.rangeDown && !errors.rangeUp && Number(s.rangeDown) === 0 && Number(s.rangeUp) === 0) {
         errors.rangeUp = "Bottom and top can't both be 0";
@@ -205,8 +206,10 @@ MetAgent.qf = MetAgent.qf || {};
   // type: text | select | check. `percent` shows select options as "50%".
   const text = (name, label, hint) => ({ name, type: "text", label, hint: hint || "" });
   const select = (name, label, options, percent) => ({ name, type: "select", label, options, percent: !!percent });
-  // wide: the field fills its whole row instead of half of it
-  const check = (name, label, wide) => ({ name, type: "check", label, wide: !!wide });
+  // wide: the field fills its whole row instead of half of it. description/warn: a note under the label
+  const check = (name, label, wide, description, warn) => ({ name, type: "check", label, wide: !!wide, description: description || "", warn: !!warn });
+
+  qf.AUTO_START_LABEL = "Auto-submit";
 
   qf.strategyFields = function(kind, d) {
     const draft = d || {};
@@ -221,6 +224,7 @@ MetAgent.qf = MetAgent.qf || {};
         text("tokenPct", "Token amount (%)"),
         text("rangeDown", "Range below (%)", "0–99"),
         text("rangeUp", "Range above (%)", "0–2000"),
+        check("autoStart", qf.AUTO_START_LABEL, true, "You still approve in your wallet.", true),
       );
     } else if (kind === "createDlmm") {
       fields.push(
@@ -328,11 +332,21 @@ MetAgent.qf = MetAgent.qf || {};
 
   // ── Safety ──
   // The runner must never submit, connect, swap or lock. Every click passes through this.
-  const FORBIDDEN_EXACT = /^(create position|create pool|create|connect wallet|wallet not connected|add liquidity|add|swap|deposit|withdraw|now|custom|max)$/i;
+  const FORBIDDEN_EXACT = /^(create position|create pool|create|connect wallet|wallet not connected|add liquidity|add position|add|swap|deposit|withdraw|now|custom|max)$/i;
   const FORBIDDEN_ANYWHERE = /permanently lock|start time|go to pool|ape in|sign |confirm/i;
 
   qf.isForbiddenControl = function(label) {
     const text = String(label || "").replace(/\s+/g, " ").trim();
     return FORBIDDEN_EXACT.test(text) || FORBIDDEN_ANYWHERE.test(text);
+  };
+
+  // Auto-start (a strategy's opt-in, pool pages only): the one control besides safeClick's that may be
+  // clicked, through dom.startPosition only. Exact labels of the position form's own submit button;
+  // anything else, including a wallet, swap, lock or confirm control, is refused.
+  const START_EXACT = /^(add liquidity|add position|create position|deposit)$/i;
+
+  qf.isStartControl = function(label) {
+    const text = String(label || "").replace(/\s+/g, " ").trim();
+    return START_EXACT.test(text) && !FORBIDDEN_ANYWHERE.test(text);
   };
 })(MetAgent.qf);

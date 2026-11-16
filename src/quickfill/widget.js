@@ -121,13 +121,14 @@ MetAgent.qf = MetAgent.qf || {};
     return key ? ui.settings.hotkeys.slice(0, ui.settings[key].length) : [];
   };
 
+  // Only a hotkey or a click comes through here, so only these runs may auto-start a position
   qf.widget.triggerSlot = function(slot) {
     if (!ui.route) return;
     if (ui.route.kind === "dammPool") {
-      qf.fillDamm(fillContext());
+      qf.fillDamm(fillContext(), { start: true });
       return;
     }
-    qf.fillStrategy(fillContext(), slot);
+    qf.fillStrategy(fillContext(), slot, { start: true });
   };
 
   // A user's own edit ends the automatic fill on load. isTrusted is false for scripted input, so our fills don't count.
@@ -178,6 +179,14 @@ MetAgent.qf = MetAgent.qf || {};
     if (fits) {
       ui.root.dataset.dock = "swap";
       ui.root.style.left = `${Math.round(left)}px`;
+      // Vertically centred between the footer's top border and its bottom edge
+      const footer = swap.closest("footer");
+      if (footer) {
+        const box = footer.getBoundingClientRect();
+        const top = box.top + footer.clientTop;
+        const gap = (box.bottom - top - pill.offsetHeight) / 2;
+        ui.root.style.bottom = `${Math.max(0, Math.round(window.innerHeight - box.bottom + gap))}px`;
+      }
       // The expanded panel runs from the screen's left edge to the pill's right edge. Measured after
       // docking, because the docked pill is narrower.
       ui.root.style.setProperty("--metagent-qf-dock-left", ui.root.style.left);
@@ -185,6 +194,7 @@ MetAgent.qf = MetAgent.qf || {};
     } else {
       delete ui.root.dataset.dock;
       ui.root.style.left = "";
+      ui.root.style.bottom = "";
     }
     return fits;
   }
@@ -322,6 +332,7 @@ MetAgent.qf = MetAgent.qf || {};
       },
         h("span", { class: "metagent-qf-slot", text: String(slot + 1) }),
         h("span", { class: "metagent-qf-strategy-name", text: strategy.name }),
+        kind === "dlmmPool" && strategy.autoStart && h("span", { class: "metagent-qf-auto-start", text: "auto-submit" }),
         h("span", { class: "metagent-qf-key", text: ui.settings.hotkeys[slot].label }),
       ));
     });
@@ -381,7 +392,7 @@ MetAgent.qf = MetAgent.qf || {};
         disabled: !ui.settings.wallet,
         onclick: () => qf.widget.triggerSlot(0),
       },
-        h("span", { text: "Fill now" }),
+        h("span", { text: ui.settings.dammAutoStart ? "Fill & submit" : "Fill now" }),
         h("span", { class: "metagent-qf-key metagent-qf-key-on-primary", text: hotkey }),
       ),
       h("p", {

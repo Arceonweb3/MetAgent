@@ -75,6 +75,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       return switchRow({
         id: fieldId(field.name),
         label: field.label,
+        description: field.description,
+        warn: field.warn,
         checked: !!draft[field.name],
         wide: field.wide,
         onChange: (checked) => edit(field.name, checked),

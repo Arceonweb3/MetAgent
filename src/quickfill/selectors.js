@@ -65,6 +65,18 @@ MetAgent.qf = MetAgent.qf || {};
     el.click();
   };
 
+  // The second and last click path: only for a strategy with auto-start on, on a pool page, after the fill
+  // was checked. It clicks only the button dom.startButton found, and only while its label is an exact
+  // start label (qf.isStartControl). The user's wallet still asks for approval.
+  dom.startPosition = function(el) {
+    const label = textOf(el);
+    if (!el.isConnected || el !== dom.startButton() || !qf.isStartControl(label)) {
+      throw new qf.FillError(`Refused to click "${label}"`);
+    }
+    if (el.disabled) throw new qf.FillError(`Meteora's "${label}" button is disabled`);
+    el.click();
+  };
+
   // ── Labelled fields ──
   function findLabel(label) {
     const matches = [...document.querySelectorAll("p, span, div, label, h1, h2, h3, h4")].filter((el) =>
@@ -129,6 +141,17 @@ MetAgent.qf = MetAgent.qf || {};
       const row = textOf(input.closest("div")?.parentElement || input).toUpperCase();
       return row === wanted || row.startsWith(`${wanted} `);
     }) || null;
+  };
+
+  // The position form's own submit button: the form holding the amount fields has exactly one (checked on
+  // the live DLMM and DAMM v2 pool pages, 14 Nov 2026; without a wallet it reads "Wallet Not Connected").
+  // Null when there's no such form or it has more than one, so a changed page never gets guessed at.
+  dom.startButton = function() {
+    const forms = new Set(dom.amountInputs().map((input) => input.closest("form")).filter(Boolean));
+    if (forms.size !== 1) return null;
+    const [form] = forms;
+    const submits = buttonsIn(form).filter((b) => b.type === "submit" && isVisible(b) && outsideWidget(b));
+    return submits.length === 1 ? submits[0] : null;
   };
 
   dom.autoFillToggle = function() {

@@ -15,7 +15,7 @@ MetAgent.qf = MetAgent.qf || {};
   // ── Defaults ──
   qf.defaultStrategies = function(kind) {
     if (kind === "dlmm") {
-      return [{ name: "Spot tight", tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot" }];
+      return [{ name: "Spot tight", tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot", autoStart: false }];
     }
     if (kind === "createDlmm") {
       return [{ name: "1% / 100", quote: "SOL", priceOffset: "0", feeMode: "Base + Quote", liquidityMining: false, baseFee: "1", binStep: "100" }];
@@ -55,6 +55,7 @@ MetAgent.qf = MetAgent.qf || {};
       wallet: "",
       autoTickRisk: false,
       dammAutoFill: true,
+      dammAutoStart: false,
       dammPercent: "100",
       hotkeys: Array.from({ length: qf.HOTKEY_SLOTS }, (_, i) => defaultHotkey(i + 1)),
       dlmm: qf.defaultStrategies("dlmm"),
@@ -63,13 +64,17 @@ MetAgent.qf = MetAgent.qf || {};
     };
   };
 
+  // Options added after strategies were first saved: missing means off, so older settings and backups stay valid
+  const ADDED_LATER = new Set(["autoStart"]);
+
   // Copies only the fields a strategy has, so unknown or hostile keys can't reach storage
   function pickStrategy(kind, input) {
     const template = qf.defaultStrategies(kind)[0];
     const out = {};
     for (const key of Object.keys(template)) {
       const value = input?.[key];
-      if (typeof template[key] === "boolean") out[key] = value;
+      if (value === undefined && ADDED_LATER.has(key)) out[key] = template[key];
+      else if (typeof template[key] === "boolean") out[key] = value;
       else out[key] = typeof value === "number" || typeof value === "string" ? asText(value) : "";
     }
     return out;
@@ -83,6 +88,7 @@ MetAgent.qf = MetAgent.qf || {};
     if (typeof input.wallet === "string" && input.wallet.trim() && !qf.checkWallet(input.wallet)) out.wallet = input.wallet.trim();
     if (typeof input.autoTickRisk === "boolean") out.autoTickRisk = input.autoTickRisk;
     if (typeof input.dammAutoFill === "boolean") out.dammAutoFill = input.dammAutoFill;
+    if (typeof input.dammAutoStart === "boolean") out.dammAutoStart = input.dammAutoStart;
     if (!qf.checkDammPercent(input.dammPercent)) out.dammPercent = asText(input.dammPercent);
 
     for (const kind of Object.keys(qf.MAX_STRATEGIES)) {
@@ -130,6 +136,8 @@ MetAgent.qf = MetAgent.qf || {};
     if (walletError) return { error: walletError };
     if (qf.checkDammPercent(data.dammPercent)) return { error: "The DAMM percentage in this file is invalid." };
     if (typeof data.autoTickRisk !== "boolean" || typeof data.dammAutoFill !== "boolean") return { error: "This backup has invalid options." };
+    // Added later: a backup from before it has none
+    if (data.dammAutoStart !== undefined && typeof data.dammAutoStart !== "boolean") return { error: "This backup has invalid options." };
 
     for (const kind of Object.keys(qf.MAX_STRATEGIES)) {
       const list = data[kind];
