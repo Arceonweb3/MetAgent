@@ -18,6 +18,19 @@ test("colour preset round-trips; missing or unknown presets leave the current on
   assert.equal(file({ ...parts(), theme: "nope" }).theme, "default");
 });
 
+test("window corner round-trips; missing or unknown corners leave the current one", () => {
+  assert.equal(backup.parse(backup.build({ ...parts(), corner: "top-left" })).corner, "top-left");
+  const noCorner = file();
+  delete noCorner.corner;
+  const old = backup.parse(JSON.stringify(noCorner));
+  assert.equal(old.error, undefined);
+  assert.equal("corner" in old, false);
+  const odd = backup.parse(JSON.stringify({ ...file(), corner: "middle" }));
+  assert.equal(odd.error, undefined);
+  assert.equal("corner" in odd, false);
+  assert.equal(file({ ...parts(), corner: "nope" }).corner, "bottom-right");
+});
+
 // Fake token in the valid shape (not a real bot)
 const TOKEN = "123456789:FAKE_test_token_not_a_real_bot";
 const parts = () => ({

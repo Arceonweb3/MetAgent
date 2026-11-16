@@ -66,16 +66,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     `);
 
     MetAgent.paintTheme(el);
+    // Corner before the first paint, so it never shows up in the wrong one
+    MetAgent.applyWidgetCorner(MetAgent.getWidgetCorner(), el);
     root.appendChild(el);
     MetAgent.state.widgetEl = el;
 
-    // Position and collapsed look measure the widget, so they wait for its stylesheets.
-    // Re-created widgets keep the shared collapsed state.
-    MetAgent.shadowReady().then(() => {
-      if (MetAgent.state.widgetEl !== el) return;
-      MetAgent.restoreWidgetPosition(el);
-      if (MetAgent.state.isCollapsed) MetAgent.paintCollapsed(true);
-    });
+    // Re-created widgets keep the shared collapsed state
+    MetAgent.restoreWidgetPosition();
+    if (MetAgent.state.isCollapsed) MetAgent.paintCollapsed(true);
 
     // The modals are built when the browser is idle, so they don't delay the first scan.
     // Opening one before that builds it on demand (see the open*Modal functions).
@@ -108,21 +106,13 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     name("metagent-btn-notifications", "Telegram Alerts & Watchlist", "toggleNotifications", "Alt + P");
   };
 
-  // The collapsed (header only) or expanded look. The widget keeps its bottom edge, so it folds downward.
-  // Waits for the stylesheets: the first scan can collapse the widget right after it is created, and
-  // an unstyled widget would report a wrong bottom edge that then stays pinned.
+  // The collapsed (header only) or expanded look. The stylesheet anchors the widget to its corner's
+  // edge (data-corner, src/widget/position.js), so it folds toward that edge: up in a top corner,
+  // down in a bottom corner. Nothing is measured, so this doesn't wait for the stylesheets.
   MetAgent.paintCollapsed = function(collapsed) {
-    MetAgent.shadowReady().then(() => applyCollapsed(collapsed));
-  };
-
-  function applyCollapsed(collapsed) {
     const widget = MetAgent.state.widgetEl || MetAgent.$("metagent-widget");
     const body = MetAgent.$("metagent-body");
-    if (widget) MetAgent.pinWidgetBottom(widget);
     if (body) body.style.display = collapsed ? "none" : "";
-    if (!widget) return;
-    widget.classList.toggle("metagent-is-collapsed", collapsed);
-    // Expanded, it is taller: keep its top edge on screen
-    if (!collapsed) MetAgent.clampWidgetBottom(widget);
-  }
+    if (widget) widget.classList.toggle("metagent-is-collapsed", collapsed);
+  };
 })();

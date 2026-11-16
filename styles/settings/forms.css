@@ -267,67 +267,41 @@
   display: none;
 }
 
-/* ••• button and its menu */
-#metagent-settings-overlay .metagent-sw-row-more {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  min-height: 26px;
-  max-width: 26px;
-  max-height: 26px;
-  background: transparent;
-  border-color: transparent;
-  border-radius: 50%;
-}
-
-#metagent-settings-overlay .metagent-sw-row-more:hover,
-#metagent-settings-overlay .metagent-sw-row-more[aria-expanded="true"] {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: transparent;
-}
-
-#metagent-settings-overlay .metagent-sw-row-more svg {
-  width: 16px;
-  height: 16px;
-}
-
-.metagent-sw-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 4px;
-  z-index: 10;
-  padding: 3px;
-  background: hsl(var(--metagent-bg-h, 252.9) 51.9% 10.6%);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent);
-  border-radius: 8px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
-  animation: metagent-rise-in 150ms ease-out;
-}
-
-.metagent-sw-menu-up {
-  --metagent-rise-from: 4px;
-  top: auto;
-  bottom: calc(100% + 4px);
-}
-
-#metagent-settings-overlay .metagent-sw-menu-item {
-  display: flex;
-  align-items: center;
-  width: 100%;
+/* Trash button per strategy row: the shared square icon button (.metagent-btn-icon:
+   thin border, glow wash on hover), a little larger to match the row height */
+#metagent-settings-overlay .metagent-sw-row-delete {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
   min-height: 24px;
-  padding: 0 8px;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  text-align: left;
-  color: var(--metagent-ui-text);
-  background: transparent;
-  border: 1px solid transparent;
+  max-width: 24px;
+  max-height: 24px;
   border-radius: 6px;
-  cursor: pointer;
+}
+
+#metagent-settings-overlay .metagent-sw-row-delete:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+#metagent-settings-overlay .metagent-sw-row-delete:disabled:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: var(--metagent-ui-icon);
+}
+
+/* After the first click: a wash in the preset's danger colour; the next click deletes */
+#metagent-settings-overlay .metagent-sw-row-delete.metagent-sw-delete-armed,
+#metagent-settings-overlay .metagent-sw-row-delete.metagent-sw-delete-armed:hover {
+  color: var(--metagent-danger-text, #FDA4AF);
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 22%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 70%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-danger, #F43F5E) 30%, transparent);
+}
+
+#metagent-settings-overlay .metagent-sw-row-delete svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* "+ Add strategy": a quiet text row under the list */

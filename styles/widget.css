@@ -37,6 +37,19 @@
   animation: metagent-slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* Corner from Settings (src/widget/position.js). Bottom right is the rule above. The anchored edge
+   stays put when the height changes, so collapsing folds toward it: up at the top, down at the bottom. */
+#metagent-widget[data-corner^="top"] {
+  top: 0;
+  bottom: auto;
+  --metagent-slide-from: -14px;
+}
+
+#metagent-widget[data-corner$="left"] {
+  left: 0;
+  right: auto;
+}
+
 #metagent-widget.metagent-is-collapsed {
   height: 34px;
   min-height: 34px;
@@ -59,7 +72,8 @@
 @keyframes metagent-slide-in {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.98);
+    /* Slides in from the edge it is anchored to */
+    transform: translateY(var(--metagent-slide-from, 14px)) scale(0.98);
   }
   to {
     opacity: 1;

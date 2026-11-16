@@ -64,9 +64,11 @@ MetAgent.KEYS = Object.freeze({
   hotkeys: "metagent_hotkeys",
   theme: "metagent_theme",
   quickfill: "metagent_quickfill",
-  widgetPos: "metagent_widget_pos",
+  widgetPos: "metagent_widget_pos",          // obsolete drag position: only removed (src/widget/position.js)
+  widgetCorner: "metagent_widget_corner",
   widgetCollapsed: "metagent_widget_collapsed",
   warmCache: "metagent_warm_cache",          // storage.session (background): recent results, see src/bg/pools.js
+  lpStrategies: "metagent_lp_strategies",    // storage.session (background): decoded LP strategies, see src/bg/strategy.js
   qfToken: "metagent_qf_token",              // meteora.ag's own sessionStorage (Quick Fill): the token a create-pool link named
 });
 

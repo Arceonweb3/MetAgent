@@ -37,7 +37,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Settings window | `src/settings/` | `openSettingsModal(tab)`, `settingsUi`; `window.js` → `GROUPS`/`TABS` (segmented General / Quick Fill switch, icon nav, header shows the open section), `sw.refreshNavDirty`; `strategies.js` → slot rows with a ••• menu (Delete, two-step) and form; `strategy-fields.js` → `sw.switchRow`, `sw.strategyFieldRenderers`; `damm-pane.js`; `backup.js` → `MetAgent.backup.build` / `parse` |
 | Alerts window, Telegram settings, watchlist | `src/notifications/` | `createNotificationsModal`, `loadNotificationsData`, `switchNotifTab`; `storage.js` → `getNotificationSettings`, `saveNotificationSettings`, `MetAgent.watchlist`; `watchlist.js` → `renderWatchlist`; `markup.js` → `notificationsWindowCard` (fixed layout, MetAgent.h) |
 | Widget frame | `src/widget/shell.js` | `createWidget`, `updateHeaderTooltips`, `paintCollapsed` |
-| Widget position | `src/widget/position.js` | `restoreWidgetPosition`, `keepWidgetInView`, `pinWidgetBottom`, `clampWidgetBottom` |
+| Widget position (corner) | `src/widget/position.js` | `loadWidgetCorner`, `getWidgetCorner`, `applyWidgetCorner`, `saveWidgetCorner`, `restoreWidgetPosition` (drops the old drag spot); corners in `src/config.js` (`WIDGET_CORNERS`); picker in `src/settings/general.js` |
 | Status pill, skeleton, filter dot, title blink | `src/widget/status.js` | `setStatus`, `flashStatusError`, `showLoading`, `syncFilterDot`, `startTitleBlink` |
 | Scan, live poll, collapse | `src/scan/controller.js` | `scan`, `applyPoolsResult`, `receivePoolsPush`, `applyDeferredResult`, `refreshLive`, `startAutoPoll`, `stopAutoPoll`, `onWindowFocus`, `setCollapsed`, `toggleCollapse` |
 | Main window hotkeys | `src/widget/hotkeys.js`, `src/widget/hotkey-store.js` | `handleHotkey`; `hotkeyStore`, `sanitizeHotkeys`, `loadSavedHotkeys`, `saveHotkeys` |
@@ -88,13 +88,14 @@ The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were c
 **Shadow root**
 - A new stylesheet goes in `MetAgent.UI_STYLES` and `web_accessible_resources`, nowhere else. The host stays hidden until every listed sheet has loaded. Windows inherit nothing from the page (`all: initial` on the host), so a root window sets its own font.
 - Inside the root `document.contains(el)` is false: use `el.isConnected`. `document.body.innerText` and lookups on `document` no longer see MetAgent's text.
-- Anything measured right after mounting waits for `MetAgent.shadowReady()`: the sheets load asynchronously (Quick Fill's dock, `paintCollapsed`).
+- Anything measured right after mounting waits for `MetAgent.shadowReady()`: the sheets load asynchronously (Quick Fill's dock).
 - `shadow.js` keeps its first copy when the toolbar re-runs the scanner's files, so Quick Fill and the scanner share one root on Meteora. A page re-render can remove the host: `shadowHost()` puts it back with its windows (`overlayWindow.element`, `qf.widget.keepAttached`, the scanner's 150ms URL poll in `content.js`; skipped by an orphaned script).
 
 **Scan and main window**
 - A new token's scan replaces one in flight (`scanGeneration`). Filters reset when the token changes. `applyPoolsResult` drops a payload whose `seq` isn't newer than the one on screen.
 - A `POOLS_ENRICHED` push applies only to the token on screen. An incomplete one never replaces more pools. While the filter window is open it waits in `state.deferredResult` until the window closes.
 - Auto-poll: 1.5s (3s without pools), 4× slower while the window isn't focused (`document.hasFocus()`, true with focus in a page iframe; `onWindowFocus` catches up), no overlap, backoff doubling up to 24s / 48s. Paused while collapsed or the tab is hidden; skipped while the filter window is open. A `partial` result with fewer pools keeps the last good data.
+- The widget sits flush in the corner chosen in Settings → General (`metagent_widget_corner`, a `createStore`, other tabs follow; in the backup). It is only a `data-corner` attribute: `styles/widget.css` anchors the widget to that edge, so collapsing folds up in a top corner and down in a bottom one. Never place the widget with inline pixel offsets.
 - Collapsing is by the `toggleWidget` hotkey only (no button; the gear works while collapsed). It writes `metagent_widget_collapsed` (other tabs follow) and closes the filter and alerts windows, not Settings. Switching to another token inside the page opens it again (`scan({ navigated })`, saved); a page load keeps the saved state. While Settings is open, the other shortcuts pause.
 - `state.js` has no DOM code: whoever changes state updates the view. The filter window edits `draftFilterState` and copies it into `filterState` on Apply.
 - Rug gate: a `danger` result hides the pool cards behind "Show Pools Anyway" and blocks Alt+1/2/3/C until dismissed for that token.

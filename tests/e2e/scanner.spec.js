@@ -202,6 +202,67 @@ test.describe("scanner widget", () => {
     await expect(second.locator("metagent-host #metagent-body")).toBeVisible();
   });
 
+  test("window position: each corner places the widget, and collapsing folds toward its edge", async ({ context, page, serviceWorker }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    const widget = inShadow(page, "#metagent-widget");
+    const view = await page.evaluate(() => ({ w: document.documentElement.clientWidth, h: document.documentElement.clientHeight }));
+    const edges = async () => {
+      const b = await widget.boundingBox();
+      return { top: Math.round(b.y), left: Math.round(b.x), right: Math.round(view.w - b.x - b.width), bottom: Math.round(view.h - b.y - b.height), height: Math.round(b.height) };
+    };
+    const pick = async (corner) => {
+      await page.keyboard.press("Alt+S");
+      await inShadow(page, `#metagent-sw-corner-${corner}`).click();
+      await expect(inShadow(page, `#metagent-sw-corner-${corner}`)).toHaveAttribute("aria-checked", "true");
+      await page.keyboard.press("Escape");
+      await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeHidden();
+    };
+    const collapse = async (folded) => {
+      await page.keyboard.press("Alt+M");
+      if (folded) await expect(widget).toHaveClass(/metagent-is-collapsed/);
+      else await expect(widget).not.toHaveClass(/metagent-is-collapsed/);
+    };
+
+    // Default: bottom right, folds down (bottom edge stays)
+    expect(await edges()).toMatchObject({ bottom: 0, right: 0 });
+    await collapse(true);
+    expect(await edges()).toMatchObject({ bottom: 0, right: 0, height: 34 });
+    await collapse(false);
+
+    // Top left: folds up (top edge stays)
+    await pick("top-left");
+    expect((await storageGet(serviceWorker, ["metagent_widget_corner"])).metagent_widget_corner).toBe("top-left");
+    expect(await edges()).toMatchObject({ top: 0, left: 0 });
+    await collapse(true);
+    expect(await edges()).toMatchObject({ top: 0, left: 0, height: 34 });
+    await collapse(false);
+    expect(await edges()).toMatchObject({ top: 0, left: 0 });
+
+    // Arrow keys move across the 2×2 picker like the corners on screen
+    await page.keyboard.press("Alt+S");
+    await inShadow(page, "#metagent-sw-corner-top-left").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(inShadow(page, "#metagent-sw-corner-top-right")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(inShadow(page, "#metagent-sw-corner-bottom-right")).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("ArrowLeft");
+    await expect(inShadow(page, "#metagent-sw-corner-bottom-left")).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
+    expect(await edges()).toMatchObject({ bottom: 0, left: 0 });
+
+    // Kept after a reload, and another tab follows a change
+    await storageSet(serviceWorker, { metagent_widget_corner: "top-right" });
+    await expect.poll(edges).toMatchObject({ top: 0, right: 0 });
+    await page.reload();
+    await waitForWidget(page);
+    expect(await edges()).toMatchObject({ top: 0, right: 0 });
+    // A broken stored value falls back to the default corner
+    await storageSet(serviceWorker, { metagent_widget_corner: "<b>x</b>" });
+    await expect.poll(edges).toMatchObject({ bottom: 0, right: 0 });
+  });
+
   test("a widget folded on one token opens again on the next token", async ({ context, page, serviceWorker }) => {
     await mockApis(context, ALL);
     await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);

@@ -125,6 +125,37 @@ test.describe("windows", () => {
     await expect(inShadow(page, "#metagent-sw-panel-createDamm")).toBeVisible();
   });
 
+  test("settings: the trash button deletes a strategy on the second click", async ({ context, page }) => {
+    await open(page, context);
+    await page.keyboard.press("Alt+S");
+    await settingsTab(page, "createDlmm");
+    const trash = (slot) => inShadow(page, `#metagent-sw-createDlmm-delete-${slot}`);
+    // The only strategy can't be deleted
+    await expect(trash(0)).toBeDisabled();
+    await inShadow(page, "#metagent-sw-createDlmm-add").click();
+    await expect(trash(1)).toBeEnabled();
+
+    // First click arms it; Escape disarms it without deleting
+    await trash(1).click();
+    await expect(trash(1)).toHaveClass(/metagent-sw-delete-armed/);
+    await expect(trash(1)).toHaveAttribute("aria-label", "Confirm deleting strategy 2");
+    // Before the first click it is the plain icon; after it, the button is red
+    await expect(trash(1).locator("span")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(trash(1)).not.toHaveClass(/metagent-sw-delete-armed/);
+    await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeVisible();
+
+    // Two clicks delete it; deleting the first one gives the long "… moved up one hotkey." message
+    await trash(0).click();
+    await trash(0).click();
+    await expect(trash(1)).toHaveCount(0);
+    await expect(trash(0)).toBeDisabled();
+    // The message wraps; Discard and Save stay side by side
+    await expect(inShadow(page, ".metagent-sw-message")).toContainText("moved up one hotkey");
+    const [discard, save] = await Promise.all(["discard", "save"].map((b) => inShadow(page, `#metagent-sw-createDlmm-${b}`).boundingBox()));
+    expect(Math.abs(discard.y - save.y)).toBeLessThan(2);
+  });
+
   test("settings: backup export and import round-trip", async ({ context, page, serviceWorker }) => {
     await open(page, context);
     await storageSet(serviceWorker, { metagent_tg_chat_id: "777" });

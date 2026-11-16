@@ -2,7 +2,7 @@
    MetAgent — Settings backup file
    One JSON file with the Quick Fill settings (strategies, wallet,
    strategy hotkeys), the main window hotkeys, the Telegram
-   settings and the colour preset. Filters and the watchlist are
+   settings, the colour preset and the window corner. Filters and the watchlist are
    not part of it.
    Pure functions (no DOM, no storage), so the tests can load them.
    Older Quick Fill-only files ("metagent-quickfill", version 1)
@@ -27,7 +27,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     return typeof input === "string" && MetAgent.themePresets?.some((p) => p.id === input) ? input : null;
   };
 
-  backup.build = function({ quickfill, hotkeys, telegram, theme }) {
+  // The window corner is optional too (src/widget/position.js)
+  backup.checkCorner = function(input) {
+    return typeof input === "string" && MetAgent.WIDGET_CORNERS.includes(input) ? input : null;
+  };
+
+  backup.build = function({ quickfill, hotkeys, telegram, theme, corner }) {
     const main = {};
     for (const id of Object.keys(MetAgent.defaultHotkeys)) {
       const hk = hotkeys?.[id] || MetAgent.defaultHotkeys[id];
@@ -44,6 +49,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         enabled: telegram?.enabled !== false,
       },
       theme: backup.checkTheme(theme) || "default",
+      corner: backup.checkCorner(corner) || MetAgent.DEFAULT_WIDGET_CORNER,
     }, null, 2);
   };
 
@@ -71,8 +77,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     return { telegram: { token, chatId, enabled: input.enabled } };
   };
 
-  // All-or-nothing: returns { quickfill, hotkeys?, telegram?, theme? } or { error }.
-  // hotkeys/telegram are missing for an old Quick Fill-only file; theme is
+  // All-or-nothing: returns { quickfill, hotkeys?, telegram?, theme?, corner? } or { error }.
+  // hotkeys/telegram are missing for an old Quick Fill-only file; theme and corner are
   // missing when the file has none or one this version doesn't know.
   backup.parse = function(text) {
     const qf = MetAgent.qf;
@@ -97,6 +103,13 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const telegram = backup.checkTelegram(data.telegram);
     if (telegram.error) return telegram;
     const theme = backup.checkTheme(data.theme);
-    return { quickfill: quickfill.settings, hotkeys: hotkeys.hotkeys, telegram: telegram.telegram, ...(theme && { theme }) };
+    const corner = backup.checkCorner(data.corner);
+    return {
+      quickfill: quickfill.settings,
+      hotkeys: hotkeys.hotkeys,
+      telegram: telegram.telegram,
+      ...(theme && { theme }),
+      ...(corner && { corner }),
+    };
   };
 })();

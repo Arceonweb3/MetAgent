@@ -17,6 +17,10 @@ MetAgent.IGNORE_ADDRESSES = new Set([
   "SysvarRent111111111111111111111111111111111",
 ]);
 
+// Main window corners (Settings → General, src/widget/position.js). Order = reading order of the 2×2 picker.
+MetAgent.WIDGET_CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
+MetAgent.DEFAULT_WIDGET_CORNER = "bottom-right";
+
 // (TRUSTED_QUOTE_MINTS & TRUSTED_QUOTE_MINTS_LOWER live in src/shared/pools.js)
 
 // Pool price vs. benchmark price gap thresholds (absolute %, strictly greater than)

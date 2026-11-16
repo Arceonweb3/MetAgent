@@ -61,7 +61,7 @@ MetAgent.state = {
   rugGateDismissedMint: null,
   isRugDrawerOpen: false,
   widgetEl: null,
-  desiredPos: null,      // { right, bottom }: where the widget should sit before clamping to the viewport
+  widgetCorner: null,    // "top-left" | "top-right" | "bottom-left" | "bottom-right" (src/widget/position.js)
   isCollapsed: false,
   autoCollapsed: false, // folded by MetAgent itself (non-token page), not by the user
   isFilterMenuOpen: false,

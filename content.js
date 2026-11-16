@@ -2,7 +2,7 @@
    MetAgent — Main window bootstrap (loaded last in
    content_scripts[0])
    The other files only define functions; this one starts them:
-   the widget, the first scan, page events (keys, resize, tab
+   the widget, the first scan, page events (keys, tab
    visibility, URL changes) and the extension listeners.
      src/widget/shell.js         the widget frame
      src/scan/controller.js      scan, live poll, results, collapse
@@ -36,8 +36,6 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
     // Global keyboard shortcuts
     window.addEventListener("keydown", MetAgent.handleHotkey);
-    // Keep the widget inside the viewport when the window is resized
-    window.addEventListener("resize", MetAgent.keepWidgetInView);
     // An update that arrived while the filter window was open is shown when it closes
     MetAgent.filterWindow.addCloseListener(MetAgent.applyDeferredResult);
 
@@ -93,7 +91,11 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }, URL_POLL_MS);
   }
 
-  // Read the shared collapsed state first; without it (storage failed) start expanded
+  // Read the shared collapsed state and the window corner first; without them (storage failed)
+  // start expanded in the default corner
   const key = MetAgent.KEYS.widgetCollapsed;
-  MetAgent.extStorage.get([key]).then((res) => res?.[key] === true, () => false).then(init);
+  Promise.all([
+    MetAgent.extStorage.get([key]).then((res) => res?.[key] === true, () => false),
+    MetAgent.loadWidgetCorner(),
+  ]).then(([collapsed]) => init(collapsed));
 })();

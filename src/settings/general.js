@@ -1,6 +1,7 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Settings Window: General pane
-   Colour preset (presets and painting in src/theme.js), public
+   Colour preset (presets and painting in src/theme.js), window
+   corner (src/widget/position.js), public
    wallet address (read-only use: token balances) and the settings
    backup (export / import, file format in backup.js).
    ────────────────────────────────────────────────────────────── */
@@ -35,7 +36,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       role: "radiogroup",
       "aria-labelledby": "metagent-sw-theme-title",
       onkeydown: onThemeKey,
-    }, MetAgent.themePresets.map((p, i) => {
+    }, MetAgent.themePresets.map((p) => {
       const checked = p.id === current;
       return h("button", {
         type: "button",
@@ -53,10 +54,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           h("span", { style: `background: ${p.secondary}` }),
           h("span", { style: `background: ${p.tertiary}` }),
         ),
-        h("span", { class: "metagent-sw-theme-name" },
-          h("span", { class: "metagent-sw-theme-num", text: String(i + 1) }),
-          p.name,
-        ),
+        h("span", { class: "metagent-sw-theme-name", text: p.name }),
       );
     }));
     return h("div", { class: "metagent-filter-card metagent-sw-card" },
@@ -89,6 +87,70 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (next === null) return;
     e.preventDefault();
     selectTheme(ids[next], { focus: true });
+  }
+
+  // ── Window position: a 2×2 radio group; arrows move across the grid like the corners on screen ──
+  const CORNER_LABELS = {
+    "top-left": "Top left",
+    "top-right": "Top right",
+    "bottom-left": "Bottom left",
+    "bottom-right": "Bottom right",
+  };
+
+  function renderCorner() {
+    const current = MetAgent.getWidgetCorner();
+    const group = h("div", {
+      class: "metagent-sw-corner-grid",
+      role: "radiogroup",
+      "aria-labelledby": "metagent-sw-corner-title",
+      onkeydown: onCornerKey,
+    }, MetAgent.WIDGET_CORNERS.map((corner) => {
+      const checked = corner === current;
+      return h("button", {
+        type: "button",
+        id: `metagent-sw-corner-${corner}`,
+        class: "metagent-sw-corner",
+        role: "radio",
+        "aria-checked": String(checked),
+        tabindex: checked ? "0" : "-1",
+        "data-corner": corner,
+        onclick: () => selectCorner(corner),
+      },
+        h("span", { class: "metagent-sw-corner-screen", "aria-hidden": "true" }),
+        h("span", { class: "metagent-sw-corner-name", text: CORNER_LABELS[corner] }),
+      );
+    }));
+    return h("div", { class: "metagent-filter-card metagent-sw-card" },
+      h("h3", { id: "metagent-sw-corner-title", class: "metagent-sw-card-title", text: "Window position" }),
+      h("p", { class: "metagent-sw-hint", text: "Bottom right by default. Collapsing folds the window toward its edge: up at the top, down at the bottom." }),
+      group,
+    );
+  }
+
+  function selectCorner(corner, { focus = false } = {}) {
+    MetAgent.saveWidgetCorner(corner);
+    const group = sw.root?.querySelector(".metagent-sw-corner-grid");
+    if (!group) return;
+    for (const btn of group.querySelectorAll(".metagent-sw-corner")) {
+      const on = btn.dataset.corner === corner;
+      btn.setAttribute("aria-checked", String(on));
+      btn.tabIndex = on ? 0 : -1;
+      if (on && focus) btn.focus();
+    }
+  }
+
+  // Left/Right switch the side, Up/Down the edge, Home/End jump to the first/last corner
+  function onCornerKey(e) {
+    const at = e.target.dataset?.corner;
+    if (!MetAgent.WIDGET_CORNERS.includes(at)) return;
+    let [edge, side] = at.split("-");
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") side = side === "left" ? "right" : "left";
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") edge = edge === "top" ? "bottom" : "top";
+    else if (e.key === "Home") [edge, side] = MetAgent.WIDGET_CORNERS[0].split("-");
+    else if (e.key === "End") [edge, side] = MetAgent.WIDGET_CORNERS.at(-1).split("-");
+    else return;
+    e.preventDefault();
+    selectCorner(`${edge}-${side}`, { focus: true });
   }
 
   function renderWallet() {
@@ -167,7 +229,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
     if (local.importError) parts.push(h("p", { class: "metagent-sw-error", role: "alert", text: local.importError }));
     parts.push(h("p", { class: "metagent-sw-hint", text: "The file contains your Telegram bot token. Don't share it or upload it anywhere." }));
-    return card("Backup", "Strategies, wallet, hotkeys, Telegram and colours. Stored only in this browser. Filters and watchlist not included.", ...parts);
+    return card("Backup", "Strategies, wallet, hotkeys, Telegram, colours and window position. Stored only in this browser. Filters and watchlist not included.", ...parts);
   }
 
   function exportBackup() {
@@ -177,6 +239,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         hotkeys: MetAgent.state.hotkeys,
         telegram: { token: tg.token, chatId: tg.chatId, enabled: tg.enabled },
         theme: MetAgent.getThemeId(),
+        corner: MetAgent.getWidgetCorner(),
       });
       const blob = new Blob([text], { type: "application/json" });
       const url = URL.createObjectURL(blob);
@@ -235,6 +298,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         });
       }
       if (candidate.theme) MetAgent.saveTheme(candidate.theme);
+      if (candidate.corner) MetAgent.saveWidgetCorner(candidate.corner);
       sw.panes.hotkeys?.discardAll?.();
       sw.panes.dlmm?.discardAll?.();
       sw.panes.createDlmm?.discardAll?.();
@@ -252,6 +316,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     render() {
       return [
         renderTheme(),
+        renderCorner(),
         renderWallet(),
         renderBackup(),
       ];
