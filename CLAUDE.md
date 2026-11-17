@@ -52,7 +52,7 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox). It reads a Sol
 - CSS changes that aren't meant to change the look (refactors, cleanups, theming) must leave the Default preset pixel-identical: compare computed styles before and after on every preset. A deliberate visual change may change Default: name it in the commit message and check it in the browser on every preset.
 
 **Release, privacy, licensing**
-- Release: bump `version` and `version_name` in `manifest.json`, the version in `README.md`, and add a `RELEASE_NOTES.md` entry. Leave `design/`, `tests/` and `node_modules/` out of a package (`*.zip`/`*.xpi`/`*.crx` are gitignored).
+- Release: bump `version` and `version_name` in `manifest.json`, the version in `README.md`, and add a `RELEASE_NOTES.md` entry. `npm run package` builds `MetAgent-v<version>.zip` from the last commit, without `design/`, `tests/` and `node_modules/` (`*.zip`/`*.xpi`/`*.crx` are gitignored).
 - Strip metadata (EXIF/XMP/C2PA) from images before committing them.
 - Never put a personal real name in LICENSE, copyright headers, metadata or docs: use `MetAgent Contributors` (or `Arceonweb3`). See `.agents/rules/licensing.md`.
 - Keep the "not affiliated with Meteora" disclaimer in user-facing docs.
