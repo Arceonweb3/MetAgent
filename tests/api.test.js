@@ -180,6 +180,8 @@ test("real token URLs collected from the live sites (12 Nov 2026) find the token
     assert.deepEqual([...M.extractAddressesFromURL(url)], expected, url);
   }
   assert.equal(M.detectAddressKindFromURL(PUMP, `https://birdeyeterminal.com/solana/token/${PUMP}`), "mint");
+  // A GMGN referral link is a token page too: the scan may take the fast mint path
+  assert.equal(M.detectAddressKindFromURL(PUMP, `https://gmgn.ai/sol/token/solscan_${PUMP}?utm_source=solscan`), "mint");
 });
 
 test("a URL shape no site rule knows still finds the token (fallback): referral prefixes, query forms", () => {

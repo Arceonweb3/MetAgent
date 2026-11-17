@@ -75,6 +75,10 @@ MetAgent.walletFromPumpProfile = function(doc, name) {
   return wallet && MetAgent.solana.isPublicKey(wallet) && !MetAgent.IGNORE_ADDRESSES?.has(wallet) ? wallet : null;
 };
 
+// GMGN's token page: /sol/token/<mint>, also with a referral prefix: /sol/token/solscan_<mint>.
+// One pattern for finding the mint and for telling the scan it is one.
+MetAgent.GMGN_TOKEN_PATH = /\/sol\/token\/(?:[A-Za-z0-9]+_)?([A-Za-z0-9]{32,44})(?:[/?#]|$)/;
+
 MetAgent.extractAddressesFromURL = function(href = window.location.href) {
   const loc = new URL(href);
   const hostname = loc.hostname;
@@ -102,8 +106,7 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
     const chain = params.get("chain");
     if (match && (!chain || chain === "solana")) addresses.add(match[1]);
   } else if (hostname.includes("gmgn.ai")) {
-    // /sol/token/<mint>, also with a referral prefix: /sol/token/solscan_<mint>
-    const match = pathname.match(/\/sol\/token\/(?:[A-Za-z0-9]+_)?([A-Za-z0-9]{32,44})(?:[/?#]|$)/);
+    const match = pathname.match(MetAgent.GMGN_TOKEN_PATH);
     if (match) addresses.add(match[1]);
   } else if (hostname.includes("axiom.trade")) {
     // /t/<mint> and /token/<mint>?chain=sol (other URL shapes go through the fallback below)
@@ -233,7 +236,7 @@ MetAgent.detectAddressKindFromURL = function(addr, href = window.location.href) 
     return "unknown";
   }
   if ((hostname.includes("birdeye.so") || hostname.includes("birdeyeterminal.com")) && /\/token\/[A-Za-z0-9]{32,44}/.test(pathname)) return "mint";
-  if (hostname.includes("gmgn.ai") && /\/sol\/token\/[A-Za-z0-9]{32,44}/.test(pathname)) return "mint";
+  if (hostname.includes("gmgn.ai") && MetAgent.GMGN_TOKEN_PATH.test(pathname)) return "mint";
   if (hostname.includes("pump.fun")) return "mint";
   if (hostname.includes("solscan.io") && /\/token\/[A-Za-z0-9]{32,44}/.test(pathname)) return "mint";
   if (hostname.includes("jup.ag")) return "mint";
