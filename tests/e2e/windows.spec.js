@@ -111,6 +111,27 @@ test.describe("windows", () => {
     await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_hotkeys"])).metagent_hotkeys?.toggleWidget?.code).toBe("KeyK");
   });
 
+  test("settings: an open dropdown closes on a click elsewhere, and Escape closes only the list", async ({ context, page }) => {
+    await open(page, context);
+    await page.keyboard.press("Alt+S");
+    await settingsTab(page, "dlmm");
+    const trigger = inShadow(page, ".metagent-sw-select-trigger").first();
+    const list = inShadow(page, ".metagent-sw-select-list");
+    await trigger.click();
+    await expect(list).toBeVisible();
+    // A click in another field: the list closes and that field keeps the focus
+    const nameField = inShadow(page, "#metagent-sw-panel-dlmm input[type='text']").first();
+    await nameField.click();
+    await expect(list).toHaveCount(0);
+    await expect(nameField).toBeFocused();
+    // Escape: the list closes, the Settings window stays
+    await trigger.click();
+    await expect(list).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeVisible();
+  });
+
   // axiom.trade set pointer-events: none on the host mid-use: clicks fell through to the page for good
   test("the page can't make MetAgent click-through by restyling its host", async ({ context, page }) => {
     await open(page, context);

@@ -151,9 +151,20 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         })),
       );
 
+      // Focus leaving the open list (a click elsewhere, Tab away) closes it. Checked a tick later, once
+      // the focus has landed, so the re-render keeps it where it went.
+      const onFocusOut = (e) => {
+        const box = e.currentTarget;
+        setTimeout(() => {
+          if (local.openSelect !== field.name || box.contains(MetAgent.activeElement())) return;
+          local.openSelect = null;
+          sw.render();
+        }, 0);
+      };
+
       return h("div", { class: "metagent-sw-field" },
         h("span", { id: `${id}-label`, class: "metagent-sw-label", text: field.label }),
-        h("div", { class: "metagent-sw-select" },
+        h("div", { class: "metagent-sw-select", onfocusout: isOpen ? onFocusOut : null },
           h("button", {
             id,
             type: "button",
