@@ -263,7 +263,6 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     });
 
     bg.repairQuotePrices(allPairs, tokenMint);
-    let prices = bg.benchmark(allPairs, tokenMint);
     const names = bg.tokenNames(allPairs, tokenMint);
     const signals = bg.rugSignals(tokenMint, searches[0]?.data, searches[1]?.data, allPairs);
 
@@ -285,13 +284,11 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       mintMetaReady,
     ]);
 
-    if (needsEnrich) {
-      // DAMM v1 and rejected pools don't count toward the final benchmark
-      const counted = allPairs.filter((p) => !(p.chainId === "solana" && M.isMeteoraDex(p.dexId) &&
-        (M.isDammV1(p) || p._meteoraData?.isRejected)));
-      bg.repairQuotePrices(counted, tokenMint); // enriched pools may know more quote prices now
-      prices = bg.benchmark(counted, tokenMint);
-    }
+    // DAMM v1 and rejected pools never count toward the benchmark, enriched or not
+    const counted = allPairs.filter((p) => !(p.chainId === "solana" && M.isMeteoraDex(p.dexId) &&
+      (M.isDammV1(p) || p._meteoraData?.isRejected)));
+    if (needsEnrich) bg.repairQuotePrices(counted, tokenMint); // enriched pools may know more quote prices now
+    const prices = bg.benchmark(counted, tokenMint);
     return makePayload({
       tokenMint,
       pairs: allPairs,

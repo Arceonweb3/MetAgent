@@ -168,6 +168,19 @@ test("a scan sends only shown pools, with exact Meteora data, the safety check a
   assert.equal(urls(net, "pools?query="), 2);
 });
 
+test("DAMM v1 never counts toward the price, also when no pool needs enriching", async () => {
+  // Every supported Meteora pool is exact from the search, so phase 2 doesn't run. A deep DAMM v1 pool
+  // 50% off (too close for the oracle safety net) would otherwise set the benchmark and the market cap.
+  const { bg, net } = setup({ routes: { "api.dexscreener.com/latest/dex/tokens/": { json: { pairs: [
+    dexPair("meteora", ["DLMM"], DLMM_LISTED),
+    dexPair("meteora", ["DYN"], DAMM_V1, { priceUsd: "0.0015", priceNative: "0.000015", volume: { h24: 9_000_000 }, liquidity: { usd: 50_000_000 }, marketCap: 1_500_000 }),
+  ] } } } });
+  const data = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(urls(net, `pools/${DAMM_UNLABELLED}`), 0, "no enrich request: every Meteora pool was exact");
+  assert.ok(Math.abs(data.benchmarkPrice - 0.001) < 1e-9, `benchmark ${data.benchmarkPrice}`);
+  assert.equal(data.marketCap, 1_000_000);
+});
+
 test("a new token's first reply is the final result: nothing goes to the tab while data is missing", async () => {
   const { bg, net, browser } = setup();
   let releaseDex;
