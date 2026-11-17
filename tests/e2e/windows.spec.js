@@ -180,6 +180,22 @@ test.describe("windows", () => {
     await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_tg_chat_id"])).metagent_tg_chat_id).toBe("777");
   });
 
+  test("alerts: closing before the saved Telegram settings load keeps them", async ({ context, page, serviceWorker }) => {
+    const saved = { metagent_tg_token: "123456:ABC-saved", metagent_tg_chat_id: "777" };
+    await storageSet(serviceWorker, saved);
+    await open(page, context);
+    // Open and close in one task: the window closes while its fields are still empty
+    await page.evaluate(() => {
+      const btn = document.querySelector("metagent-host").shadowRoot.getElementById("metagent-btn-notifications");
+      btn.click();
+      btn.click();
+    });
+    await page.waitForTimeout(500); // a close-save would have landed by now
+    expect(await storageGet(serviceWorker, Object.keys(saved))).toEqual(saved);
+    await page.keyboard.press("Alt+P");
+    await expect(inShadow(page, "#metagent-tg-token")).toHaveValue(saved.metagent_tg_token);
+  });
+
   test("alerts: Telegram test goes to the mocked API and reports Delivered", async ({ context, page }) => {
     const apis = await mockApis(context, [T]);
     await page.goto(`https://dexscreener.com/solana/${T.mint}`);

@@ -53,8 +53,13 @@ MetAgent.showTelegramNote = function(text, { error = false, ms = 1500 } = {}) {
 };
 
 // Fills the alerts window's overlay (created by MetAgent.overlayWindow) and returns its card
+// True once the Telegram fields show what storage holds. A new window starts with empty fields, so
+// until then closing must not save them: that would overwrite the stored token and chat id.
+let tgFieldsLoaded = false;
+
 function buildNotificationsWindow(overlayEl) {
   overlayEl.replaceChildren(MetAgent.notificationsWindowCard());
+  tgFieldsLoaded = false;
 
   // Close button
   overlayEl.querySelector("#metagent-close-notifications")?.addEventListener("click", () => MetAgent.closeNotificationsModal());
@@ -193,6 +198,8 @@ MetAgent.loadNotificationsData = function() {
     if (tokenInput) tokenInput.value = res.token;
     if (chatInput) chatInput.value = res.chatId;
     if (enabledInput) enabledInput.checked = res.enabled;
+    // A failed read showed the defaults, not what is stored: still not safe to save on close
+    if (res.fromStorage) tgFieldsLoaded = true;
 
     MetAgent.updateTgStatusChip(res.token, res.chatId, res.enabled);
   });
@@ -209,8 +216,10 @@ const notificationsWindow = MetAgent.overlayWindow({
     MetAgent.loadNotificationsData();
     MetAgent.switchNotifTab((typeof tab === "string" ? tab : null) || MetAgent.state.notificationsActiveTab || "channels");
   },
-  // Closing saves what is in the Telegram fields (the autosave may not have run yet)
+  // Closing saves what is in the Telegram fields (the autosave may not have run yet), once they hold
+  // the stored values
   onClose() {
+    if (!tgFieldsLoaded) return;
     const tokenInput = MetAgent.$("metagent-tg-token");
     const chatInput = MetAgent.$("metagent-tg-chatid");
     const enabledInput = MetAgent.$("metagent-tg-enabled");

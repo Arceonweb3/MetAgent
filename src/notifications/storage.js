@@ -46,7 +46,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     }
   };
 
-  // Resolves { token, chatId, enabled }; the defaults when storage can't be read. Never rejects.
+  // Resolves { token, chatId, enabled, fromStorage }; the defaults with fromStorage false when storage
+  // can't be read. Never rejects.
   MetAgent.getNotificationSettings = async function() {
     let localData;
     try {
@@ -55,7 +56,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     } catch (e) {
       console.warn("[MetAgent] Could not read the Telegram settings:", e?.message || e);
     }
-    return MetAgent.readTelegramSettings(localData);
+    return { ...MetAgent.readTelegramSettings(localData), fromStorage: localData !== undefined };
   };
 })();
 
