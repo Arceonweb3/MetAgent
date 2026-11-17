@@ -144,10 +144,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   bg.dlmmLpPosition = function(row, meta) {
     const closed = row?.isClosed === true;
     const live = row?.unrealizedPnl || {};
-    const unclaimed = closed ? null : sum(
-      num(live.unclaimedFeeTokenX?.usd), num(live.unclaimedFeeTokenY?.usd),
-      num(live.unclaimedRewardTokenX?.usd), num(live.unclaimedRewardTokenY?.usd)
-    );
+    // Trading fees only, like DAMM v2: farm rewards are left out
+    const unclaimed = closed ? null : sum(num(live.unclaimedFeeTokenX?.usd), num(live.unclaimedFeeTokenY?.usd));
     const min = num(row?.minPrice);
     const max = num(row?.maxPrice);
     return finish({

@@ -196,7 +196,7 @@ const dlmmRow = (address, { createdAt, closedAt = null, pnl = 1 }) => ({
   positionAddress: address, isClosed: closedAt != null, createdAt, closedAt, isOutOfRange: false,
   minPrice: "1", maxPrice: "1.1", pnlUsd: String(pnl), pnlPctChange: "0.5", pnlSol: "0.01",
   allTimeDeposits: { total: { usd: "100" } }, allTimeWithdrawals: { total: { usd: "90" } }, allTimeFees: { total: { usd: "2" } },
-  unrealizedPnl: closedAt == null ? { balances: 50, unclaimedFeeTokenX: { usd: "0.5" }, unclaimedFeeTokenY: { usd: "0.25" } } : undefined,
+  unrealizedPnl: closedAt == null ? { balances: 50, unclaimedFeeTokenX: { usd: "0.5" }, unclaimedFeeTokenY: { usd: "0.25" }, unclaimedRewardTokenX: { usd: "9" } } : undefined,
 });
 
 // Every position of the fixture as [address, sort key, base symbol, lifetime end], for the expected order
@@ -348,7 +348,7 @@ test("the positions carry what the view shows", async () => {
   const open = r.positions.find((p) => p.address === "dlmm-open");
   assert.equal(open.status, "open");
   assert.equal(open.inRange, true);
-  assert.equal(open.feesUsd, 2.75, "claimed + unclaimed");
+  assert.equal(open.feesUsd, 2.75, "claimed + unclaimed fees, farm rewards left out");
   assert.equal(open.valueUsd, 50);
   assert.equal(open.holdSec, 100);
   assert.equal(open.base.symbol, "TKN");

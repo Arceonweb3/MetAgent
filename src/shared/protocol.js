@@ -167,7 +167,7 @@ MetAgent.readTelegramSettings = function(localData) {
  * @property {?number} holdSec           open → now, or open → close
  * @property {?number} depositUsd
  * @property {?number} withdrawUsd
- * @property {?number} feesUsd           claimed, plus unclaimed for an open position
+ * @property {?number} feesUsd           trading fees: claimed, plus unclaimed for an open position (no farm rewards)
  * @property {?number} valueUsd          an open position's current value
  * @property {?number} pnlUsd
  * @property {?number} pnlPct            already in percent
