@@ -305,7 +305,7 @@ function frameHtml(wallet) {
         <div class="metagent-wallet-time" role="group" aria-label="Positions active in">
           ${RANGES.map(([value, label, text]) => html`<button type="button" class="metagent-wallet-chip" data-range="${value}" aria-pressed="false" aria-label="${text ? `Active in ${text}` : "Any time"}">${label}</button>`)}
           <button type="button" class="metagent-wallet-chip metagent-wallet-chip-custom" data-range="custom" id="metagent-wallet-custom-btn" aria-pressed="false" aria-expanded="false" aria-controls="metagent-wallet-custom" aria-label="Custom date range">
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            ${MetAgent.iconHtml("calendar", { size: 10 })}
             <span id="metagent-wallet-custom-label">Dates</span>
           </button>
         </div>
