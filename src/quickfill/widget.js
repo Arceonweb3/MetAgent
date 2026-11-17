@@ -37,7 +37,6 @@ MetAgent.qf = MetAgent.qf || {};
     tokenText: "",   // what the field shows, also while it is being typed: a re-render keeps it
     tokenError: null,
     autoFilledPool: null,
-    userEditedAmount: false,
     root: null,
   };
 
@@ -139,7 +138,6 @@ MetAgent.qf = MetAgent.qf || {};
       if (!e.isTrusted || !(target instanceof HTMLInputElement)) return;
       if (qf.isOwnUi(target)) return;
       if (target.placeholder === "0.00" && ui.route?.kind === "dammPool") {
-        ui.userEditedAmount = true;
         qf.cancelRun();
       }
     }, true);
@@ -149,7 +147,6 @@ MetAgent.qf = MetAgent.qf || {};
     if (ui.route?.kind !== "dammPool") return;
     if (ui.autoFilledPool === ui.route.pool) return;
     ui.autoFilledPool = ui.route.pool;
-    ui.userEditedAmount = false;
     if (!ui.settings.dammAutoFill || !ui.settings.wallet) return;
     qf.fillDamm(fillContext(), { retryUntilFunded: true });
   }
