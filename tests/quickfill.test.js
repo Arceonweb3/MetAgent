@@ -159,6 +159,16 @@ test("checkHotkey allows plain letters and digits, and rejects clashes", () => {
   assert.ok(qf.checkHotkey(null));
 });
 
+test("checkKey: the part of the check every page shares (the main window's hotkeys use it)", () => {
+  const hk = (patch) => ({ code: "KeyK", alt: true, ctrl: false, shift: false, ...patch });
+  assert.equal(qf.checkKey(hk()), null);
+  assert.equal(qf.checkKey(hk({ alt: false })), null);
+  for (const code of ["Tab", "Enter", "Space", "F5", "ArrowDown"]) assert.ok(qf.checkKey(hk({ alt: false, code })), code);
+  assert.equal(qf.checkKey(hk({ code: "F5" })), null, "with Alt, any key");
+  // Meteora's own keys only matter on Meteora
+  assert.equal(qf.checkKey(hk({ code: "KeyT" })), null);
+});
+
 test("sanitizeSettings falls back per field and drops unknown keys", () => {
   const stored = qf.defaultSettings();
   stored.dlmm = [0, 1, 2].map((slot) => qf.newStrategy("dlmm", slot));

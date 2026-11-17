@@ -2,7 +2,8 @@
    MetAgent — Settings Window: Hotkeys pane
    Two groups, one recorder:
    - Main window (trading sites): metagent_hotkeys, conflicts are
-     shown and block saving.
+     shown and block saving; keys the page needs (Tab, Enter, F5…
+     alone) are refused with qf.checkKey.
    - Strategies (Meteora): the 5 Quick Fill slots in
      metagent_quickfill, checked with qf.checkHotkey (avoids
      Meteora's own keys). A key without Alt or Ctrl is allowed and
@@ -32,6 +33,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     main: null,       // draft of the main window hotkeys
     slots: null,      // draft of the 5 strategy hotkeys
     recording: null,  // { group: "main" | "slots", id }
+    mainErrors: {},   // id -> why the last key pressed for it was refused
     slotErrors: {},
   };
 
@@ -41,6 +43,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   function initDrafts() {
     local.main = clone(savedMain());
     local.slots = clone(sw.qf.hotkeys);
+    local.mainErrors = {};
     local.slotErrors = {};
   }
 
@@ -71,7 +74,12 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const pressed = MetAgent.hotkey.fromEvent(e);
 
     if (rec.group === "main") {
-      local.main[rec.id] = { ...local.main[rec.id], ...pressed };
+      const error = qf.checkKey(pressed);
+      if (error) local.mainErrors[rec.id] = error;
+      else {
+        delete local.mainErrors[rec.id];
+        local.main[rec.id] = { ...local.main[rec.id], ...pressed };
+      }
     } else {
       // Slots match by code only (Meteora's layout may differ), so they store no key character
       const hk = { ...pressed, keyChar: "", label: MetAgent.hotkey.label({ ...pressed, keyChar: "" }) };
@@ -131,11 +139,13 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const rows = Object.keys(local.main).map((id) => {
       const hk = local.main[id];
       const partner = conflicts[id];
-      return h("div", { class: `metagent-hotkey-row metagent-sw-hotkey-row${partner ? " has-conflict" : ""}` },
+      const error = local.mainErrors[id];
+      return h("div", { class: `metagent-hotkey-row metagent-sw-hotkey-row${partner || error ? " has-conflict" : ""}` },
         h("div", { class: "metagent-hotkey-meta" },
           h("div", { class: "metagent-hotkey-title" },
             h("span", { text: hk.name }),
-            partner && h("span", { class: "metagent-hotkey-conflict-msg", text: `Same as ${local.main[partner]?.name || "another action"}` }),
+            error ? h("span", { class: "metagent-hotkey-conflict-msg", role: "alert", text: error })
+              : partner && h("span", { class: "metagent-hotkey-conflict-msg", text: `Same as ${local.main[partner]?.name || "another action"}` }),
           ),
         ),
         h("div", { class: "metagent-hotkey-action" }, recorderButton({ group: "main", id }, hk.label, hk.name)),
@@ -193,6 +203,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     setRecording(null);
     local.main = clone(MetAgent.defaultHotkeys);
     local.slots = qf.defaultSettings().hotkeys;
+    local.mainErrors = {};
     local.slotErrors = {};
     sw.message = { text: "Defaults restored. Save & Apply to keep them.", kind: "ok" };
     sw.render();
@@ -219,6 +230,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       setRecording(null);
       local.main = null;
       local.slots = null;
+      local.mainErrors = {};
       local.slotErrors = {};
     },
     onEnter() {

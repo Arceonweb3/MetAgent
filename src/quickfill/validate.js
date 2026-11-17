@@ -263,10 +263,17 @@ MetAgent.qf = MetAgent.qf || {};
   qf.hotkeyNote = (hk) => qf.isPlainHotkey(hk) ? "No Alt or Ctrl/Cmd: it won't fire while you type in a field" : null;
 
   // Keys Meteora itself uses (/ search, Cmd+E swap, Alt+T notifications)
-  qf.checkHotkey = function(hk, others) {
+  // Whether a key can be a hotkey on any page (the main window's too), or why not
+  qf.checkKey = function(hk) {
     if (!hk || !/^[A-Za-z0-9]+$/.test(String(hk.code || ""))) return "Press a key";
     // Tab, Enter, Space, arrows… alone would break using the page itself
     if (qf.isPlainHotkey(hk) && !PLAIN_KEY.test(hk.code)) return "Without Alt or Ctrl/Cmd, use a letter or digit";
+    return null;
+  };
+
+  qf.checkHotkey = function(hk, others) {
+    const keyError = qf.checkKey(hk);
+    if (keyError) return keyError;
     if (hk.ctrl && !hk.alt && hk.code === "KeyE") return "Meteora uses this for Swap";
     if (hk.alt && !hk.ctrl && hk.code === "KeyT") return "Meteora uses this for notifications";
     return (others || []).some((other) => MetAgent.hotkey.same(other, hk)) ? "Another strategy hotkey already uses this" : null;

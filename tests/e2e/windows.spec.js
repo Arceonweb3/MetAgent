@@ -99,6 +99,11 @@ test.describe("windows", () => {
     await recorders.first().click();
     await page.keyboard.press("Alt+F");
     await expect(inShadow(page, ".metagent-hotkey-conflict-msg").first()).toBeVisible();
+    // A bare Tab would break the page: refused, the key stays as it was
+    await recorders.first().click();
+    await page.keyboard.press("Tab");
+    await expect(inShadow(page, ".metagent-hotkey-conflict-msg").first()).toHaveText("Without Alt or Ctrl/Cmd, use a letter or digit");
+    await expect(recorders.first()).toContainText("F");
     // Record Alt+K instead: valid, then save
     await recorders.first().click();
     await page.keyboard.press("Alt+K");
