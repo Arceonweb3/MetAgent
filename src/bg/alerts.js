@@ -34,6 +34,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
 
   // Older versions also wrote the Telegram settings to storage.sync (browser account sync).
   // Delete that copy; keep its values locally first where this browser has none of its own.
+  // background.js runs it at start-up.
   bg.dropSyncedTelegramSettings = async function() {
     const api = M.extApi;
     const keys = [...M.TELEGRAM_KEYS];
@@ -48,7 +49,6 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       console.warn("[MetAgent] Could not remove the old synced Telegram settings:", e?.message || e);
     }
   };
-  bg.dropSyncedTelegramSettings();
 
   // Telegram settings live in storage.local only
   async function getTelegramSettings() {

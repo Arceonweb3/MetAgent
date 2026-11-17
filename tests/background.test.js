@@ -298,7 +298,8 @@ const watchEntry = (poolType) => ({ mint: MINT, symbol: "TKN", name: "Token", po
 const telegramOn = { metagent_tg_token: "123:TEST", metagent_tg_chat_id: "42", metagent_tg_enabled: true };
 
 test("old Telegram settings in browser sync are moved to local storage and deleted from sync", async () => {
-  const { browser } = setup({ sync: telegramOn, local: { metagent_tg_chat_id: "99" } });
+  // background.js runs it at start-up (router: true loads it)
+  const { browser } = setup({ sync: telegramOn, local: { metagent_tg_chat_id: "99" }, router: true });
   await until(() => Object.keys(browser.data.sync).length === 0, "the sync cleanup");
   assert.equal(browser.data.local.metagent_tg_token, "123:TEST", "a token only in sync is kept locally");
   assert.equal(browser.data.local.metagent_tg_chat_id, "99", "local values win");

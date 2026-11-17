@@ -150,4 +150,7 @@ if (typeof importScripts === "function") {
   api.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === ALARM) bg.checkWatchlist();
   });
+
+  // ── Start-up clean-up: the Telegram settings older versions kept in browser sync ──
+  bg.dropSyncedTelegramSettings();
 })();

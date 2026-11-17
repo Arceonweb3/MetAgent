@@ -530,7 +530,8 @@ test("the router answers FETCH_WALLET_LP and rejects a bad request", async () =>
     runtime: { onMessage: { addListener: (fn) => { listener = fn; } }, getManifest: () => ({ content_scripts: [{ js: [] }] }) },
     action: { onClicked: { addListener() {} } },
     alarms: { get: async () => ({}), create() {}, onAlarm: { addListener() {} } },
-    storage: { local: { get: async () => ({}), set: async () => {}, remove: async () => {} }, session: { get: async () => ({}), set: async () => {} }, onChanged: { addListener() {} } },
+    storage: { local: { get: async () => ({}), set: async () => {}, remove: async () => {} }, session: { get: async () => ({}), set: async () => {} },
+      sync: { get: async () => ({}), remove: async () => {} }, onChanged: { addListener() {} } },
     tabs: { query: async () => [], sendMessage: async () => {} },
   };
   const M2 = loadBackground({ fetch: net.fetch, extApi, router: true, now: () => T * 1000 });
