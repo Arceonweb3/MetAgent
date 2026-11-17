@@ -164,13 +164,13 @@ MetAgent.qf = MetAgent.qf || {};
     maybeAutoFillDamm();
   };
 
-  // ── Dock beside Meteora's Swap button (DLMM pool pages) ──
+  // ── Dock beside Meteora's Swap button (every Quick Fill page) ──
   // Stays position: fixed on top of the footer: an element inserted into Meteora's own DOM could be
   // wiped by a React re-render. Without room or without the button, the CSS default position applies.
   function updateDock() {
     if (!ui.root) return false;
     const pill = ui.root.querySelector(".metagent-qf-pill");
-    const swap = pill && ui.route?.kind === "dlmmPool" ? qf.dom.swapButton() : null;
+    const swap = pill ? qf.dom.swapButton() : null;
     const left = swap ? swap.getBoundingClientRect().right + DOCK_GAP : 0;
     const limit = swap?.parentElement.lastElementChild.getBoundingClientRect().left ?? 0;
     const fits = left > DOCK_GAP && left + pill.offsetWidth + DOCK_GAP <= limit;
@@ -200,7 +200,7 @@ MetAgent.qf = MetAgent.qf || {};
   // Meteora's footer can appear after our first render
   function retryDock() {
     clearInterval(dockTimer);
-    if (ui.route?.kind !== "dlmmPool" || updateDock()) return;
+    if (!ui.route || updateDock()) return;
     let tries = 0;
     dockTimer = setInterval(() => {
       if (updateDock() || ++tries >= DOCK_RETRIES) clearInterval(dockTimer);

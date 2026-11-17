@@ -139,7 +139,7 @@ The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were c
 - The Token CA is per tab in `sessionStorage` (`metagent_qf_token`), set from the `?metagent_mint=` parameter added by `MetAgent.meteoraCreatePoolUrl`.
 - Hotkeys: capture-phase `keydown` on `window`; active while collapsed and in Meteora inputs, not inside MetAgent windows (`qf.isOwnUi`), not while Settings is open.
 - Balances come from derived token accounts via `getMultipleAccounts`. Don't use `getTokenAccountsByOwner`: PublicNode rejects it and mainnet-beta takes seconds. `WALLET_BALANCE` is never cached; `POOL_INFO` is kept 60s.
-- On `/dlmm/<pool>` the pill docks in Meteora's footer, right of Swap (`updateDock` in `widget.js`, `data-dock="swap"`). Expanded, the panel runs from the screen's left edge to the pill's right edge. It stays `position: fixed`, and falls back to the CSS position if the button is missing or there's no room.
+- On every Quick Fill page (DLMM and DAMM v2 pool and create pages) the pill docks in Meteora's footer, right of Swap (`updateDock` in `widget.js`, `data-dock="swap"`). Expanded, the panel runs from the screen's left edge to the pill's right edge. It stays `position: fixed`, and falls back to the CSS position if the button is missing or there's no room (create pages: bottom right, `data-side`).
 - Meteora page quirks: `selectors.js` and `fill.js` headers.
 
 **Tests**

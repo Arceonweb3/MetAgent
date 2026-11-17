@@ -31,17 +31,20 @@
   display: none;
 }
 
-/* Create pages have their form and submit button on the left, so the window moves to the preview side */
+/* Undocked (no footer Swap button), create pages keep the window off their form, on the preview side */
 #metagent-qf[data-side="right"] {
   left: auto;
   right: 12px;
   align-items: flex-end;
 }
 
-/* DLMM pool pages: inside Meteora's footer bar, next to Swap. widget.js sets left and (to centre
-   the pill in the footer) bottom; 3px is the fallback when the footer can't be measured. */
+/* Every Quick Fill page: inside Meteora's footer bar, next to Swap. widget.js sets left and (to centre
+   the pill in the footer) bottom; 3px is the fallback when the footer can't be measured. Docked, a
+   create page's window leaves the right side too. */
 #metagent-qf[data-dock="swap"] {
+  right: auto;
   bottom: 3px;
+  align-items: flex-start;
 }
 
 /* Expanded: flush with the screen's left edge, right side lined up with the pill */
