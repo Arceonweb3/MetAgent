@@ -102,7 +102,6 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
   } else if (hostname.includes("birdeye.so") || hostname.includes("birdeyeterminal.com")) {
     // birdeye.so now redirects to birdeyeterminal.com: /solana/token/<mint> (older: /token/<mint>?chain=solana)
     const match = pathname.match(/\/token\/([A-Za-z0-9]{32,44})/);
-    const params = new URLSearchParams(loc.search);
     const chain = params.get("chain");
     if (match && (!chain || chain === "solana")) addresses.add(match[1]);
   } else if (hostname.includes("gmgn.ai")) {
@@ -111,11 +110,10 @@ MetAgent.extractAddressesFromURL = function(href = window.location.href) {
   } else if (hostname.includes("axiom.trade")) {
     // /t/<mint> and /token/<mint>?chain=sol (other URL shapes go through the fallback below)
     const match = pathname.match(/\/(?:t|token)\/([A-Za-z0-9]{32,44})/);
-    const chain = new URLSearchParams(loc.search).get("chain");
+    const chain = params.get("chain");
     if (match && (!chain || chain === "sol")) addresses.add(match[1]);
   } else if (hostname.includes("bullx.io")) {
     const match = !walletPath && pathname.match(/\/([A-Za-z0-9]{32,44})/);
-    const params = new URLSearchParams(loc.search);
     const chain = params.get("chainId");
     if (match && (!chain || chain === "1399811149")) addresses.add(match[1]);
   } else if (hostname.includes("photon-sol")) {
