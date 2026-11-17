@@ -17,6 +17,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 // Every value in html`` is escaped (pool and token names come from token creators)
 const html = MetAgent.html;
+
+// After a row's hide button: the position of that row, so the focus can go to the row that takes its
+// place once the list has reloaded (instead of jumping to the top)
+let rowFocusAfterHide = null;
 const TOKEN_DEBOUNCE_MS = 400;
 // Same rule as the background (src/bg/wallet.js): letters and digits of any script, plus . _ -
 const SYMBOL_RE = /^[\p{L}\p{N}._-]{1,20}$/u;
@@ -503,7 +507,10 @@ function bindFrame(section, wallet, handlers) {
     }
     const hideBtn = target?.closest?.(".metagent-wallet-row-hide");
     if (hideBtn) {
-      if (MetAgent.solana.isPublicKey(hideBtn.dataset.hide)) hideToken(hideBtn.dataset.hide, hideBtn.dataset.label || MetAgent.truncateAddr(hideBtn.dataset.hide));
+      if (!MetAgent.solana.isPublicKey(hideBtn.dataset.hide)) return;
+      const rows = [...section.querySelectorAll(".metagent-wallet-row-link")];
+      rowFocusAfterHide = Math.max(0, rows.indexOf(hideBtn.closest(".metagent-wallet-row")?.querySelector(".metagent-wallet-row-link")));
+      hideToken(hideBtn.dataset.hide, hideBtn.dataset.label || MetAgent.truncateAddr(hideBtn.dataset.hide));
       return;
     }
     const unhide = target?.closest?.(".metagent-wallet-unhide");
@@ -561,8 +568,11 @@ MetAgent.paintWalletView = function() {
   // A pager button with focus is replaced below: give focus back to the same button afterwards
   const active = MetAgent.activeElement();
   const pagerFocus = active?.closest?.("#metagent-wallet-pager") ? active.getAttribute("aria-label") : null;
-  // A row's hide button with focus goes away with its row: keep the focus in the list
+  // The list is rebuilt below (a reload, the strategies arriving): the focus goes back to the row at
+  // the same position, so it never jumps to the top
   const listFocus = !!active?.closest?.("#metagent-wallet-list");
+  const rowLinks = () => [...list.querySelectorAll(".metagent-wallet-row-link")];
+  const focusedRow = listFocus ? rowLinks().indexOf(active.closest?.(".metagent-wallet-row")?.querySelector(".metagent-wallet-row-link")) : -1;
   const reply = v.pages[v.page];
   const latest = reply || v.pages[Math.max(0, ...Object.keys(v.pages).map(Number))];
   MetAgent.setHtml(MetAgent.$("metagent-wallet-summary"), summaryHtml(latest?.summary, reply?.positions));
@@ -584,7 +594,18 @@ MetAgent.paintWalletView = function() {
     const same = buttons.find((b) => b.getAttribute("aria-label") === pagerFocus && !b.disabled);
     (same || pager.querySelector("[aria-current='page']") || list.querySelector("a"))?.focus();
   } else if (listFocus && !list.contains(MetAgent.activeElement())) {
-    (list.querySelector("a, button") || MetAgent.$("metagent-wallet-hide"))?.focus();
+    const links = rowLinks();
+    const same = focusedRow >= 0 && links.length ? links[Math.min(focusedRow, links.length - 1)] : null;
+    (same || list.querySelector("a, button") || MetAgent.$("metagent-wallet-hide"))?.focus();
+  }
+  // A row was hidden: once the list has reloaded, the row now in its place (or the last one) gets the
+  // focus, unless the user has moved on from where the reload left it (the hide field, or nowhere)
+  if (rowFocusAfterHide != null && !v.loading && reply) {
+    const links = rowLinks();
+    const now = MetAgent.activeElement();
+    const parked = !now || now === document.body || now === MetAgent.$("metagent-wallet-hide") || list.contains(now);
+    if (parked && links.length) links[Math.min(rowFocusAfterHide, links.length - 1)].focus();
+    rowFocusAfterHide = null;
   }
   paintControls(v.filter);
 };

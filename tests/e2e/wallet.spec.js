@@ -126,6 +126,22 @@ test.describe("wallet view", () => {
     expect(page.metagentErrors).toEqual([]);
   });
 
+  test("hiding a row from the keyboard leaves the focus on the row that takes its place", async ({ context, page }) => {
+    await mockApis(context, [], { wallets: [LP] });
+    await openWallet(page, LP);
+    await expect(rows(page)).toHaveCount(10);
+    const third = inShadow(page, ".metagent-wallet-row").nth(2);
+    const label = await third.locator(".metagent-wallet-row-hide").getAttribute("data-label");
+    await third.locator(".metagent-wallet-row-hide").focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await pairs(page)).some((p) => p.startsWith(`${label} /`))).toBe(false);
+    // The focus is on a row link, the third one: not back at the top, not lost
+    await expect.poll(() => page.evaluate(() => {
+      const root = document.querySelector("metagent-host").shadowRoot;
+      return [...root.querySelectorAll(".metagent-wallet-row-link")].indexOf(root.activeElement);
+    })).toBe(2);
+  });
+
   test("collapsed, the wallet window keeps its width", async ({ context, page }) => {
     await mockApis(context, [], { wallets: [LP] });
     await openWallet(page, LP);
