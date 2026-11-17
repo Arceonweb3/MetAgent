@@ -204,6 +204,28 @@ test.describe("Quick Fill", () => {
     await expect(page.locator(".dd .trigger").last()).toHaveText("100");
   });
 
+  test("a settings save from another tab keeps a token address being typed", async ({ context, page, serviceWorker }) => {
+    await mockApis(context, [T]);
+    await stubMeteora(context, meteoraCreateDlmmPage({ mint: T.mint }));
+    await page.goto("https://app.meteora.ag/create/dlmm/standard");
+    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
+    await inShadow(page, "#metagent-qf-pill").click();
+    const field = inShadow(page, "#metagent-qf-token");
+    const partial = T.mint.slice(0, 20);
+    await field.pressSequentially(partial);
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    // Saved in another tab: this window re-renders from the new settings
+    await serviceWorker.evaluate(() => chrome.storage.local.set({ metagent_quickfill: {
+      createDlmm: [{ name: "Other tab", quote: "SOL", priceOffset: "0", feeMode: "Base + Quote", liquidityMining: false, baseFee: "1", binStep: "100" }],
+    } }));
+    await expect(inShadow(page, ".metagent-qf-pill-keys")).toHaveText(/./);
+    await page.waitForTimeout(300);
+    await expect(field).toHaveValue(partial);
+    await expect(field).toBeFocused();
+    await field.pressSequentially(T.mint.slice(20));
+    await expect(field).toHaveAttribute("aria-invalid", "false");
+  });
+
   test("Create DLMM without a market price keeps the price the user typed", async ({ context, page, serviceWorker }) => {
     const text = await fillCreateDlmm(context, page, serviceWorker, { offset: "-5", price: "0.5", market: false });
     expect(text).toContain("your price 0.5 SOL (offset not applied)");

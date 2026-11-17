@@ -33,7 +33,8 @@ MetAgent.qf = MetAgent.qf || {};
     expanded: false, // Always starts collapsed
     panelEnter: false, // The next render is the one that opens the panel, so only it animates
     status: null,
-    token: "",
+    token: "",       // the valid mint a fill uses ("" while the field holds none)
+    tokenText: "",   // what the field shows, also while it is being typed: a re-render keeps it
     tokenError: null,
     autoFilledPool: null,
     userEditedAmount: false,
@@ -76,11 +77,11 @@ MetAgent.qf = MetAgent.qf || {};
     const fromLink = new URLSearchParams(location.search).get(MetAgent.URL_PARAMS.mint);
     if (fromLink && !qf.checkMint(fromLink)) {
       writeSessionToken(fromLink);
-      ui.token = fromLink;
+      ui.token = ui.tokenText = fromLink;
       return;
     }
     const saved = readSessionToken();
-    ui.token = saved && !qf.checkMint(saved) ? saved : "";
+    ui.token = ui.tokenText = saved && !qf.checkMint(saved) ? saved : "";
   }
 
   // ── Status line ──
@@ -355,10 +356,11 @@ MetAgent.qf = MetAgent.qf || {};
         spellcheck: "false",
         autocomplete: "off",
         maxlength: "44",
-        value: ui.token,
+        value: ui.tokenText,
         "aria-invalid": ui.tokenError ? "true" : null,
         "aria-describedby": `${id}-error`,
         oninput: (e) => {
+          ui.tokenText = e.target.value;
           const value = e.target.value.trim();
           ui.tokenError = value && qf.checkMint(value);
           ui.token = ui.tokenError ? "" : value;
