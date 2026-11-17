@@ -25,6 +25,14 @@ test("formatUSD uses K/M/B suffixes", () => {
   assert.equal(M.formatUSD(null), "—");
 });
 
+test("formatUSD keeps the sign of a negative amount", () => {
+  assert.equal(M.formatUSD(-1500), "-$1.50K");
+  assert.equal(M.formatUSD(-12.5), "-$12.50");
+  assert.equal(M.formatUSD(-0.005), "-<$0.01");
+  assert.equal(M.formatUSD(-0.0001), "$0.00", "too small to show a sign");
+  assert.equal(M.formatUSD("-3"), "-$3.00");
+});
+
 test("truncateAddr keeps first and last 4 characters", () => {
   assert.equal(M.truncateAddr("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"), "EPjF...Dt1v");
 });

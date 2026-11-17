@@ -8,6 +8,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 MetAgent.formatUSD = function(val) {
   if (val == null || isNaN(val)) return "—";
   const num = Number(val);
+  // A loss keeps its sign; an amount that rounds to $0.00 shows none
+  if (num <= -0.001) return `-${MetAgent.formatUSD(-num)}`;
   if (num < 0.001) return "$0.00";
   if (num >= 1_000_000_000) return `$${(num / 1_000_000_000).toFixed(2)}B`;
   if (num >= 1_000_000) return `$${(num / 1_000_000).toFixed(2)}M`;
