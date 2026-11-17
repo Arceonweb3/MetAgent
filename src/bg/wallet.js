@@ -353,6 +353,9 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     return batch.length;
   }
 
+  // DAMM v2 closed_positions without start_time picks its own range: ask for the same span as DLMM
+  const dammClosedStart = (q) => q.filter.from ?? nowSec() - MAX_DAYS * DAY;
+
   async function fetchDammClosed(q) {
     if (q.dammPages >= bg.WALLET_LP_SCAN_PAGES) {
       q.dammDone = true;
@@ -360,9 +363,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       return 1;
     }
     q.dammPages++;
-    // Without start_time the API picks its own range: ask for the same span as DLMM
-    const start = q.filter.from ?? nowSec() - MAX_DAYS * DAY;
-    let url = `${DAMM_API}/wallets/${q.wallet}/closed_positions?limit=${DAMM_PAGE_SIZE}&start_time=${start}`;
+    let url = `${DAMM_API}/wallets/${q.wallet}/closed_positions?limit=${DAMM_PAGE_SIZE}&start_time=${dammClosedStart(q)}`;
     if (q.poolOnly) url += `&pool=${q.filter.token}`;
     if (q.dammCursor) url += `&next_cursor=${encodeURIComponent(q.dammCursor)}`;
     try {
@@ -405,12 +406,15 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   async function checkPoolAddress(q) {
     const pool = q.filter.token;
     const meta = { pool, x: tokenOf("", "?"), y: tokenOf("", "?"), binStep: null, lastClosedAt: null };
-    const [dlmm, damm] = await Promise.all([
+    // DAMM v2 has no "any status" list: a pool where every position is closed shows only in the closed one
+    const [dlmm, dammOpen, dammClosed] = await Promise.all([
       get(q, `${DLMM_API}/positions/${pool}/pnl?user=${q.wallet}&status=all&page_size=1`).catch(() => null),
       get(q, `${DAMM_API}/wallets/${q.wallet}/open_positions?limit=1&pool=${pool}`).catch(() => null),
+      get(q, `${DAMM_API}/wallets/${q.wallet}/closed_positions?limit=1&start_time=${dammClosedStart(q)}&pool=${pool}`).catch(() => null),
     ]);
-    const dlmmRows = Array.isArray(dlmm?.positions) ? dlmm.positions.length : 0;
-    const dammRows = Array.isArray(damm?.data) ? damm.data.length : 0;
+    const rowsOf = (answer, key) => (Array.isArray(answer?.[key]) ? answer[key].length : 0);
+    const dlmmRows = rowsOf(dlmm, "positions");
+    const dammRows = rowsOf(dammOpen, "data") + rowsOf(dammClosed, "data");
     if (!dlmmRows && !dammRows) return false;
     q.poolOnly = true;
     if (dlmmRows) {

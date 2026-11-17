@@ -233,7 +233,8 @@ const DAMM_CLOSED = Array.from({ length: 12 }, (_, k) => {
 });
 const expectedOrder = (rows = ALL) => [...rows].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map((r) => r[0]);
 
-function walletFetch({ failDamm = false, failAll = false } = {}) {
+// extraDammClosed: more closed DAMM v2 rows (another pool) after the fixture's own
+function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [] } = {}) {
   const calls = [];
   const reply = (json) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => structuredClone(json) });
   const fetch = async (url) => {
@@ -269,7 +270,7 @@ function walletFetch({ failDamm = false, failAll = false } = {}) {
     if (p.endsWith("/open_positions")) return reply({ data: inPool(DAMM_OPEN), total: { pnl: 1, balances: 100 }, total_positions: 1, next_cursor: null });
     if (p.endsWith("/closed_positions")) {
       const page = Number(u.searchParams.get("next_cursor") || 0);
-      const rows = inPool(DAMM_CLOSED);
+      const rows = inPool([...DAMM_CLOSED, ...extraDammClosed]);
       return reply({ data: rows.slice(page * 4, page * 4 + 4), next_cursor: page < 2 && rows.length > (page + 1) * 4 ? String(page + 1) : null });
     }
     if (p.endsWith("/total")) return reply({ total_pnl_usd: "2.5", total_closed_positions: 12 });
@@ -502,6 +503,16 @@ test("an address in the search can be a pool: then only that pool is read", asyn
   const r = await page(1, { token: closedPool(2) });
   assert.deepEqual(addrs(r), ["dlmm-2-0", "dlmm-2-1", "dlmm-2-2"]);
   assert.ok(!net.calls.some((u) => /\/portfolio\?/.test(u)), "the pool list isn't scanned");
+});
+
+test("a DAMM v2 pool with only closed positions is found as a pool too", async () => {
+  const pool = key(91);
+  const row = { ...dammRow("damm-closed-only", { createdAt: T - 90000, closedAt: T - 80000 }), pool_address: pool };
+  const { page, net } = walletBackground({ extraDammClosed: [row] });
+  const r = await page(1, { token: pool });
+  assert.deepEqual(addrs(r), ["damm-closed-only"]);
+  assert.ok(!net.calls.some((u) => /\/portfolio\?/.test(u)), "the pool list isn't scanned");
+  assert.ok(!net.calls.some((u) => u.includes(`token_mint=${pool}`)), "the pool isn't sent as a token mint");
 });
 
 test("page 1 reports how many open pools it has read", async () => {
