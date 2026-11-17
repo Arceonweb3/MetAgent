@@ -45,7 +45,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   // A query reads at most this many pages of the DLMM pool list and of DAMM v2's closed list
   // (250 pools, 500 positions). A token search on a busy wallet stops there and says so.
   bg.WALLET_LP_SCAN_PAGES = 5;
-  const OPEN_POOL_PAGES = 4;      // open pools read at most (200 pools)
+  const OPEN_POOL_PAGES = 4;      // open pools read at most (200 pools); more sets scanCapped
   // Requests per page request, after the first round. A reply cut short by it says settled: false and
   // the view asks again (the same query reads on): it keeps one answer from taking too long.
   bg.WALLET_LP_REQUESTS_PER_REPLY = 16;
@@ -353,6 +353,24 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     return batch.length;
   }
 
+  // Every open DAMM v2 position (of one pool, when `pool` is given), following next_cursor up to the
+  // scan cap like the closed list
+  async function fetchDammOpen(q, pool = null) {
+    let cursor = null;
+    for (let n = 0; n < bg.WALLET_LP_SCAN_PAGES; n++) {
+      let url = `${DAMM_API}/wallets/${q.wallet}/open_positions?limit=${DAMM_PAGE_SIZE}`;
+      if (pool) url += `&pool=${pool}`;
+      else if (q.filter.tokenIsAddress) url += `&token_mint=${q.filter.token}`;
+      if (cursor) url += `&next_cursor=${encodeURIComponent(cursor)}`;
+      const data = await get(q, url);
+      const rows = Array.isArray(data.data) ? data.data : [];
+      rows.forEach((row) => add(q, bg.dammLpPosition(row, false)));
+      cursor = typeof data.next_cursor === "string" && data.next_cursor ? data.next_cursor : null;
+      if (!cursor || !rows.length) return;
+    }
+    q.scanCapped = true;
+  }
+
   // DAMM v2 closed_positions without start_time picks its own range: ask for the same span as DLMM
   const dammClosedStart = (q) => q.filter.from ?? nowSec() - MAX_DAYS * DAY;
 
@@ -388,7 +406,10 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     const url = (page) => `${DLMM_API}/portfolio/open?user=${q.wallet}&page=${page}&page_size=${POOL_LIST_SIZE}${mintParam}`;
     const first = await get(q, url(1));
     const lists = [first];
-    const pages = Math.min(OPEN_POOL_PAGES, Math.ceil((num(first.totalCount) || 0) / (num(first.pageSize) || POOL_LIST_SIZE)));
+    const total = Math.ceil((num(first.totalCount) || 0) / (num(first.pageSize) || POOL_LIST_SIZE));
+    const pages = Math.min(OPEN_POOL_PAGES, total);
+    // More pages than are read (or more, with no usable total): the open positions are incomplete
+    if (first.hasNext === true && (total > OPEN_POOL_PAGES || pages <= 1)) q.scanCapped = true;
     if (first.hasNext === true && pages > 1) {
       lists.push(...await Promise.all(Array.from({ length: pages - 1 }, (_, i) => get(q, url(i + 2)))));
     }
@@ -430,12 +451,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       await Promise.all(statuses.map((status) => attempt(q, "DLMM", () => fetchDlmmPool(q, meta, status))));
     }
     q.dlmmListDone = true;
-    if (wants(q, "open")) {
-      await attempt(q, "DAMM v2", async () => {
-        const data = await get(q, `${DAMM_API}/wallets/${q.wallet}/open_positions?limit=${DAMM_PAGE_SIZE}&pool=${pool}`);
-        (Array.isArray(data.data) ? data.data : []).forEach((row) => add(q, bg.dammLpPosition(row, false)));
-      });
-    }
+    if (wants(q, "open")) await attempt(q, "DAMM v2", () => fetchDammOpen(q, pool));
     if (wants(q, "closed")) await fetchDammClosed(q);
     else q.dammDone = true;
     return true;
@@ -446,14 +462,10 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   async function firstRound(q) {
     const f = q.filter;
     if (f.tokenIsAddress && await checkPoolAddress(q)) return;
-    const mintParam = f.tokenIsAddress ? `&token_mint=${f.token}` : "";
     const jobs = [];
     if (wants(q, "open")) {
       jobs.push(attempt(q, "DLMM", () => fetchDlmmOpenPools(q)));
-      jobs.push(attempt(q, "DAMM v2", async () => {
-        const data = await get(q, `${DAMM_API}/wallets/${q.wallet}/open_positions?limit=${DAMM_PAGE_SIZE}${mintParam}`);
-        (Array.isArray(data.data) ? data.data : []).forEach((row) => add(q, bg.dammLpPosition(row, false)));
-      }));
+      jobs.push(attempt(q, "DAMM v2", () => fetchDammOpen(q)));
     }
     if (wants(q, "closed")) {
       jobs.push(fetchDammClosed(q));

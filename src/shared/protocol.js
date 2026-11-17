@@ -151,7 +151,7 @@ MetAgent.readTelegramSettings = function(localData) {
  * @property {boolean} settled           the page is final; false: cut short, it may still change (ask again)
  * @property {number} pagesKnown         pages known to have positions (at least up to walletPagerReach(page) when they exist)
  * @property {string[]} failed           sources that didn't answer: "DLMM" and/or "DAMM v2"
- * @property {boolean} scanCapped        a token search stopped after the newest pools (see src/bg/wallet.js)
+ * @property {boolean} scanCapped        a list was cut at its cap (pool lists, DAMM v2 pages; see src/bg/wallet.js)
  * @property {WalletLpSummary} summary
  *
  * @typedef {Object} LpPosition

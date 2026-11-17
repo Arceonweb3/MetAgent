@@ -262,7 +262,7 @@ function noteHtml(v) {
   const notes = [];
   if (v.error && reply) notes.push(v.error);
   if (reply?.failed?.length) notes.push(`${reply.failed.join(" and ")} data didn't load, so positions may be missing.`);
-  if (reply?.scanCapped) notes.push("Searched only this wallet's newest 250 DLMM pools and 500 DAMM v2 positions.");
+  if (reply?.scanCapped) notes.push("This wallet has more pools and positions than MetAgent reads (the newest 250 closed and 200 open DLMM pools, 500 DAMM v2 positions each), so some may be missing.");
   return html`${notes.map((n) => html`<p class="metagent-wallet-note">${n}</p>`)}`;
 }
 

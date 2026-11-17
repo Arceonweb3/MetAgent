@@ -233,8 +233,9 @@ const DAMM_CLOSED = Array.from({ length: 12 }, (_, k) => {
 });
 const expectedOrder = (rows = ALL) => [...rows].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map((r) => r[0]);
 
-// extraDammClosed: more closed DAMM v2 rows (another pool) after the fixture's own
-function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [] } = {}) {
+// extraDammClosed / extraDammOpen: more DAMM v2 rows after the fixture's own. manyOpenPools: the open
+// pool list says it has 10 pages (more than are read)
+function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [], extraDammOpen = [], manyOpenPools = false } = {}) {
   const calls = [];
   const reply = (json) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => structuredClone(json) });
   const fetch = async (url) => {
@@ -245,6 +246,7 @@ function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [] }
     if (p === "/portfolio/open") {
       const mint = u.searchParams.get("token_mint");
       const pools = !mint || mint === MINT ? [{ poolAddress: OPEN_POOL, tokenX: "TKN", tokenXMint: MINT, tokenY: "SOL", tokenYMint: SOL, binStep: 80 }] : [];
+      if (manyOpenPools) return reply({ pools, total: { totalPositions: 1, pnl: "0.5", balances: "50" }, hasNext: true, totalCount: 500, pageSize: 50 });
       return reply({ pools, total: { totalPositions: 1, pnl: "0.5", balances: "50" }, hasNext: false });
     }
     if (p === "/portfolio") {
@@ -267,7 +269,13 @@ function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [] }
     if (p.startsWith("/pools/")) return reply({ token_x: { address: MINT, symbol: "TKN" }, token_y: { address: SOL, symbol: "SOL" }, pool_config: { bin_step: 80 } });
     // DAMM v2 lists filter by `pool` like the real API
     const inPool = (rows) => rows.filter((r) => !u.searchParams.get("pool") || r.pool_address === u.searchParams.get("pool"));
-    if (p.endsWith("/open_positions")) return reply({ data: inPool(DAMM_OPEN), total: { pnl: 1, balances: 100 }, total_positions: 1, next_cursor: null });
+    if (p.endsWith("/open_positions")) {
+      // 4 per page, like the closed list here
+      const page = Number(u.searchParams.get("next_cursor") || 0);
+      const rows = inPool([...DAMM_OPEN, ...extraDammOpen]);
+      return reply({ data: rows.slice(page * 4, page * 4 + 4), total: { pnl: 1, balances: 100 }, total_positions: rows.length,
+        next_cursor: rows.length > (page + 1) * 4 ? String(page + 1) : null });
+    }
     if (p.endsWith("/closed_positions")) {
       const page = Number(u.searchParams.get("next_cursor") || 0);
       const rows = inPool([...DAMM_CLOSED, ...extraDammClosed]);
@@ -448,6 +456,23 @@ test("a token search stops after the scan cap and says so", async () => {
   bg.WALLET_LP_SCAN_PAGES = 1;
   const r = await page(1, { token: "WIF" }); // WIF's pool is on the second page of the pool list
   assert.deepEqual([r.positions.length, r.scanCapped], [0, true]);
+});
+
+test("every open DAMM v2 position is read, page by page, and a cut list says so", async () => {
+  const extraDammOpen = Array.from({ length: 6 }, (_, k) => dammRow(`damm-open-${k}`, { createdAt: T - 60 - k }));
+  const { page } = walletBackground({ extraDammOpen });
+  const r = await page(1, { status: "open" });
+  assert.deepEqual(addrs(r).filter((a) => a.startsWith("damm")).sort(), ["damm-open", ...extraDammOpen.map((row) => row.position_address)].sort());
+  assert.equal(r.scanCapped, false);
+  const capped = walletBackground({ extraDammOpen });
+  capped.bg.WALLET_LP_SCAN_PAGES = 1;
+  assert.equal((await capped.page(1, { status: "open" })).scanCapped, true);
+});
+
+test("more open DLMM pools than are read is a cut list too", async () => {
+  const { page } = walletBackground({ manyOpenPools: true });
+  assert.equal((await page(1, { status: "open" })).scanCapped, true);
+  assert.equal((await walletBackground().page(1, { status: "open" })).scanCapped, false);
 });
 
 test("a failed source is named and the other one still shows; both failing is an error", async () => {
