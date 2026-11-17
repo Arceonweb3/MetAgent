@@ -118,15 +118,16 @@ MetAgent.updateFilterModalUI = function() {
     MetAgent.paintRatioSliderBg(ratioSlider, ratioVal);
   }
 
-  // Real-time pool match feedback
-  if (scopedPools.length > 0) {
-    const matchingCount = scopedPools.filter((p) => (p.fee24hPct || 0) >= ratioVal).length;
+  // Real-time pool match feedback, among the pools the draft's quote filter keeps
+  const ratioPools = draftFilterState.onlyTrustedQuotes ? scopedPools.filter((p) => p.isTrustedQuote) : scopedPools;
+  if (ratioPools.length > 0) {
+    const matchingCount = ratioPools.filter((p) => (p.fee24hPct || 0) >= ratioVal).length;
     if (ratioMatchBadge) {
       if (ratioVal === 0) {
-        ratioMatchBadge.textContent = `All ${scopedPools.length} pools match`;
+        ratioMatchBadge.textContent = `All ${ratioPools.length} pools match`;
         ratioMatchBadge.className = "metagent-ratio-match-badge metagent-badge-neutral";
       } else if (matchingCount > 0) {
-        ratioMatchBadge.textContent = `${matchingCount} of ${scopedPools.length} qualify`;
+        ratioMatchBadge.textContent = `${matchingCount} of ${ratioPools.length} qualify`;
         ratioMatchBadge.className = "metagent-ratio-match-badge metagent-badge-match";
       } else {
         ratioMatchBadge.textContent = "0 qualify (too high)";

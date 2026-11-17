@@ -177,9 +177,10 @@ MetAgent.filterWindowCard = function() {
             h("span", { class: "metagent-check-custom" }),
             " ",
             h("span", { class: "metagent-condition-text" },
-              h("strong", { text: "Verified Quotes Only (SOL, USDC, USDT)" }),
+              h("strong", { text: "Verified Quotes Only" }),
               " ",
-              h("span", { text: "Filter out scam tokens & unusual quote assets" })
+              // Kinds, not a list: stays true when a quote token is added (QUOTE_TOKENS, src/shared/pools.js)
+              h("span", { text: "SOL, USD stablecoins, EURC or staked SOL" })
             )
           )
         )

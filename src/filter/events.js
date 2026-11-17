@@ -121,17 +121,13 @@ function buildFilterWindow(modalEl) {
   });
 
   // Checkboxes inside filter modal
-  modalEl.querySelector("#metagent-chk-tvl")?.addEventListener("change", (e) => {
-    MetAgent.state.draftFilterState.onlyWithTvl = e.target.checked;
-  });
-
-  modalEl.querySelector("#metagent-chk-gapped")?.addEventListener("change", (e) => {
-    MetAgent.state.draftFilterState.hideGapped = e.target.checked;
-  });
-
-  modalEl.querySelector("#metagent-chk-quotes")?.addEventListener("change", (e) => {
-    MetAgent.state.draftFilterState.onlyTrustedQuotes = e.target.checked;
-  });
+  // Like every other control: the draft changes, then the window shows it (the match badge counts it)
+  for (const [id, field] of [["metagent-chk-tvl", "onlyWithTvl"], ["metagent-chk-gapped", "hideGapped"], ["metagent-chk-quotes", "onlyTrustedQuotes"]]) {
+    modalEl.querySelector(`#${id}`)?.addEventListener("change", (e) => {
+      MetAgent.state.draftFilterState[field] = e.target.checked;
+      MetAgent.updateFilterModalUI();
+    });
+  }
 
   return modalEl.querySelector("#metagent-modal-card");
 }

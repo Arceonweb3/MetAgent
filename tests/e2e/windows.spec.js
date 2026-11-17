@@ -2,7 +2,7 @@
 // The centred windows (filter, Settings, alerts): keyboard, focus, backup, accessibility, layout
 const fs = require("node:fs");
 const AxeBuilder = require("@axe-core/playwright").default;
-const { test, expect, token, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet } = require("./fixtures");
+const { test, expect, token, address, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet } = require("./fixtures");
 
 const T = token({
   seed: "windows",
@@ -178,6 +178,22 @@ test.describe("windows", () => {
     await expect(replace).toBeVisible();
     await replace.click();
     await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_tg_chat_id"])).metagent_tg_chat_id).toBe("777");
+  });
+
+  test("filter: the quote checkbox updates the match badge, and its label names the kinds", async ({ context, page }) => {
+    const MIXED = token({ seed: "mixed-quotes", symbol: "MIX", pools: [
+      { type: "DLMM", quote: "SOL" },
+      { type: "DLMM", quote: address("odd-quote"), quoteSymbol: "ODD" },
+    ] });
+    await mockApis(context, [MIXED]);
+    await page.goto(`https://dexscreener.com/solana/${MIXED.mint}`);
+    await waitForWidget(page);
+    await inShadow(page, "#metagent-btn-filter").click();
+    await expect(inShadow(page, "#metagent-card-quotes")).toContainText("SOL, USD stablecoins, EURC or staked SOL");
+    const badge = inShadow(page, "#metagent-ratio-match-badge");
+    await expect(badge).toHaveText("All 1 pools match"); // the ODD-quoted pool is hidden by default
+    await inShadow(page, "#metagent-card-quotes").click();
+    await expect(badge).toHaveText("All 2 pools match");
   });
 
   test("alerts: closing before the saved Telegram settings load keeps them", async ({ context, page, serviceWorker }) => {
