@@ -13,9 +13,16 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   const { qf } = MetAgent;
   const ROUTE_POLL_MS = 250;
   let lastHref = null;
+  let routeTimer = null;
 
   // Meteora is a single-page app: links change the URL without loading a new page
   function checkRoute() {
+    // A copy left behind by an extension reload or update stops here (the new copy runs its own)
+    if (!MetAgent.isContextAlive()) {
+      clearInterval(routeTimer);
+      window.removeEventListener("popstate", checkRoute);
+      return;
+    }
     qf.widget.keepAttached();
     if (location.href === lastHref) return;
     lastHref = location.href;
@@ -30,7 +37,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const start = () => {
       qf.widget.mount();
       checkRoute();
-      setInterval(checkRoute, ROUTE_POLL_MS);
+      routeTimer = setInterval(checkRoute, ROUTE_POLL_MS);
       window.addEventListener("popstate", checkRoute);
     };
 
