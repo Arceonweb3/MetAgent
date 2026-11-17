@@ -13,7 +13,6 @@
   height: 100%;
   min-height: 100%;
   max-height: 100%;
-  box-sizing: border-box;
   position: relative;
 }
 
@@ -33,8 +32,8 @@
 }
 
 .metagent-channel-icon.is-telegram {
-  width: 27px;
-  height: 27px;
+  width: 29px;
+  height: 29px;
   border-radius: 7px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #0088CC) 22%, transparent) 0%, color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 16%, transparent) 100%);
   border: 1px solid color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 42%, transparent);
@@ -208,7 +207,6 @@
 .metagent-input-field {
   width: 100%;
   height: 33px;
-  box-sizing: border-box;
   background: rgba(0, 0, 0, 0.42);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 7.5px;
@@ -283,9 +281,7 @@
   gap: 5px;
   padding: 4px 11px;
   height: 25px;
-  box-sizing: border-box;
   border-radius: 6px;
-  font-family: inherit;
   font-size: 10px;
   font-weight: 700;
   background: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #0088CC) 25%, transparent) 0%, color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 20%, transparent) 100%);
@@ -318,7 +314,6 @@
   flex-direction: column;
   gap: 12px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  box-sizing: border-box;
   height: 100%;
   min-height: 100%;
   max-height: 100%;
@@ -361,8 +356,8 @@
 }
 
 .metagent-guide-num {
-  width: 15px;
-  height: 15px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
   border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 45%, transparent);

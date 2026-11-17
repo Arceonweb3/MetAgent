@@ -65,6 +65,12 @@
   box-sizing: border-box;
   font-family: inherit;
 }
+/* The filter and alerts windows: same reset, but :where() keeps it at zero specificity, so their
+   class rules (monospace fields, content-box sizes) still win over it */
+:where(#metagent-modal-overlay, #metagent-notifications-overlay) :where(*, *::before, *::after) {
+  box-sizing: border-box;
+  font-family: inherit;
+}
 
 /* Interface text is not selectable and shows the arrow cursor; only fields take a text cursor. */
 #metagent-widget,
@@ -235,8 +241,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 7px;
   background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 28%, transparent);

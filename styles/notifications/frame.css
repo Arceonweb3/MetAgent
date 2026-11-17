@@ -21,7 +21,6 @@
     0 0 0 1px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent),
     0 24px 64px -8px rgba(0, 0, 0, 0.95),
     0 0 35px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 16%, transparent);
-  box-sizing: border-box;
 }
 
 /* Header Badge Specific to Telegram Hub */
@@ -42,7 +41,6 @@
   border-radius: 9px;
   gap: 4px;
   flex-shrink: 0;
-  box-sizing: border-box;
 }
 
 .metagent-notif-tab {
@@ -52,7 +50,6 @@
   justify-content: center;
   gap: 5px;
   padding: 5px 8px;
-  font-family: inherit;
   font-size: 11px;
   font-weight: 600;
   color: #94A3B8;
@@ -88,8 +85,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 16px;
+  min-width: 26px;
+  height: 18px;
   padding: 0 4px;
   font-size: 9px;
   font-weight: 700;
@@ -117,7 +114,6 @@
   margin-bottom: 8px;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
 }
 
 .metagent-notif-pane {
@@ -125,7 +121,6 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  box-sizing: border-box;
 }
 
 .metagent-notif-pane.is-hidden {

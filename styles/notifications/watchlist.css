@@ -41,7 +41,6 @@
   border-radius: 9px;
   gap: 9px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-  box-sizing: border-box;
 }
 
 .metagent-watchlist-pill {
@@ -145,8 +144,8 @@
 }
 
 .metagent-watchlist-empty-icon {
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 28%, transparent);
@@ -282,7 +281,6 @@
   justify-content: center;
   height: 28px;
   padding: 0 18px;
-  font-family: inherit;
   font-size: 10.5px;
   font-weight: 700;
   background: linear-gradient(135deg, var(--metagent-secondary, #8B5CF6) 0%, var(--metagent-secondary-deep, #7C3AED) 100%);
