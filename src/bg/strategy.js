@@ -277,7 +277,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
 
   function readShapes(signature, position) {
     return txShapes.load(`${signature}|${position}`, async () => {
-      const tx = await limited(() => bg.rpcResult("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]));
+      const tx = await limited(() => bg.rpcResult("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "confirmed" }]));
       if (!tx) throw new Error("Transaction unavailable"); // not kept: asked again next time
       mirror.save();
       return bg.shapesInTransaction(tx, position);

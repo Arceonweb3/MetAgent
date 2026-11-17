@@ -600,6 +600,8 @@ test("lpStrategies reads a position's add transactions once, and keeps a closed 
     sigA: rebalanceData([{ minD: -10, maxD: 0, x0: 0, y0: 50, dx: 0, dy: 0 }]),          // Spot, $300
     sigB: rebalanceData([{ minD: -10, maxD: 0, x0: 0, y0: 1, dx: 0, dy: 10 }]),         // Bid-Ask, $100
   };
+  // Most DLMM transactions are version 1 now (SIMD-0385)
+  const versions = { sigA: 0, sigB: 1 };
   const calls = [];
   const fetch = async (url, init = {}) => {
     calls.push(url);
@@ -613,7 +615,11 @@ test("lpStrategies reads a position's add transactions once, and keeps a closed 
     if (url.includes("solana-rpc")) {
       const body = JSON.parse(init.body);
       const sig = body.params[0];
-      return ok({ jsonrpc: "2.0", id: 1, result: { transaction: { message: { instructions: [{ programId: DLMM_PROGRAM, accounts: [POSITION], data: base58(txs[sig]) }] } }, meta: {} } });
+      // Like the real RPC: a transaction newer than maxSupportedTransactionVersion is an error (HTTP 200)
+      if (versions[sig] > (body.params[1]?.maxSupportedTransactionVersion ?? -1)) {
+        return ok({ jsonrpc: "2.0", id: 1, error: { code: -32015, message: `Transaction version (${versions[sig]}) is not supported by the requesting client` } });
+      }
+      return ok({ jsonrpc: "2.0", id: 1, result: { version: versions[sig], transaction: { message: { instructions: [{ programId: DLMM_PROGRAM, accounts: [POSITION], data: base58(txs[sig]) }] } }, meta: {} } });
     }
     return { ok: false, status: 404, headers: { get: () => null }, json: async () => ({}) };
   };
