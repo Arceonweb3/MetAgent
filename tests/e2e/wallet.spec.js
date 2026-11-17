@@ -238,6 +238,47 @@ test.describe("wallet view", () => {
     await expect(inShadow(page, ".metagent-wallet-empty-title")).toHaveText("No Meteora LP positions");
   });
 
+  test("pages cut short by the background read on and are never shown wrong; Keep searching goes on", async ({ context, page, serviceWorker }) => {
+    // 40 closed DLMM pools; the 10 oldest moved 10 days back, so a date range on them must first read
+    // through the 30 newer pools (30 and more requests: more than one reply's budget allows)
+    const DEEP = wallet({ seed: "deep", closed: 160 });
+    for (const pool of DEEP.dlmmClosed.slice(30)) {
+      pool.meta.lastClosedAt -= 10 * 86400;
+      for (const r of pool.rows) { r.closedAt -= 10 * 86400; r.createdAt -= 10 * 86400; }
+    }
+    await mockApis(context, [], { wallets: [LP, DEEP] });
+    // One request per reply: every page arrives cut short first
+    await serviceWorker.evaluate(() => { self.MetAgent.bg.WALLET_LP_REQUESTS_PER_REPLY = 1; });
+
+    // The same pages as a complete read, and never an empty "No older positions" on the way
+    await openWallet(page, LP);
+    await expect(rows(page)).toHaveCount(10);
+    expect((await pairs(page)).slice(0, 2)).toEqual(["TEST / SOL", "DAMMY / SOL"]);
+    const older = inShadow(page, "button[aria-label='Older positions']");
+    for (const [n, count] of [[2, 10], [3, 9]]) {
+      await older.click();
+      await expect(inShadow(page, ".metagent-wallet-page[aria-current='page']")).toHaveText(String(n));
+      await expect(rows(page)).toHaveCount(count);
+      await expect(inShadow(page, ".metagent-wallet-empty")).toHaveCount(0);
+    }
+    await expect(older).toBeDisabled();
+
+    // Too far for the automatic rounds: "Still searching", then Keep searching finds them
+    await page.evaluate((w) => window.go(`/profile/${w}`), DEEP.address);
+    await expect(rows(page)).toHaveCount(10);
+    const day = (ago) => page.evaluate((n) => { const d = new Date(Date.now() - n * 86400e3); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }, ago);
+    await inShadow(page, "#metagent-wallet-custom-btn").click();
+    await inShadow(page, "#metagent-wallet-from").fill(await day(14));
+    await inShadow(page, "#metagent-wallet-to").fill(await day(5));
+    await inShadow(page, "#metagent-wallet-apply").click();
+    await expect(inShadow(page, ".metagent-wallet-empty-title")).toHaveText("Still searching", { timeout: 15000 });
+    await expect(inShadow(page, ".metagent-wallet-empty-title")).not.toHaveText("No positions match these filters");
+    await inShadow(page, "#metagent-wallet-more").click();
+    await expect(rows(page)).toHaveCount(10, { timeout: 15000 });
+    await expect(inShadow(page, "#metagent-wallet-more")).toHaveCount(0);
+    expect(page.metagentErrors).toEqual([]);
+  });
+
   test("when Meteora doesn't answer, Retry loads the history", async ({ context, page }) => {
     const opts = { wallets: [LP], fail: { meteora: 503 } };
     await mockApis(context, [], opts);

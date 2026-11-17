@@ -2,9 +2,11 @@
    MetAgent — Wallet view controller
    Loads the wallet's LP history from the background (FETCH_WALLET_LP,
    src/bg/wallet.js) one page at a time, only when asked: page 1 when
-   the wallet opens, the next one when the user clicks it. Loaded
+   the wallet opens, the next one when the user clicks it. Settled
    pages stay in MetAgent.state.walletView, so going back costs no
-   request. Asking for a page past the end shows the last page. A
+   request; a page cut short (settled: false) stays on screen while
+   it is asked for again, and is never served from that cache.
+   Asking for a page past the end shows the last page. A
    filter change starts again at page 1. Once a page is on
    screen, its DLMM positions' strategies (Spot / Curve / Bid-Ask,
    FETCH_LP_STRATEGIES, src/bg/strategy.js) fill in.
@@ -78,13 +80,16 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     MetAgent.paintWalletView();
   }
 
-  async function loadPage(page, { fresh = false } = {}) {
+  // Asks again for a page cut short at most this often in a row; then the user can ask for more
+  const MAX_ROUNDS = 8;
+
+  async function loadPage(page, { fresh = false, round = 0 } = {}) {
     const s = MetAgent.state;
     const v = s.walletView;
     const wallet = s.wallet;
     if (!v || !wallet) return;
-    // Already loaded: just show it
-    if (!fresh && v.pages[page]) {
+    // Already loaded for good: just show it
+    if (!fresh && v.pages[page]?.settled) {
       v.page = page;
       v.error = null;
       paint();
@@ -119,17 +124,20 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       loadPage(reply.lastPage);
       return;
     }
-    v.loading = false;
+    // Cut short: show what is known and read on (the background's query continues where it stopped)
+    const readOn = !!reply?.success && !reply.settled && round + 1 < MAX_ROUNDS;
+    v.loading = readOn;
     v.progress = null;
     if (reply?.success) {
       v.pages[page] = reply;
-      MetAgent.setStatus(reply.failed?.length ? `${reply.failed.join(" and ")} data unavailable` : "Active", reply.failed?.length ? "error" : "success");
+      if (!readOn) MetAgent.setStatus(reply.failed?.length ? `${reply.failed.join(" and ")} data unavailable` : "Active", reply.failed?.length ? "error" : "success");
     } else {
       v.error = reply?.error || "Request failed";
       MetAgent.setStatus(v.error, "error");
     }
     paint();
     if (reply?.success) loadStrategies();
+    if (readOn) loadPage(page, { round: round + 1 });
   }
 
   // The background reads a wallet's open pools before page 1 can be sorted: show how far it got
@@ -169,7 +177,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (s.widgetEl) s.widgetEl.dataset.mode = "wallet";
     if (s.wallet === wallet && s.walletView) {
       paint();
-      if (!s.walletView.pages[s.walletView.page] && !s.walletView.loading) loadPage(s.walletView.page);
+      if (!s.walletView.pages[s.walletView.page]?.settled && !s.walletView.loading) loadPage(s.walletView.page);
       return;
     }
     s.wallet = wallet;

@@ -46,7 +46,9 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   // (250 pools, 500 positions). A token search on a busy wallet stops there and says so.
   bg.WALLET_LP_SCAN_PAGES = 5;
   const OPEN_POOL_PAGES = 4;      // open pools read at most (200 pools)
-  const MAX_REQUESTS = 16;        // per page request, after the first round
+  // Requests per page request, after the first round. A reply cut short by it says settled: false and
+  // the view asks again (the same query reads on): it keeps one answer from taking too long.
+  bg.WALLET_LP_REQUESTS_PER_REPLY = 16;
   const CONCURRENCY = 3;          // closed pools at once (fetched only as far as the page needs)
   bg.WALLET_LP_OPEN_CONCURRENCY = 16; // open pools at once (all are needed for page 1; 16 and 24 measured without a 429)
   const DAY = 86400;
@@ -503,22 +505,29 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       await firstRound(q);
     }
     let requests = 0;
-    while (requests < MAX_REQUESTS) {
+    while (requests < bg.WALLET_LP_REQUESTS_PER_REPLY) {
       const top = frontier(q);
       if (top === -Infinity) break;
-      if (q.positions.length >= count && q.positions.filter((p) => bg.lpSortKey(p) >= top).length >= target) break;
+      // Strictly newer than anything unread: the same test as `settled` in pageOf (a tie could still sort in)
+      if (q.positions.length >= count && q.positions.filter((p) => bg.lpSortKey(p) > top).length >= target) break;
       const next = pending(q).reduce((a, b) => (b.bound > a.bound ? b : a));
       requests += (await next.run()) || 1;
     }
   }
 
+  // settled: the page can't change any more. Either everything is read, or the page is full and its
+  // oldest row is newer than any position still unread. An unsettled page may gain rows (or have
+  // rows pushed to the next page) once more is read: the view doesn't keep it and asks again.
   function pageOf(q, page) {
     q.positions.sort((a, b) => bg.lpSortKey(b) - bg.lpSortKey(a) || (a.address < b.address ? -1 : 1));
     const start = (page - 1) * PER_PAGE;
+    const positions = q.positions.slice(start, start + PER_PAGE);
+    const top = frontier(q);
     return {
-      positions: q.positions.slice(start, start + PER_PAGE),
-      hasMore: q.positions.length > start + PER_PAGE || frontier(q) !== -Infinity,
-      lastPage: frontier(q) === -Infinity ? Math.max(1, Math.ceil(q.positions.length / PER_PAGE)) : null,
+      positions,
+      settled: top === -Infinity || (positions.length === PER_PAGE && bg.lpSortKey(positions[PER_PAGE - 1]) > top),
+      hasMore: q.positions.length > start + PER_PAGE || top !== -Infinity,
+      lastPage: top === -Infinity ? Math.max(1, Math.ceil(q.positions.length / PER_PAGE)) : null,
       pagesKnown: Math.max(1, Math.ceil(q.positions.length / PER_PAGE)),
       failed: [...q.failed].sort(),
       scanCapped: q.scanCapped,

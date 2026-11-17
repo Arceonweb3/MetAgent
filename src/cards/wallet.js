@@ -159,7 +159,7 @@ function summaryHtml(summary, positions) {
 function emptyHtml(title, sub, button) {
   return html`
     <li class="metagent-wallet-empty">
-      <p class="metagent-wallet-empty-title">${title}</p>
+      ${title ? html`<p class="metagent-wallet-empty-title">${title}</p>` : ""}
       ${sub ? html`<p class="metagent-wallet-empty-sub">${sub}</p>` : ""}
       ${button || ""}
     </li>
@@ -224,6 +224,7 @@ function filterCaption(f) {
 }
 
 function progressText(v) {
+  if (v.pages[v.page]) return "Reading older positions…"; // a page cut short, asked for again
   if (!v.progress?.total) return "Loading positions…";
   return `Reading open pools ${v.progress.done} / ${v.progress.total}…`;
 }
@@ -233,8 +234,15 @@ function listHtml(v) {
   if (v.error && !reply) {
     return emptyHtml("Couldn't load the LP history", v.error, html`<button type="button" class="metagent-action-btn" id="metagent-wallet-retry">Retry</button>`);
   }
-  if (!reply) {
-    return html`<li class="metagent-wallet-progress" id="metagent-wallet-progress" role="status">${progressText(v)}</li>${skeletonRows()}`;
+  const progress = () => html`<li class="metagent-wallet-progress" id="metagent-wallet-progress" role="status">${progressText(v)}</li>`;
+  if (!reply) return html`${progress()}${skeletonRows()}`;
+  // Cut short (settled: false): the rows found so far may still change, and none found isn't "none"
+  if (!reply.settled) {
+    const found = reply.positions.map((p) => rowHtml(p, v.strategies[p.address]));
+    if (v.loading) return reply.positions.length ? html`${found}${progress()}` : html`${progress()}${skeletonRows()}`;
+    if (!reply.positions.length) return emptyHtml("Still searching", "This wallet has a long history and this page isn't complete yet.", keepSearchingButton());
+    // Right under the rows: the notes below the list are out of sight when a page has few rows
+    return html`${found}${emptyHtml("", "Stopped reading older history: this page may be missing positions, or show some that belong on a later page.", keepSearchingButton())}`;
   }
   if (!reply.positions.length) {
     if (v.page > 1) return emptyHtml("No older positions", "");
@@ -246,6 +254,8 @@ function listHtml(v) {
   }
   return reply.positions.map((p) => rowHtml(p, v.strategies[p.address]));
 }
+
+const keepSearchingButton = () => html`<button type="button" class="metagent-action-btn" id="metagent-wallet-more">Keep searching</button>`;
 
 function noteHtml(v) {
   const reply = v.pages[v.page];
@@ -501,7 +511,7 @@ function bindFrame(section, wallet, handlers) {
       unhideToken(unhide.dataset.term);
       return;
     }
-    if (target?.closest?.("#metagent-wallet-retry")) handlers.onRetry();
+    if (target?.closest?.("#metagent-wallet-retry, #metagent-wallet-more")) handlers.onRetry();
     else if (target?.closest?.("#metagent-wallet-clear-empty")) clear();
   });
 }

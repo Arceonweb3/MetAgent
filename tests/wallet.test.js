@@ -367,6 +367,24 @@ test("later pages continue in order, and a page already loaded costs no request"
   assert.equal(past.lastPage, Math.ceil(all.length / 10), "once everything is read, the last page is known");
 });
 
+test("a page cut short by the request budget says so, and asking again completes it", async () => {
+  const { bg, page } = walletBackground();
+  bg.WALLET_LP_REQUESTS_PER_REPLY = 1;
+  const all = expectedOrder();
+  let cutShort = 0;
+  for (let n = 1; n <= Math.ceil(all.length / 10); n++) {
+    let r = await page(n);
+    for (let round = 0; !r.settled; round++) {
+      cutShort++;
+      assert.ok(round < 30, "each reply reads on, so it ends");
+      r = await page(n);
+    }
+    // A settled page is final: what a complete read shows on that page
+    assert.deepEqual(addrs(r), all.slice((n - 1) * 10, n * 10), `page ${n}`);
+  }
+  assert.ok(cutShort > 0, "the budget did cut a reply short");
+});
+
 test("a filtered history knows its pages from page 1", async () => {
   const { page } = walletBackground();
   const r = await page(1, { status: "open" });

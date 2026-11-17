@@ -148,6 +148,7 @@ MetAgent.readTelegramSettings = function(localData) {
  * @property {LpPosition[]} positions    at most 10, newest event first
  * @property {boolean} hasMore           an older page may exist
  * @property {?number} lastPage          the last page once every position is loaded, else null (unknown)
+ * @property {boolean} settled           the page is final; false: cut short, it may still change (ask again)
  * @property {number} pagesKnown         pages known to have positions (at least up to walletPagerReach(page) when they exist)
  * @property {string[]} failed           sources that didn't answer: "DLMM" and/or "DAMM v2"
  * @property {boolean} scanCapped        a token search stopped after the newest pools (see src/bg/wallet.js)
