@@ -171,14 +171,28 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     return rpcCall(method, params, (result) => (result && typeof result === "object" ? result : null));
   };
 
+  // JSON-RPC errors about the request itself (invalid request, invalid params, unsupported transaction
+  // version): every node gives the same answer, so the backup RPC isn't asked. Other errors (rate limit,
+  // a slot or history this node doesn't have) may differ per node and go to the backup.
+  const RPC_REQUEST_ERRORS = new Set([-32600, -32602, -32015]);
+  const REFUSED = Object.freeze({}); // "final, no result" for hedgedFirst, which moves on after null
+  // A public RPC that answers 403 (some refuse extension origins) is left alone for this long
+  const RPC_403_PAUSE_MS = 60_000;
+
   function rpcCall(method, params, pick) {
     const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
     const starters = SOLANA_RPC_URLS
       .filter((url) => !isPaused(url))
       .map((url) => async (signal) => {
         const res = await request(url, { method: "POST", body, timeout: bg.TIMEOUTS.rpc, signal });
-        return res.ok ? pick(res.json?.result) : null;
+        if (res.status === 403) pausedUntil.set(hostOf(url), Date.now() + RPC_403_PAUSE_MS);
+        if (!res.ok) return null;
+        if (RPC_REQUEST_ERRORS.has(res.json?.error?.code)) {
+          console.warn(`[MetAgent Background] RPC refused ${method}: ${res.json.error.code}`);
+          return REFUSED;
+        }
+        return pick(res.json?.result);
       });
-    return bg.hedgedFirst(starters, RPC_HEDGE_MS);
+    return bg.hedgedFirst(starters, RPC_HEDGE_MS).then((value) => (value === REFUSED ? null : value));
   }
 })();

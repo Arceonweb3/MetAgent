@@ -499,6 +499,31 @@ test("fetchJson tells 'not there' from 'we don't know'", async () => {
   assert.deepEqual(await ask("offline"), [null, true]);
 });
 
+test("an RPC request error is final; a node's own error goes to the backup RPC", async () => {
+  const rpcError = (code) => ({ json: { jsonrpc: "2.0", id: 1, error: { code, message: "x" } } });
+  // Invalid params (HTTP 200): the backup would refuse the same request
+  let t = setup({ routes: { "solana-rpc.publicnode.com": rpcError(-32602), "api.mainnet-beta.solana.com": { json: { result: { ok: 1 } } } } });
+  assert.equal(await t.bg.rpcResult("getTransaction", ["sig"]), null);
+  assert.equal(urls(t.net, "mainnet-beta"), 0, "not sent again");
+  // Unsupported transaction version: the same
+  t = setup({ routes: { "solana-rpc.publicnode.com": rpcError(-32015), "api.mainnet-beta.solana.com": { json: { result: { ok: 1 } } } } });
+  assert.equal(await t.bg.rpcResult("getTransaction", ["sig"]), null);
+  assert.equal(urls(t.net, "mainnet-beta"), 0);
+  // The node doesn't have it (history, slot): the backup may
+  t = setup({ routes: { "solana-rpc.publicnode.com": rpcError(-32011), "api.mainnet-beta.solana.com": { json: { result: { ok: 1 } } } } });
+  assert.deepEqual(plain(await t.bg.rpcResult("getTransaction", ["sig"])), { ok: 1 });
+});
+
+test("an RPC that answers 403 is paused like a 429", async () => {
+  const { bg, net } = setup({ routes: {
+    "solana-rpc.publicnode.com": { status: 403, json: {} },
+    "api.mainnet-beta.solana.com": { json: { result: { ok: 1 } } },
+  } });
+  assert.deepEqual(plain(await bg.rpcResult("getTransaction", ["a"])), { ok: 1 });
+  assert.deepEqual(plain(await bg.rpcResult("getTransaction", ["b"])), { ok: 1 });
+  assert.equal(urls(net, "publicnode"), 1, "the refusing RPC isn't asked again right away");
+});
+
 test("a host that answers 429 is paused for its Retry-After; other hosts aren't", async () => {
   const { bg, net, tick } = setup({ routes: {
     "slow.test": { status: 429, json: {}, headers: { "Retry-After": "10" } },
