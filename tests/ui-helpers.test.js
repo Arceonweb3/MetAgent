@@ -73,3 +73,49 @@ test("flashLabel restores the inline style a show function changed", async () =>
   await wait(30);
   assert.equal(bare.getAttribute("style"), null, "an element without a style attribute gets none back");
 });
+
+// ── Title blink (src/widget/status.js) ──
+
+function blinkPage(title) {
+  const listeners = {};
+  let tick = null;
+  const document = {
+    title, hidden: true,
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+    removeEventListener: (type) => { delete listeners[type]; },
+  };
+  const Mb = loadMetAgent(["src/widget/status.js"], { globals: {
+    document,
+    setInterval: (fn) => { tick = fn; return 1; },
+    clearInterval: () => { tick = null; },
+  } });
+  return { Mb, document, step: () => tick?.(), click: () => listeners.click?.(), running: () => tick != null };
+}
+
+test("the title blink gives back the page's title, also one the page changed meanwhile", () => {
+  const p = blinkPage("Token A | Site");
+  p.Mb.startTitleBlink();
+  p.step();
+  assert.equal(p.document.title, "(1) Pool Found!");
+  p.click();
+  assert.equal(p.document.title, "Token A | Site");
+  assert.equal(p.running(), false);
+
+  // An in-page navigation renames the tab while it blinks: the new title stays
+  const q = blinkPage("Token A | Site");
+  q.Mb.startTitleBlink();
+  q.step();
+  q.document.title = "Token B | Site";
+  q.step();
+  q.step();
+  assert.equal(q.document.title, "(1) Pool Found!");
+  q.click();
+  assert.equal(q.document.title, "Token B | Site");
+  // Renamed and then stopped while the new title shows: nothing is put back over it
+  const r = blinkPage("Token A | Site");
+  r.Mb.startTitleBlink();
+  r.step();
+  r.document.title = "Token C | Site";
+  r.click();
+  assert.equal(r.document.title, "Token C | Site");
+});

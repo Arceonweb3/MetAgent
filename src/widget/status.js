@@ -64,23 +64,26 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (dot) dot.style.display = MetAgent.isFilterActive() ? "block" : "none";
   };
 
-  // One shared title blinker, so overlapping alerts can't stack timers or lose the page title
+  // One shared title blinker, so overlapping alerts can't stack timers or lose the page title.
+  // The page may rename itself meanwhile (an in-page navigation): that newer title is the one to keep.
+  const BLINK_TITLE = "(1) Pool Found!";
   let blinkTimer = null;
   MetAgent.startTitleBlink = function() {
     if (blinkTimer) return;
-    const originalTitle = document.title;
+    let pageTitle = document.title;
     let blinkCount = 0;
     const stop = () => {
       clearInterval(blinkTimer);
       blinkTimer = null;
-      document.title = originalTitle;
+      if (document.title === BLINK_TITLE) document.title = pageTitle;
       document.removeEventListener("click", stop);
     };
     document.addEventListener("click", stop);
     // Stop after 5 seconds if already in active tab
     if (!document.hidden) setTimeout(() => { if (blinkTimer) stop(); }, 5000);
     blinkTimer = setInterval(() => {
-      document.title = (blinkCount % 2 === 0) ? "(1) Pool Found!" : originalTitle;
+      if (document.title !== BLINK_TITLE) pageTitle = document.title;
+      document.title = (blinkCount % 2 === 0) ? BLINK_TITLE : pageTitle;
       blinkCount++;
       if (blinkCount > 50) stop();
     }, 800);
