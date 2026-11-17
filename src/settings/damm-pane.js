@@ -1,6 +1,8 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Settings Window: DAMM v2 positions pane
-   Balance %, auto-fill and the risk checkbox
+   Balance %, auto-fill and the risk checkbox. Like the General pane, a
+   field saves on change (leaving it, Enter) and when the pane closes;
+   typing only checks the value. The switches save when flipped.
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = window.MetAgent = window.MetAgent || {};
@@ -13,6 +15,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   const { qf } = MetAgent;
 
   const damm = { percentDraft: null, percentError: null };
+
+  // Saves the typed % when it is valid and new. Typing doesn't save: each save re-renders the pane.
+  function commitPercent() {
+    if (damm.percentDraft == null) return;
+    const text = damm.percentDraft.trim();
+    if (qf.checkDammPercent(text) || text === sw.qf.dammPercent) return;
+    sw.saveQf((s) => ({ ...s, dammPercent: text }));
+  }
 
   sw.panes.damm = {
     render() {
@@ -34,7 +44,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
               value,
               "aria-invalid": damm.percentError ? "true" : null,
               "aria-describedby": `${id}-note`,
-              oninput: async (e) => {
+              oninput: (e) => {
                 const text = e.target.value.trim();
                 damm.percentDraft = e.target.value;
                 damm.percentError = qf.checkDammPercent(text);
@@ -44,8 +54,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
                   note.className = damm.percentError ? "metagent-sw-error" : "metagent-sw-hint";
                 }
                 e.target.setAttribute("aria-invalid", damm.percentError ? "true" : "false");
-                if (!damm.percentError) await sw.saveQf((s) => ({ ...s, dammPercent: text }));
               },
+              onchange: commitPercent,
             }),
             h("p", {
               id: `${id}-note`,
@@ -87,6 +97,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       return [];
     },
     onLeave() {
+      commitPercent(); // closing the window or switching tabs before the field lost focus
       damm.percentDraft = null;
       damm.percentError = null;
     },

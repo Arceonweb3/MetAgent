@@ -111,6 +111,23 @@ test.describe("windows", () => {
     await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_hotkeys"])).metagent_hotkeys?.toggleWidget?.code).toBe("KeyK");
   });
 
+  test("settings: the DAMM % saves when the field is left or the window closes, not per keystroke", async ({ context, page, serviceWorker }) => {
+    await open(page, context);
+    await page.keyboard.press("Alt+S");
+    await settingsTab(page, "damm");
+    const field = inShadow(page, "#metagent-sw-damm-percent");
+    const stored = async () => (await storageGet(serviceWorker, ["metagent_quickfill"])).metagent_quickfill?.dammPercent;
+    const before = await stored();
+    await field.fill("37");
+    await page.waitForTimeout(300);
+    expect(await stored(), "typing doesn't save").toBe(before);
+    await expect(field).toBeFocused();
+    // Escape straight from the field: closing saves it
+    await page.keyboard.press("Escape");
+    await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeHidden();
+    await expect.poll(stored).toBe("37");
+  });
+
   test("settings: an open dropdown closes on a click elsewhere, and Escape closes only the list", async ({ context, page }) => {
     await open(page, context);
     await page.keyboard.press("Alt+S");
