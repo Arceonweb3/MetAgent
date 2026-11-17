@@ -35,7 +35,7 @@ MetAgent.filterWindowCard = function() {
           h("div", { class: "metagent-fgroup", "data-group": "poolType" },
             h("button", { class: "metagent-fbtn active", "data-val": "all", text: "All" }),
             h("button", { class: "metagent-fbtn", "data-val": "dlmm", text: "DLMM" }),
-            h("button", { class: "metagent-fbtn", "data-val": "damm_v2", text: "DAMM v2" })
+            h("button", { class: "metagent-fbtn", "data-val": "damm", text: "DAMM v2" })
           )
         ),
         h("div", { class: "metagent-fsection" },

@@ -87,7 +87,7 @@ test.describe("scanner widget", () => {
     // Apply a filter: DAMM v2 only
     await inShadow(page, "#metagent-btn-filter").click();
     await expect(inShadow(page, "#metagent-modal-overlay")).toBeVisible();
-    await inShadow(page, "[data-group='poolType'] [data-val='damm_v2']").first().click();
+    await inShadow(page, "[data-group='poolType'] [data-val='damm']").first().click();
     await inShadow(page, "#metagent-btn-fapply").first().click();
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(1);
     await expect(inShadow(page, "#metagent-filter-dot")).toBeVisible();

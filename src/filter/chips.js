@@ -16,7 +16,7 @@ const html = MetAgent.html;
 const TICK = MetAgent.iconHtml("tick", { size: 7.5 });
 
 MetAgent.poolsForFilterType = function(pools, poolType) {
-  if (poolType === "damm_v2") return (pools || []).filter((p) => p.type === "DAMM v2");
+  if (poolType === "damm") return (pools || []).filter((p) => p.type === "DAMM v2");
   if (poolType === "dlmm") return (pools || []).filter((p) => p.type === "DLMM");
   return pools || [];
 };

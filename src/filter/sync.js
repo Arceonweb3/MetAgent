@@ -17,7 +17,7 @@ MetAgent.updateFilterModalUI = function() {
   const { draftFilterState, cachedAllPools } = MetAgent.state;
 
   // Update active bin step label (supports multi-select & DLMM-only check)
-  const isDammV2 = draftFilterState.poolType === "damm_v2";
+  const isDammV2 = draftFilterState.poolType === "damm";
   const isDlmm = draftFilterState.poolType === "dlmm";
   const scopedPools = MetAgent.poolsForFilterType(cachedAllPools, draftFilterState.poolType);
 

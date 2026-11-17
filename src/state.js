@@ -13,7 +13,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 // Default filter parameters
 const defaultFilterState = {
-  poolType: "all",      // "all" | "dlmm" | "damm_v2"
+  poolType: "all",      // "all" | "dlmm" | "damm" (DAMM v2; the watchlist and alerts use the same names)
   binSteps: ["all"],    // array of bin steps, e.g. ["all"] or ["25", "50", "80"]
   baseFees: ["all"],    // array of base fee tiers, e.g. ["all"] or ["0.5", "1"]
   minVolume: 0,         // number: minimum 24h volume in USD

@@ -22,12 +22,12 @@ MetAgent.getFilteredAndSortedPools = function() {
   // Filter by pool type
   if (filterState.poolType === "dlmm") {
     list = list.filter((p) => p.type === "DLMM");
-  } else if (filterState.poolType === "damm_v2") {
+  } else if (filterState.poolType === "damm") {
     list = list.filter((p) => p.type === "DAMM v2");
   }
 
-  // Filter by specific bin step(s) - DLMM only (damm_v2 has no bin steps)
-  if (filterState.poolType !== "damm_v2" && filterState.binSteps && filterState.binSteps.length > 0 && !filterState.binSteps.includes("all")) {
+  // Filter by specific bin step(s) - DLMM only (DAMM v2 has no bin steps)
+  if (filterState.poolType !== "damm" && filterState.binSteps && filterState.binSteps.length > 0 && !filterState.binSteps.includes("all")) {
     const allowedBins = new Set(filterState.binSteps.map(Number));
     list = list.filter((p) => p.binStep != null && allowedBins.has(Number(p.binStep)));
   }

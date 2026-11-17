@@ -39,10 +39,10 @@ function buildFilterWindow(modalEl) {
           s.draftFilterState.topN = val === "all" ? 999 : parseInt(val, 10);
         } else if (groupName === "poolType") {
           s.draftFilterState.poolType = val;
-          if (val === "damm_v2") {
+          if (val === "damm") {
             s.draftFilterState.binSteps = ["all"];
           }
-          if (val === "damm_v2" || val === "dlmm") {
+          if (val === "damm" || val === "dlmm") {
             const scopedPools = MetAgent.poolsForFilterType(s.cachedAllPools, val);
             const activeFees = new Set(
               scopedPools
@@ -70,7 +70,7 @@ function buildFilterWindow(modalEl) {
   // Bin step chips (multi-select toggle via event delegation - DLMM only)
   modalEl.querySelector("#metagent-chips-binstep")?.addEventListener("click", (e) => {
     const s = MetAgent.state;
-    if (s.draftFilterState.poolType === "damm_v2") return;
+    if (s.draftFilterState.poolType === "damm") return;
     const chip = e.target.closest(".metagent-chip");
     if (!chip || chip.classList.contains("is-disabled") || chip.disabled) return;
     const val = chip.getAttribute("data-binstep");
