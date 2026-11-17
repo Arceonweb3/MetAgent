@@ -322,12 +322,18 @@ MetAgent.qf = MetAgent.qf || {};
     return clean(shown) === clean(wanted);
   };
 
-  // A range value snaps to the nearest bin, so "close" is correct. How close depends on bin
-  // size and distance: -99 stayed -99, 1000 became 991.84 on a pool with bin step 80.
-  qf.rangeWithinSnap = function(shown, wanted) {
+  // A range value snaps to a bin, so "close" is correct: within 1.5 bins of the target, measured as a
+  // price ratio (1000 became 991.84 on a pool with bin step 80: 0.94 bins). A 0.01 difference is the
+  // page's rounding. Unknown bin step: 1% bins, so a fill stops with an error rather than keep a
+  // range that is wrong (with fixed points, −3% counted as set while the field still showed 0%).
+  qf.RANGE_SNAP_BINS = 1.5;
+  qf.rangeWithinSnap = function(shown, wanted, binStep) {
     const n = parseFloat(String(shown).replace(/[%,]/g, ""));
-    if (!Number.isFinite(n)) return false;
-    return Math.abs(n - wanted) <= 5 + 0.05 * Math.abs(wanted);
+    if (!Number.isFinite(n) || !Number.isFinite(wanted)) return false;
+    if (Math.abs(n - wanted) <= 0.01) return true;
+    if (n <= -100 || wanted <= -100) return false;
+    const step = Number(binStep) > 0 ? Number(binStep) : 100;
+    return Math.abs(Math.log((100 + n) / (100 + wanted))) <= qf.RANGE_SNAP_BINS * Math.log1p(step / 10000);
   };
 
   // ── Safety ──

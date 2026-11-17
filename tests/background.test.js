@@ -452,7 +452,7 @@ test("router: Quick Fill pool lookup, asked again while a brand-new pool isn't i
   let indexed = false;
   const { send } = setup({ router: true, routes: {
     [`dlmm.datapi.meteora.ag/pools/${DLMM_LISTED}`]: () => (indexed
-      ? { json: { address: DLMM_LISTED, token_x: { address: MINT, symbol: "TKN", decimals: 6 }, token_y: { address: SOL, symbol: "SOL", decimals: 9, is_verified: true } } }
+      ? { json: { address: DLMM_LISTED, token_x: { address: MINT, symbol: "TKN", decimals: 6 }, token_y: { address: SOL, symbol: "SOL", decimals: 9, is_verified: true }, pool_config: { bin_step: 80 } } }
       : { status: 404, json: {} }),
   } });
   const ask = () => send({ type: "METAGENT_POOL_INFO", kind: "dlmm", pool: DLMM_LISTED });
@@ -461,6 +461,7 @@ test("router: Quick Fill pool lookup, asked again while a brand-new pool isn't i
   const { reply } = await ask();
   assert.equal(reply.success, true);
   assert.deepEqual(plain(reply.data.tokenY), { mint: SOL, symbol: "SOL", decimals: 9, verified: true });
+  assert.equal(reply.data.binStep, 80, "Quick Fill checks the range against the bin size");
 });
 
 // ── Requests ──

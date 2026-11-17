@@ -331,10 +331,23 @@ test("sameAmount ignores formatting only", () => {
 });
 
 test("rangeWithinSnap accepts bin snapping and catches a value that didn't apply", () => {
-  assert.equal(qf.rangeWithinSnap("-10.56%", -10), true);
-  assert.equal(qf.rangeWithinSnap("991.84%", 1000), true);
-  assert.equal(qf.rangeWithinSnap("-23.73%", -10), false);
-  assert.equal(qf.rangeWithinSnap("abc", -10), false);
+  assert.equal(qf.rangeWithinSnap("-10.56%", -10, 80), true);
+  assert.equal(qf.rangeWithinSnap("991.84%", 1000, 80), true);
+  assert.equal(qf.rangeWithinSnap("-99%", -99, 80), true);
+  assert.equal(qf.rangeWithinSnap("-3.2%", -3, 80), true);
+  assert.equal(qf.rangeWithinSnap("1,000.00%", 1000, 1), true);
+  assert.equal(qf.rangeWithinSnap("-23.73%", -10, 80), false);
+  assert.equal(qf.rangeWithinSnap("abc", -10, 80), false);
+  // Meteora's default 0% isn't a tight target that already applied
+  assert.equal(qf.rangeWithinSnap("0%", -3, 80), false);
+  assert.equal(qf.rangeWithinSnap("0%", 3, 10), false);
+  assert.equal(qf.rangeWithinSnap("-14%", -20, 100), false);
+  // Bin size matters: 2% off is snapping at bin step 400, not at bin step 10
+  assert.equal(qf.rangeWithinSnap("-48%", -50, 400), true);
+  assert.equal(qf.rangeWithinSnap("-48%", -50, 10), false);
+  // Unknown bin step: 1% bins
+  assert.equal(qf.rangeWithinSnap("-10.5%", -10, null), true);
+  assert.equal(qf.rangeWithinSnap("-12%", -10, null), false);
 });
 
 test("isForbiddenControl blocks every submit, wallet and lock control", () => {

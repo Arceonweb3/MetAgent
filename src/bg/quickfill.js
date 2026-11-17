@@ -31,8 +31,9 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   const poolTokens = bg.createCache({ ttl: (data) => (data ? 60e3 : 0), max: 50 });
 
   /**
-   * Mints, symbols, decimals and verified flags of a pool's two tokens, or null when the
-   * Meteora Data API doesn't know it (yet). kind: "dlmm" | "damm".
+   * Mints, symbols, decimals and verified flags of a pool's two tokens, plus a DLMM pool's bin step
+   * (null when unknown), or null when the Meteora Data API doesn't know the pool (yet).
+   * kind: "dlmm" | "damm".
    */
   bg.quickFillPoolInfo = function(kind, pool) {
     return poolTokens.load(`${kind}:${pool}`, async () => {
@@ -40,7 +41,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
         .catch(() => null);
       if (!info?.token_x?.address || !info?.token_y?.address) return null;
       const side = (t) => ({ mint: t.address, symbol: t.symbol, decimals: t.decimals, verified: !!t.is_verified });
-      return { tokenX: side(info.token_x), tokenY: side(info.token_y) };
+      const binStep = Number(info.pool_config?.bin_step);
+      return { tokenX: side(info.token_x), tokenY: side(info.token_y), binStep: binStep > 0 ? binStep : null };
     });
   };
 })();

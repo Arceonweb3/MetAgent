@@ -151,28 +151,28 @@ MetAgent.qf = MetAgent.qf || {};
     await waitFor(run, () => dom.textOf(dom.dropdownTrigger(label)) === optionText, `${label}: ${optionText} didn't apply`, 3000);
   }
 
-  function rangeIsApplied(label, percent) {
-    return qf.rangeWithinSnap(qf.dom.rangeInput(label)?.value, percent);
+  function rangeIsApplied(label, percent, binStep) {
+    return qf.rangeWithinSnap(qf.dom.rangeInput(label)?.value, percent, binStep);
   }
 
   // Entering an amount makes Meteora reset the range by itself a moment later (SOL only becomes
   // -42% / 0%), which can overwrite a value set too early. So both ends are set and re-checked
   // together until they hold.
-  async function setRange(run, low, high) {
+  async function setRange(run, low, high, binStep) {
     const { dom } = qf;
     const ends = [["Min Price", low], ["Max Price", high]];
     for (let attempt = 0; attempt < 5; attempt++) {
       for (const [label, percent] of ends) {
-        if (rangeIsApplied(label, percent)) continue;
+        if (rangeIsApplied(label, percent, binStep)) continue;
         const input = await waitFor(run, () => dom.rangeInput(label), `${label}: field not found`);
         dom.setInputValue(input, String(percent));
         dom.commitInput(input);
         await pause(run, 200);
       }
       await pause(run, 300);
-      if (ends.every(([label, percent]) => rangeIsApplied(label, percent))) return;
+      if (ends.every(([label, percent]) => rangeIsApplied(label, percent, binStep))) return;
     }
-    const failed = ends.find(([label, percent]) => !rangeIsApplied(label, percent));
+    const failed = ends.find(([label, percent]) => !rangeIsApplied(label, percent, binStep));
     throw new FillError(`${failed[0]}: the page didn't accept ${failed[1]}%`);
   }
 
@@ -332,12 +332,12 @@ MetAgent.qf = MetAgent.qf || {};
 
     const lowTarget = Number(strategy.rangeDown) === 0 ? 0 : -Number(strategy.rangeDown);
     const highTarget = Number(strategy.rangeUp);
-    await setRange(run, lowTarget, highTarget);
+    await setRange(run, lowTarget, highTarget, info.binStep);
     await clickOption(run, "Strategy", strategy.shape);
     await pause(run, 200);
 
     // Everything must have survived the later steps
-    await setRange(run, lowTarget, highTarget);
+    await setRange(run, lowTarget, highTarget, info.binStep);
     const tokenInput = dom.amountInputForSymbol(tokenSide.symbol);
     if (!tokenInput || !qf.sameAmount(tokenInput.value, tokenAmount)) throw new FillError(`${tokenSide.symbol}: the amount changed while filling`);
     const low = dom.rangeInput("Min Price")?.value;
