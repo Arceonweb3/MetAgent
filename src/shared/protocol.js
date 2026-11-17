@@ -48,7 +48,7 @@ MetAgent.MSG = Object.freeze({
   TEST_TELEGRAM: "test_telegram_notification", // { tgToken, tgChat } → answered with TG_SUCCESS / TG_ERROR
   WALLET_BALANCE: "METAGENT_WALLET_BALANCE", // Quick Fill: { wallet, mint } → { success, ...balance }
   POOL_INFO: "METAGENT_POOL_INFO",           // Quick Fill: { kind, pool } → { success, data }
-  FETCH_WALLET_LP: "METAGENT_FETCH_WALLET_LP", // { wallet, page, filter: { token, exclude, status, from, to }, fresh } → WalletLpReply
+  FETCH_WALLET_LP: "METAGENT_FETCH_WALLET_LP", // { wallet, page, filter: { token, exclude, status, from, to }, fresh, readOn } → WalletLpReply
   FETCH_LP_STRATEGIES: "METAGENT_FETCH_LP_STRATEGIES", // { positions: [{ address, closed }] } → { success, strategies: { [address]: LpStrategy|null } }
   // background → tab
   WALLET_LP_PROGRESS: "metagent_wallet_lp_progress", // { wallet, done, total }: open pools read so far for a page in flight

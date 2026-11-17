@@ -80,7 +80,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   const SYMBOL_RE = /^[\p{L}\p{N}._-]{1,20}$/u;
 
   /**
-   * Checks a FETCH_WALLET_LP message. Returns { wallet, page, fresh, filter } or null.
+   * Checks a FETCH_WALLET_LP message. Returns { wallet, page, fresh, readOn, filter } or null.
    * filter: { token: an address (token mint or pool), or a lowercased ticker, or "", tokenIsAddress,
    *           exclude: hidden tokens, each an address (token mint or pool) or a lowercased ticker,
    *           status: "all" | "open" | "closed", from, to (unix seconds or null) }
@@ -115,6 +115,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       wallet: msg.wallet,
       page,
       fresh: msg.fresh === true,
+      readOn: msg.readOn === true,
       filter: { token: tokenIsAddress ? token : token.toLowerCase(), tokenIsAddress, exclude: [...exclude].sort(), status, from, to },
     };
   };
@@ -337,8 +338,12 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     const last = Math.min(pages, bg.WALLET_LP_SCAN_PAGES);
     const rest = [];
     for (let page = 2; page <= last; page++) rest.push(page);
-    const answers = await Promise.all(rest.map((page) => get(q, url(page))));
-    answers.forEach((a) => takePoolList(q, Array.isArray(a.pools) ? a.pools : []));
+    // A page that fails doesn't throw away the ones that arrived: DLMM is reported as incomplete
+    const answers = await Promise.allSettled(rest.map((page) => get(q, url(page))));
+    for (const a of answers) {
+      if (a.status === "fulfilled") takePoolList(q, Array.isArray(a.value?.pools) ? a.value.pools : []);
+      else q.failed.add("DLMM");
+    }
     q.dlmmListPage = last;
     q.dlmmListDone = true;
     if (pages > last) q.scanCapped = true;
@@ -584,14 +589,15 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   /**
    * One page of a wallet's LP history (request from bg.parseWalletLpRequest). Resolves a
    * WalletLpReply (src/shared/protocol.js). onProgress({ done, total }) hears the open pools read.
+   * readOn: the view asks again for a page cut short (settled: false), so the query continues.
    */
-  bg.walletLpHistory = async function({ wallet, page, filter, fresh, onProgress = null }) {
+  bg.walletLpHistory = async function({ wallet, page, filter, fresh, readOn = false, onProgress = null }) {
     if (fresh) generations.set(wallet, (generations.get(wallet) || 0) + 1);
     const gen = generations.get(wallet) || 0;
     const key = `${gen}|${wallet}|${filter.token}|${(filter.exclude || []).join(",")}|${filter.status}|${filter.from ?? ""}|${filter.to ?? ""}`;
     let q = queries.get(key);
-    // Page 1 again after a failure: start over, so the source that failed is asked again
-    if (!q || (page === 1 && q.failed.size)) {
+    // Page 1 again after a failure (Retry, not reading on): start over, so the source that failed is asked again
+    if (!q || (page === 1 && q.failed.size && !readOn)) {
       q = newQuery(wallet, filter, gen);
       queries.set(key, q);
     }

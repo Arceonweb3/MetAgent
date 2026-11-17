@@ -46,6 +46,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     onPage: (n) => loadPage(n),
     onRefresh: () => refresh(),
     onRetry: () => loadPage(MetAgent.state.walletView?.page || 1),
+    // Keep searching: the page was cut short, so the background reads on (Retry would start over)
+    onMore: () => loadPage(MetAgent.state.walletView?.page || 1, { readOn: true }),
   };
 
   function paint() {
@@ -83,7 +85,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // Asks again for a page cut short at most this often in a row; then the user can ask for more
   const MAX_ROUNDS = 8;
 
-  async function loadPage(page, { fresh = false, round = 0 } = {}) {
+  // readOn: continue a page cut short (settled: false); the automatic rounds after the first do too
+  async function loadPage(page, { fresh = false, round = 0, readOn = round > 0 } = {}) {
     const s = MetAgent.state;
     const v = s.walletView;
     const wallet = s.wallet;
@@ -112,6 +115,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         page,
         filter: MetAgent.walletRequestFilter(v.filter),
         fresh,
+        readOn, // continues a page cut short: the background mustn't start over
       }, { timeoutMs: MetAgent.WALLET_LP_REPLY_TIMEOUT_MS });
     } catch (err) {
       reply = { success: false, error: err?.message || "No answer from MetAgent's background" };
@@ -125,19 +129,19 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       return;
     }
     // Cut short: show what is known and read on (the background's query continues where it stopped)
-    const readOn = !!reply?.success && !reply.settled && round + 1 < MAX_ROUNDS;
-    v.loading = readOn;
+    const again = !!reply?.success && !reply.settled && round + 1 < MAX_ROUNDS;
+    v.loading = again;
     v.progress = null;
     if (reply?.success) {
       v.pages[page] = reply;
-      if (!readOn) MetAgent.setStatus(reply.failed?.length ? `${reply.failed.join(" and ")} data unavailable` : "Active", reply.failed?.length ? "error" : "success");
+      if (!again) MetAgent.setStatus(reply.failed?.length ? `${reply.failed.join(" and ")} data unavailable` : "Active", reply.failed?.length ? "error" : "success");
     } else {
       v.error = reply?.error || "Request failed";
       MetAgent.setStatus(v.error, "error");
     }
     paint();
     if (reply?.success) loadStrategies();
-    if (readOn) loadPage(page, { round: round + 1 });
+    if (again) loadPage(page, { round: round + 1 });
   }
 
   // The background reads a wallet's open pools before page 1 can be sorted: show how far it got

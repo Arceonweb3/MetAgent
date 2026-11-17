@@ -234,8 +234,10 @@ const DAMM_CLOSED = Array.from({ length: 12 }, (_, k) => {
 const expectedOrder = (rows = ALL) => [...rows].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map((r) => r[0]);
 
 // extraDammClosed / extraDammOpen: more DAMM v2 rows after the fixture's own. manyOpenPools: the open
-// pool list says it has 10 pages (more than are read)
-function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [], extraDammOpen = [], manyOpenPools = false } = {}) {
+// pool list says it has 10 pages (more than are read). poolListPageSize: pools per closed-list page;
+// failPoolListPage: that page of the closed list fails
+function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [], extraDammOpen = [], manyOpenPools = false,
+  poolListPageSize = 4, failPoolListPage = null } = {}) {
   const calls = [];
   const reply = (json) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => structuredClone(json) });
   const fetch = async (url) => {
@@ -253,8 +255,10 @@ function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [], 
       // 4 pools per page (the real page size is 50); the open pool is listed too: it has a closed position
       const all = [{ pool: OPEN_POOL, x: [MINT, "TKN"], y: [SOL, "SOL"], lastClosedAt: T - 5000 }, ...CLOSED_POOLS];
       const page = Number(u.searchParams.get("page"));
-      const list = all.slice((page - 1) * 4, page * 4);
-      return reply({ hasNext: page * 4 < all.length, totalCount: all.length, pageSize: 4, pools: list.map((c) => ({
+      if (page === failPoolListPage) return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) };
+      const size = poolListPageSize;
+      const list = all.slice((page - 1) * size, page * size);
+      return reply({ hasNext: page * size < all.length, totalCount: all.length, pageSize: size, pools: list.map((c) => ({
         poolAddress: c.pool, tokenXMint: c.x[0], tokenX: c.x[1], tokenYMint: c.y[0], tokenY: c.y[1], binStep: "100", lastClosedAt: c.lastClosedAt,
       })) });
     }
@@ -394,6 +398,18 @@ test("a page cut short by the request budget says so, and asking again completes
   assert.ok(cutShort > 0, "the budget did cut a reply short");
 });
 
+test("reading on after a failure continues the scan instead of starting it over", async () => {
+  const { bg, page } = walletBackground({ failDamm: true });
+  bg.WALLET_LP_REQUESTS_PER_REPLY = 1;
+  let r = await page(1);
+  for (let round = 0; !r.settled; round++) {
+    assert.ok(round < 30, "each reply reads on, so it ends");
+    r = await page(1, {}, { readOn: true });
+  }
+  assert.deepEqual(Array.from(r.failed), ["DAMM v2"]);
+  assert.deepEqual(addrs(r), expectedOrder(ALL.filter(([a]) => !a.startsWith("damm"))).slice(0, 10));
+});
+
 test("a filtered history knows its pages from page 1", async () => {
   const { page } = walletBackground();
   const r = await page(1, { status: "open" });
@@ -473,6 +489,20 @@ test("more open DLMM pools than are read is a cut list too", async () => {
   const { page } = walletBackground({ manyOpenPools: true });
   assert.equal((await page(1, { status: "open" })).scanCapped, true);
   assert.equal((await walletBackground().page(1, { status: "open" })).scanCapped, false);
+});
+
+test("a search keeps the pool-list pages that arrived when another one fails", async () => {
+  // 2 pools per page: [open, 0] [1, 2] [3, 4] [5]. Page 4 fails; TKN's pools 1 and 3 are on pages 2 and 3.
+  const { page } = walletBackground({ poolListPageSize: 2, failPoolListPage: 4 });
+  const seen = [];
+  let r;
+  for (let n = 1; n < 10; n++) {
+    r = await page(n, { token: "tkn" });
+    seen.push(...addrs(r));
+    if (!r.hasMore) break;
+  }
+  for (const a of ["dlmm-1-0", "dlmm-3-0"]) assert.ok(seen.includes(a), `${a} is shown`);
+  assert.ok(Array.from(r.failed).includes("DLMM"), "the missing page is reported");
 });
 
 test("a failed source is named and the other one still shows; both failing is an error", async () => {

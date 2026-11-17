@@ -511,7 +511,8 @@ function bindFrame(section, wallet, handlers) {
       unhideToken(unhide.dataset.term);
       return;
     }
-    if (target?.closest?.("#metagent-wallet-retry, #metagent-wallet-more")) handlers.onRetry();
+    if (target?.closest?.("#metagent-wallet-retry")) handlers.onRetry();
+    else if (target?.closest?.("#metagent-wallet-more")) handlers.onMore();
     else if (target?.closest?.("#metagent-wallet-clear-empty")) clear();
   });
 }
@@ -520,7 +521,7 @@ function bindFrame(section, wallet, handlers) {
 
 /**
  * Shows the wallet view for `wallet` in the widget's content area, building its frame when another
- * view (or another wallet) is there. handlers: { onFilter(filter), onPage(n), onRefresh(), onRetry() }.
+ * view (or another wallet) is there. handlers: { onFilter(filter), onPage(n), onRefresh(), onRetry(), onMore() }.
  */
 MetAgent.renderWalletView = function(wallet, handlers) {
   const content = MetAgent.$("metagent-content");
