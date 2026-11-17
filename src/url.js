@@ -41,7 +41,7 @@ MetAgent.extractWalletFromURL = function(href = window.location.href) {
   else if (on("pump.fun")) wallet = path.match(/^\/profile\/([1-9A-HJ-NP-Za-km-z]{32,44})(?:\/|$)/)?.[1];
   else if (on("solscan.io")) wallet = path.match(/^\/account\/([1-9A-HJ-NP-Za-km-z]{32,44})(?:\/|$)/)?.[1];
   else if (host === "jup.ag" || host === "www.jup.ag") wallet = path.match(/^\/portfolio\/([1-9A-HJ-NP-Za-km-z]{32,44})(?:\/|$)/)?.[1];
-  // Axiom's portfolio and wallet tracker keep the wallet out of the URL and the page: not supported
+  // Axiom's portfolio and wallet tracker, and FOMO's profiles, keep the wallet out of the URL and the page: not supported
   return wallet && MetAgent.solana.isPublicKey(wallet) && !MetAgent.IGNORE_ADDRESSES?.has(wallet) ? wallet : null;
 };
 
