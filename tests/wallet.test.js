@@ -584,15 +584,7 @@ test("page 1 reports how many open pools it has read", async () => {
 const DLMM_PROGRAM = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
 const POSITION = key(70);
 
-function base58(bytes) {
-  const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  let n = 0n;
-  for (const b of bytes) n = (n << 8n) | BigInt(b);
-  let out = "";
-  while (n > 0n) { out = ALPHABET[Number(n % 58n)] + out; n /= 58n; }
-  for (const b of bytes) { if (b === 0) out = "1" + out; else break; }
-  return out;
-}
+const base58 = (bytes) => M.solana.base58Encode(bytes);
 
 // Little-endian writer for instruction data
 function writer() {
