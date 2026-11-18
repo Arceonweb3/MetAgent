@@ -112,13 +112,17 @@ function dexPair(t, p) {
 function wallet({ seed, closed = 24, symbols = ["TEST"] }) {
   const now = Math.floor(Date.now() / 1000);
   const addr = address(`wallet:${seed}`);
-  const row = (id, { createdAt, closedAt = null, pnl = 1.5 }) => ({
+  // Bins -510 … -490 at bin step 80 (0.8% per bin): the strategy's rebalance names active bin -500
+  // (rebalanceInstruction), so the entry is 1.008^10 and the range reaches -7.7% / +8.3% from it.
+  // The open position gained in USD but lost in SOL (SOL fell while it was open).
+  const row = (id, { createdAt, closedAt = null, pnl = 1.5, pnlSol = pnl / 100 }) => ({
     positionAddress: address(`position:${seed}:${id}`), isClosed: closedAt != null, createdAt, closedAt,
-    isOutOfRange: false, minPrice: "1", maxPrice: "1.05", pnlUsd: String(pnl), pnlPctChange: String(pnl / 2), pnlSol: "0.01",
-    allTimeDeposits: { total: { usd: "250" } }, allTimeWithdrawals: { total: { usd: "240" } }, allTimeFees: { total: { usd: "3.2" } },
-    unrealizedPnl: closedAt == null ? { balances: 120, unclaimedFeeTokenX: { usd: "0.4" } } : undefined,
+    isOutOfRange: false, minPrice: "1", maxPrice: String(1.008 ** 20), lowerBinId: -510, upperBinId: -490, poolActivePrice: "1.05",
+    pnlUsd: String(pnl), pnlPctChange: String(pnl / 2), pnlSol: String(pnlSol), pnlSolPctChange: String(pnlSol * 50),
+    allTimeDeposits: { total: { usd: "250", sol: "1.7" } }, allTimeWithdrawals: { total: { usd: "240", sol: "1.65" } }, allTimeFees: { total: { usd: "3.2", sol: "0.022" } },
+    unrealizedPnl: closedAt == null ? { balances: 120, balancesSol: "0.8", unclaimedFeeTokenX: { usd: "0.4", amountSol: "0.003" } } : undefined,
   });
-  const meta = (pool, symbol, mint, extra = {}) => ({ poolAddress: pool, tokenX: symbol, tokenXMint: mint, tokenY: "SOL", tokenYMint: WSOL, binStep: 80, ...extra });
+  const meta = (pool, symbol, mint, extra = {}) => ({ poolAddress: pool, tokenX: symbol, tokenXMint: mint, tokenY: "SOL", tokenYMint: WSOL, binStep: 80, baseFee: 0.8, ...extra });
   const openPool = address(`wallet-pool:${seed}:open`);
   const closedPools = [];
   for (let i = 0; i * 4 < closed; i++) {
@@ -135,12 +139,13 @@ function wallet({ seed, closed = 24, symbols = ["TEST"] }) {
     position_address: address(`damm-position:${seed}:${id}`), pool_address: address(`damm-pool:${seed}`), is_closed: closedAt != null,
     created_at: createdAt, closed_at: closedAt, token_x: { address: address("wallet-mint:DAMMY"), symbol: "DAMMY" }, token_y: { address: WSOL, symbol: "SOL" },
     total_deposits: { amount_x_usd: 50, amount_y_usd: 50 }, total_withdraws: { amount_x_usd: 45, amount_y_usd: 50 },
-    total_claimed_fees: { amount_x_usd: 1, amount_y_usd: 1 }, pnl: -2, pnl_change_pct: -2, unrealized_pnl: 0.5, unrealized_pnl_change_pct: 0.5,
+    total_claimed_fees: { amount_x_usd: 1, amount_y_usd: 1 }, pnl: -2, pnl_change_pct: -2, pnl_sol: -0.02, pnl_sol_pct_change: -2,
+    unrealized_pnl: 0.5, unrealized_pnl_change_pct: 0.5,
     current_position: closedAt == null ? { current_deposits: { amount_x_usd: 60, amount_y_usd: 40 }, unclaimed_fees: { amount_x_usd: 0.2, amount_y_usd: 0.1 } } : undefined,
   });
   return {
     address: addr,
-    dlmmOpen: { meta: meta(openPool, "TEST", address("wallet-mint:TEST")), rows: [row("open", { createdAt: now - 600 })] },
+    dlmmOpen: { meta: meta(openPool, "TEST", address("wallet-mint:TEST")), rows: [row("open", { createdAt: now - 600, pnlSol: -0.012 })] },
     dlmmClosed: closedPools,
     dammOpen: [damm("open", { createdAt: now - 900 })],
     dammClosed: [0, 1, 2].map((k) => damm(k, { createdAt: now - 7000 * (k + 1) - 900, closedAt: now - 7000 * (k + 1) })),
@@ -199,7 +204,7 @@ function walletAnswer(wallets, type, url) {
       const list = w ? w.dlmmClosed.slice((page - 1) * size, page * size) : [];
       return { pools: list.map((c) => c.meta), hasNext: !!w && page * size < w.dlmmClosed.length };
     }
-    if (p === "/portfolio/total") return { totalPnlUsd: w ? "42.5" : "0", totalClosedPositions: w ? w.dlmmClosed.reduce((n, c) => n + c.rows.length, 0) : 0 };
+    if (p === "/portfolio/total") return { totalPnlUsd: w ? "42.5" : "0", totalPnlSol: w ? "0.3" : "0", totalClosedPositions: w ? w.dlmmClosed.reduce((n, c) => n + c.rows.length, 0) : 0 };
     const pool = p.match(/^\/positions\/([^/]+)\/pnl$/)?.[1];
     if (pool && w) {
       const hit = pool === w.dlmmOpen.meta.poolAddress ? w.dlmmOpen : w.dlmmClosed.find((c) => c.meta.poolAddress === pool);
@@ -211,7 +216,7 @@ function walletAnswer(wallets, type, url) {
   }
   if (p.endsWith("/open_positions")) return { data: w ? w.dammOpen : [], total: { pnl: 0.5, balances: 100 }, total_positions: w ? w.dammOpen.length : 0, next_cursor: null };
   if (p.endsWith("/closed_positions")) return { data: w ? w.dammClosed : [], next_cursor: null };
-  if (p.match(/^\/wallets\/[^/]+\/total$/)) return { total_pnl_usd: "-6", total_closed_positions: w ? w.dammClosed.length : 0 };
+  if (p.match(/^\/wallets\/[^/]+\/total$/)) return { total_pnl_usd: "-6", total_pnl_sol: -0.06, total_closed_positions: w ? w.dammClosed.length : 0 };
   return null;
 }
 

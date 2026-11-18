@@ -138,7 +138,7 @@ test("walletRequestFilter turns presets and dates into unix seconds", () => {
   const now = Date.UTC(2026, 10, 15, 12, 0, 0);
   const sec = now / 1000;
   const plain = M.walletRequestFilter({ token: "", range: "all" }, now);
-  assert.deepEqual({ ...plain, exclude: [...plain.exclude] }, { token: "", exclude: [], status: "all", from: null, to: null });
+  assert.deepEqual({ ...plain, exclude: [...plain.exclude] }, { token: "", exclude: [], status: "open", from: null, to: null }, "Open is the default tab");
   const hidden = M.walletRequestFilter({ token: "", hide: [{ term: "BONK", label: "BONK" }, { term: MINT, label: "x" }], range: "all" }, now);
   assert.deepEqual([...hidden.exclude], ["BONK", MINT], "hidden tokens go as their terms");
   assert.equal(M.walletRequestFilter({ token: "", status: "closed", range: "90d" }, now).from, sec - 90 * 86400);
@@ -151,6 +151,22 @@ test("walletRequestFilter turns presets and dates into unix seconds", () => {
   const swapped = M.walletRequestFilter({ token: "", range: "custom", from: "2026-11-03", to: "2026-11-01" }, now);
   assert.deepEqual([swapped.from, swapped.to], [custom.from, custom.to], "dates the wrong way round are swapped");
   assert.equal(M.walletRequestFilter({ token: "", range: "custom", from: "nope", to: "" }, now).from, null);
+});
+
+test("lpRangeFromEntry: down and up from the entry price, and where entry and price now sit on the range", () => {
+  // Bin step 100 (1% per bin), bins -10 … 9: min 1, max 1.01^19
+  const p = { minPrice: 1, maxPrice: 1.01 ** 19, lowerBinId: -10, binStep: 100, activePrice: 1.01 ** 5 };
+  const r = M.lpRangeFromEntry(p, 0); // entry at bin 0: price 1.01^10
+  assert.ok(Math.abs(r.entry - 1.01 ** 10) < 1e-12);
+  assert.ok(Math.abs(r.downPct - (1 / 1.01 ** 10 - 1) * 100) < 1e-9 && r.downPct < 0);
+  assert.ok(Math.abs(r.upPct - (1.01 ** 9 - 1) * 100) < 1e-9 && r.upPct > 0);
+  assert.ok(Math.abs(r.entryPct - (10 / 19) * 100) < 1e-9, "on a log scale, like the bins");
+  assert.ok(Math.abs(r.nowPct - (5 / 19) * 100) < 1e-9);
+  assert.equal(M.lpRangeFromEntry({ ...p, activePrice: 0.5 }, 0).nowPct, 0, "below the range: clamped");
+  assert.equal(M.lpRangeFromEntry({ ...p, activePrice: null }, 0).nowPct, null, "closed: no price now");
+  for (const bad of [[p, null], [{ ...p, minPrice: null }, 0], [{ ...p, binStep: 0 }, 0], [{ ...p, maxPrice: 0.5 }, 0], [null, 0]]) {
+    assert.equal(M.lpRangeFromEntry(...bad), null);
+  }
 });
 
 test("walletPageNumbers: 1, then four pages from the one before the current, up to five numbers", () => {
@@ -194,9 +210,10 @@ const CLOSED_POOLS = [0, 1, 2, 3, 4, 5].map((i) => ({
 
 const dlmmRow = (address, { createdAt, closedAt = null, pnl = 1 }) => ({
   positionAddress: address, isClosed: closedAt != null, createdAt, closedAt, isOutOfRange: false,
-  minPrice: "1", maxPrice: "1.1", pnlUsd: String(pnl), pnlPctChange: "0.5", pnlSol: "0.01",
-  allTimeDeposits: { total: { usd: "100" } }, allTimeWithdrawals: { total: { usd: "90" } }, allTimeFees: { total: { usd: "2" } },
-  unrealizedPnl: closedAt == null ? { balances: 50, unclaimedFeeTokenX: { usd: "0.5" }, unclaimedFeeTokenY: { usd: "0.25" }, unclaimedRewardTokenX: { usd: "9" } } : undefined,
+  minPrice: "1", maxPrice: "1.1", lowerBinId: -10, upperBinId: 9, poolActivePrice: "1.05", pnlUsd: String(pnl), pnlPctChange: "0.5",
+  pnlSol: String(-pnl / 100), pnlSolPctChange: "-0.4",
+  allTimeDeposits: { total: { usd: "100", sol: "1" } }, allTimeWithdrawals: { total: { usd: "90", sol: "0.95" } }, allTimeFees: { total: { usd: "2", sol: "0.02" } },
+  unrealizedPnl: closedAt == null ? { balances: 50, balancesSol: "0.5", unclaimedFeeTokenX: { usd: "0.5", amountSol: "0.005" }, unclaimedFeeTokenY: { usd: "0.25", amountSol: "0.0025" }, unclaimedRewardTokenX: { usd: "9" } } : undefined,
 });
 
 // Every position of the fixture as [address, sort key, base symbol, lifetime end], for the expected order
@@ -259,10 +276,10 @@ function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [], 
       const size = poolListPageSize;
       const list = all.slice((page - 1) * size, page * size);
       return reply({ hasNext: page * size < all.length, totalCount: all.length, pageSize: size, pools: list.map((c) => ({
-        poolAddress: c.pool, tokenXMint: c.x[0], tokenX: c.x[1], tokenYMint: c.y[0], tokenY: c.y[1], binStep: "100", lastClosedAt: c.lastClosedAt,
+        poolAddress: c.pool, tokenXMint: c.x[0], tokenX: c.x[1], tokenYMint: c.y[0], tokenY: c.y[1], binStep: "100", baseFee: 1, lastClosedAt: c.lastClosedAt,
       })) });
     }
-    if (p === "/portfolio/total") return reply({ totalPnlUsd: "12.5", totalClosedPositions: 18 });
+    if (p === "/portfolio/total") return reply({ totalPnlUsd: "12.5", totalPnlSol: "0.25", totalClosedPositions: 18 });
     const pnl = p.match(/^\/positions\/(\w+)\/pnl$/);
     if (pnl) {
       const status = u.searchParams.get("status") || "all";
@@ -285,7 +302,7 @@ function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [], 
       const rows = inPool([...DAMM_CLOSED, ...extraDammClosed]);
       return reply({ data: rows.slice(page * 4, page * 4 + 4), next_cursor: page < 2 && rows.length > (page + 1) * 4 ? String(page + 1) : null });
     }
-    if (p.endsWith("/total")) return reply({ total_pnl_usd: "2.5", total_closed_positions: 12 });
+    if (p.endsWith("/total")) return reply({ total_pnl_usd: "2.5", total_pnl_sol: 0.5, total_closed_positions: 12 });
     return { ok: false, status: 404, headers: { get: () => null }, json: async () => ({}) };
   };
   return { fetch, calls };
@@ -293,6 +310,18 @@ function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [], 
 
 // Position addresses as a plain array (the sandbox's arrays come from another realm)
 const addrs = (r) => Array.from(r.positions, (p) => p.address);
+const PER = 5; // bg.WALLET_LP_PER_PAGE
+
+// Every position of a filter, page after page
+async function readAll(page, filter = {}) {
+  const out = [];
+  for (let n = 1; n < 20; n++) {
+    const r = await page(n, filter);
+    out.push(...addrs(r));
+    if (!r.hasMore) break;
+  }
+  return out;
+}
 
 function walletBackground(opts) {
   const net = walletFetch(opts);
@@ -311,7 +340,7 @@ test("parseWalletLpRequest checks the wallet, the page and the filter", () => {
   for (const bad of [
     { wallet: "nope" },
     { wallet: WALLET, page: 0 },
-    { wallet: WALLET, page: 51 },
+    { wallet: WALLET, page: 101 },
     { wallet: WALLET, page: 1.5 },
     { wallet: WALLET, filter: { token: "<img src=x>" } },
     { wallet: WALLET, filter: { token: "a".repeat(21) } },
@@ -327,19 +356,51 @@ test("parseWalletLpRequest checks the wallet, the page and the filter", () => {
   }
 });
 
-test("page 1 is the 10 newest positions of DLMM and DAMM v2, merged by their last event", async () => {
-  const { page, net } = walletBackground();
+test("page 1 is the 5 newest positions of DLMM and DAMM v2, merged by their last event", async () => {
+  const { bg, page, net } = walletBackground();
+  assert.equal(bg.WALLET_LP_PER_PAGE, PER);
   const r = await page(1);
   assert.equal(r.success, true);
-  assert.deepEqual(addrs(r), expectedOrder().slice(0, 10));
+  assert.deepEqual(addrs(r), expectedOrder().slice(0, PER));
   assert.equal(r.hasMore, true);
   assert.deepEqual([...r.failed], []);
-  // Page 1 also reads far enough to tell whether pages 2–5 exist: this history has 4
-  assert.equal(r.pagesKnown, Math.ceil(expectedOrder().length / 10));
-  assert.equal(r.lastPage, r.pagesKnown);
+  // Page 1 also reads far enough to tell whether pages 2–5 exist (this history has 7)
+  assert.ok(r.pagesKnown >= 5);
   assert.ok(net.calls.length > 0);
-  const s = r.summary;
-  assert.deepEqual([s.closedPnlUsd, s.closedCount, s.openPnlUsd, s.openCount, s.openValueUsd], [15, 30, 1.5, 2, 150]);
+});
+
+test("the Open summary adds up every open position that matches, and is complete from page 1", async () => {
+  const { page } = walletBackground();
+  const s = (await page(1, { status: "open" })).summary;
+  // dlmm-open (PnL 1, -0.01 SOL, $50 / 0.5 SOL, in range) + damm-open (PnL 3, 0.02 SOL, $100, no SOL value)
+  assert.deepEqual([s.status, s.complete, s.count, s.pnlUsd, s.valueUsd, s.inRange, s.rangeKnown], ["open", true, 2, 4, 150, 1, 1]);
+  assert.ok(Math.abs(s.pnlSol - 0.01) < 1e-9, "SOL PnL is the API's own, summed");
+  assert.equal(s.valueSol, null, "a sum is unknown when a position lacks it (DAMM v2 has no SOL value)");
+  const bonk = (await page(1, { status: "open", token: "bonk" })).summary;
+  assert.deepEqual([bonk.count, bonk.pnlUsd], [0, 0], "the search narrows the summary too");
+});
+
+test("the Closed summary, unfiltered, uses the APIs' all-time totals for PnL and count", async () => {
+  const { page } = walletBackground();
+  const s = (await page(1, { status: "closed" })).summary;
+  assert.deepEqual([s.status, s.exact, s.count, s.pnlUsd, s.pnlSol], ["closed", true, 30, 15, 0.75]);
+});
+
+test("a time range's summary is that range's positions only, complete once countAll has read the range", async () => {
+  const { page } = walletBackground();
+  const from = T - 12000;
+  const filter = { status: "closed", from };
+  let r = await page(1, filter);
+  for (let round = 0; !r.summary.complete; round++) {
+    assert.ok(round < 30, "each countAll round reads on, so it ends");
+    r = await page(1, filter, { countAll: true });
+  }
+  const inRange = ALL.filter(([a, key]) => key >= from && !["dlmm-open", "damm-open"].includes(a));
+  assert.equal(r.summary.count, inRange.length);
+  assert.equal(r.summary.exact, undefined, "a time range never uses the all-time totals");
+  const pnlOf = (a) => (a.startsWith("damm") ? 2 : a.endsWith("-1") ? -1 : 1);
+  assert.equal(r.summary.pnlUsd, inRange.reduce((sum, [a]) => sum + pnlOf(a), 0));
+  assert.equal(r.summary.winsUsd, inRange.filter(([a]) => pnlOf(a) > 0).length);
 });
 
 test("the positions carry what the view shows", async () => {
@@ -352,12 +413,22 @@ test("the positions carry what the view shows", async () => {
   assert.equal(open.valueUsd, 50);
   assert.equal(open.holdSec, 100);
   assert.equal(open.base.symbol, "TKN");
-  assert.equal(Math.round(open.rangeWidthPct), 10);
+  assert.deepEqual([open.minPrice, open.maxPrice, open.lowerBinId, open.upperBinId, open.activePrice], [1, 1.1, -10, 9, 1.05]);
+  assert.deepEqual([open.depositSol, open.withdrawSol, open.valueSol, open.pnlSol, open.pnlSolPct], [1, 0.95, 0.5, -0.01, -0.4]);
+  assert.ok(Math.abs(open.feesSol - 0.0275) < 1e-9, "claimed + unclaimed fees in SOL");
+  assert.equal(open.pnlUsd > 0 && open.pnlSol < 0, true, "USD and SOL PnL can differ in sign");
+  assert.equal(open.binStep, 80);
   assert.match(open.meteoraUrl, new RegExp(`^https://app\\.meteora\\.ag/dlmm/${OPEN_POOL}`));
   const damm = r.positions.find((p) => p.address === "damm-open");
   assert.deepEqual([damm.type, damm.name, damm.valueUsd, damm.feesUsd, damm.pnlUsd, damm.depositUsd], ["DAMM v2", "TKN / SOL", 100, 3, 3, 100]);
-  const closed = r.positions.find((p) => p.address === "damm-0");
+  assert.deepEqual([damm.pnlSol, damm.depositSol, damm.feesSol, damm.minPrice], [0.02, null, null, null], "DAMM v2: SOL PnL only");
+  const all = await readAll(page);
+  assert.ok(all.includes("damm-0"));
+  const closedPage = await page(1, { status: "closed" });
+  const closed = closedPage.positions.find((p) => p.address === "damm-0");
   assert.deepEqual([closed.status, closed.pnlUsd, closed.withdrawUsd, closed.holdSec, closed.inRange], ["closed", 2, 95, 700, null]);
+  const dlmmClosed = closedPage.positions.find((p) => p.type === "DLMM");
+  assert.deepEqual([dlmmClosed.activePrice, dlmmClosed.valueSol, dlmmClosed.baseFeePct, dlmmClosed.binStep], [null, null, 1, 100]);
 });
 
 test("later pages continue in order, and a page already loaded costs no request", async () => {
@@ -368,16 +439,17 @@ test("later pages continue in order, and a page already loaded costs no request"
     const r = await page(n);
     seen.push(...Array.from(r.positions, (p) => p.address));
     if (!r.hasMore) break;
-    assert.ok(n < 10, "ends");
+    assert.ok(n < 20, "ends");
   }
   assert.deepEqual(seen, all);
   const before = net.calls.length;
   const again = await page(1);
-  assert.deepEqual(addrs(again), all.slice(0, 10));
+  assert.deepEqual(addrs(again), all.slice(0, PER));
   assert.equal(net.calls.length, before, "no request for a page already loaded");
-  const past = await page(5);
+  const last = Math.ceil(all.length / PER);
+  const past = await page(last + 1);
   assert.deepEqual([past.positions.length, past.hasMore], [0, false]);
-  assert.equal(past.lastPage, Math.ceil(all.length / 10), "once everything is read, the last page is known");
+  assert.equal(past.lastPage, last, "once everything is read, the last page is known");
 });
 
 test("a page cut short by the request budget says so, and asking again completes it", async () => {
@@ -385,7 +457,7 @@ test("a page cut short by the request budget says so, and asking again completes
   bg.WALLET_LP_REQUESTS_PER_REPLY = 1;
   const all = expectedOrder();
   let cutShort = 0;
-  for (let n = 1; n <= Math.ceil(all.length / 10); n++) {
+  for (let n = 1; n <= Math.ceil(all.length / PER); n++) {
     let r = await page(n);
     for (let round = 0; !r.settled; round++) {
       cutShort++;
@@ -393,7 +465,7 @@ test("a page cut short by the request budget says so, and asking again completes
       r = await page(n);
     }
     // A settled page is final: what a complete read shows on that page
-    assert.deepEqual(addrs(r), all.slice((n - 1) * 10, n * 10), `page ${n}`);
+    assert.deepEqual(addrs(r), all.slice((n - 1) * PER, n * PER), `page ${n}`);
   }
   assert.ok(cutShort > 0, "the budget did cut a reply short");
 });
@@ -407,7 +479,7 @@ test("reading on after a failure continues the scan instead of starting it over"
     r = await page(1, {}, { readOn: true });
   }
   assert.deepEqual(Array.from(r.failed), ["DAMM v2"]);
-  assert.deepEqual(addrs(r), expectedOrder(ALL.filter(([a]) => !a.startsWith("damm"))).slice(0, 10));
+  assert.deepEqual(addrs(r), expectedOrder(ALL.filter(([a]) => !a.startsWith("damm"))).slice(0, PER));
 });
 
 test("a filtered history knows its pages from page 1", async () => {
@@ -454,17 +526,15 @@ test("the token filter matches the base token only, by symbol or mint", async ()
   assert.deepEqual([usdc.positions.length, usdc.hasMore], [0, false]);
 });
 
-test("the time filter keeps positions whose lifetime overlaps the range", async () => {
+test("the time filter keeps an open position opened in the range and a closed one closed in it", async () => {
   const { page } = walletBackground();
   const from = T - 12000;
   const to = T - 4000;
-  const r = await page(1, { from, to });
-  const expected = expectedOrder(ALL.filter(([address, , , end]) => {
-    const created = address === "dlmm-open" ? T - 100 : address === "damm-open" ? T - 50
-      : address === "dlmm-open-pool-closed" ? T - 6000 : address.startsWith("damm") ? end - 700 : end - 500;
-    return end >= from && created <= to;
-  }));
-  assert.deepEqual(addrs(r), expected.slice(0, 10));
+  const expected = expectedOrder(ALL.filter(([, key]) => key >= from && key <= to));
+  assert.deepEqual(await readAll(page, { from, to }), expected);
+  // Open positions: by the time they were opened (both open ones are newer than `to`)
+  assert.deepEqual(await readAll(page, { status: "open", from, to }), []);
+  assert.deepEqual(await readAll(page, { status: "open", from: T - 75 }), ["damm-open"]);
 });
 
 test("a token search stops after the scan cap and says so", async () => {
@@ -478,7 +548,9 @@ test("every open DAMM v2 position is read, page by page, and a cut list says so"
   const extraDammOpen = Array.from({ length: 6 }, (_, k) => dammRow(`damm-open-${k}`, { createdAt: T - 60 - k }));
   const { page } = walletBackground({ extraDammOpen });
   const r = await page(1, { status: "open" });
-  assert.deepEqual(addrs(r).filter((a) => a.startsWith("damm")).sort(), ["damm-open", ...extraDammOpen.map((row) => row.position_address)].sort());
+  const all = await readAll(page, { status: "open" });
+  assert.deepEqual(all.filter((a) => a.startsWith("damm")).sort(), ["damm-open", ...extraDammOpen.map((row) => row.position_address)].sort());
+  assert.equal(r.summary.count, 8, "the summary counts every open position, not just page 1");
   assert.equal(r.scanCapped, false);
   const capped = walletBackground({ extraDammOpen });
   capped.bg.WALLET_LP_SCAN_PAGES = 1;
@@ -510,7 +582,8 @@ test("a failed source is named and the other one still shows; both failing is an
   assert.equal(partial.success, true);
   assert.deepEqual([...partial.failed], ["DAMM v2"]);
   assert.ok(partial.positions.length > 0 && partial.positions.every((p) => p.type === "DLMM"));
-  assert.equal(partial.summary.closedPnlUsd, null, "a total that needs the failed source is unknown");
+  const closed = await walletBackground({ failDamm: true }).page(1, { status: "closed" });
+  assert.equal(closed.summary.exact, undefined, "the all-time totals need both sources");
   const none = await walletBackground({ failAll: true }).page(1);
   assert.equal(none.success, false);
 });
@@ -540,7 +613,7 @@ test("the router answers FETCH_WALLET_LP and rejects a bad request", async () =>
   assert.equal(bad.success, false);
   const good = await ask({ type: M2.MSG.FETCH_WALLET_LP, wallet: WALLET, page: 1, filter: {} });
   assert.equal(good.success, true);
-  assert.equal(good.positions.length, 10);
+  assert.equal(good.positions.length, PER);
 });
 
 test("the status filter: Closed never reads the open pools, Open shows open positions only", async () => {
@@ -642,6 +715,12 @@ test("decodeDlmmAdd reads add_liquidity_by_strategy's StrategyType (one-sided, b
   assert.deepEqual(shapes(bg.decodeDlmmAdd(byStrategyData(2, 0, 10))), ["Bid-Ask:y"]);   // BidAskOneSide, SOL only
 });
 
+test("decodeDlmmAdd keeps the active bin each add was signed for (the entry price)", () => {
+  const { bg } = walletBackground();
+  assert.deepEqual(Array.from(bg.decodeDlmmAdd(byStrategyData(3, 10, 10)), (s) => s.activeId), [100]);
+  assert.deepEqual(Array.from(bg.decodeDlmmAdd(rebalanceData([{ minD: -10, maxD: 10, x0: 50, y0: 50, dx: 0, dy: 0 }])), (s) => s.activeId), [-500, -500]);
+});
+
 test("combineShapes weights each shape by the USD it deposited, and names a mix", () => {
   const { bg } = walletBackground();
   const r = bg.combineShapes([
@@ -705,8 +784,90 @@ test("lpStrategies reads a position's add transactions once, and keeps a closed 
   const s = res[POSITION];
   assert.equal(s.label, "Spot + Bid-Ask");
   assert.deepEqual(Array.from(s.mix, (m) => `${m.shape} ${m.pct}`), ["Spot 75", "Bid-Ask 25"]);
+  assert.equal(s.entryBin, -500, "the active bin of the oldest add (events are newest first)");
   assert.equal(calls.filter((u) => u.includes("solana-rpc")).length, sigs.length);
   const before = calls.length;
   await bg.lpStrategies([{ address: POSITION, closed: true }]);
   assert.equal(calls.length, before, "a closed position's strategy is kept");
+});
+
+test("lpStrategies marks a result with a failed transaction read as retry and doesn't keep it", async () => {
+  let rpcUp = false;
+  let rpcCalls = 0;
+  const fetch = async (url) => {
+    const ok = (json) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => structuredClone(json) });
+    if (url.includes("/historical")) {
+      return ok({ events: [{ eventType: "add", signature: "sigA", amountXUsd: "0", amountYUsd: "300" }] });
+    }
+    if (url.includes("solana") || url.includes("rpc")) {
+      rpcCalls++;
+      if (!rpcUp) return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) };
+      const data = rebalanceData([{ minD: -10, maxD: 0, x0: 0, y0: 50, dx: 0, dy: 0 }]);
+      return ok({ jsonrpc: "2.0", id: 1, result: { transaction: { message: { instructions: [{ programId: DLMM_PROGRAM, accounts: [POSITION], data: base58(data) }] } }, meta: {} } });
+    }
+    return { ok: false, status: 404, headers: { get: () => null }, json: async () => ({}) };
+  };
+  const bg = loadBackground({ fetch, now: () => T * 1000 }).bg;
+  const first = (await bg.lpStrategies([{ address: POSITION, closed: false }]))[POSITION];
+  assert.equal(first.retry, true, "the add couldn't be read");
+  assert.equal(first.label, null);
+  assert.equal(first.entryBin, null);
+  rpcUp = true;
+  const before = rpcCalls;
+  const second = (await bg.lpStrategies([{ address: POSITION, closed: false }]))[POSITION];
+  assert.ok(rpcCalls > before, "a retry result isn't served from the cache");
+  assert.equal(second.retry, false);
+  assert.equal(second.label, "Spot");
+  assert.equal(second.entryBin, -500);
+});
+
+test("lpRangeFrom: the range below and above a price, null without the range", () => {
+  // M: the pages loaded at the top of this file
+  const r = M.lpRangeFrom({ minPrice: 0.9, maxPrice: 1.2 }, 1);
+  assert.equal(Math.round(r.downPct), -10);
+  assert.equal(Math.round(r.upPct), 20);
+  assert.equal(M.lpRangeFrom({ minPrice: null, maxPrice: 1.2 }, 1), null);
+  assert.equal(M.lpRangeFrom({ minPrice: 0.9, maxPrice: 1.2 }, null), null);
+});
+
+test("lpEntryBinFromDeposits: the price paid for X in Y, snapped to a bin", () => {
+  // KLED / USDC, bin step 50: 1000 KLED worth $8.84 deposited, range 0.0088426 -> 0.0124749
+  const kled = { minPrice: 0.008842558100836067, lowerBinId: -2333, binStep: 50 };
+  const deposits = { tokenX: { amount: "999.999999964", usd: "8.84001303011422", amountSol: "0.1213" }, tokenY: { amount: "0", usd: "0", amountSol: "0" } };
+  const bin = M.lpEntryBinFromDeposits(kled, deposits, M.MINTS.USDC);
+  assert.equal(bin, -2333, "a token-only deposit starts at the range's low end");
+  const r = M.lpRangeFromEntry({ ...kled, maxPrice: 0.012474874443930629 }, bin);
+  assert.equal(Math.round(r.downPct * 10) / 10, 0);
+  assert.equal(Math.round(r.upPct), 41);
+  // SOL quote: the SOL value per X token, here 0.001 SOL with min 0.001 at bin 0, bin step 100
+  const sol = { minPrice: 0.001, lowerBinId: 0, binStep: 100 };
+  const xOnly = { tokenX: { amount: "1000", usd: "150", amountSol: "1.0201" }, tokenY: { amount: "0" } };
+  assert.equal(M.lpEntryBinFromDeposits(sol, xOnly, M.MINTS.WSOL), 2, "1.0201e-3 = 0.001 * 1.01^2");
+  // Unknown quote with no Y deposited: Y's price is unknown
+  assert.equal(M.lpEntryBinFromDeposits(sol, xOnly, "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"), null);
+  // Only Y deposited: no X price
+  assert.equal(M.lpEntryBinFromDeposits(sol, { tokenX: { amount: "0" }, tokenY: { amount: "5", amountSol: "5" } }, M.MINTS.WSOL), null);
+});
+
+test("priceAtFromCandles: the price at an opening from 5-minute candles", () => {
+  const bg = loadBackground({}).bg;
+  // A copy in this realm (the background runs in its own vm context)
+  const at = (...args) => { const r = bg.priceAtFromCandles(...args); return r && { ...r }; };
+  const c = (timestamp, open, close, low = Math.min(open, close), high = Math.max(open, close)) => ({ timestamp, open, close, low, high });
+  // Nothing traded in the candle holding the opening: the close before it, exact
+  assert.deepEqual(at([c(0, 1, 1.01), c(600, 2, 2)], 400, 50), { price: 1.01, exact: true });
+  // A flat candle (within half a bin) holds it: its close, exact
+  assert.deepEqual(at([c(300, 1.0, 1.001)], 400, 50), { price: 1.001, exact: true });
+  // The price moved in that candle: its open, not exact
+  assert.deepEqual(at([c(300, 1.0, 1.1)], 400, 50), { price: 1.0, exact: false });
+  // No candle at or before it
+  assert.equal(bg.priceAtFromCandles([c(600, 1, 1)], 400, 50), null);
+  assert.equal(bg.priceAtFromCandles(null, 400, 50), null);
+});
+
+test("lpBinOfPrice: the nearest bin to a price", () => {
+  const range = { minPrice: 0.001, lowerBinId: 10, binStep: 100 };
+  assert.equal(M.lpBinOfPrice(range, 0.001 * 1.01 ** 3), 13);
+  assert.equal(M.lpBinOfPrice(range, 0.001 / 1.01), 9, "above the range's top or below its bottom is fine");
+  assert.equal(M.lpBinOfPrice(range, 0), null);
 });

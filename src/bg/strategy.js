@@ -91,8 +91,9 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
 
   /**
    * The shapes in one DLMM add instruction's data (bytes, discriminator first), as
-   * [{ shape: "Spot"|"Curve"|"Bid-Ask", side: "x"|"y"|"both" }]; [] for any other instruction.
-   * x is the ask side (above the active bin), y the bid side.
+   * [{ shape: "Spot"|"Curve"|"Bid-Ask", side: "x"|"y"|"both", activeId }]; [] for any other instruction.
+   * x is the ask side (above the active bin), y the bid side. activeId: the active bin the
+   * instruction was signed for (its price is the deposit's price); null when it names none.
    */
   bg.decodeDlmmAdd = function(bytes) {
     if (!bytes || bytes.length < 8) return [];
@@ -101,10 +102,11 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     const r = reader(bytes);
     r.skip(8);
     const out = [];
-    const push = (shape, side) => { if (shape) out.push({ shape, side }); };
+    let activeId = null;
+    const push = (shape, side) => { if (shape) out.push({ shape, side, activeId }); };
 
     if (kind === "rebalance") {
-      r.i32();               // active_id
+      activeId = r.i32();    // active_id
       r.u16();               // max_active_bin_slippage
       r.skip(2);             // should_claim_fee, should_claim_reward
       r.skip(32);            // min_withdraw_x, max_deposit_x, min_withdraw_y, max_deposit_y
@@ -151,7 +153,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       } else {
         r.u64();
       }
-      r.i32(); // active_id
+      activeId = r.i32(); // active_id
       r.i32(); // max_active_bin_slippage
       const minBin = r.i32();
       const maxBin = r.i32();
@@ -165,6 +167,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       const amountX = r.u64();
       const amountY = r.u64();
       const active = r.i32();
+      activeId = active;
       r.i32();
       const n = r.u32();
       const bid = [];
@@ -255,7 +258,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   // Shapes per (transaction, position): a transaction never changes. Kept in storage.session too,
   // with the strategies of closed positions, because Chrome stops the idle worker.
   const txShapes = bg.createCache({ max: 2000 });
-  const strategies = bg.createCache({ ttl: (s) => (s?.closed ? Infinity : 5 * 60 * 1000), max: 1000 });
+  // A result missing a transaction that failed to load (retry) isn't kept: the next ask reads it again
+  const strategies = bg.createCache({ ttl: (s) => (s?.retry ? 0 : s?.closed ? Infinity : 5 * 60 * 1000), max: 1000 });
   const mirror = bg.sessionMirror(M.KEYS.lpStrategies, {
     txShapes: { cache: txShapes, rows: 1500 },
     strategies: { cache: strategies, rows: 800 },
@@ -276,7 +280,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   }
 
   function readShapes(signature, position) {
-    return txShapes.load(`${signature}|${position}`, async () => {
+    // "2|": shapes with their activeId (entries cached before it lack it, and are read again)
+    return txShapes.load(`2|${signature}|${position}`, async () => {
       const tx = await limited(() => bg.rpcResult("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "confirmed" }]));
       if (!tx) throw new Error("Transaction unavailable"); // not kept: asked again next time
       mirror.save();
@@ -284,7 +289,36 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     });
   }
 
-  async function strategyOf(position, closed) {
+  const CANDLE_SEC = 300;            // 5m candles
+  const CANDLE_LOOKBACK_SEC = 6 * 3600; // how far back the last trade before an opening is looked for
+
+  /**
+   * The pool's price at `at` (unix s) from Meteora's 5-minute candles [{ timestamp, open, high, low,
+   * close }] (pure): { price, exact } or null. exact: nothing traded in the candle holding `at`
+   * (the price is the close before it), or that candle stayed within half a bin. Otherwise the
+   * candle's open, not exact (the price moved during those 5 minutes).
+   */
+  bg.priceAtFromCandles = function(rows, at, binStep) {
+    const ok = (v) => typeof v === "number" && Number.isFinite(v) && v > 0;
+    const list = (Array.isArray(rows) ? rows : [])
+      .filter((c) => Number.isFinite(c?.timestamp) && ok(c.open) && ok(c.close) && ok(c.high) && ok(c.low))
+      .sort((a, b) => a.timestamp - b.timestamp);
+    const during = list.find((c) => c.timestamp <= at && at < c.timestamp + CANDLE_SEC);
+    const before = list.filter((c) => c.timestamp + CANDLE_SEC <= at).pop();
+    if (during) {
+      const flat = during.high / during.low - 1 <= binStep / 10000 / 2;
+      return flat ? { price: during.close, exact: true } : { price: during.open, exact: false };
+    }
+    return before ? { price: before.close, exact: true } : null;
+  };
+
+  async function priceAtOpen({ pool, createdAt, binStep }) {
+    const url = `${DLMM_API}/pools/${pool}/ohlcv?timeframe=5m&start_time=${createdAt - CANDLE_LOOKBACK_SEC}&end_time=${createdAt + CANDLE_SEC}`;
+    const data = await bg.fetchJson(url, { timeout: bg.TIMEOUTS.walletLp });
+    return bg.priceAtFromCandles(Array.isArray(data) ? data : data?.data, createdAt, binStep);
+  }
+
+  async function strategyOf(position, closed, price) {
     const url = `${DLMM_API}/positions/${position}/historical?event_type=add&order_direction=desc`;
     const data = await bg.fetchJson(url, { timeout: bg.TIMEOUTS.walletLp });
     if (!Array.isArray(data?.events)) throw new Error("No events");
@@ -298,20 +332,37 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     })));
     // Kept for good only when the position is closed and every transaction was read
     const final = closed && failed === 0;
+    // The price the position was opened at: the active bin of its first deposit, known only when
+    // that deposit is among those read (events are newest first)
+    const first = events.length && events.length <= newest.length ? adds[adds.length - 1] : null;
+    const entryBin = first?.shapes.find((sh) => Number.isInteger(sh.activeId))?.activeId ?? null;
+    // Without it, the pool's price at the opening, when the view asks (no X was deposited, so the
+    // deposits name no price)
+    const atOpen = entryBin == null && price ? await priceAtOpen(price).catch(() => null) : null;
+    const entryPrice = atOpen?.price ?? null;
+    const entryExact = atOpen ? atOpen.exact : null;
     const result = bg.combineShapes(adds, events.length);
-    return result ? { ...result, closed: final } : { label: null, mix: [], adds: events.length, read: 0, closed: final };
+    // retry: a transaction failed to load (RPC rate limit, timeout), so the label or entry may be missing
+    const retry = failed > 0;
+    const entry = { entryBin, entryPrice, entryExact };
+    return result ? { ...result, ...entry, closed: final, retry } : { label: null, mix: [], adds: events.length, read: 0, ...entry, closed: final, retry };
   }
 
   /**
-   * Strategies of DLMM positions: [{ address, closed }] -> { [address]: result or null }.
-   * result: { label: "Spot" | "Spot + Bid-Ask" | null, mix: [{ shape, pct }], adds, read }.
+   * Strategies of DLMM positions -> { [address]: result or null }.
+   * positions: [{ address, closed, price }]; price { pool, createdAt, binStep } asks for the pool's price
+   * at the opening when the first add can't name the entry.
+   * result: { label: "Spot" | "Spot + Bid-Ask" | null, mix: [{ shape, pct }], adds, read, entryBin,
+   * entryPrice, entryExact, retry }.
+   * retry: some transactions failed to load; worth asking again (the result isn't cached).
    * null: the position's events couldn't be read (asked again next time).
    */
   bg.lpStrategies = function(positions) {
     return new Promise((resolve) => mirror.whenReady(resolve)).then(async () => {
-      const entries = await Promise.all(positions.map(async ({ address, closed }) => {
+      const entries = await Promise.all(positions.map(async ({ address, closed, price = null }) => {
         try {
-          const result = await strategies.load(address, () => strategyOf(address, closed));
+          // "3|": results with entryBin and entryPrice (older ones kept in the session lack them)
+          const result = await strategies.load(`3|${address}`, () => strategyOf(address, closed, price));
           mirror.save();
           return [address, result];
         } catch {

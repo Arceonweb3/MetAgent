@@ -236,3 +236,68 @@ MetAgent.tokenUsdPrice = function(pair, tokenMint, solPriceUsd = null) {
 
   return null;
 };
+
+// (Line comments: a block comment here would close the "/*" in the create-pool comment above
+// for tests/structure.test.js's comment stripper.)
+// A DLMM position's range against the price it was opened at (LpPosition, src/shared/protocol.js):
+// { entry, downPct, upPct, entryPct, nowPct } in percent (down ≤ 0 ≤ up when the entry is inside the range),
+// or null when anything needed is unknown. entryBin: the active bin of the position's first deposit
+// (LpStrategy.entryBin). Bin prices grow by binStep basis points per bin, so no token decimals are
+// needed: price(bin) = minPrice · (1 + binStep / 10000) ^ (bin − lowerBinId).
+// entryPct / nowPct: where the entry price and the pool price now sit on the range, 0 (min) to 100
+// (max), clamped; nowPct is null when the price now isn't known (closed positions).
+// The entry bin of a DLMM position from what was deposited (Meteora's allTimeDeposits: per token
+// { amount, usd, amountSol }): the price paid for token X in units of Y, snapped to the nearest
+// bin. With one deposit it is the deposit's price exactly; with several, their average. Y's unit
+// price comes from Y's own deposit, or is 1 when Y is SOL (SOL value) or a USD stablecoin (USD
+// value). null when no X was deposited (a Y-only deposit names no X price) or Y's price is unknown.
+MetAgent.lpEntryBinFromDeposits = function(p, deposits, yMint) {
+  const n = (v) => (v == null || v === "" ? NaN : Number(v));
+  const pos = (v) => Number.isFinite(v) && v > 0;
+  const xa = n(deposits?.tokenX?.amount);
+  const ya = n(deposits?.tokenY?.amount);
+  if (!p || !pos(xa)) return null;
+  const y = String(yMint || "").toLowerCase();
+  const ySol = MetAgent.SOL_MINTS_LOWER.has(y) ? 1 : pos(ya) ? n(deposits.tokenY.amountSol) / ya : NaN;
+  const yUsd = MetAgent.STABLE_USD_MINTS_LOWER.has(y) ? 1 : pos(ya) ? n(deposits.tokenY.usd) / ya : NaN;
+  const xSol = n(deposits.tokenX.amountSol) / xa;
+  const xUsd = n(deposits.tokenX.usd) / xa;
+  const entry = pos(xSol) && pos(ySol) ? xSol / ySol : pos(xUsd) && pos(yUsd) ? xUsd / yUsd : NaN;
+  return MetAgent.lpBinOfPrice(p, entry);
+};
+
+// The DLMM bin nearest to `price` (units of Y per X) for a position's range { minPrice, lowerBinId,
+// binStep }, or null when either is unknown
+MetAgent.lpBinOfPrice = function(p, price) {
+  const pos = (v) => typeof v === "number" && Number.isFinite(v) && v > 0;
+  if (!p || !pos(price) || !pos(p.minPrice) || !pos(p.binStep) || !Number.isInteger(p.lowerBinId)) return null;
+  const bin = p.lowerBinId + Math.round(Math.log(price / p.minPrice) / Math.log(1 + p.binStep / 10000));
+  return Number.isInteger(bin) ? bin : null;
+};
+
+// How far a DLMM position's range reaches below and above `price`: { downPct, upPct }, or null
+// when the range or the price is unknown. The fallback when the entry price can't be read.
+MetAgent.lpRangeFrom = function(p, price) {
+  const ok = (v) => typeof v === "number" && Number.isFinite(v) && v > 0;
+  if (!p || !ok(price) || !ok(p.minPrice) || !ok(p.maxPrice) || p.maxPrice < p.minPrice) return null;
+  return { downPct: (p.minPrice / price - 1) * 100, upPct: (p.maxPrice / price - 1) * 100 };
+};
+
+MetAgent.lpRangeFromEntry = function(p, entryBin) {
+  const ok = (v) => typeof v === "number" && Number.isFinite(v);
+  if (!p || !ok(entryBin) || !ok(p.minPrice) || !ok(p.maxPrice) || !ok(p.lowerBinId) || !ok(p.binStep)) return null;
+  if (p.minPrice <= 0 || p.maxPrice < p.minPrice || p.binStep <= 0) return null;
+  const entry = p.minPrice * (1 + p.binStep / 10000) ** (entryBin - p.lowerBinId);
+  if (!ok(entry) || entry <= 0) return null;
+  // Where a price sits on the range, 0 (min) to 100 (max), clamped; on a log scale, like the bins
+  const place = (price) => (ok(price) && price > 0 && p.maxPrice > p.minPrice
+    ? Math.min(100, Math.max(0, (Math.log(price / p.minPrice) / Math.log(p.maxPrice / p.minPrice)) * 100))
+    : null);
+  return {
+    entry,
+    downPct: (p.minPrice / entry - 1) * 100,
+    upPct: (p.maxPrice / entry - 1) * 100,
+    entryPct: place(entry),
+    nowPct: place(p.activePrice),
+  };
+};

@@ -32,6 +32,9 @@ if (typeof importScripts === "function") {
   const MSG = M.MSG;
   const ALARM = "pool_notifier";
 
+  // Session rules end with the browser session: added again on every start (replaces its own copy)
+  bg.dropRpcOrigin();
+
   // ── Message router ──
   // Each handler returns the reply: a value, a Promise of one, or undefined for no reply.
   const handlers = new Map([
@@ -90,7 +93,11 @@ if (typeof importScripts === "function") {
       if (!list.length || list.length > 20 || !list.every((p) => M.solana.isPublicKey(p?.address))) {
         return { success: false, error: "Invalid positions" };
       }
-      return bg.lpStrategies(list.map((p) => ({ address: p.address, closed: p.closed === true })))
+      // pool / createdAt / binStep: asks for the pool's price when the position was opened (candles)
+      const priceOf = (p) => (p.wantPrice === true && M.solana.isPublicKey(p.pool) && Number.isInteger(p.createdAt) &&
+        p.createdAt > 0 && Number.isFinite(p.binStep) && p.binStep > 0 && p.binStep <= 1000
+        ? { pool: p.pool, createdAt: p.createdAt, binStep: p.binStep } : null);
+      return bg.lpStrategies(list.map((p) => ({ address: p.address, closed: p.closed === true, price: priceOf(p) })))
         .then((strategies) => ({ success: true, strategies }));
     }],
 

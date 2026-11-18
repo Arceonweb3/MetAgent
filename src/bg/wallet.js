@@ -1,8 +1,8 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Background: a wallet's LP history
    The wallet view (src/cards/wallet.js) shows a wallet's Meteora
-   LP positions, DLMM and DAMM v2, open and closed, newest event
-   first, 10 per page. Each page is loaded only when asked for, plus
+   LP positions, DLMM and DAMM v2, open or closed, newest event
+   first, 5 per page. Each page is loaded only when asked for, plus
    enough positions to tell which pages the pager can offer.
 
    Sources (Meteora's public data APIs, OpenAPI at /api-docs/openapi.json):
@@ -38,7 +38,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
 
   const DLMM_API = "https://dlmm.datapi.meteora.ag";
   const DAMM_API = "https://damm-v2.datapi.meteora.ag";
-  const PER_PAGE = 10;
+  // Positions per page (the view shows each as a card)
+  const PER_PAGE = bg.WALLET_LP_PER_PAGE = 5;
   const POOL_LIST_SIZE = 50;      // DLMM /portfolio and /portfolio/open: page_size maximum
   const POOL_ROWS_SIZE = 100;     // DLMM /positions/<pool>/pnl: page_size maximum
   const DAMM_PAGE_SIZE = 100;     // DAMM v2 open and closed positions: limit used
@@ -49,6 +50,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   // Requests per page request, after the first round. A reply cut short by it says settled: false and
   // the view asks again (the same query reads on): it keeps one answer from taking too long.
   bg.WALLET_LP_REQUESTS_PER_REPLY = 16;
+  // Requests per countAll reply: the summary of a time range reads the whole range, a round at a time
+  bg.WALLET_LP_SUMMARY_REQUESTS = 24;
   const CONCURRENCY = 3;          // closed pools at once (fetched only as far as the page needs)
   bg.WALLET_LP_OPEN_CONCURRENCY = 16; // open pools at once (all are needed for page 1; 16 and 24 measured without a 429)
   const DAY = 86400;
@@ -80,7 +83,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   const SYMBOL_RE = /^[\p{L}\p{N}._-]{1,20}$/u;
 
   /**
-   * Checks a FETCH_WALLET_LP message. Returns { wallet, page, fresh, readOn, filter } or null.
+   * Checks a FETCH_WALLET_LP message. Returns { wallet, page, fresh, readOn, countAll, filter } or null.
    * filter: { token: an address (token mint or pool), or a lowercased ticker, or "", tokenIsAddress,
    *           exclude: hidden tokens, each an address (token mint or pool) or a lowercased ticker,
    *           status: "all" | "open" | "closed", from, to (unix seconds or null) }
@@ -116,6 +119,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       page,
       fresh: msg.fresh === true,
       readOn: msg.readOn === true,
+      countAll: msg.countAll === true,
       filter: { token: tokenIsAddress ? token : token.toLowerCase(), tokenIsAddress, exclude: [...exclude].sort(), status, from, to },
     };
   };
@@ -136,6 +140,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       x: tokenOf(item?.tokenXMint, item?.tokenX),
       y: tokenOf(item?.tokenYMint, item?.tokenY),
       binStep: num(item?.binStep),
+      baseFeePct: num(item?.baseFee), // already in percent (bin step 4: 0.04)
       lastClosedAt: int(item?.lastClosedAt),
     };
   };
@@ -143,11 +148,12 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   // One row of DLMM /positions/<pool>/pnl, with its pool from bg.dlmmPoolMeta
   bg.dlmmLpPosition = function(row, meta) {
     const closed = row?.isClosed === true;
+    const range = { minPrice: num(row?.minPrice), lowerBinId: int(row?.lowerBinId), binStep: meta.binStep };
     const live = row?.unrealizedPnl || {};
     // Trading fees only, like DAMM v2: farm rewards are left out
     const unclaimed = closed ? null : sum(num(live.unclaimedFeeTokenX?.usd), num(live.unclaimedFeeTokenY?.usd));
-    const min = num(row?.minPrice);
-    const max = num(row?.maxPrice);
+    const unclaimedSol = closed ? null : sum(num(live.unclaimedFeeTokenX?.amountSol), num(live.unclaimedFeeTokenY?.amountSol));
+    const fees = row?.allTimeFees?.total;
     return finish({
       address: str(row?.positionAddress),
       pool: meta.pool,
@@ -159,14 +165,26 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       createdAt: int(row?.createdAt),
       closedAt: closed ? int(row?.closedAt) : null,
       depositUsd: num(row?.allTimeDeposits?.total?.usd),
+      depositSol: num(row?.allTimeDeposits?.total?.sol),
       withdrawUsd: num(row?.allTimeWithdrawals?.total?.usd),
-      feesUsd: sum(num(row?.allTimeFees?.total?.usd), unclaimed),
+      withdrawSol: num(row?.allTimeWithdrawals?.total?.sol),
+      feesUsd: sum(num(fees?.usd), unclaimed),
+      feesSol: sum(num(fees?.sol), unclaimedSol),
       valueUsd: closed ? null : num(live.balances),
+      valueSol: closed ? null : num(live.balancesSol),
       pnlUsd: num(row?.pnlUsd),
       pnlPct: num(row?.pnlPctChange),
       pnlSol: num(row?.pnlSol),
-      rangeWidthPct: min != null && max != null && min > 0 && max >= min ? ((max - min) / min) * 100 : null,
+      pnlSolPct: num(row?.pnlSolPctChange),
+      minPrice: num(row?.minPrice),
+      maxPrice: num(row?.maxPrice),
+      lowerBinId: int(row?.lowerBinId),
+      upperBinId: int(row?.upperBinId),
+      activePrice: closed ? null : num(row?.poolActivePrice),
       binStep: meta.binStep,
+      baseFeePct: meta.baseFeePct ?? null,
+      // The entry when the first deposit's transaction can't be read (average of all deposits)
+      depositEntryBin: M.lpEntryBinFromDeposits(range, row?.allTimeDeposits, meta.y.mint),
     });
   };
 
@@ -186,14 +204,24 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       createdAt: int(row?.created_at),
       closedAt: closed ? int(row?.closed_at) : null,
       depositUsd: usdOf(row?.total_deposits),
+      depositSol: null,                 // DAMM v2 gives no SOL amounts, only the PnL in SOL
       withdrawUsd: usdOf(row?.total_withdraws),
+      withdrawSol: null,
       feesUsd: sum(usdOf(row?.total_claimed_fees), unclaimed),
+      feesSol: null,
       valueUsd: closed ? null : usdOf(row?.current_position?.current_deposits),
+      valueSol: null,
       pnlUsd: num(closed ? row?.pnl : row?.unrealized_pnl),
       pnlPct: num(closed ? row?.pnl_change_pct : row?.unrealized_pnl_change_pct),
       pnlSol: num(row?.pnl_sol),
-      rangeWidthPct: null,
+      pnlSolPct: num(row?.pnl_sol_pct_change),
+      minPrice: null,
+      maxPrice: null,
+      lowerBinId: null,
+      upperBinId: null,
+      activePrice: null,
       binStep: null,
+      baseFeePct: null,
     });
   };
 
@@ -208,15 +236,15 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   const poolMatches = (base, pool, f) => (!f.token || termMatches(base, pool, f.token))
     && !(f.exclude || []).some((term) => termMatches(base, pool, term));
 
-  // A position matches when its pool matches, its status is the one asked for, and its lifetime
-  // [open, close or now] overlaps [from, to]
-  bg.lpMatchesFilter = function(p, f, now = nowSec()) {
+  // A position matches when its pool matches, its status is the one asked for, and its sort key is in
+  // [from, to]: an open position opened in the range, a closed one closed in it. The summary adds up
+  // the same positions, so its numbers are those of the range.
+  bg.lpMatchesFilter = function(p, f) {
     if (!poolMatches(p.base, p.pool, f)) return false;
     if (f.status && f.status !== "all" && p.status !== f.status) return false;
-    const start = p.createdAt ?? 0;
-    const end = p.status === "closed" ? p.closedAt ?? start : now;
-    if (f.from != null && end < f.from) return false;
-    if (f.to != null && start > f.to) return false;
+    const at = bg.lpSortKey(p);
+    if (f.from != null && at < f.from) return false;
+    if (f.to != null && at > f.to) return false;
     return true;
   };
 
@@ -512,19 +540,20 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   // The newest sort key a position not loaded yet can have; -Infinity when everything is loaded.
   // Only closed positions are still unloaded, and one that closed before `from` can't match.
   function frontier(q) {
-    const top = Math.max(-Infinity, ...pending(q).map((s) => s.bound));
+    // A position newer than `to` doesn't match, so the newest one that still can is at most `to`
+    const top = Math.min(Math.max(-Infinity, ...pending(q).map((s) => s.bound)), q.filter.to ?? Infinity);
     return q.filter.from != null && top < q.filter.from ? -Infinity : top;
   }
 
   // Loads until `target` positions are certainly the newest and at least `count` are loaded (so the
-  // pager knows which pages exist), or every stream is read
-  async function fill(q, target, count = target) {
+  // pager knows which pages exist), or every stream is read, or `budget` requests were made
+  async function fill(q, target, count = target, budget = bg.WALLET_LP_REQUESTS_PER_REPLY) {
     if (!q.started) {
       q.started = true;
       await firstRound(q);
     }
     let requests = 0;
-    while (requests < bg.WALLET_LP_REQUESTS_PER_REPLY) {
+    while (requests < budget) {
       const top = frontier(q);
       if (top === -Infinity) break;
       // Strictly newer than anything unread: the same test as `settled` in pageOf (a tie could still sort in)
@@ -553,31 +582,64 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     };
   }
 
-  /* ── Summary: all-time, not filtered ─────────────────────────── */
+  /* ── Summary: the positions of the query ───────────────────── */
 
-  // A summary with a missing number (a source failed) is kept only briefly
-  const summaries = bg.createCache({ ttl: (s) => (Object.values(s).some((v) => v == null) ? 5000 : 60000), max: 20 });
+  // A sum over positions; null when any of them lacks the value (DAMM v2 has no SOL amounts), so
+  // a total is never shown short
+  const total = (list, key) => (list.every((p) => p[key] != null) ? list.reduce((a, p) => a + p[key], 0) : null);
 
-  function summaryOf(q) {
-    return summaries.load(`${q.gen}|${q.wallet}`, async () => {
-      const w = q.wallet;
-      const tryGet = (url) => get(q, url).catch(() => null);
-      // The open-position URLs match the unfiltered first round's, so those answers are shared
-      const [dlmmTotal, dammTotal, dlmmOpen, dammOpen] = await Promise.all([
-        tryGet(`${DLMM_API}/portfolio/total?user=${w}`),
-        tryGet(`${DAMM_API}/wallets/${w}/total`),
-        tryGet(`${DLMM_API}/portfolio/open?user=${w}&page=1&page_size=${POOL_LIST_SIZE}`),
-        tryGet(`${DAMM_API}/wallets/${w}/open_positions?limit=${DAMM_PAGE_SIZE}`),
-      ]);
+  // The unfiltered all-time totals of closed positions (exact and cheap: two requests). A search,
+  // hidden tokens or a time range need the positions themselves.
+  function allTimeClosed(q) {
+    const w = q.wallet;
+    return Promise.all([
+      get(q, `${DLMM_API}/portfolio/total?user=${w}`).catch(() => null),
+      get(q, `${DAMM_API}/wallets/${w}/total`).catch(() => null),
+    ]).then(([dlmm, damm]) => {
       const both = (a, b) => (a == null || b == null ? null : a + b);
       return {
-        closedPnlUsd: both(num(dlmmTotal?.totalPnlUsd), num(dammTotal?.total_pnl_usd)),
-        closedCount: both(num(dlmmTotal?.totalClosedPositions), num(dammTotal?.total_closed_positions)),
-        openPnlUsd: both(num(dlmmOpen?.total?.pnl), num(dammOpen?.total?.pnl)),
-        openCount: both(num(dlmmOpen?.total?.totalPositions ?? dlmmOpen?.totalPositions), num(dammOpen?.total_positions)),
-        openValueUsd: both(num(dlmmOpen?.total?.balances), num(dammOpen?.total?.balances)),
+        count: both(int(dlmm?.totalClosedPositions), int(damm?.total_closed_positions)),
+        pnlUsd: both(num(dlmm?.totalPnlUsd), num(damm?.total_pnl_usd)),
+        pnlSol: both(num(dlmm?.totalPnlSol), num(damm?.total_pnl_sol)),
       };
     });
+  }
+
+  const unfiltered = (f) => !f.token && !f.exclude?.length && f.from == null && f.to == null;
+
+  /**
+   * The summary of a query (WalletLpSummary, src/shared/protocol.js): the positions that match its
+   * filter, added up. complete: false while some are unread (the numbers are those read so far).
+   */
+  async function summaryOf(q) {
+    const list = q.positions;
+    const complete = frontier(q) === -Infinity;
+    const out = {
+      status: q.filter.status,
+      complete,
+      count: list.length,
+      pnlUsd: total(list, "pnlUsd"),
+      pnlSol: total(list, "pnlSol"),
+      depositUsd: total(list, "depositUsd"),
+      depositSol: total(list, "depositSol"),
+      feesUsd: total(list, "feesUsd"),
+      feesSol: total(list, "feesSol"),
+      valueUsd: q.filter.status === "open" ? total(list, "valueUsd") : null,
+      valueSol: q.filter.status === "open" ? total(list, "valueSol") : null,
+      inRange: list.filter((p) => p.inRange === true).length,
+      rangeKnown: list.filter((p) => p.inRange != null).length,
+      winsUsd: list.filter((p) => p.pnlUsd > 0).length,
+      winsSol: list.filter((p) => p.pnlSol > 0).length,
+    };
+    // Closed, all time, nothing filtered: PnL and count come from the APIs' own totals, known before
+    // every position is read (and reaching past the 365 days the list reads)
+    if (q.filter.status === "closed" && unfiltered(q.filter)) {
+      const exact = await allTimeClosed(q);
+      if (exact.count != null) {
+        Object.assign(out, exact, { exact: true });
+      }
+    }
+    return out;
   }
 
   /* ── Entry point ─────────────────────────────────────────────── */
@@ -588,8 +650,10 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
    * One page of a wallet's LP history (request from bg.parseWalletLpRequest). Resolves a
    * WalletLpReply (src/shared/protocol.js). onProgress({ done, total }) hears the open pools read.
    * readOn: the view asks again for a page cut short (settled: false), so the query continues.
+   * countAll: the summary isn't complete yet; read on toward the end of the history (one more
+   * round of requests), so the view can ask until it is.
    */
-  bg.walletLpHistory = async function({ wallet, page, filter, fresh, readOn = false, onProgress = null }) {
+  bg.walletLpHistory = async function({ wallet, page, filter, fresh, readOn = false, countAll = false, onProgress = null }) {
     if (fresh) generations.set(wallet, (generations.get(wallet) || 0) + 1);
     const gen = generations.get(wallet) || 0;
     const key = `${gen}|${wallet}|${filter.token}|${(filter.exclude || []).join(",")}|${filter.status}|${filter.from ?? ""}|${filter.to ?? ""}`;
@@ -605,8 +669,9 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       try {
         // Enough positions to show this page, and to tell whether the pager's last number has any
         const reach = (M.walletPagerReach(page) - 1) * PER_PAGE + 1;
-        const [summary] = await Promise.all([summaryOf(q), fill(q, page * PER_PAGE, reach)]);
-        return { page, ...pageOf(q, page), summary };
+        await fill(q, page * PER_PAGE, reach);
+        if (countAll) await fill(q, Infinity, Infinity, bg.WALLET_LP_SUMMARY_REQUESTS);
+        return { page, ...pageOf(q, page), summary: await summaryOf(q) };
       } finally {
         q.onProgress = null;
       }

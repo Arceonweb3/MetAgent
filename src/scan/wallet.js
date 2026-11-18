@@ -9,7 +9,9 @@
    Asking for a page past the end shows the last page. A
    filter change starts again at page 1. Once a page is on
    screen, its DLMM positions' strategies (Spot / Curve / Bid-Ask,
-   FETCH_LP_STRATEGIES, src/bg/strategy.js) fill in.
+   FETCH_LP_STRATEGIES, src/bg/strategy.js) fill in, and a summary
+   that isn't complete yet (a time range on a long history) is
+   counted on in rounds (countAll) while the page stays usable.
    The view is src/cards/wallet.js; src/scan/controller.js calls
    MetAgent.walletScan when the URL is a wallet page.
    ────────────────────────────────────────────────────────────── */
@@ -23,7 +25,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // The view's filter as the background takes it: { token, exclude, status, from, to } in unix seconds (local dates)
   MetAgent.walletRequestFilter = function(f, now = Date.now()) {
     const exclude = (f.hide || []).map((h) => h.term);
-    const out = { token: f.token || "", exclude, status: f.status || "all", from: null, to: null };
+    const out = { token: f.token || "", exclude, status: f.status || "open", from: null, to: null };
     const seconds = MetAgent.WALLET_RANGE_SECONDS[f.range];
     if (seconds) {
       out.from = Math.floor(now / 1000) - seconds;
@@ -43,6 +45,13 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
   const handlers = {
     onFilter: (filter) => setFilter(filter),
+    // USD / SOL: every amount is in the replies already, so this only repaints
+    onUnit: (unit) => {
+      const v = MetAgent.state.walletView;
+      if (!v || (unit !== "usd" && unit !== "sol") || v.unit === unit) return;
+      v.unit = unit;
+      paint();
+    },
     onPage: (n) => loadPage(n),
     onRefresh: () => refresh(),
     onRetry: () => loadPage(MetAgent.state.walletView?.page || 1),
@@ -54,36 +63,98 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     MetAgent.renderWalletView(MetAgent.state.wallet, handlers);
   }
 
-  // The strategies of the DLMM positions on the page on screen that aren't known yet
+  // A strategy that failed to load (or loaded only in part) is asked again after these waits. The
+  // second outlasts the 30s an RPC that answered 429 is left alone (src/bg/http.js).
+  const STRATEGY_RETRY_MS = [4000, 35000];
+
+  // The strategies of the DLMM positions on the page on screen that aren't known yet, or are due
+  // another try
   async function loadStrategies() {
     const s = MetAgent.state;
     const v = s.walletView;
     const reply = v?.pages[v.page];
     if (!reply) return;
-    const wanted = reply.positions.filter((p) => p.type === "DLMM" && v.strategies[p.address] === undefined);
+    const wanted = reply.positions.filter((p) => p.type === "DLMM" &&
+      (v.strategies[p.address] === undefined || v.strategyRetry.has(p.address)));
     if (!wanted.length) return;
-    wanted.forEach((p) => { v.strategies[p.address] = "loading"; });
+    wanted.forEach((p) => {
+      v.strategyRetry.delete(p.address);
+      // A partial result stays on screen while the rest loads
+      if (!v.strategies[p.address]?.retry) v.strategies[p.address] = "loading";
+    });
     MetAgent.paintWalletView();
     let answer;
     try {
       answer = await MetAgent.ask({
         type: MetAgent.MSG.FETCH_LP_STRATEGIES,
-        positions: wanted.map((p) => ({ address: p.address, closed: p.status === "closed" })),
+        positions: wanted.map((p) => ({
+          address: p.address,
+          closed: p.status === "closed",
+          // The deposits name no entry price (no X deposited): the pool's price at the opening
+          wantPrice: p.depositEntryBin == null,
+          pool: p.pool,
+          createdAt: p.createdAt,
+          binStep: p.binStep,
+        })),
       }, { timeoutMs: MetAgent.WALLET_LP_REPLY_TIMEOUT_MS });
     } catch {
       answer = null;
     }
     if (s.walletView !== v) return;
+    let again = 0;
     for (const p of wanted) {
-      // null: couldn't be told (shows "—"). No answer at all: asked again when the page is shown again.
-      if (answer?.success) v.strategies[p.address] = answer.strategies?.[p.address] ?? null;
-      else delete v.strategies[p.address];
+      const tries = (v.strategyTries[p.address] || 0) + 1;
+      v.strategyTries[p.address] = tries;
+      // null: couldn't be told. retry: some of its transactions failed to load.
+      const got = answer?.success ? answer.strategies?.[p.address] ?? null : null;
+      if ((got === null || got.retry) && tries <= STRATEGY_RETRY_MS.length) {
+        v.strategies[p.address] = got || "loading";
+        v.strategyRetry.add(p.address);
+        again = Math.max(again, tries);
+      } else {
+        v.strategies[p.address] = got; // shows "—" for what is still unknown
+      }
     }
     MetAgent.paintWalletView();
+    if (again) setTimeout(() => { if (s.walletView === v) loadStrategies(); }, STRATEGY_RETRY_MS[again - 1]);
   }
 
   // Asks again for a page cut short at most this often in a row; then the user can ask for more
   const MAX_ROUNDS = 8;
+  // Rounds of countAll for one summary (each reads up to bg.WALLET_LP_SUMMARY_REQUESTS more)
+  const MAX_COUNT_ROUNDS = 25;
+
+  // The summary of the filter isn't complete: ask the background to read on, a round at a time, and
+  // repaint as the numbers grow. Stops when anything else is asked for (seq), or at the round limit.
+  async function countSummary(seq) {
+    const s = MetAgent.state;
+    const v = s.walletView;
+    const wallet = s.wallet;
+    for (let round = 0; ; round++) {
+      if (s.walletView !== v || s.wallet !== wallet || seq !== v.seq || v.loading) return;
+      const reply = v.pages[v.page];
+      // A page cut short has its own way on (rounds, then Keep searching): counting waits for it
+      if (!reply?.settled || !v.summary || v.summary.complete || reply.failed?.length) return;
+      if (round >= MAX_COUNT_ROUNDS) {
+        v.summaryStopped = true;
+        paint();
+        return;
+      }
+      let next;
+      try {
+        next = await MetAgent.ask({
+          type: MetAgent.MSG.FETCH_WALLET_LP, wallet, page: v.page, filter: MetAgent.walletRequestFilter(v.filter), readOn: true, countAll: true,
+        }, { timeoutMs: MetAgent.WALLET_LP_REPLY_TIMEOUT_MS });
+      } catch {
+        return;
+      }
+      if (s.walletView !== v || s.wallet !== wallet || seq !== v.seq || v.loading || !next?.success) return;
+      v.summary = next.summary;
+      // The page itself was final already; the reply may know more pages now
+      if (next.settled) v.pages[next.page] = next;
+      paint();
+    }
+  }
 
   // readOn: continue a page cut short (settled: false); the automatic rounds after the first do too
   async function loadPage(page, { fresh = false, round = 0, readOn = round > 0 } = {}) {
@@ -134,6 +205,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     v.progress = null;
     if (reply?.success) {
       v.pages[page] = reply;
+      v.summary = reply.summary;
       if (!again) MetAgent.setStatus(reply.failed?.length ? `${reply.failed.join(" and ")} data unavailable` : "Active", reply.failed?.length ? "error" : "success");
     } else {
       v.error = reply?.error || "Request failed";
@@ -142,6 +214,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     paint();
     if (reply?.success) loadStrategies();
     if (again) loadPage(page, { round: round + 1 });
+    else if (reply?.success && !reply.summary?.complete) countSummary(seq);
   }
 
   // The background reads a wallet's open pools before page 1 can be sorted: show how far it got
@@ -159,6 +232,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (JSON.stringify(filter) === JSON.stringify(v.filter)) return;
     v.filter = { ...filter };
     v.pages = {};
+    v.summary = null;
+    v.summaryStopped = false;
     loadPage(1);
   }
 
@@ -167,7 +242,11 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const v = MetAgent.state.walletView;
     if (!v) return;
     v.pages = {};
+    v.summary = null;
+    v.summaryStopped = false;
     v.strategies = {};
+    v.strategyTries = {};
+    v.strategyRetry.clear();
     loadPage(1, { fresh: true });
   }
 

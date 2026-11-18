@@ -11,12 +11,12 @@
 }
 
 #metagent-widget[data-mode="wallet"]:not(.metagent-is-collapsed) {
-  height: min(560px, calc(100vh - 30px));
-  max-height: min(560px, calc(100vh - 30px));
+  height: min(680px, calc(100vh - 30px));
+  max-height: min(680px, calc(100vh - 30px));
 }
 
 #metagent-widget[data-mode="wallet"] .metagent-content {
-  max-height: calc(min(560px, 100vh - 30px) - 34px);
+  max-height: calc(min(680px, 100vh - 30px) - 34px);
 }
 
 /* The pool filter has nothing to filter here (the view has its own filter bar) */
@@ -34,6 +34,57 @@
 
 #metagent-widget .metagent-wallet [hidden] {
   display: none;
+}
+
+/* Read by screen readers, not shown */
+#metagent-widget .metagent-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Buttons: one small style for every action (Solscan, Clear, Hide, Meteora, Retry…) ── */
+
+#metagent-widget .metagent-wallet-btn {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--metagent-ui-soft);
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 32%, transparent);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+#metagent-widget .metagent-wallet-btn:hover:not(:disabled) {
+  color: var(--metagent-ui-text);
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 24%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 55%, transparent);
+}
+
+#metagent-widget .metagent-wallet-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#metagent-widget .metagent-wallet-empty .metagent-wallet-btn {
+  height: 24px;
+  padding: 0 12px;
+  font-size: 10px;
 }
 
 /* ── Header ──────────────────────────────────────────────────── */
@@ -74,17 +125,6 @@
   background: var(--metagent-ui-hover);
 }
 
-#metagent-widget .metagent-wallet-ext {
-  font-size: 9.5px;
-  color: var(--metagent-ui-soft);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-#metagent-widget .metagent-wallet-ext:hover {
-  text-decoration: underline;
-}
-
 #metagent-widget .metagent-wallet-refresh {
   margin-left: auto;
 }
@@ -95,7 +135,6 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
-  min-height: 46px;
 }
 
 #metagent-widget .metagent-wallet-stat {
@@ -111,6 +150,7 @@
 
 #metagent-widget .metagent-wallet-stat-label,
 #metagent-widget .metagent-wallet-stat-sub {
+  min-height: 11px;
   font-size: 8.5px;
   color: var(--metagent-ui-muted);
   white-space: nowrap;
@@ -131,10 +171,16 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+#metagent-widget .metagent-wallet-warn {
+  color: var(--metagent-ui-warn);
 }
 
 /* ── Filters ─────────────────────────────────────────────────── */
 
+/* Every part keeps its height whatever is filtered or hidden, so the list never moves */
 #metagent-widget .metagent-wallet-filters {
   display: flex;
   flex-direction: column;
@@ -148,6 +194,7 @@
 
 #metagent-widget .metagent-wallet-filter-row {
   display: flex;
+  align-items: center;
   gap: 4px;
   min-width: 0;
 }
@@ -167,10 +214,6 @@
   user-select: text;
 }
 
-#metagent-widget .metagent-wallet-search {
-  flex: 1 1 auto;
-}
-
 #metagent-widget .metagent-wallet-input::placeholder {
   color: var(--metagent-ui-muted);
 }
@@ -179,82 +222,7 @@
   border-color: var(--metagent-ui-field-error);
 }
 
-/* Hidden tokens: an input that adds a chip per token */
-#metagent-widget .metagent-wallet-hide-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 3px;
-  min-width: 0;
-}
-
-#metagent-widget .metagent-wallet-hide-input {
-  flex: 1 1 110px;
-  max-width: 100%;
-}
-
-#metagent-widget .metagent-wallet-hidden {
-  display: flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  gap: 3px;
-  min-width: 0;
-  max-width: 100%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-#metagent-widget .metagent-wallet-hidden[hidden] {
-  display: none;
-}
-
-#metagent-widget .metagent-wallet-hidden-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  max-width: 100%;
-  height: 20px;
-  padding: 0 2px 0 6px;
-  border-radius: 5px;
-  font-size: 9.5px;
-  font-weight: 600;
-  color: var(--metagent-ui-text);
-  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 45%, transparent);
-}
-
-#metagent-widget .metagent-wallet-hidden-label {
-  min-width: 0;
-  max-width: 90px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-decoration: line-through;
-  text-decoration-color: var(--metagent-ui-muted);
-}
-
-#metagent-widget .metagent-wallet-unhide,
-#metagent-widget .metagent-wallet-row-hide {
-  all: unset;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  color: var(--metagent-ui-muted);
-  cursor: pointer;
-}
-
-#metagent-widget .metagent-wallet-unhide:hover,
-#metagent-widget .metagent-wallet-row-hide:hover {
-  color: var(--metagent-ui-text);
-  background: var(--metagent-ui-hover);
-}
-
-/* Status: one segmented control */
+/* Segmented controls: Open | Closed and USD | SOL */
 #metagent-widget .metagent-wallet-seg {
   display: inline-flex;
   flex: 0 0 auto;
@@ -298,6 +266,101 @@
   color: var(--metagent-ui-text);
   background: color-mix(in srgb, var(--metagent-secondary, #8B5CF6) 28%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--metagent-secondary, #8B5CF6) 55%, transparent);
+}
+
+/* Hidden tokens: a button with the count, and a panel over the list */
+#metagent-widget .metagent-wallet-hide-wrap {
+  position: relative;
+  margin-left: auto;
+}
+
+#metagent-widget .metagent-wallet-hide-btn {
+  height: 24px;
+}
+
+#metagent-widget .metagent-wallet-hide-btn.is-active {
+  color: var(--metagent-ui-text);
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 55%, transparent);
+  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 14%, transparent);
+}
+
+#metagent-widget .metagent-wallet-hide-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  width: min(230px, calc(100vw - 40px));
+  padding: 7px;
+  border-radius: 7px;
+  background: var(--metagent-ui-bg);
+  border: 1px solid var(--metagent-ui-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+#metagent-widget .metagent-wallet-hide-panel .metagent-wallet-btn {
+  align-self: flex-end;
+}
+
+#metagent-widget .metagent-wallet-hidden {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-height: 96px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#metagent-widget .metagent-wallet-hidden-empty {
+  margin: 0;
+  font-size: 9px;
+  color: var(--metagent-ui-muted);
+}
+
+#metagent-widget .metagent-wallet-hidden-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  height: 20px;
+  padding: 0 2px 0 6px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--metagent-ui-text);
+  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 45%, transparent);
+}
+
+#metagent-widget .metagent-wallet-hidden-label {
+  min-width: 0;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#metagent-widget .metagent-wallet-unhide {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  color: var(--metagent-ui-muted);
+  cursor: pointer;
+}
+
+#metagent-widget .metagent-wallet-unhide:hover {
+  color: var(--metagent-ui-text);
+  background: var(--metagent-ui-hover);
 }
 
 /* Time: preset chips and the custom range */
@@ -375,14 +438,19 @@
   color: var(--metagent-ui-error);
 }
 
+/* What the list shows, and Clear: one line of fixed height */
 #metagent-widget .metagent-wallet-filter-state {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
-  margin: 0;
+  height: 20px;
   font-size: 9.5px;
   color: var(--metagent-ui-muted);
+}
+
+#metagent-widget .metagent-wallet-filter-state.is-filtered {
+  color: var(--metagent-ui-text);
 }
 
 #metagent-widget .metagent-wallet-filter-caption {
@@ -392,90 +460,54 @@
   white-space: nowrap;
 }
 
-#metagent-widget .metagent-wallet-filter-dot {
-  flex: 0 0 auto;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--metagent-tertiary, #FF5A1F);
-}
-
 #metagent-widget .metagent-wallet-clear {
-  all: unset;
   margin-left: auto;
-  color: var(--metagent-ui-soft);
-  cursor: pointer;
-  text-decoration: underline;
 }
 
-/* ── List ────────────────────────────────────────────────────── */
+/* ── List: position cards ────────────────────────────────────── */
 
-/* Every row (and its loading placeholder) is one height, and the list always keeps room for a full
-   page of 10: a shorter page, an empty result or a page that loads leaves the pager where it is */
+/* Every card (and its loading placeholder) is one height, and the list always keeps room for a full
+   page of 5: a shorter page, an empty result or a page that loads leaves the pager where it is */
 #metagent-widget .metagent-wallet-list {
-  --metagent-wallet-row-h: 44px;
-  --metagent-wallet-row-gap: 3px;
+  --metagent-wallet-row-h: 102px;
+  --metagent-wallet-row-gap: 4px;
   display: flex;
   flex-direction: column;
   gap: var(--metagent-wallet-row-gap);
-  min-height: calc(10 * var(--metagent-wallet-row-h) + 9 * var(--metagent-wallet-row-gap));
+  min-height: calc(5 * var(--metagent-wallet-row-h) + 4 * var(--metagent-wallet-row-gap));
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Focused only by script, while a reload replaces the card that had the focus */
+#metagent-widget .metagent-wallet-list:focus {
+  outline: none;
+}
+
 #metagent-widget .metagent-wallet-row {
-  position: relative;
   margin: 0;
   padding: 0;
 }
 
-/* A row's "hide this token" button: in the bottom right corner, shown on hover or keyboard focus */
-#metagent-widget .metagent-wallet-row-hide {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  background: var(--metagent-ui-surface);
-  box-shadow: 0 0 0 1px var(--metagent-ui-surface-border);
-  opacity: 0;
-}
-
-#metagent-widget .metagent-wallet-row:hover .metagent-wallet-row-hide,
-#metagent-widget .metagent-wallet-row:focus-within .metagent-wallet-row-hide {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  #metagent-widget .metagent-wallet-row-hide {
-    opacity: 1;
-  }
-}
-
-#metagent-widget .metagent-wallet-row-link {
+#metagent-widget .metagent-wallet-card {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 3px;
+  justify-content: space-between;
   box-sizing: border-box;
   height: var(--metagent-wallet-row-h);
-  padding: 5px 7px;
-  border-radius: 6px;
+  padding: 6px 7px;
+  border-radius: 7px;
   background: var(--metagent-ui-surface);
   border: 1px solid var(--metagent-ui-surface-border);
-  color: inherit;
-  text-decoration: none;
 }
 
-#metagent-widget .metagent-wallet-row-link:hover {
-  background: var(--metagent-ui-hover);
-}
-
-#metagent-widget .metagent-wallet-row-top,
-#metagent-widget .metagent-wallet-row-sub {
+#metagent-widget .metagent-wallet-line {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
+  min-height: 14px;
 }
 
 #metagent-widget .metagent-wallet-pair {
@@ -488,32 +520,22 @@
   color: var(--metagent-ui-name-text);
 }
 
-/* Strategy: Spot / Curve / Bid-Ask, or a mix */
-#metagent-widget .metagent-wallet-strategy {
+#metagent-widget .metagent-wallet-pnl {
+  margin-left: auto;
   flex-shrink: 0;
-  max-width: 96px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 1px 4px;
-  border-radius: 3px;
-  font-size: 8px;
+  font-size: 11.5px;
   font-weight: 700;
-  line-height: 1.2;
-  color: var(--metagent-ui-soft);
-  background: var(--metagent-ui-surface);
-  border: 1px solid var(--metagent-ui-surface-border);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
-#metagent-widget .metagent-wallet-strategy.is-mixed {
-  color: var(--metagent-ui-warn);
-}
-
-#metagent-widget .metagent-wallet-strategy-skel {
+#metagent-widget .metagent-wallet-pct {
+  margin-left: auto;
   flex-shrink: 0;
-  width: 34px;
-  height: 11px;
-  border-radius: 3px;
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 #metagent-widget .metagent-wallet-status {
@@ -521,18 +543,18 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 9px;
+  font-size: 9.5px;
+  font-weight: 600;
   white-space: nowrap;
   color: var(--metagent-ui-muted);
 }
 
 #metagent-widget .metagent-wallet-status::before {
   content: "";
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
-  opacity: 0.8;
 }
 
 #metagent-widget .metagent-wallet-status-in {
@@ -543,23 +565,108 @@
   color: var(--metagent-ui-warn);
 }
 
-#metagent-widget .metagent-wallet-pnl {
-  margin-left: auto;
-  flex-shrink: 0;
-  font-size: 11px;
-  font-weight: 700;
+/* Strategy: Spot / Curve / Bid-Ask, or a mix with its shares */
+#metagent-widget .metagent-wallet-strategy {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--metagent-ui-soft);
+  background: var(--metagent-ui-surface);
+  border: 1px solid var(--metagent-ui-surface-border);
 }
 
-#metagent-widget .metagent-wallet-pct {
-  margin-left: 4px;
-  font-size: 9px;
+#metagent-widget .metagent-wallet-strategy.is-mixed {
+  color: var(--metagent-ui-warn);
+}
+
+#metagent-widget .metagent-wallet-strategy.is-unknown {
+  color: var(--metagent-ui-muted);
   font-weight: 600;
-  opacity: 0.85;
 }
 
-#metagent-widget .metagent-wallet-row-facts {
+#metagent-widget .metagent-wallet-strategy-skel {
+  flex-shrink: 0;
+  width: 48px;
+  height: 11px;
+  border-radius: 3px;
+}
+
+/* Range: ↓ below and ↑ above the entry price, and the bar from min to max */
+#metagent-widget .metagent-wallet-range {
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--metagent-ui-text);
+}
+
+#metagent-widget .metagent-wallet-range-label {
+  flex-shrink: 0;
+  font-size: 8.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.25px;
+  color: var(--metagent-ui-muted);
+}
+
+#metagent-widget .metagent-wallet-range-down,
+#metagent-widget .metagent-wallet-range-up {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+#metagent-widget .metagent-wallet-range-none,
+#metagent-widget .metagent-wallet-range-from {
+  color: var(--metagent-ui-muted);
+  white-space: nowrap;
+}
+
+#metagent-widget .metagent-wallet-range-from {
+  flex-shrink: 0;
+  font-size: 9px;
+}
+
+#metagent-widget .metagent-wallet-range-bar {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 40px;
+  height: 6px;
+  margin: 0 3px 0 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--metagent-ui-ok) 30%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-ui-ok) 45%, transparent);
+}
+
+#metagent-widget .metagent-wallet-range-bar.is-out {
+  background: color-mix(in srgb, var(--metagent-ui-warn) 22%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ui-warn) 45%, transparent);
+}
+
+#metagent-widget .metagent-wallet-range-entry {
+  position: absolute;
+  top: -3px;
+  width: 1px;
+  height: 10px;
+  background: var(--metagent-ui-muted);
+}
+
+#metagent-widget .metagent-wallet-range-now {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--metagent-ui-text);
+  box-shadow: 0 0 0 2px var(--metagent-ui-bg);
+}
+
+#metagent-widget .metagent-wallet-facts,
+#metagent-widget .metagent-wallet-time-ago {
   min-width: 0;
   font-size: 9.5px;
   color: var(--metagent-ui-muted);
@@ -567,6 +674,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
+}
+
+#metagent-widget .metagent-wallet-foot {
+  gap: 4px;
+}
+
+#metagent-widget .metagent-wallet-row-hide {
+  margin-left: auto;
 }
 
 #metagent-widget .metagent-wallet-progress {
@@ -580,11 +695,12 @@
 #metagent-widget .metagent-wallet-row-skel {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  justify-content: center;
+  gap: 9px;
   height: var(--metagent-wallet-row-h);
   box-sizing: border-box;
   padding: 8px 7px;
-  border-radius: 6px;
+  border-radius: 7px;
   border: 1px solid var(--metagent-ui-surface-border);
 }
 
@@ -595,7 +711,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   padding: 14px 8px;
   text-align: center;
 }
@@ -682,15 +798,12 @@
 /* ── Keyboard focus ──────────────────────────────────────────── */
 
 #metagent-widget .metagent-wallet-addr:focus-visible,
-#metagent-widget .metagent-wallet-ext:focus-visible,
-#metagent-widget .metagent-wallet-row-link:focus-visible,
+#metagent-widget .metagent-wallet-btn:focus-visible,
 #metagent-widget .metagent-wallet-page:focus-visible,
-#metagent-widget .metagent-wallet-clear:focus-visible,
 #metagent-widget .metagent-wallet-seg-btn:focus-visible,
 #metagent-widget .metagent-wallet-chip:focus-visible,
 #metagent-widget .metagent-wallet-apply:focus-visible,
 #metagent-widget .metagent-wallet-unhide:focus-visible,
-#metagent-widget .metagent-wallet-row-hide:focus-visible,
 #metagent-widget .metagent-wallet-input:focus-visible {
   outline: 2px solid var(--metagent-ui-focus);
   outline-offset: 1px;

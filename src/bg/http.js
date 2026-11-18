@@ -30,11 +30,37 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     telegram: 10000,
   });
 
-  // Public Solana RPCs: PublicNode allows extension origins directly; mainnet-beta is the fallback
+  // Public Solana RPCs: PublicNode allows extension origins directly but keeps only a few days of
+  // transactions; mainnet-beta keeps the full history and is the fallback
   const SOLANA_RPC_URLS = [
     "https://solana-rpc.publicnode.com",
     "https://api.mainnet-beta.solana.com",
   ];
+
+  // mainnet-beta answers 403 to any request whose Origin header names an extension
+  // (chrome-extension://, moz-extension://). This session rule removes that header from the
+  // extension's own requests to it (tabIds -1: not made by a page, so websites' requests keep theirs).
+  // Without it, add transactions older than PublicNode's history can't be read (src/bg/strategy.js).
+  const RPC_ORIGIN_RULE_ID = 1;
+  bg.dropRpcOrigin = async function() {
+    const dnr = M.extApi?.declarativeNetRequest;
+    if (typeof dnr?.updateSessionRules !== "function") return false; // e.g. Firefox before 113
+    try {
+      await dnr.updateSessionRules({
+        removeRuleIds: [RPC_ORIGIN_RULE_ID],
+        addRules: [{
+          id: RPC_ORIGIN_RULE_ID,
+          priority: 1,
+          action: { type: "modifyHeaders", requestHeaders: [{ header: "origin", operation: "remove" }] },
+          condition: { requestDomains: ["api.mainnet-beta.solana.com"], tabIds: [-1], resourceTypes: ["xmlhttprequest"] },
+        }],
+      });
+      return true;
+    } catch (e) {
+      console.warn("[MetAgent Background] Could not add the RPC header rule:", e?.message || e);
+      return false;
+    }
+  };
   // PublicNode usually answers in ~60ms; mainnet-beta is only asked too if it hasn't after this long
   const RPC_HEDGE_MS = 350;
 

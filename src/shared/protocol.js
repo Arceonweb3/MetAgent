@@ -48,7 +48,7 @@ MetAgent.MSG = Object.freeze({
   TEST_TELEGRAM: "test_telegram_notification", // { tgToken, tgChat } → answered with TG_SUCCESS / TG_ERROR
   WALLET_BALANCE: "METAGENT_WALLET_BALANCE", // Quick Fill: { wallet, mint } → { success, ...balance }
   POOL_INFO: "METAGENT_POOL_INFO",           // Quick Fill: { kind, pool } → { success, data }
-  FETCH_WALLET_LP: "METAGENT_FETCH_WALLET_LP", // { wallet, page, filter: { token, exclude, status, from, to }, fresh, readOn } → WalletLpReply
+  FETCH_WALLET_LP: "METAGENT_FETCH_WALLET_LP", // { wallet, page, filter: { token, exclude, status, from, to }, fresh, readOn, countAll } → WalletLpReply
   FETCH_LP_STRATEGIES: "METAGENT_FETCH_LP_STRATEGIES", // { positions: [{ address, closed }] } → { success, strategies: { [address]: LpStrategy|null } }
   // background → tab
   WALLET_LP_PROGRESS: "metagent_wallet_lp_progress", // { wallet, done, total }: open pools read so far for a page in flight
@@ -90,9 +90,9 @@ MetAgent.SCAN_REPLY_TIMEOUT_MS = 20000;
 // requests (bg.TIMEOUTS.walletLp each), see src/bg/wallet.js
 MetAgent.WALLET_LP_REPLY_TIMEOUT_MS = 30000;
 
-// The wallet view's page limits: the newest page the background serves (10 positions each), and how
+// The wallet view's page limits: the newest page the background serves (5 positions each), and how
 // many tokens one view can hide (filter.exclude)
-MetAgent.WALLET_LP_MAX_PAGE = 50;
+MetAgent.WALLET_LP_MAX_PAGE = 100;
 MetAgent.WALLET_LP_MAX_HIDDEN = 10;
 // The highest page number the pager offers on `page` (1, …, page+2, at least 1–5). The background
 // loads far enough to tell whether that page exists, so the pager shows only pages with positions.
@@ -145,7 +145,7 @@ MetAgent.readTelegramSettings = function(localData) {
  * @property {boolean} success
  * @property {string} [error]            when success is false
  * @property {number} page               1-based
- * @property {LpPosition[]} positions    at most 10, newest event first
+ * @property {LpPosition[]} positions    at most 5 (bg.WALLET_LP_PER_PAGE), newest event first
  * @property {boolean} hasMore           an older page may exist
  * @property {?number} lastPage          the last page once every position is loaded, else null (unknown)
  * @property {boolean} settled           the page is final; false: cut short, it may still change (ask again)
@@ -166,20 +166,43 @@ MetAgent.readTelegramSettings = function(localData) {
  * @property {?number} closedAt
  * @property {?number} holdSec           open → now, or open → close
  * @property {?number} depositUsd
+ * @property {?number} depositSol         DLMM only (DAMM v2 gives no SOL amounts)
  * @property {?number} withdrawUsd
+ * @property {?number} withdrawSol        DLMM only
  * @property {?number} feesUsd           trading fees: claimed, plus unclaimed for an open position (no farm rewards)
+ * @property {?number} feesSol           the same in SOL, DLMM only
  * @property {?number} valueUsd          an open position's current value
+ * @property {?number} valueSol          DLMM only
  * @property {?number} pnlUsd
  * @property {?number} pnlPct            already in percent
- * @property {?number} pnlSol
- * @property {?number} rangeWidthPct     DLMM: (max - min) / min of the price range, in percent
+ * @property {?number} pnlSol            the API's own SOL PnL (SOL price at each deposit and withdrawal),
+ *                                       so it can have the other sign than pnlUsd
+ * @property {?number} pnlSolPct         already in percent
+ * @property {?number} minPrice          DLMM: the position's price range (pool price: X in Y)
+ * @property {?number} maxPrice
+ * @property {?number} lowerBinId        DLMM: the range's bins (entry price, MetAgent.lpRangeFromEntry)
+ * @property {?number} upperBinId
+ * @property {?number} activePrice       DLMM open positions: the pool's price now
  * @property {?number} binStep
+ * @property {?number} baseFeePct        DLMM, from the pool list
  * @property {string} meteoraUrl
  *
- * @typedef {Object} WalletLpSummary   all-time, not filtered; a null number means its source failed
- * @property {?number} closedPnlUsd
- * @property {?number} closedCount
- * @property {?number} openPnlUsd
- * @property {?number} openCount
- * @property {?number} openValueUsd
+ * @typedef {Object} WalletLpSummary   the positions of the query (status, search, hidden tokens, time range) added up;
+ *                                     a sum is null when a position lacks that value
+ * @property {"open"|"closed"|"all"} status
+ * @property {boolean} complete          every position of the query is read; false: the sums so far
+ * @property {boolean} [exact]           closed, nothing filtered: count, pnlUsd and pnlSol are the APIs' all-time totals
+ * @property {number} count
+ * @property {?number} pnlUsd
+ * @property {?number} pnlSol
+ * @property {?number} depositUsd
+ * @property {?number} depositSol
+ * @property {?number} feesUsd
+ * @property {?number} feesSol
+ * @property {?number} valueUsd          open only
+ * @property {?number} valueSol
+ * @property {number} inRange            positions in range (DLMM open)
+ * @property {number} rangeKnown         positions whose range state is known
+ * @property {number} winsUsd            positions with a gain in USD
+ * @property {number} winsSol            ... in SOL
  */

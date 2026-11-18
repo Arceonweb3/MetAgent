@@ -10,7 +10,7 @@
       "strict_min_version": "109.0"
     }
   },
-  "permissions": ["activeTab", "storage", "scripting", "alarms"],
+  "permissions": ["activeTab", "storage", "scripting", "alarms", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [
     "https://api.dexscreener.com/*",
     "https://dlmm.datapi.meteora.ag/*",
