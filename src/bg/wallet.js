@@ -286,13 +286,28 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   const answers = bg.createCache({ ttl: 60000, max: 300 });
   const generations = new Map(); // wallet -> refresh count
 
+  const fetchAnswer = async (url) => {
+    const json = await bg.fetchJson(url, { timeout: bg.TIMEOUTS.walletLp });
+    if (json == null || typeof json !== "object") throw new Error("No answer");
+    return json;
+  };
+
   function get(q, url) {
-    return answers.load(`${q.gen}|${url}`, async () => {
-      const json = await bg.fetchJson(url, { timeout: bg.TIMEOUTS.walletLp });
-      if (json == null || typeof json !== "object") throw new Error("No answer");
-      return json;
-    });
+    return answers.load(`${q.gen}|${url}`, () => fetchAnswer(url));
   }
+
+  // A closed pool's positions, kept across queries (90D then 30D, another search, Refresh): they can
+  // only change when the pool closes another position, which moves its `lastClosedAt`, part of the key.
+  // Counting a time range reads one per closed pool (1600 on a busy wallet), so the next range reuses them.
+  const closedPools = bg.createCache({ ttl: 30 * 60 * 1000, max: 5000 });
+  const closedPoolKey = (meta, url) => (meta.lastClosedAt == null ? null : `${meta.lastClosedAt}|${url}`);
+  const dlmmPoolUrl = (q, meta, status, page) =>
+    `${DLMM_API}/positions/${encodeURIComponent(meta.pool)}/pnl?user=${q.wallet}&status=${status}&page=${page}&page_size=${POOL_ROWS_SIZE}`;
+  // Whether a pool's closed positions are already kept (asking for them makes no request)
+  const closedPoolKept = (q, meta) => {
+    const key = closedPoolKey(meta, dlmmPoolUrl(q, meta, "closed", 1));
+    return key != null && closedPools.has(key);
+  };
 
   async function attempt(q, source, fn, onFail) {
     try {
@@ -378,8 +393,9 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
 
   // One pool's open or closed positions
   async function fetchDlmmPool(q, meta, status, page = 1) {
-    const url = `${DLMM_API}/positions/${encodeURIComponent(meta.pool)}/pnl?user=${q.wallet}&status=${status}&page=${page}&page_size=${POOL_ROWS_SIZE}`;
-    const data = await get(q, url);
+    const url = dlmmPoolUrl(q, meta, status, page);
+    const kept = status === "closed" ? closedPoolKey(meta, url) : null;
+    const data = await (kept ? closedPools.load(kept, () => fetchAnswer(url)) : get(q, url));
     const rows = Array.isArray(data.positions) ? data.positions : [];
     const list = rows.map((row) => bg.dlmmLpPosition(row, meta));
     list.forEach((p) => add(q, p));
@@ -447,9 +463,18 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     return 1 + rest.length;
   }
 
-  // The next few closed-list pools, in parallel. Returns how many requests it made.
+  // The next few closed-list pools, in parallel. Returns how many requests it made: pools already
+  // kept (closedPools) are taken along without counting, so a round reads on past them.
   async function fetchQueuedPools(q) {
-    const batch = q.dlmmQueue.splice(0, q.uncapped ? COUNT_CONCURRENCY : CONCURRENCY).filter((meta) => !q.closedFetched.has(meta.pool));
+    const size = q.uncapped ? COUNT_CONCURRENCY : CONCURRENCY;
+    const batch = [];
+    let requests = 0;
+    while (q.dlmmQueue.length && requests < size) {
+      const meta = q.dlmmQueue.shift();
+      if (q.closedFetched.has(meta.pool)) continue;
+      batch.push(meta);
+      if (!closedPoolKept(q, meta)) requests++;
+    }
     batch.forEach((meta) => q.closedFetched.add(meta.pool));
     const retry = [];
     await Promise.all(batch.map(async (meta) => {
@@ -466,7 +491,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       }
     }));
     q.dlmmQueue.unshift(...retry);
-    return batch.length;
+    return requests;
   }
 
   // Every open DAMM v2 position (of one pool, when `pool` is given), following next_cursor up to the

@@ -513,6 +513,42 @@ test("a time range's summary is that range's positions only, complete once count
   assert.equal(r.summary.winsUsd, inRange.filter(([a]) => pnlOf(a) > 0).length);
 });
 
+test("a narrower time range after a counted one reuses the closed pools already read", async () => {
+  const { page, net } = walletBackground();
+  const count = async (filter) => {
+    let r = await page(1, filter);
+    for (let round = 0; !r.summary.complete; round++) {
+      assert.ok(round < 30, "ends");
+      r = await page(1, filter, { countAll: true });
+    }
+    return r;
+  };
+  await count({ status: "closed", from: T - 120000 });
+  const before = net.calls.length;
+  const r = await count({ status: "closed", from: T - 30000 });
+  assert.equal(net.calls.slice(before).filter((u) => u.includes("/pnl?") && u.includes("status=closed")).length, 0, "no closed pool is asked for again");
+  assert.equal(r.summary.count, ALL.filter(([a, key]) => key >= T - 30000 && !["dlmm-open", "damm-open"].includes(a)).length);
+});
+
+test("a closed pool that closed another position since is read again", async () => {
+  const { page, net } = walletBackground();
+  const filter = { status: "closed", from: T - 120000 };
+  await page(1, filter);
+  const pnlCalls = (from, pool) => net.calls.slice(from).filter((u) => u.includes(`/positions/${pool}/pnl?`) && u.includes("status=closed")).length;
+  const before = net.calls.length;
+  assert.equal(pnlCalls(0, closedPool(1)), 1, "page 1 read pool 1");
+  const pool = CLOSED_POOLS[0];
+  const was = pool.lastClosedAt;
+  pool.lastClosedAt = was + 1; // the list now says the pool closed another position
+  try {
+    await page(1, filter, { fresh: true });
+  } finally {
+    pool.lastClosedAt = was;
+  }
+  assert.equal(pnlCalls(before, pool.pool), 1, "the pool whose lastClosedAt moved is read again");
+  assert.equal(pnlCalls(before, closedPool(1)), 0, "an unchanged pool comes from what was kept, even after Refresh");
+});
+
 test("the positions carry what the view shows", async () => {
   const { page } = walletBackground();
   const r = await page(1);
