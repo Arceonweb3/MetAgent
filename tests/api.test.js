@@ -658,4 +658,36 @@ test("URL parsing regressions: Birdeye non-Solana chain paths, lowercased ignore
   // Base58 strings of valid length that do NOT decode to 32 bytes are rejected by isValidSolanaAddress
   assert.equal(M.isValidSolanaAddress("1".repeat(33)), false);
   assert.equal(M.isValidSolanaAddress("z".repeat(44)), false);
+
+  // 88-char Solana tx signatures whose first 44 chars happen to be a valid mint must NOT prefix-match
+  const sig = `${MINT}${MINT}`;
+  for (const url of [
+    `https://dexscreener.com/solana/${sig}`,
+    `https://axiom.trade/token/${sig}`,
+    `https://neo.bullx.io/terminal/${sig}`,
+    `https://photon-sol.tinyastro.io/en/lp/${sig}`,
+    `https://solscan.io/token/${sig}`,
+    `https://www.defined.fi/sol/${sig}`,
+    `https://raydium.io/tx/${sig}`,
+  ]) {
+    assert.deepEqual([...M.extractAddressesFromURL(url)], [], `tx signature must not prefix-match: ${url}`);
+  }
+});
+
+test("base-fee filter matches rounded fee tiers consistently with chip grid", () => {
+  const prevPools = M.state.cachedAllPools;
+  const prevFilter = M.state.filterState;
+  try {
+    M.state.cachedAllPools = [
+      { type: "DLMM", feeTierPct: 0.25000001, volume24h: 1000, tvl: 5000, isTrustedQuote: true },
+      { type: "DLMM", feeTierPct: 1, volume24h: 1000, tvl: 5000, isTrustedQuote: true },
+    ];
+    M.state.filterState = { ...M.defaultFilterState, baseFees: ["0.25"], onlyTrustedQuotes: true };
+    const filtered = M.getFilteredAndSortedPools();
+    assert.equal(filtered.length, 1);
+    assert.equal(filtered[0].feeTierPct, 0.25000001);
+  } finally {
+    M.state.cachedAllPools = prevPools;
+    M.state.filterState = prevFilter;
+  }
 });

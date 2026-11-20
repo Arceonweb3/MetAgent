@@ -142,3 +142,12 @@ test("invalid Discord settings are rejected as a whole, without echoing the valu
     assert.ok(!result.error.includes("secret"), name);
   }
 });
+
+test("backup rejects bare reserved keys (Enter, Tab, Space, Escape, F5) in main window hotkeys", () => {
+  for (const key of ["Enter", "Tab", "Space", "Escape", "F5"]) {
+    const f = file();
+    f.hotkeys.toggleWidget = { key, altKey: false, ctrlKey: false, shiftKey: false, metaKey: false };
+    const result = backup.parse(JSON.stringify(f));
+    assert.ok(result.error, `bare ${key} must be rejected`);
+  }
+});

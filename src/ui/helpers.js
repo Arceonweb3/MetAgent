@@ -33,15 +33,17 @@ export function flashLabel(el, show, ms = 1400) {
 // Copies text to the clipboard. On success, `el` (optional) shows `show` for `ms` (see flashLabel);
 // on failure the status pill flashes an error. Resolves to true when copied.
 export function copyText(text, { el, show, ms } = {}) {
+  const fail = () => {
+    flashStatusError("Could not copy to clipboard");
+    return false;
+  };
+  if (!navigator.clipboard?.writeText) return Promise.resolve(fail());
   return navigator.clipboard.writeText(text).then(
     () => {
       if (el) flashLabel(el, show, ms);
       return true;
     },
-    () => {
-      flashStatusError("Could not copy to clipboard");
-      return false;
-    }
+    fail
   );
 }
 

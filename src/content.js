@@ -36,6 +36,17 @@ if (!window.__METAGENT_INJECTED__) {
   startTheme();
 
   const URL_POLL_MS = 150;
+  let teardownFns = [];
+
+  function teardown() {
+    stopAutoPoll();
+    for (const fn of teardownFns) {
+      try { fn(); } catch {}
+    }
+    teardownFns = [];
+    state.widgetEl?.remove();
+    state.widgetEl = null;
+  }
 
   function init(startCollapsed) {
     state.isCollapsed = !!startCollapsed;
@@ -45,6 +56,7 @@ if (!window.__METAGENT_INJECTED__) {
 
     // Global keyboard shortcuts
     window.addEventListener("keydown", handleHotkey);
+    teardownFns.push(() => window.removeEventListener("keydown", handleHotkey));
     // An update that arrived while the filter window was open is shown when it closes
     filterWindow.addCloseListener(applyDeferredResult);
 
@@ -52,12 +64,15 @@ if (!window.__METAGENT_INJECTED__) {
     listenToExtension();
 
     // Pause polling while the tab is in the background
-    document.addEventListener("visibilitychange", () => {
+    const onVisibilityChange = () => {
       if (document.hidden) stopAutoPoll();
       else startAutoPoll(0);
-    });
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    teardownFns.push(() => document.removeEventListener("visibilitychange", onVisibilityChange));
     // Poll at full speed again as soon as this window is the one in use
     window.addEventListener("focus", onWindowFocus);
+    teardownFns.push(() => window.removeEventListener("focus", onWindowFocus));
   }
 
   // These sites are single-page apps: a token click changes the URL without loading a page.
@@ -74,24 +89,28 @@ if (!window.__METAGENT_INJECTED__) {
     try {
       // The event fires before the URL changes and before the page renders the new route: scanning the
       // destination right away saves that render time. A cancelled navigation is fixed by the polling below.
-      window.navigation?.addEventListener("navigate", (e) => {
+      const onNavigate = (e) => {
         // A download (e.g. the Settings backup export) also fires "navigate" but never leaves the page;
         // treating it as a route change would close Settings and reset the token session
         if (e.downloadRequest != null) return;
         const dest = e.destination?.url;
         if (dest) onUrlMaybeChanged(dest);
         else setTimeout(onUrlMaybeChanged, 0);
-      });
+      };
+      window.navigation?.addEventListener("navigate", onNavigate);
+      teardownFns.push(() => window.navigation?.removeEventListener("navigate", onNavigate));
     } catch {}
 
-    window.addEventListener("popstate", () => onUrlMaybeChanged());
+    const onPopstate = () => onUrlMaybeChanged();
+    window.addEventListener("popstate", onPopstate);
+    teardownFns.push(() => window.removeEventListener("popstate", onPopstate));
 
     // Fallback for browsers without the Navigation API. Stops once the extension was reloaded
     // (this copy is orphaned then; the live poll stops on its own too).
     const urlPoll = setInterval(() => {
       if (!isContextAlive()) {
         clearInterval(urlPoll);
-        stopAutoPoll();
+        teardown();
         return;
       }
       // A page re-render can remove the shadow host: put it back, with the widget and windows inside

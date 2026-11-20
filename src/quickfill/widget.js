@@ -40,6 +40,7 @@ let userEditListener = null;
 const ui = {
   settings: null,
   route: null,
+  lastSearch: "",
   expanded: false, // Always starts collapsed
   panelEnter: false, // The next render is the one that opens the panel, so only it animates
   status: null,
@@ -386,12 +387,15 @@ export const widget = {
 
   onRouteChange() {
     const next = parseRoute(location.pathname);
-    const samePage = next?.kind === ui.route?.kind && next?.pool === ui.route?.pool;
+    const isCreate = next?.kind === "createDlmm" || next?.kind === "createDamm";
+    const samePage = next?.kind === ui.route?.kind && next?.pool === ui.route?.pool &&
+      (!isCreate || location.search === ui.lastSearch);
     if (samePage) return;
     cancelRun();
     ui.route = next;
+    ui.lastSearch = location.search;
     setStatus(null);
-    if (next?.kind === "createDlmm" || next?.kind === "createDamm") loadToken();
+    if (isCreate) loadToken();
     render();
     retryDock();
     maybeAutoFillDamm();
@@ -430,5 +434,7 @@ export const widget = {
       document.removeEventListener("input", userEditListener, true);
       userEditListener = null;
     }
+    ui.root?.remove();
+    ui.root = null;
   },
 };

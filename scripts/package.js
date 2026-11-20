@@ -14,7 +14,7 @@ import path from "node:path";
 import { ROOT, buildExtension } from "./build.js";
 
 // Tracked inputs that affect the packaged extension
-const INPUTS = ["src", "styles", "icons", "scripts", "README.md", "RELEASE_NOTES.md", "LICENSE"];
+const INPUTS = ["src", "styles", "icons", "scripts", "package.json", "package-lock.json", "README.md", "RELEASE_NOTES.md", "LICENSE"];
 
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" });
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "src/manifest.json"), "utf8"));
@@ -41,7 +41,11 @@ try {
   await buildExtension({ outDir: stageDir, silent: true });
   fs.rmSync(outPath, { force: true });
   if (process.platform === "win32") {
-    execFileSync("powershell", ["-NoProfile", "-Command", `Compress-Archive -Path '${stageDir}\\*' -DestinationPath '${outPath}'`], { stdio: "inherit" });
+    execFileSync(
+      "powershell",
+      ["-NoProfile", "-Command", 'Compress-Archive -Path "$env:METAGENT_STAGE\\*" -DestinationPath "$env:METAGENT_OUT"'],
+      { stdio: "inherit", env: { ...process.env, METAGENT_STAGE: stageDir, METAGENT_OUT: outPath } }
+    );
   } else {
     execFileSync("zip", ["-rq", outPath, "."], { cwd: stageDir, stdio: "inherit" });
   }

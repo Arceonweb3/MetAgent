@@ -142,7 +142,7 @@ export function extractAddressesFromURL(href = window.location.href) {
     .sort((a, b) => (TRUSTED_QUOTE_MINTS.has(a) ? 1 : 0) - (TRUSTED_QUOTE_MINTS.has(b) ? 1 : 0));
 
   if (onHost(hostname, "dexscreener.com")) {
-    const match = pathname.match(/\/solana\/([A-Za-z0-9]{32,44})/);
+    const match = pathname.match(/\/solana\/([A-Za-z0-9]{32,44})(?![A-Za-z0-9])/);
     // DexScreener lowercases pair addresses in URLs, so the result can contain
     // characters outside base58 (l, o, i, 0). The background resolves the real address.
     if (match && !IGNORE_ADDRESSES_LOWER.has(match[1].toLowerCase())) return [match[1]];
@@ -159,15 +159,15 @@ export function extractAddressesFromURL(href = window.location.href) {
     if (match) addresses.add(match[1]);
   } else if (onHost(hostname, "axiom.trade")) {
     // /t/<mint> and /token/<mint>?chain=sol (other URL shapes go through the fallback below)
-    const match = pathname.match(/\/(?:t|token)\/([A-Za-z0-9]{32,44})/);
+    const match = pathname.match(/\/(?:t|token)\/([A-Za-z0-9]{32,44})(?![A-Za-z0-9])/);
     const chain = params.get("chain");
     if (match && (!chain || chain === "sol")) addresses.add(match[1]);
   } else if (onHost(hostname, "bullx.io")) {
-    const match = !walletPath && pathname.match(/\/([A-Za-z0-9]{32,44})/);
+    const match = !walletPath && pathname.match(/\/([A-Za-z0-9]{32,44})(?![A-Za-z0-9])/);
     const chain = params.get("chainId");
     if (match && (!chain || chain === "1399811149")) addresses.add(match[1]);
   } else if (onHost(hostname, "photon-sol.tinyastro.io")) {
-    const match = !walletPath && pathname.match(/\/([A-Za-z0-9]{32,44})/);
+    const match = !walletPath && pathname.match(/\/([A-Za-z0-9]{32,44})(?![A-Za-z0-9])/);
     if (match) addresses.add(match[1]);
   } else if (onHost(hostname, "pump.fun")) {
     // Only /<mint> or /coin(s)/<mint> are token pages. /profile/<wallet>, /board etc. are not,
@@ -175,16 +175,16 @@ export function extractAddressesFromURL(href = window.location.href) {
     const match = pathname.match(/^\/(?:coins?\/)?([A-Za-z0-9]{32,44})(?:\/|$)/);
     return match && isValidSolanaAddress(match[1]) ? [match[1]] : [];
   } else if (onHost(hostname, "solscan.io")) {
-    const match = pathname.match(/\/token\/([A-Za-z0-9]{32,44})/);
+    const match = pathname.match(/\/token\/([A-Za-z0-9]{32,44})(?![A-Za-z0-9])/);
     if (match) addresses.add(match[1]);
   } else if (onHost(hostname, "defined.fi")) {
-    const match = !walletPath && pathname.match(/\/sol\/.*?([A-Za-z0-9]{32,44})/);
+    const match = !walletPath && pathname.match(/\/sol\/.*?(?<![A-Za-z0-9])([A-Za-z0-9]{32,44})(?![A-Za-z0-9])/);
     if (match) addresses.add(match[1]);
   } else if (onHost(hostname, "raydium.io")) {
     // /swap/?inputMint=sol&outputMint=<mint> (checked 12 Nov 2026); other pages: an address in the path
     const swap = tokensFirst(["outputMint", "inputMint"].map((k) => params.get(k) || ""));
     if (swap.length) return swap;
-    const match = !walletPath && pathname.match(/\/([A-Za-z0-9]{32,44})/);
+    const match = !walletPath && pathname.match(/\/([A-Za-z0-9]{32,44})(?![A-Za-z0-9])/);
     if (match) addresses.add(match[1]);
   } else if (onHost(hostname, "fomo.family")) {
     // /tokens/solana/<mint>; the referral (?r=...) is ignored. Return early so the

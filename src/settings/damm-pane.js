@@ -17,7 +17,10 @@ const damm = { percentDraft: null, percentError: null };
 function commitPercent() {
   if (damm.percentDraft == null) return;
   const text = damm.percentDraft.trim();
-  if (checkDammPercent(text) || text === sw.qf.dammPercent) return;
+  if (checkDammPercent(text)) return;
+  damm.percentDraft = null;
+  damm.percentError = null;
+  if (text === sw.qf.dammPercent) return;
   sw.saveQf((s) => ({ ...s, dammPercent: text }));
 }
 

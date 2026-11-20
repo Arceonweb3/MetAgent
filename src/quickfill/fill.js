@@ -266,7 +266,10 @@ function assertPoolForm() {
 // Meteora's button isn't ready, so the user can still check the form and start it by hand.
 async function startPosition(run, ctx, summary) {
   const notStarted = (why) => new FillError(`${summary} Not started: ${why}`);
-  if (walletWarning(ctx.settings)) throw notStarted("the connected wallet isn't your saved wallet.");
+  if (ctx.settings.wallet) {
+    if (!dom.connectedWalletShort()) throw notStarted("couldn't verify the connected wallet; start it yourself.");
+    if (walletWarning(ctx.settings)) throw notStarted("the connected wallet isn't your saved wallet.");
+  }
   const risk = dom.riskCheckbox();
   if (risk && risk.dataset.state !== "checked") throw notStarted("tick the unverified-token box, then start it yourself.");
 

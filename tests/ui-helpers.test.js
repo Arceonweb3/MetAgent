@@ -147,3 +147,11 @@ test("stopping a title blink cancels its 5s auto-stop timer so a second blink is
   assert.ok(interval != null, "second blink stays active");
   assert.equal(timeouts.size, 1, "only the second blink's auto-stop timer is scheduled");
 });
+
+test("copyText returns false cleanly when navigator.clipboard is unavailable (non-HTTPS)", async () => {
+  const MnoClip = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/config.js", "src/ui/helpers.js"], {
+    globals: { navigator: {} },
+  });
+  const ok = await MnoClip.copyText("hello");
+  assert.equal(ok, false);
+});

@@ -20,7 +20,7 @@ import { fromStored, findConflicts } from "../shared/hotkey.js";
 import { WIDGET_CORNERS, DEFAULT_WIDGET_CORNER } from "../config.js";
 import { themePresets } from "../theme.js";
 import { defaultHotkeys } from "../state.js";
-import { SETTINGS_VERSION, EXPORT_FORMAT } from "../quickfill/validate.js";
+import { SETTINGS_VERSION, EXPORT_FORMAT, checkKey } from "../quickfill/validate.js";
 import { parseImport, checkImportedSettings } from "../quickfill/defaults.js";
 
 export const backup = {
@@ -71,7 +71,7 @@ export const backup = {
     const out = {};
     for (const [id, def] of Object.entries(defaultHotkeys)) {
       const hk = fromStored(input[id], def);
-      if (!hk) return invalid;
+      if (!hk || checkKey(hk)) return invalid;
       out[id] = hk;
     }
     if (Object.keys(findConflicts(out)).length) return { error: "Two main window hotkeys in this backup use the same keys." };

@@ -579,9 +579,15 @@ function bindFrame(section, wallet, handlers) {
     customBtn?.setAttribute("aria-expanded", String(open));
   };
 
-  // Typing in MetAgent's inputs must not trigger the page's own shortcuts ("/" search, etc.)
+  // Typing in MetAgent's inputs must not trigger the page's own shortcuts ("/" search, etc.),
+  // while filter buttons still let MetAgent's own global hotkeys bubble to window.
   const filters = $("metagent-wallet-filters");
-  for (const type of ["keydown", "keyup", "keypress"]) filters?.addEventListener(type, (e) => e.stopPropagation());
+  for (const type of ["keydown", "keyup", "keypress"]) {
+    filters?.addEventListener(type, (e) => {
+      const tag = e.target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") e.stopPropagation();
+    });
+  }
 
   const token = $("metagent-wallet-token");
   const applyToken = () => {
@@ -693,6 +699,8 @@ function bindFrame(section, wallet, handlers) {
     toEl?.removeAttribute("aria-invalid");
     if (from === null) return fail("The start date isn't a real day. Type it as DD.MM.YYYY.", fromEl);
     if (to === null) return fail("The end date isn't a real day. Type it as DD.MM.YYYY.", toEl);
+    if (from && from < "1970-01-01") return fail("The start date must be 1970 or later.", fromEl);
+    if (to && (to < "1970-01-01" || to > "2096-10-02")) return fail("The end date must be between 1970 and 2096.", toEl);
     if (from > today) return fail("The start date is in the future.", fromEl);
     if (!from && !to) return fail("Type a start date, an end date, or both.", fromEl);
     if (from && to && from > to) return fail("The start date is after the end date.", fromEl);
@@ -746,7 +754,9 @@ function bindFrame(section, wallet, handlers) {
       if (!isPublicKey(rowHide.dataset.hide)) return;
       const rows = [...section.querySelectorAll(".metagent-wallet-row-hide")];
       rowFocusAfterHide = Math.max(0, rows.indexOf(rowHide));
-      hideToken(rowHide.dataset.hide, rowHide.dataset.label || truncateAddr(rowHide.dataset.hide));
+      if (!hideToken(rowHide.dataset.hide, rowHide.dataset.label || truncateAddr(rowHide.dataset.hide))) {
+        rowFocusAfterHide = null;
+      }
       return;
     }
     const unhide = target?.closest?.(".metagent-wallet-unhide");

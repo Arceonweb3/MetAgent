@@ -27,8 +27,8 @@ export function getFilteredAndSortedPools() {
 
   // Filter by base fee tier(s) - multi-select
   if (filterState.baseFees && filterState.baseFees.length > 0 && !filterState.baseFees.includes("all")) {
-    const allowedBaseFees = new Set(filterState.baseFees.map(Number));
-    list = list.filter((p) => p.feeTierPct != null && allowedBaseFees.has(Number(p.feeTierPct)));
+    const allowedBaseFees = new Set(filterState.baseFees.map((v) => Number(parseFloat(v).toFixed(4))));
+    list = list.filter((p) => p.feeTierPct != null && Number.isFinite(Number(p.feeTierPct)) && allowedBaseFees.has(Number(parseFloat(p.feeTierPct).toFixed(4))));
   }
 
   // Filter by minimum volume
