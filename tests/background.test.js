@@ -887,3 +887,58 @@ test("Telegram with a malformed stored token isn't treated as a channel: nothing
   await until(() => browser.data.local[WATCHLIST].length === 0, "the browser-only alert");
   assert.equal(urls(net, "api.telegram.org"), 0);
 });
+
+test("Token-2022 transferFeeConfig fetches getEpochInfo lazily, caches it, and distinguishes active vs historical fees", async () => {
+  // Normal SPL mint: never asks for getEpochInfo
+  const plainSetup = setup();
+  await plainSetup.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(plainSetup.net.calls.filter((c) => c.body?.method === "getEpochInfo").length, 0);
+
+  const mintValue = {
+    owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    data: {
+      parsed: {
+        type: "mint",
+        info: {
+          freezeAuthority: null,
+          mintAuthority: null,
+          extensions: [{
+            extension: "transferFeeConfig",
+            state: {
+              olderTransferFee: { epoch: 700, transferFeeBasisPoints: 5000 },
+              newerTransferFee: { epoch: 702, transferFeeBasisPoints: 0 },
+            },
+          }],
+        },
+      },
+    },
+  };
+
+  const rpcRoute = (epoch) => (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.method === "getEpochInfo") {
+      return { json: { result: { epoch, slotIndex: 1000, slotsInEpoch: 432000 } } };
+    }
+    return { json: { result: { value: mintValue } } };
+  };
+
+  // Active 50% honeypot scheduling 0% for epoch 702 while cluster is at epoch 700
+  const active = setup({ routes: { "solana-rpc.publicnode.com": rpcRoute(700) } });
+  const r1 = await active.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(r1.rugTelemetry.mintMeta.transferFeePct, 50);
+  assert.equal(r1.rugTelemetry.mintMeta.pendingTransferFeePct, 0);
+  assert.equal(r1.rugTelemetry.mintMeta.pendingTransferFeeEpoch, 702);
+  assert.equal(active.net.calls.filter((c) => c.body?.method === "getEpochInfo").length, 1);
+
+  // Second Token-2022 mint reuses the cached epoch instead of issuing another getEpochInfo
+  const MINT2 = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+  const r2 = await active.bg.getPools(MINT2, { addressKind: "mint" });
+  assert.equal(r2.rugTelemetry.mintMeta.transferFeePct, 50);
+  assert.equal(active.net.calls.filter((c) => c.body?.method === "getEpochInfo").length, 1);
+
+  // Once cluster reaches epoch 702, olderTransferFee is historical -> 0%, no pending change
+  const settled = setup({ routes: { "solana-rpc.publicnode.com": rpcRoute(702) } });
+  const r3 = await settled.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(r3.rugTelemetry.mintMeta.transferFeePct, 0);
+  assert.equal(r3.rugTelemetry.mintMeta.pendingTransferFeePct, null);
+});

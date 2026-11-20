@@ -49,14 +49,54 @@ export const NO_MINT_ACCOUNT = Object.freeze({
   mintAuthority: null,
   transferFeeBps: 0,
   transferFeePct: 0,
+  pendingTransferFeeBps: null,
+  pendingTransferFeePct: null,
+  pendingTransferFeeEpoch: null,
   isToken2022: false,
 });
+
+function transferFeeConfigOf(rpcValue) {
+  const parsed = rpcValue?.data && typeof rpcValue.data === "object" && !Array.isArray(rpcValue.data)
+    ? rpcValue.data.parsed
+    : null;
+  const extensions = Array.isArray(parsed?.info?.extensions) ? parsed.info.extensions : [];
+  const ext = extensions.find((e) => e && e.extension === "transferFeeConfig");
+  return ext?.state || null;
+}
+
+const feeBpsOf = (fee) => {
+  const n = Number(fee?.transferFeeBasisPoints);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+const feeEpochOf = (fee) => {
+  if (fee?.epoch == null || fee.epoch === "") return null;
+  const n = Number(fee.epoch);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+};
+
+/**
+ * True when a Token-2022 mint has differing older/newer transfer fees and needs the cluster
+ * epoch to distinguish an active/scheduled fee change from obsolete historical olderTransferFee.
+ */
+export function needsTransferFeeEpoch(rpcValue) {
+  if (!rpcValue || rpcValue.owner !== PROGRAMS.TOKEN_2022) return false;
+  const state = transferFeeConfigOf(rpcValue);
+  if (!state) return false;
+  if (feeBpsOf(state.olderTransferFee) === feeBpsOf(state.newerTransferFee)) return false;
+  const newerEpoch = feeEpochOf(state.newerTransferFee);
+  return newerEpoch != null && newerEpoch > 0;
+}
 
 /**
  * Parses Solana JSON-RPC `getAccountInfo` (`encoding: "jsonParsed"`) result.value
  * for SPL Token and Token-2022 mint accounts.
+ * `currentEpoch` (optional) resolves Token-2022 older/newer transfer fees accurately:
+ * - currentEpoch >= newer.epoch: newer is enforced and older is obsolete history
+ * - currentEpoch < newer.epoch: older is enforced now and newer is pending at newer.epoch
+ * - currentEpoch unavailable: fail-safe to Math.max(older, newer)
  */
-export function parseMintAccountRpc(rpcValue) {
+export function parseMintAccountRpc(rpcValue, currentEpoch = null) {
   if (!rpcValue || !rpcValue.data) return { ...NO_MINT_ACCOUNT };
 
   const owner = rpcValue.owner || "";
@@ -74,17 +114,31 @@ export function parseMintAccountRpc(rpcValue) {
   const mintAuthority = info.mintAuthority || null;
 
   let transferFeeBps = 0;
-  const extensions = Array.isArray(info.extensions) ? info.extensions : [];
-  for (const ext of extensions) {
-    if (ext && ext.extension === "transferFeeConfig") {
-      const state = ext.state || {};
-      const newer = state.newerTransferFee || {};
-      const older = state.olderTransferFee || {};
-      const bps = newer.transferFeeBasisPoints != null
-        ? newer.transferFeeBasisPoints
-        : (older.transferFeeBasisPoints ?? 0);
-      transferFeeBps = Number(bps) || 0;
-      break;
+  let pendingTransferFeeBps = null;
+  let pendingTransferFeeEpoch = null;
+  const feeState = transferFeeConfigOf(rpcValue);
+  if (feeState) {
+    const olderBps = feeBpsOf(feeState.olderTransferFee);
+    const newerBps = feeBpsOf(feeState.newerTransferFee);
+    const newerEpoch = feeEpochOf(feeState.newerTransferFee);
+    const epoch = currentEpoch != null && currentEpoch !== "" && Number.isInteger(Number(currentEpoch)) && Number(currentEpoch) >= 0
+      ? Number(currentEpoch)
+      : null;
+
+    if (olderBps === newerBps) {
+      transferFeeBps = newerBps;
+    } else if (epoch != null && newerEpoch != null) {
+      if (epoch >= newerEpoch) {
+        transferFeeBps = newerBps;
+      } else {
+        transferFeeBps = olderBps;
+        pendingTransferFeeBps = newerBps;
+        pendingTransferFeeEpoch = newerEpoch;
+      }
+    } else if (newerEpoch === 0) {
+      transferFeeBps = newerBps;
+    } else {
+      transferFeeBps = Math.max(olderBps, newerBps);
     }
   }
 
@@ -94,6 +148,9 @@ export function parseMintAccountRpc(rpcValue) {
     mintAuthority,
     transferFeeBps,
     transferFeePct: Math.round(transferFeeBps) / 100,
+    pendingTransferFeeBps,
+    pendingTransferFeePct: pendingTransferFeeBps != null ? Math.round(pendingTransferFeeBps) / 100 : null,
+    pendingTransferFeeEpoch,
     isToken2022,
   };
 }
@@ -114,10 +171,10 @@ export function evaluateTokenRugRisk(input = {}) {
   const mintMeta = input.mintMeta || null;
   const rpcFailed = !!(mintMeta && mintMeta.rpcFailed);
 
-  const holders = input.holders != null && Number.isFinite(Number(input.holders))
+  const holders = input.holders != null && input.holders !== "" && Number.isFinite(Number(input.holders))
     ? Math.max(0, Math.round(Number(input.holders)))
     : null;
-  const fdvUsd = input.fdvUsd != null && Number.isFinite(Number(input.fdvUsd)) && Number(input.fdvUsd) >= 0
+  const fdvUsd = input.fdvUsd != null && input.fdvUsd !== "" && Number.isFinite(Number(input.fdvUsd)) && Number(input.fdvUsd) >= 0
     ? Number(input.fdvUsd)
     : null;
 
@@ -173,20 +230,53 @@ export function evaluateTokenRugRisk(input = {}) {
   }
 
   // 2. Token-2022 Transfer Fee trap check (> 7.5% hard block; > 0% informational)
+  // Both the currently enforced fee and any pending scheduled fee are checked so neither
+  // an active honeypot dropping to 0% nor a 0% token scheduling a rug fee can look clean.
   const transferFeePct = mintMeta?.exists ? (Number(mintMeta.transferFeePct) || 0) : 0;
+  const pendingTransferFeePct = mintMeta?.exists && mintMeta.pendingTransferFeePct != null && Number.isFinite(Number(mintMeta.pendingTransferFeePct))
+    ? Math.max(0, Number(mintMeta.pendingTransferFeePct))
+    : null;
+  const pendingTransferFeeEpoch = pendingTransferFeePct != null && Number.isInteger(mintMeta?.pendingTransferFeeEpoch)
+    ? mintMeta.pendingTransferFeeEpoch
+    : null;
+  const effectiveFeePct = Math.max(transferFeePct, pendingTransferFeePct ?? 0);
+  const epochSuffix = pendingTransferFeeEpoch != null ? ` at epoch ${pendingTransferFeeEpoch}` : " next epoch";
   const isToken2022 = !!(mintMeta?.exists && mintMeta.isToken2022);
-  if (transferFeePct > T.MAX_TRANSFER_FEE_PCT) {
-    hardFlags.push({
-      code: "transfer_fee_trap",
-      short: `${transferFeePct.toFixed(1)}% Token-2022 tax`,
-      detail: `Token-2022 transfer fee is ${transferFeePct.toFixed(1)}% (> ${T.MAX_TRANSFER_FEE_PCT}% honeypot threshold)`,
-    });
-  } else if (transferFeePct > 0) {
-    infoFlags.push({
-      code: "transfer_fee_moderate",
-      short: `${transferFeePct.toFixed(2)}% Token-2022 fee`,
-      detail: `Token-2022 transfer fee of ${transferFeePct.toFixed(2)}% (within ${T.MAX_TRANSFER_FEE_PCT}% cap)`,
-    });
+
+  if (effectiveFeePct > T.MAX_TRANSFER_FEE_PCT) {
+    if (transferFeePct > T.MAX_TRANSFER_FEE_PCT && pendingTransferFeePct != null) {
+      hardFlags.push({
+        code: "transfer_fee_trap",
+        short: `${transferFeePct.toFixed(1)}% Token-2022 tax`,
+        detail: `Token-2022 transfer fee is ${transferFeePct.toFixed(1)}% now (changing to ${pendingTransferFeePct.toFixed(1)}%${epochSuffix}; > ${T.MAX_TRANSFER_FEE_PCT}% honeypot threshold)`,
+      });
+    } else if (pendingTransferFeePct != null && pendingTransferFeePct > T.MAX_TRANSFER_FEE_PCT) {
+      hardFlags.push({
+        code: "transfer_fee_trap",
+        short: `${pendingTransferFeePct.toFixed(1)}% Token-2022 tax pending`,
+        detail: `Token-2022 transfer fee is ${transferFeePct.toFixed(1)}% now, rising to ${pendingTransferFeePct.toFixed(1)}%${epochSuffix} (> ${T.MAX_TRANSFER_FEE_PCT}% honeypot threshold)`,
+      });
+    } else {
+      hardFlags.push({
+        code: "transfer_fee_trap",
+        short: `${transferFeePct.toFixed(1)}% Token-2022 tax`,
+        detail: `Token-2022 transfer fee is ${transferFeePct.toFixed(1)}% (> ${T.MAX_TRANSFER_FEE_PCT}% honeypot threshold)`,
+      });
+    }
+  } else if (effectiveFeePct > 0) {
+    if (pendingTransferFeePct != null) {
+      infoFlags.push({
+        code: "transfer_fee_moderate",
+        short: `${transferFeePct.toFixed(2)}% → ${pendingTransferFeePct.toFixed(2)}% Token-2022 fee`,
+        detail: `Token-2022 transfer fee is ${transferFeePct.toFixed(2)}% now, changing to ${pendingTransferFeePct.toFixed(2)}%${epochSuffix} (within ${T.MAX_TRANSFER_FEE_PCT}% cap)`,
+      });
+    } else {
+      infoFlags.push({
+        code: "transfer_fee_moderate",
+        short: `${transferFeePct.toFixed(2)}% Token-2022 fee`,
+        detail: `Token-2022 transfer fee of ${transferFeePct.toFixed(2)}% (within ${T.MAX_TRANSFER_FEE_PCT}% cap)`,
+      });
+    }
   }
 
   // 3. Meteora pool blacklist check
@@ -273,6 +363,8 @@ export function evaluateTokenRugRisk(input = {}) {
       isWhitelistedFreeze,
       mintAuthority,
       transferFeePct,
+      pendingTransferFeePct,
+      pendingTransferFeeEpoch,
       isToken2022,
       rpcChecked,
     },

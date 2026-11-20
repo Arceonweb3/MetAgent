@@ -56,11 +56,17 @@ export function renderRugDrawerHtml(rugCheck) {
   let taxVal = "—";
   let taxCls = "";
   if (m.rpcChecked) {
-    if (m.transferFeePct > T.MAX_TRANSFER_FEE_PCT) {
-      taxVal = `${m.transferFeePct.toFixed(1)}% ✕`;
+    const active = Number(m.transferFeePct) || 0;
+    const pending = m.pendingTransferFeePct != null ? Number(m.pendingTransferFeePct) : null;
+    const peak = Math.max(active, pending ?? 0);
+    if (pending != null) {
+      taxVal = `${active.toFixed(1)}% → ${pending.toFixed(1)}%${peak > T.MAX_TRANSFER_FEE_PCT ? " ✕" : ""}`;
+      if (peak > T.MAX_TRANSFER_FEE_PCT) taxCls = "metagent-red";
+    } else if (active > T.MAX_TRANSFER_FEE_PCT) {
+      taxVal = `${active.toFixed(1)}% ✕`;
       taxCls = "metagent-red";
-    } else if (m.transferFeePct > 0) {
-      taxVal = `${m.transferFeePct.toFixed(2)}%`;
+    } else if (active > 0) {
+      taxVal = `${active.toFixed(2)}%`;
     } else {
       taxVal = m.isToken2022 ? "0% (T-22) ✓" : "0% (SPL) ✓";
       taxCls = "metagent-green";

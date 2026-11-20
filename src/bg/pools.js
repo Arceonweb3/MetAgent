@@ -16,8 +16,8 @@
 import { KEYS, MSG, DLMM_API, DAMM_API } from "../shared/protocol.js";
 import { isMeteoraDex, isDammV1, isSupportedMeteoraPair, classifyPoolType, isShownPool } from "../shared/pools.js";
 import { isPublicKey } from "../shared/solana.js";
-import { parseMintAccountRpc, NO_MINT_ACCOUNT } from "../shared/rugcheck.js";
-import { TIMEOUTS, fetchJson, rpc } from "./http.js";
+import { parseMintAccountRpc, needsTransferFeeEpoch, NO_MINT_ACCOUNT } from "../shared/rugcheck.js";
+import { TIMEOUTS, fetchJson, rpc, rpcResult } from "./http.js";
 import { createCache, sessionMirror } from "./cache.js";
 import { sendToTab } from "./tabs.js";
 import {
@@ -94,13 +94,45 @@ export function datapiPool(type, address, { timeout = TIMEOUTS.poolDetail, retry
   });
 }
 
+// Current Solana cluster epoch, only fetched when a Token-2022 mint has differing older/newer
+// transfer fees. TTL tracks remaining slots until rollover (clamped 1–30 min) so verdicts clear promptly.
+const clusterEpoch = createCache({
+  ttl: (info) => {
+    if (!info) return 0;
+    if (Number.isFinite(info.slotsRemaining) && info.slotsRemaining > 0) {
+      return Math.min(30 * 60e3, Math.max(60e3, Math.round(info.slotsRemaining * 350)));
+    }
+    return 10 * 60e3;
+  },
+  max: 1,
+});
+
+async function fetchCurrentEpoch() {
+  try {
+    const info = await clusterEpoch.load("mainnet", async () => {
+      const res = await rpcResult("getEpochInfo", []);
+      const epoch = Number(res?.epoch);
+      if (!Number.isInteger(epoch) || epoch < 0) throw FETCH_FAILED;
+      const slotsInEpoch = Number(res?.slotsInEpoch);
+      const slotIndex = Number(res?.slotIndex);
+      const slotsRemaining = Number.isFinite(slotsInEpoch) && Number.isFinite(slotIndex)
+        ? Math.max(0, slotsInEpoch - slotIndex)
+        : null;
+      return { epoch, slotsRemaining };
+    });
+    return info.epoch;
+  } catch {
+    return null;
+  }
+}
+
 // Freeze/mint authority and Token-2022 transfer fee of `mint`, read on-chain
 function fetchMintSecurity(mint) {
   return mintSecurity.load(mint, async () => {
     const answer = await rpc("getAccountInfo", [mint, { encoding: "jsonParsed" }]);
-    return answer
-      ? { ...parseMintAccountRpc(answer.value), rpcFailed: false }
-      : { ...NO_MINT_ACCOUNT, rpcFailed: true };
+    if (!answer) return { ...NO_MINT_ACCOUNT, rpcFailed: true };
+    const currentEpoch = needsTransferFeeEpoch(answer.value) ? await fetchCurrentEpoch() : null;
+    return { ...parseMintAccountRpc(answer.value, currentEpoch), rpcFailed: false };
   });
 }
 
@@ -250,8 +282,8 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
       if (mint && mint !== addr) {
         await switchToMint(mint, pair);
       } else if (mint) {
-        rememberPair(addr, mint);
-        if (pair) allPairs = [pair];
+        rememberMint(addr);
+        allPairs = [pair];
       }
     }
   }

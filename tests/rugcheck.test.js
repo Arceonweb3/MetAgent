@@ -308,3 +308,83 @@ test("WSOL is not whitelisted as an institutional freeze-authority stablecoin mi
   assert.equal(res.status, "danger");
   assert.equal(res.hardFlags.some((f) => f.code === "freeze_authority"), true);
 });
+
+test("parseMintAccountRpc and evaluateTokenRugRisk handle Token-2022 older/newer transfer fees by epoch", () => {
+  const mkMint = (olderBps, olderEpoch, newerBps, newerEpoch) => ({
+    owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    data: {
+      parsed: {
+        type: "mint",
+        info: {
+          freezeAuthority: null,
+          mintAuthority: null,
+          extensions: [{
+            extension: "transferFeeConfig",
+            state: {
+              olderTransferFee: { epoch: olderEpoch, transferFeeBasisPoints: olderBps },
+              newerTransferFee: { epoch: newerEpoch, transferFeeBasisPoints: newerBps },
+            },
+          }],
+        },
+      },
+    },
+  });
+
+  const market = { mint: "T22Mint111111111111111111111111111111111111", holders: 500, fdvUsd: 100000, poolAgeHours: 5 };
+
+  // 1. Active 50% honeypot that immediately scheduled 0% for epoch 702 (current epoch 700): MUST flag danger
+  const honeypotRpc = mkMint(5000, 700, 0, 702);
+  assert.equal(M.needsTransferFeeEpoch(honeypotRpc), true);
+  const activeTrapMeta = M.parseMintAccountRpc(honeypotRpc, 700);
+  assert.equal(activeTrapMeta.transferFeeBps, 5000);
+  assert.equal(activeTrapMeta.transferFeePct, 50);
+  assert.equal(activeTrapMeta.pendingTransferFeeBps, 0);
+  assert.equal(activeTrapMeta.pendingTransferFeePct, 0);
+  assert.equal(activeTrapMeta.pendingTransferFeeEpoch, 702);
+  const activeTrapRug = M.evaluateTokenRugRisk({ ...market, mintMeta: activeTrapMeta });
+  assert.equal(activeTrapRug.status, "danger");
+  assert.deepEqual(Array.from(activeTrapRug.hardFlags, (f) => f.code), ["transfer_fee_trap"]);
+  assert.match(activeTrapRug.hardFlags[0].detail, /50\.0% now.*0\.0% at epoch 702/);
+
+  // 2. Same mint once epoch 702 arrives: olderTransferFee is historical -> safe 0% (no false scare)
+  const settledMeta = M.parseMintAccountRpc(honeypotRpc, 702);
+  assert.equal(settledMeta.transferFeeBps, 0);
+  assert.equal(settledMeta.transferFeePct, 0);
+  assert.equal(settledMeta.pendingTransferFeePct, null);
+  const settledRug = M.evaluateTokenRugRisk({ ...market, mintMeta: settledMeta });
+  assert.equal(settledRug.status, "safe");
+  assert.equal(settledRug.hardFlags.length, 0);
+
+  // 3. Delayed rug: 0% active now, 50% scheduled at epoch 702 -> MUST flag danger
+  const delayedRpc = mkMint(0, 700, 5000, 702);
+  const delayedMeta = M.parseMintAccountRpc(delayedRpc, 701);
+  assert.equal(delayedMeta.transferFeePct, 0);
+  assert.equal(delayedMeta.pendingTransferFeePct, 50);
+  assert.equal(delayedMeta.pendingTransferFeeEpoch, 702);
+  const delayedRug = M.evaluateTokenRugRisk({ ...market, mintMeta: delayedMeta });
+  assert.equal(delayedRug.status, "danger");
+  assert.match(delayedRug.hardFlags[0].short, /50\.0% Token-2022 tax pending/);
+  assert.match(delayedRug.hardFlags[0].detail, /0\.0% now, rising to 50\.0% at epoch 702/);
+
+  // 4. Epoch unknown (e.g. getEpochInfo failed): fail-safe to Math.max(older, newer)
+  const fallbackMeta = M.parseMintAccountRpc(honeypotRpc, null);
+  assert.equal(fallbackMeta.transferFeeBps, 5000);
+  assert.equal(fallbackMeta.pendingTransferFeePct, null);
+  assert.equal(M.evaluateTokenRugRisk({ ...market, mintMeta: fallbackMeta }).status, "danger");
+
+  // 5. Same fee in older & newer: no epoch lookup needed
+  assert.equal(M.needsTransferFeeEpoch(mkMint(250, 700, 250, 702)), false);
+});
+
+test("evaluateTokenRugRisk ignores empty-string holders/fdv instead of coercing to 0", () => {
+  const res = M.evaluateTokenRugRisk({
+    mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+    mintMeta: { exists: true, freezeAuthority: null, mintAuthority: null, transferFeePct: 0, isToken2022: false },
+    holders: "",
+    fdvUsd: "",
+    poolAgeHours: 3.5,
+  });
+  assert.equal(res.status, "safe");
+  assert.equal(res.metrics.holders, null);
+  assert.equal(res.metrics.fdvUsd, null);
+});
