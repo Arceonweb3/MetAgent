@@ -8,16 +8,16 @@ Data flow: URL change (`src/content.js`) → `extractAddressesFromURL` → `FETC
 
 | Feature | File | Functions / selectors |
 | :--- | :--- | :--- |
-| Message names, storage keys, payload typedef, messaging the background | `src/shared/protocol.js` | `MetAgent.MSG`, `KEYS`, `extApi`, `ask` / `tell`, `readTelegramSettings`, `readDiscordSettings`, `isDiscordBotToken` / `isDiscordSnowflake`, `isContextAlive`, `PoolsPayload` |
+| Message names, storage keys, payload typedef, messaging the background | `src/shared/protocol.js` | `MetAgent.MSG`, `KEYS`, `extApi`, `ask` / `tell`, `readTelegramSettings`, `readDiscordSettings`, `isDiscordBotToken` / `isDiscordSnowflake`, `isContextAlive`, `toFiniteNumber`, `sleep`, `LP_BINS_MAX_WIDTH`, `LP_BINS_MAX_ID`, `PoolsPayload` |
 | Shadow root, own-element lookups | `src/ui/shadow.js` | `MetAgent.shadowHost`, `shadowReady`, `$`, `$$`, `activeElement`, `eventTarget`, `removeStaleHosts`, `UI_STYLES` |
 | Stored values | `src/shared/store.js` | `MetAgent.createStore` → `load`, `update`, `set`, `watch`; `MetAgent.extStorage` (`get`/`set`/`remove`, promise form: the only direct storage.local calls in the pages) |
 | Safe markup, DOM builder, constants | `src/config.js` | `MetAgent.html`, `rawHtml`, `setHtml`, `escapeHtml`, `h`, `SOL_ADDR_RE`, `IGNORE_ADDRESSES`, `PRICE_GAP_WARN_PCT` (10), `PRICE_GAP_CRITICAL_PCT` (20), `priceGapLevel` |
 | Pool helpers (content + background) | `src/shared/pools.js` | `MINTS` (WSOL, USDC), the quote token list (`TRUSTED_QUOTE_MINTS`, `SOL_MINTS_LOWER`, `STABLE_USD_MINTS_LOWER`), `baseTokenOf` (the non-quote side), `classifyPoolType`, `isShownPool`, `isDammV1`, `isTrustedQuotePool`, `poolDisplayName`, `tokenUsdPrice`, `meteoraPoolUrl`, `meteoraCreatePoolUrl`, `getMissingPoolTypes`, `isAddressLike` |
-| Rug check | `src/shared/rugcheck.js`, `src/bg/pools.js`, `src/cards/token-bar.js`, `src/cards/pool-card.js` | `evaluateTokenRugRisk`, `parseMintAccountRpc`, `fetchMintSecurity`, `bg.rugSignals`, `MetAgent.isRugGateBlocking` (`src/state.js`) |
+| Rug check | `src/shared/rugcheck.js`, `src/bg/pools.js`, `src/cards/token-bar.js`, `src/cards/pool-card.js` | `evaluateTokenRugRisk`, `parseMintAccountRpc` (epoch-aware Token-2022 transfer fee), `needsTransferFeeEpoch`, `fetchMintSecurity` (lazy cached `getEpochInfo`), `bg.rugSignals`, `MetAgent.isRugGateBlocking` (`src/state.js`) |
 | Solana keys, token accounts | `src/shared/solana.js` | `solana.PROGRAMS` (token, Token-2022, ATA program ids), `solana.isPublicKey`, `deriveTokenAccounts`, `percentOfRaw` |
 | Hotkey helpers | `src/shared/hotkey.js` | `MetAgent.hotkey.matches`, `label`, `fromEvent`, `fromStored`, `findConflicts` |
 | Colour presets | `src/theme.js`, `icons/logos/<preset>.png` | `themePresets`, `themeVars`, `paintTheme`, `applyTheme`, `saveTheme`, `startTheme`, `themeLogo`, `themeLogoGlow` |
-| Icons | `src/ui/icons.js` | `MetAgent.iconHtml`, `icon` (close, gear, bell, check, copy, tick; Settings nav: sliders, keyboard, bars, droplet, plusSquare, plusCircle, trash; `className` option, no inline styles) |
+| Icons | `src/ui/icons.js` | `MetAgent.iconHtml`, `icon`, `svg` (close, filter, gear, bell, bellOutline, check, copy, tick, telegram, discord, clock, arrowUpRight, eye, rugShield, warnTriangle, emptyCircle, calendar, refresh; Settings nav: sliders, keyboard, bars, droplet, plusSquare, plusCircle, trash; `className` option, no inline styles) |
 | Feedback label, clipboard | `src/ui/helpers.js` | `MetAgent.flashLabel`, `copyText` |
 | Centred windows | `src/ui/window.js` | `MetAgent.overlayWindow` (one open at a time, dialog semantics, focus trap/restore, keys kept from the page, Escape + backdrop close, short exit animation) |
 | Motion | `styles/base.css` | Timing tokens `--metagent-motion-*`, keyframes `metagent-rise-in`, class `.metagent-stagger` (children enter one after another), reduced-motion rule for the centred windows |
@@ -27,7 +27,7 @@ Data flow: URL change (`src/content.js`) → `extractAddressesFromURL` → `FETC
 | Scan reply → pool objects | `src/scan/payload.js` | `fetchAllMeteoraPools`, `fetchPoolsViaBackground`, `normalizePoolsPayload`, `normalizePair` |
 | Filter + sort | `src/filter/apply.js` | `visiblePools` (the one "Verified quotes only" filter), `getFilteredAndSortedPools` |
 | Pool list, no-pools and error views | `src/cards/render.js` | `renderPoolsView`, `renderNoPools`, `renderError` |
-| Wallet view (LP history): frame, summary, filter bar, position cards, bin chart, pager | `src/cards/wallet.js` | `renderWalletView(wallet, handlers)`, `paintWalletView`, `walletPageNumbers`, `walletBinBars`, `formatDuration` |
+| Wallet view (LP history): frame, summary, filter bar, position cards, bin chart, pager | `src/cards/wallet.js`, `src/cards/wallet/{format,bins,render}.js` | `renderWalletView(wallet, handlers)`, `paintWalletView`, `paintWalletProgress`, `clearWalletFrameTimers`, `walletPageNumbers`, `walletBinBars`, `formatDuration`, `parseWalletDay`, `walletDayText` |
 | Wallet view: loading pages, filters, USD/SOL, summary counting, refresh | `src/scan/wallet.js` | `walletScan`, `leaveWalletMode`, `walletRequestFilter`, `countSummary`, `loadBins`; state in `state.walletView` (`newWalletView`, `src/state.js`) |
 | LP range against the entry price (pure) | `src/shared/pools.js` | `MetAgent.lpRangeFromEntry(position, entryBin)` |
 | One pool card, rug gate | `src/cards/pool-card.js` | `poolCardHtml`, `rugGateHtml` |
@@ -55,7 +55,7 @@ Data flow: URL change (`src/content.js`) → `extractAddressesFromURL` → `FETC
 | Watchlist alerts, Telegram | `src/bg/alerts.js` | `bg.alertFromPools`, `checkWatchlist`, `findAlertPool`, `buildPoolAlertMessage` (Telegram) / `buildDiscordAlertMessage`, `getAlertChannels`, `escapeTgMarkdown`, `sendTelegram`, `sendTestAlert` |
 | Discord DMs | `src/bg/discord.js` | `bg.sendDiscord`, `sendDiscordTest`, `discordIdentifyOnce` / `discordGatewayLogin` (one Gateway login per bot), `discordMessagePayload`, `escapeDiscordMarkdown` |
 | Quick Fill wallet balance, pool tokens | `src/bg/quickfill.js` | `bg.walletBalance`, `quickFillPoolInfo` |
-| Wallet LP history (DLMM + DAMM v2 positions, pages, filters, summary) | `src/bg/wallet.js` | `bg.walletLpHistory`, `parseWalletLpRequest`, `dlmmLpPosition`, `dammLpPosition`, `lpMatchesFilter`, `lpSortKey`, `summaryOf`, `WALLET_LP_PER_PAGE`, `WALLET_LP_SCAN_PAGES`, `WALLET_LP_OPEN_CONCURRENCY`, `WALLET_LP_SUMMARY_REQUESTS` |
+| Wallet LP history (DLMM + DAMM v2 positions, pages, filters, summary) | `src/bg/wallet.js`, `src/bg/wallet/{request,mappers,streams,summary}.js` | `bg.walletLpHistory`, `parseWalletLpRequest`, `isEmptyLp`, `walletConfig`, `WALLET_LP_PER_PAGE`, `dlmmLpPosition`, `dammLpPosition`, `lpMatchesFilter`, `lpSortKey`, `summaryOf` |
 | Open DLMM position's liquidity per bin (bin chart) | `src/bg/bins.js` | `bg.lpBins`, `decodePosition`, `decodeBinArray`, `decodeLbPair`, `positionBins`, `binArrayIndex`, `base64Bytes` |
 | DLMM position strategy (Spot / Curve / Bid-Ask, mixes) | `src/bg/strategy.js` | `bg.lpStrategies`, `decodeDlmmAdd`, `shapesInTransaction`, `combineShapes`, `linearShape`, `pointsShape` |
 | Quick Fill rules, validation, amounts | `src/quickfill/validate.js` | `qf.validateStrategy`, `strategyFields`, `dammInitialFees`, `parseRoute`, `marketPriceOf`, `isForbiddenControl`, `isStartControl`, `checkWallet`, `checkHotkey`, `isPlainHotkey`, `hotkeyNote`, `applyOffset` |
@@ -86,7 +86,7 @@ The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were c
 **Markup and styling**
 - `MetAgent.setHtml` is the only `innerHTML` write. A value that needs markup is built with `html```; a nested plain template string gets escaped, so nest `html``` results instead. `outerHTML` is only read (`patchContent` compares blocks).
 - `flashLabel` restores content, class and inline style, so a `show` function can add a class such as `is-copied`.
-- The stylesheets use `!important` only where a rule must beat a more specific one (5 left, listed in `tests/structure.test.js`). Don't add new ones: raise the selector's specificity instead.
+- The stylesheets use `!important` only where a rule must beat a more specific one (4 left, listed in `tests/structure.test.js`). Don't add new ones: raise the selector's specificity instead.
 
 **Splitting a file**
 - Use standard ES module `import` / `export` between files under `src/`. No `var MetAgent` globals; `tests/structure.test.js` verifies all three bundles build and load cleanly.

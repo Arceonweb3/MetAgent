@@ -317,3 +317,54 @@ test("only the known !important declarations are in the stylesheets", () => {
     "styles/settings/forms.css .metagent-sw-input[aria-invalid=\"true\"], .metagent-sw-select-trigger[aria-invalid=\"true\"] { border-color }",
   ].sort());
 });
+
+// ── Static module graph hygiene ──
+
+test("src/ has zero static circular imports", () => {
+  const files = allScripts().sort();
+  const graph = new Map();
+  for (const f of files) {
+    const src = read(f);
+    const deps = new Set();
+    for (const m of src.matchAll(/\bfrom\s+["'](\.[^"']+)["']/g)) {
+      deps.add(path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1])));
+    }
+    for (const m of src.matchAll(/^\s*import\s+["'](\.[^"']+)["']/gm)) {
+      deps.add(path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1])));
+    }
+    graph.set(f, [...deps]);
+  }
+  const cycles = [];
+  for (const start of files) {
+    const stack = [[start, [start]]];
+    while (stack.length) {
+      const [u, trail] = stack.pop();
+      for (const v of graph.get(u) || []) {
+        if (v === start) cycles.push([...trail, v].join(" -> "));
+        else if (v > start && !trail.includes(v)) stack.push([v, [...trail, v]]);
+      }
+    }
+  }
+  assert.deepEqual(cycles, []);
+});
+
+test("every export in src/ is used by another src/ file or in tests/", () => {
+  const walkAll = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+    (e.isDirectory() ? walkAll(`${dir}/${e.name}`) : e.name.endsWith(".js") ? [`${dir}/${e.name}`] : []));
+  const srcFiles = allScripts().map((f) => ({ f, txt: read(f) }));
+  const testTexts = walkAll("tests").map((f) => read(f));
+  const unused = [];
+  for (const { f, txt } of srcFiles) {
+    const lines = txt.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/^export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
+      if (!m) continue;
+      const name = m[1];
+      const re = new RegExp(`(?<![A-Za-z0-9_$])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_$])`);
+      const usedInSrc = srcFiles.some((o) => o.f !== f && re.test(o.txt));
+      if (usedInSrc) continue;
+      if (!testTexts.some((t) => re.test(t))) unused.push(`${f}:${i + 1} ${name}`);
+    }
+  }
+  assert.deepEqual(unused, []);
+});
