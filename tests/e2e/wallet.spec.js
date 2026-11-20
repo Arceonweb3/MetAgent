@@ -131,10 +131,10 @@ test.describe("wallet view", () => {
     await expect(dlmmPnl).toContainText("-0.012 SOL");
     await expect(dlmmPnl).toHaveClass(/metagent-red/);
     await expect(cards(page).first().locator(".metagent-wallet-facts")).toHaveText("In 1.70 SOL → now 0.800 SOL · Fees 0.025 SOL · bin 80 · 0.8%");
-    // DAMM v2 has its PnL in SOL, but no SOL amounts
+    // A DAMM v2 row without amount_*_sol fields: its PnL in SOL, its amounts "—"
     await expect(cards(page).nth(1).locator(".metagent-wallet-pnl")).toContainText("-0.020 SOL");
     await expect(cards(page).nth(1).locator(".metagent-wallet-facts")).toContainText("In — → now —");
-    await expect(inShadow(page, ".metagent-wallet-note")).toContainText("DAMM v2 gives its PnL in SOL");
+    await expect(inShadow(page, ".metagent-wallet-note")).toContainText("Some DAMM v2 positions come without SOL amounts");
     // The summary follows: the SOL value is unknown with a DAMM v2 position in it
     await expect(statValues(page).nth(1)).toHaveText("—");
     await inShadow(page, ".metagent-wallet-seg-btn[data-unit='usd']").click();
@@ -150,6 +150,10 @@ test.describe("wallet view", () => {
     await expect(statValues(page).first()).toHaveText("+$36.50");
     await expect(statValues(page).nth(2)).toHaveText("27");
     await expect(inShadow(page, ".metagent-wallet-stat-sub").first()).toContainText("all time");
+    // Fees from the closed-pool list's per-pool totals at once, no counting (24 × 3.2 + 3 × 2)
+    await expect(statValues(page).nth(1)).toHaveText("$82.80");
+    await expect(inShadow(page, ".metagent-wallet-stat-sub").nth(1)).toHaveText("trading fees");
+    await expect(inShadow(page, ".metagent-wallet-stat-sub").nth(2)).toHaveText("all time");
     // 24H: the positions closed in it, added up (6 pools × (1.5 − 0.8 + 1.5 + 1.5) − 3 × 2)
     await inShadow(page, ".metagent-wallet-chip[data-range='24h']").click();
     await expect(inShadow(page, ".metagent-wallet-stat-sub").first()).toContainText("24H");
@@ -392,15 +396,33 @@ test.describe("wallet view", () => {
     }
     await expect(older).toBeDisabled();
 
-    // Too far for the automatic rounds: "Still searching", then Keep searching finds them
-    await page.evaluate((w) => window.go(`/profile/${w}`), DEEP.address);
-    await closedTab(page);
+    // Too far for the automatic rounds: the summary's counting reads on and fills the page by itself
     const day = (ago) => page.evaluate((n) => { const d = new Date(Date.now() - n * 86400e3); return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`; }, ago);
-    await inShadow(page, "#metagent-wallet-custom-btn").click();
-    await inShadow(page, "#metagent-wallet-from").fill(await day(14));
-    await inShadow(page, "#metagent-wallet-to").fill(await day(5));
-    await inShadow(page, "#metagent-wallet-apply").click();
+    // `from` differs per run: the background keeps a query's reads for 5 minutes
+    const deepRange = async (from) => {
+      await page.evaluate((w) => window.go(`/profile/${w}`), DEEP.address);
+      await closedTab(page);
+      await inShadow(page, "#metagent-wallet-custom-btn").click();
+      await inShadow(page, "#metagent-wallet-from").fill(await day(from));
+      await inShadow(page, "#metagent-wallet-to").fill(await day(5));
+      await inShadow(page, "#metagent-wallet-apply").click();
+    };
+    await deepRange(14);
+    await expect(cards(page)).toHaveCount(5, { timeout: 15000 });
+    await expect(inShadow(page, "#metagent-wallet-more")).toHaveCount(0);
+
+    // When counting gets no answer (tried again, then given up), it stops, says so, and Keep searching goes on
+    await serviceWorker.evaluate(() => {
+      const bg = self.MetAgent.bg;
+      const history = bg.walletLpHistory;
+      bg.walletLpHistory = (req) => (req.countAll ? Promise.reject(new Error("no answer")) : history(req));
+    });
+    await page.evaluate((w) => window.go(`/profile/${w}`), LP.address);
+    await deepRange(15);
     await expect(inShadow(page, ".metagent-wallet-empty-title")).toHaveText("Still searching", { timeout: 15000 });
+    // 3 retries, 5s apart
+    await expect(inShadow(page, ".metagent-wallet-note").last()).toContainText("stopped counting", { timeout: 30000 });
+    await expect(inShadow(page, ".metagent-wallet-stat-sub").nth(1)).toHaveText("partial");
     await inShadow(page, "#metagent-wallet-more").click();
     await expect(cards(page)).toHaveCount(5, { timeout: 15000 });
     await expect(inShadow(page, "#metagent-wallet-more")).toHaveCount(0);

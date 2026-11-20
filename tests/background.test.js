@@ -541,6 +541,25 @@ test("a host that answers 429 is paused for its Retry-After; other hosts aren't"
   assert.equal(urls(net, "slow.test"), 2, "asked again after Retry-After");
 });
 
+test("a 429 without Retry-After pauses until X-RateLimit-Reset; rateRoom keeps each host's window", async () => {
+  const now = Date.UTC(2026, 10, 8, 12);
+  const reset = String(now / 1000 + 5); // unix seconds, like Meteora's data APIs
+  const { bg, net, tick } = setup({ routes: {
+    "limited.test": { status: 429, json: {}, headers: { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset } },
+    "counted.test": { json: { ok: 1 }, headers: { "X-RateLimit-Remaining": "42", "X-RateLimit-Reset": reset } },
+  } });
+  await bg.fetchJson("https://limited.test/a", { timeout: 1000 });
+  assert.equal(bg.pausedMs("https://limited.test/"), 5000, "paused until the window resets, not 30s");
+  await bg.fetchJson("https://counted.test/a", { timeout: 1000 });
+  assert.deepEqual(plain(bg.rateRoom("https://counted.test/b")), { remaining: 42, resetMs: 5000 });
+  assert.equal(bg.rateRoom("https://fine.test/"), null, "no headers: unknown");
+  tick(6000);
+  assert.equal(bg.pausedMs("https://limited.test/"), 0);
+  assert.equal(bg.rateRoom("https://counted.test/"), null, "a window that's over says nothing");
+  await bg.fetchJson("https://limited.test/b", { timeout: 1000 });
+  assert.equal(urls(net, "limited.test"), 2, "asked again after the reset");
+});
+
 // ── Caches ──
 
 test("createCache: expiry per value, size cap, shared loads, failed loads keep nothing", async () => {

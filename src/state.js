@@ -94,8 +94,11 @@ MetAgent.newWalletView = function() {
     filter: { token: "", hide: [], status: "open", range: "all", from: "", to: "", showEmpty: false },
     unit: "usd",     // amounts in "usd" or "sol" (per view, not stored)
     pages: {},       // page number -> WalletLpReply (src/shared/protocol.js)
+    // The filter as sent (MetAgent.walletRequestFilter), computed once per filter or Refresh: a preset
+    // range's `from` must stay the same, or each request would be a new query in the background
+    request: null,
     summary: null,   // WalletLpSummary of the filter (the newest reply's)
-    summaryStopped: false, // counting the summary hit its round limit: its numbers are partial
+    summaryStopped: false, // counting the summary stopped early (round limit, or no answer after retries): its numbers are partial
     page: 1,         // the page on screen
     loading: false,
     progress: null,  // { done, total }: open pools read so far while a page loads

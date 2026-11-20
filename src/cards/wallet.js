@@ -291,7 +291,15 @@ function rangeShort(f) {
   return RANGES.find(([value]) => value === f.range)?.[1] || "All";
 }
 
-function summaryHtml(s, f, unit) {
+// "counting… 37%" while the summary is read on (progress: closed pools read / listed), "partial" once
+// counting stopped early
+function countingText(s, stopped) {
+  if (stopped) return "partial";
+  const p = s.progress;
+  return p?.total ? `counting… ${Math.min(99, Math.floor((p.done / p.total) * 100))}%` : "counting…";
+}
+
+function summaryHtml(s, f, unit, stopped = false) {
   if (!s) return html`${[0, 1, 2].map(() => stat("…", "—"))}`;
   const count = (n) => (n == null ? "—" : n.toLocaleString("en-US"));
   const pnl = inUnit(s, "pnl", unit);
@@ -299,10 +307,12 @@ function summaryHtml(s, f, unit) {
   const scope = f.range === "all" ? "all time" : rangeShort(f);
   // Sums so far while the rest of the range is read (counting); the APIs' totals are exact at once
   const counting = !s.complete;
-  const pct = !counting && pnl != null && deposit > 0 ? signedPct((pnl / deposit) * 100) : "";
-  const pnlSub = counting && !s.exact ? "counting…" : [pct, scope].filter(Boolean).join(" · ");
+  const countSub = countingText(s, stopped);
+  // Fees and deposits of the last 365 days only (feesPartial) make no PnL % with an all-time PnL
+  const pct = !counting && !s.feesPartial && pnl != null && deposit > 0 ? signedPct((pnl / deposit) * 100) : "";
+  const pnlSub = counting && !s.exact ? countSub : [pct, scope].filter(Boolean).join(" · ");
   const fees = inUnit(s, "fees", unit);
-  // A SOL sum is unknown when a DAMM v2 position is in it (no SOL amounts there)
+  // A SOL sum is unknown when a position in it lacks SOL amounts (DAMM v2 rows without them)
   const noSol = (v) => unit === "sol" && v == null && s.count > 0;
   if (s.status === "open") {
     const value = inUnit(s, "value", unit);
@@ -313,10 +323,14 @@ function summaryHtml(s, f, unit) {
     `;
   }
   const wins = unit === "sol" ? s.winsSol : s.winsUsd;
+  // While counting: the fees read so far, growing
+  const feesSub = counting ? countSub : noSol(fees) ? "no SOL data for DAMM v2" : s.feesPartial ? "last 12 months" : "trading fees";
+  // Wins need every position read; the unfiltered totals don't read them (wins: null)
+  const winsSub = !s.count ? "" : wins == null ? scope : `${count(wins)} won in ${unit.toUpperCase()}`;
   return html`
     ${stat("Realized", signed(pnl, unit), pnlClass(pnl, unit), pnlSub)}
-    ${stat("Fees earned", counting ? "…" : money(fees, unit), "", counting ? "counting…" : noSol(fees) ? "no SOL data for DAMM v2" : "trading fees")}
-    ${stat("Positions", count(s.count), "", counting ? "counting…" : s.count ? `${wins} won in ${unit.toUpperCase()}` : "")}
+    ${stat("Fees earned", noSol(fees) && counting ? "…" : money(fees, unit), "", feesSub)}
+    ${stat("Positions", count(s.count), "", counting && !s.exact ? countSub : winsSub)}
   `;
 }
 
@@ -414,8 +428,8 @@ function noteHtml(v) {
   if (v.error && reply) notes.push(v.error);
   if (reply?.failed?.length) notes.push(`${reply.failed.join(" and ")} data didn't load, so positions may be missing.`);
   if (reply?.scanCapped) notes.push("This wallet has more pools and positions than MetAgent reads (the newest 250 closed and 200 open DLMM pools, 500 DAMM v2 positions each), so some may be missing.");
-  if (v.unit === "sol" && reply?.positions?.some((p) => p.type === "DAMM v2")) notes.push("DAMM v2 gives its PnL in SOL, but no SOL amounts for size and fees: those show “—”.");
-  if (v.summaryStopped) notes.push("The summary stopped counting before the end of this range: its numbers are those read so far.");
+  if (v.unit === "sol" && reply?.positions?.some((p) => p.type === "DAMM v2" && p.depositSol == null)) notes.push("Some DAMM v2 positions come without SOL amounts: those show “—”.");
+  if (v.summaryStopped) notes.push("The summary stopped counting before the end of this range (Meteora's data API limits how fast it can be read): its numbers are those read so far. Refresh to count again.");
   return html`${notes.map((n) => html`<p class="metagent-wallet-note">${n}</p>`)}`;
 }
 
@@ -791,7 +805,7 @@ MetAgent.paintWalletView = function() {
   const focusedCard = listFocus ? cards().indexOf(active.closest?.(".metagent-wallet-card")) : -1;
   const focusedKind = active?.classList?.contains("metagent-wallet-row-hide") ? ".metagent-wallet-row-hide" : ".metagent-wallet-open";
   const reply = v.pages[v.page];
-  MetAgent.setHtml(MetAgent.$("metagent-wallet-summary"), summaryHtml(v.summary, v.filter, v.unit));
+  MetAgent.setHtml(MetAgent.$("metagent-wallet-summary"), summaryHtml(v.summary, v.filter, v.unit, v.summaryStopped));
   list.setAttribute("aria-busy", v.loading ? "true" : "false");
   // Open cards are taller (the bin chart): the list keeps room for 5 of the tab's height
   list.dataset.status = v.filter.status === "open" ? "open" : "closed";

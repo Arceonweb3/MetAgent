@@ -236,10 +236,14 @@ const tokenObj = ([address, symbol]) => ({ address, symbol, name: symbol, decima
 const dammRow = (address, { createdAt, closedAt = null }) => ({
   position_address: address, pool_address: key(90), is_closed: closedAt != null, created_at: createdAt, closed_at: closedAt,
   token_x: tokenObj([MINT, "TKN"]), token_y: tokenObj([SOL, "SOL"]),
-  total_deposits: { amount_x_usd: 60, amount_y_usd: 40 }, total_withdraws: { amount_x_usd: 50, amount_y_usd: 45 },
-  total_claimed_fees: { amount_x_usd: 1, amount_y_usd: 1 }, pnl: 2, pnl_change_pct: 2, pnl_sol: 0.02,
+  total_deposits: { amount_x_usd: 60, amount_y_usd: 40, amount_x_sol: 0.6, amount_y_sol: 0.4 },
+  total_withdraws: { amount_x_usd: 50, amount_y_usd: 45, amount_x_sol: 0.5, amount_y_sol: 0.45 },
+  total_claimed_fees: { amount_x_usd: 1, amount_y_usd: 1, amount_x_sol: 0.01, amount_y_sol: 0.01 }, pnl: 2, pnl_change_pct: 2, pnl_sol: 0.02,
   unrealized_pnl: 3, unrealized_pnl_change_pct: 3,
-  current_position: closedAt == null ? { current_deposits: { amount_x_usd: 70, amount_y_usd: 30 }, unclaimed_fees: { amount_x_usd: 0.5, amount_y_usd: 0.5 } } : undefined,
+  current_position: closedAt == null ? {
+    current_deposits: { amount_x_usd: 70, amount_y_usd: 30, amount_x_sol: 0.7, amount_y_sol: 0.3 },
+    unclaimed_fees: { amount_x_usd: 0.5, amount_y_usd: 0.5, amount_x_sol: 0.005, amount_y_sol: 0.005 },
+  } : undefined,
 });
 const DAMM_OPEN = [dammRow("damm-open", { createdAt: T - 50 })];
 ALL.push(["damm-open", T - 50, "TKN", T]);
@@ -253,14 +257,25 @@ const expectedOrder = (rows = ALL) => [...rows].sort((a, b) => b[1] - a[1] || (a
 
 // extraDammClosed / extraDammOpen: more DAMM v2 rows after the fixture's own. manyOpenPools: the open
 // pool list says it has 10 pages (more than are read). poolListPageSize: pools per closed-list page;
-// failPoolListPage: that page of the closed list fails
+// failPoolListPage: that page of the closed list fails. failOnce: URLs containing one of these
+// strings fail the first time they are asked. rateHeaders(url): X-RateLimit-* headers for an answer.
+// dlmmTotalCount: /portfolio/total's totalClosedPositions.
 function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [], extraDammOpen = [], manyOpenPools = false,
-  poolListPageSize = 4, failPoolListPage = null } = {}) {
+  poolListPageSize = 4, failPoolListPage = null, failOnce = [], rateHeaders = null, dlmmTotalCount = 19 } = {}) {
   const calls = [];
-  const reply = (json) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => structuredClone(json) });
+  const failed = new Set();
+  let headersOf = () => ({ get: () => null });
+  const reply = (json) => ({ ok: true, status: 200, headers: headersOf(), json: async () => structuredClone(json) });
   const fetch = async (url) => {
     calls.push(url);
     const u = new URL(url);
+    const rate = rateHeaders?.(url) || {};
+    headersOf = () => ({ get: (name) => rate[name.toLowerCase()] ?? null });
+    const once = failOnce.find((part) => url.includes(part) && !failed.has(part));
+    if (once) {
+      failed.add(once);
+      return { ok: false, status: 503, headers: headersOf(), json: async () => ({}) };
+    }
     if (failAll || (failDamm && u.host.startsWith("damm"))) return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) };
     const p = u.pathname;
     if (p === "/portfolio/open") {
@@ -274,13 +289,22 @@ function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [], 
       const all = [{ pool: OPEN_POOL, x: [MINT, "TKN"], y: [SOL, "SOL"], lastClosedAt: T - 5000 }, ...CLOSED_POOLS];
       const page = Number(u.searchParams.get("page"));
       if (page === failPoolListPage) return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) };
-      const size = poolListPageSize;
+      // The real API honours page_size (the fee totals ask for 1000 a page)
+      const size = Number(u.searchParams.get("page_size")) === 1000 ? 1000 : poolListPageSize;
       const list = all.slice((page - 1) * size, page * size);
-      return reply({ hasNext: page * size < all.length, totalCount: all.length, pageSize: size, pools: list.map((c) => ({
-        poolAddress: c.pool, tokenXMint: c.x[0], tokenX: c.x[1], tokenYMint: c.y[0], tokenY: c.y[1], binStep: "100", baseFee: 1, lastClosedAt: c.lastClosedAt,
-      })) });
+      // Per-pool totals of its closed positions, like the live API
+      const closedRows = (pool) => (pool === OPEN_POOL ? OPEN_POOL_ROWS : POOL_ROWS[pool]).filter((r) => r.isClosed);
+      const totals = (pool) => {
+        const n = closedRows(pool).length;
+        return { totalFee: String(2 * n), totalFeeSol: String(0.02 * n), totalDeposit: String(100 * n), totalDepositSol: String(n) };
+      };
+      return reply({ hasNext: page * size < all.length, totalCount: all.length, pageSize: size,
+        totalPositions: all.reduce((n, c) => n + closedRows(c.pool).length, 0), pools: list.map((c) => ({
+          poolAddress: c.pool, tokenXMint: c.x[0], tokenX: c.x[1], tokenYMint: c.y[0], tokenY: c.y[1], binStep: "100", baseFee: 1, lastClosedAt: c.lastClosedAt,
+          ...totals(c.pool),
+        })) });
     }
-    if (p === "/portfolio/total") return reply({ totalPnlUsd: "12.5", totalPnlSol: "0.25", totalClosedPositions: 18 });
+    if (p === "/portfolio/total") return reply({ totalPnlUsd: "12.5", totalPnlSol: "0.25", totalClosedPositions: dlmmTotalCount });
     const pnl = p.match(/^\/positions\/(\w+)\/pnl$/);
     if (pnl) {
       const status = u.searchParams.get("status") || "all";
@@ -377,7 +401,7 @@ test("the Open summary adds up every open position that matches, and is complete
   // dlmm-open (PnL 1, -0.01 SOL, $50 / 0.5 SOL, in range) + damm-open (PnL 3, 0.02 SOL, $100, no SOL value)
   assert.deepEqual([s.status, s.complete, s.count, s.pnlUsd, s.valueUsd, s.inRange, s.rangeKnown], ["open", true, 2, 4, 150, 1, 1]);
   assert.ok(Math.abs(s.pnlSol - 0.01) < 1e-9, "SOL PnL is the API's own, summed");
-  assert.equal(s.valueSol, null, "a sum is unknown when a position lacks it (DAMM v2 has no SOL value)");
+  assert.ok(Math.abs(s.valueSol - 1.5) < 1e-9, "DLMM 0.5 SOL + DAMM v2 1 SOL");
   const bonk = (await page(1, { status: "open", token: "bonk" })).summary;
   assert.deepEqual([bonk.count, bonk.pnlUsd], [0, 0], "the search narrows the summary too");
 });
@@ -385,7 +409,91 @@ test("the Open summary adds up every open position that matches, and is complete
 test("the Closed summary, unfiltered, uses the APIs' all-time totals for PnL and count", async () => {
   const { page } = walletBackground();
   const s = (await page(1, { status: "closed" })).summary;
-  assert.deepEqual([s.status, s.exact, s.count, s.pnlUsd, s.pnlSol], ["closed", true, 30, 15, 0.75]);
+  assert.deepEqual([s.status, s.exact, s.count, s.pnlUsd, s.pnlSol], ["closed", true, 31, 15, 0.75]);
+});
+
+test("the unfiltered Closed summary adds up fees and deposits from the per-pool totals, complete at once", async () => {
+  const { page, net } = walletBackground();
+  const s = (await page(1, { status: "closed" })).summary;
+  // DLMM: 19 closed positions at $2 / 0.02 SOL fees and $100 / 1 SOL deposit; DAMM v2: 12 at $2 / 0.02 SOL and $100 / 1 SOL
+  assert.equal(s.complete, true, "nothing is left to count");
+  assert.deepEqual([s.feesUsd, s.depositUsd, s.feesPartial], [62, 3100, false]);
+  assert.ok(Math.abs(s.feesSol - 0.62) < 1e-9 && Math.abs(s.depositSol - 31) < 1e-9, "the SOL totals too");
+  assert.deepEqual([s.winsUsd, s.winsSol], [null, null], "wins need every position: not counted");
+  const pnlReads = net.calls.filter((u) => u.includes("/pnl?")).length;
+  assert.ok(pnlReads < 7, "the summary reads no pool's positions: only page 1's newest pools are read, not all 7");
+  const before = net.calls.length;
+  await page(2, { status: "closed" });
+  assert.equal(net.calls.filter((u, i) => i >= before && u.includes("page_size=1000")).length, 0, "the totals are read once per query");
+});
+
+test("fees that cover fewer positions than the all-time count are marked as the last 12 months", async () => {
+  const s = (await walletBackground({ dlmmTotalCount: 25 }).page(1, { status: "closed" })).summary;
+  assert.deepEqual([s.count, s.feesPartial, s.feesUsd], [37, true, 62]);
+});
+
+test("a failed fee total falls back to counting the positions", async () => {
+  const { page } = walletBackground({ failOnce: ["page_size=1000"] });
+  const s = (await page(1, { status: "closed" })).summary;
+  assert.equal(s.exact, true, "PnL and count are still the APIs' totals");
+  assert.equal(s.complete, false, "fees are counted from the positions instead");
+});
+
+test("a closed pool that fails once is asked again, so counting misses nothing", async () => {
+  const { page } = walletBackground({ failOnce: [`/positions/${closedPool(1)}/pnl`, "/closed_positions?limit=100"] });
+  const filter = { status: "closed", from: T - 12000 * 10 };
+  let r = await page(1, filter);
+  for (let round = 0; !r.summary.complete; round++) {
+    assert.ok(round < 30, "ends");
+    r = await page(1, filter, { countAll: true });
+  }
+  assert.deepEqual(Array.from(r.failed), [], "a passing failure isn't reported");
+  const closedAll = ALL.filter(([a, key]) => key >= filter.from && !["dlmm-open", "damm-open"].includes(a));
+  assert.equal(r.summary.count, closedAll.length, "dlmm-1-* and the first DAMM v2 page are counted");
+});
+
+test("a pool that keeps failing is given up after its tries and reported", async () => {
+  const net = walletFetch();
+  const fetch = (url) => (url.includes(`/positions/${closedPool(1)}/pnl`) ? { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) } : net.fetch(url));
+  const bg = loadBackground({ fetch, now: () => T * 1000 }).bg;
+  const page = (n, filter, extra = {}) => bg.walletLpHistory(bg.parseWalletLpRequest({ wallet: WALLET, page: n, filter, ...extra }));
+  const filter = { status: "closed", from: T - 120000 };
+  let r = await page(1, filter);
+  for (let round = 0; !r.summary.complete; round++) {
+    assert.ok(round < 30, "ends");
+    r = await page(1, filter, { countAll: true });
+  }
+  assert.deepEqual(Array.from(r.failed), ["DLMM"]);
+});
+
+test("counting reads past the scan cap that pages stop at", async () => {
+  const { bg, page } = walletBackground();
+  bg.WALLET_LP_SCAN_PAGES = 1;
+  const filter = { status: "closed", from: T - 120000 };
+  let r = await page(1, filter);
+  assert.equal(r.scanCapped, true, "pages alone stop at the cap");
+  assert.equal(r.summary.complete, false, "a capped list isn't the whole range");
+  for (let round = 0; !r.summary.complete; round++) {
+    assert.ok(round < 30, "ends");
+    r = await page(1, filter, { countAll: true });
+  }
+  assert.equal(r.scanCapped, false, "counting read the whole list");
+  assert.equal(r.summary.count, ALL.filter(([a, key]) => key >= filter.from && !["dlmm-open", "damm-open"].includes(a)).length);
+  assert.ok(r.summary.progress.done === r.summary.progress.total && r.summary.progress.total === 7, "progress: every listed pool read");
+});
+
+test("counting stops a round while the rate limit's room is low and says how long to wait", async () => {
+  // The DLMM host reports 10 requests left, resetting 30s from now
+  const rateHeaders = (url) => (url.includes("dlmm") ? { "x-ratelimit-remaining": "10", "x-ratelimit-reset": String(T + 30) } : null);
+  const { page, net } = walletBackground({ rateHeaders });
+  const filter = { status: "closed", from: T - 120000 };
+  const first = await page(1, filter);
+  assert.equal(first.summary.complete, false);
+  const before = net.calls.length;
+  const r = await page(1, filter, { countAll: true });
+  assert.equal(r.summary.complete, false, "it didn't read on");
+  assert.ok(r.waitMs >= 30000 && r.waitMs <= 31000, `waitMs ${r.waitMs}`);
+  assert.equal(net.calls.slice(before).filter((u) => u.includes("dlmm")).length, 0, "no DLMM request while the room is low");
 });
 
 test("a time range's summary is that range's positions only, complete once countAll has read the range", async () => {
@@ -423,7 +531,8 @@ test("the positions carry what the view shows", async () => {
   assert.match(open.meteoraUrl, new RegExp(`^https://app\\.meteora\\.ag/dlmm/${OPEN_POOL}`));
   const damm = r.positions.find((p) => p.address === "damm-open");
   assert.deepEqual([damm.type, damm.name, damm.valueUsd, damm.feesUsd, damm.pnlUsd, damm.depositUsd], ["DAMM v2", "TKN / SOL", 100, 3, 3, 100]);
-  assert.deepEqual([damm.pnlSol, damm.depositSol, damm.feesSol, damm.minPrice], [0.02, null, null, null], "DAMM v2: SOL PnL only");
+  assert.deepEqual([damm.pnlSol, damm.depositSol, damm.minPrice], [0.02, 1, null], "DAMM v2: SOL amounts from amount_*_sol");
+  assert.ok(Math.abs(damm.feesSol - 0.03) < 1e-9 && Math.abs(damm.valueSol - 1) < 1e-9, "claimed + unclaimed fees, value, in SOL");
   const all = await readAll(page);
   assert.ok(all.includes("damm-0"));
   const closedPage = await page(1, { status: "closed" });

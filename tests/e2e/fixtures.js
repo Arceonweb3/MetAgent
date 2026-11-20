@@ -251,7 +251,14 @@ function walletAnswer(wallets, type, url) {
       const page = Number(url.searchParams.get("page") || 1);
       const size = Number(url.searchParams.get("page_size") || 20);
       const list = w ? w.dlmmClosed.slice((page - 1) * size, page * size) : [];
-      return { pools: list.map((c) => c.meta), hasNext: !!w && page * size < w.dlmmClosed.length };
+      // Each pool's totals of its closed positions, like the live API
+      const closedSum = (c, value) => String(c.rows.filter((r) => r.isClosed).reduce((n, r) => n + Number(value(r) || 0), 0));
+      const withTotals = (c) => ({ ...c.meta,
+        totalFee: closedSum(c, (r) => r.allTimeFees?.total?.usd), totalFeeSol: closedSum(c, (r) => r.allTimeFees?.total?.sol),
+        totalDeposit: closedSum(c, (r) => r.allTimeDeposits?.total?.usd), totalDepositSol: closedSum(c, (r) => r.allTimeDeposits?.total?.sol) });
+      const all = w ? w.dlmmClosed : [];
+      return { pools: list.map(withTotals), hasNext: page * size < all.length, totalCount: all.length, pageSize: size,
+        totalPositions: all.reduce((n, c) => n + c.rows.filter((r) => r.isClosed).length, 0) };
     }
     if (p === "/portfolio/total") return { totalPnlUsd: w ? "42.5" : "0", totalPnlSol: w ? "0.3" : "0", totalClosedPositions: w ? w.dlmmClosed.reduce((n, c) => n + c.rows.length, 0) : 0 };
     const pool = p.match(/^\/positions\/([^/]+)\/pnl$/)?.[1];

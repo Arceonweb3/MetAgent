@@ -163,40 +163,63 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (again) setTimeout(() => { if (s.walletView === v) loadStrategies(); }, STRATEGY_RETRY_MS[again - 1]);
   }
 
+  // The view's filter as sent. Kept per filter: "30D" is now − 30 days when it was chosen (or on
+  // Refresh), so every page and counting round is the same query in the background, which keys on it
+  function requestFilter(v) {
+    v.request ??= MetAgent.walletRequestFilter(v.filter);
+    return v.request;
+  }
+
   // Asks again for a page cut short at most this often in a row; then the user can ask for more
   const MAX_ROUNDS = 8;
-  // Rounds of countAll for one summary (each reads up to bg.WALLET_LP_SUMMARY_REQUESTS more)
-  const MAX_COUNT_ROUNDS = 25;
+  // Rounds of countAll for one summary (each reads up to bg.WALLET_LP_SUMMARY_REQUESTS more). A
+  // 90-day range of a busy wallet is ~1600 pools: ~35 rounds plus any waits for the rate limit.
+  const MAX_COUNT_ROUNDS = 300;
+  // A round that failed (no answer, timeout) is tried again after a pause, this many times in a row
+  const COUNT_RETRIES = 3;
+  const COUNT_RETRY_MS = 5000;
+  // The longest wait the background can ask for (Meteora's rate-limit window is 10s; a Retry-After may be longer)
+  const MAX_WAIT_MS = 65000;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   // The summary of the filter isn't complete: ask the background to read on, a round at a time, and
-  // repaint as the numbers grow. Stops when anything else is asked for (seq), or at the round limit.
+  // repaint as the numbers grow. Waits when the background says the API needs a rest (waitMs), tries
+  // a failed round again, and says so when it stops early (summaryStopped). Ends when anything else
+  // is asked for (seq) or a page is loading (its loadPage starts counting again).
   async function countSummary(seq) {
     const s = MetAgent.state;
     const v = s.walletView;
     const wallet = s.wallet;
+    const gone = () => s.walletView !== v || s.wallet !== wallet || seq !== v.seq || v.loading;
+    const stop = () => {
+      v.summaryStopped = true;
+      paint();
+    };
+    let errors = 0;
+    v.summaryStopped = false;
     for (let round = 0; ; round++) {
-      if (s.walletView !== v || s.wallet !== wallet || seq !== v.seq || v.loading) return;
-      const reply = v.pages[v.page];
-      // A page cut short has its own way on (rounds, then Keep searching): counting waits for it
-      if (!reply?.settled || !v.summary || v.summary.complete || reply.failed?.length) return;
-      if (round >= MAX_COUNT_ROUNDS) {
-        v.summaryStopped = true;
-        paint();
-        return;
-      }
-      let next;
+      if (gone() || !v.summary || v.summary.complete) return;
+      if (round >= MAX_COUNT_ROUNDS) return stop();
+      let next = null;
       try {
         next = await MetAgent.ask({
-          type: MetAgent.MSG.FETCH_WALLET_LP, wallet, page: v.page, filter: MetAgent.walletRequestFilter(v.filter), readOn: true, countAll: true,
+          type: MetAgent.MSG.FETCH_WALLET_LP, wallet, page: v.page, filter: requestFilter(v), readOn: true, countAll: true,
         }, { timeoutMs: MetAgent.WALLET_LP_REPLY_TIMEOUT_MS });
       } catch {
-        return;
+        // no answer in time: tried again below
       }
-      if (s.walletView !== v || s.wallet !== wallet || seq !== v.seq || v.loading || !next?.success) return;
+      if (gone()) return;
+      if (!next?.success) {
+        if (++errors > COUNT_RETRIES) return stop();
+        await sleep(COUNT_RETRY_MS);
+        continue;
+      }
+      errors = 0;
       v.summary = next.summary;
-      // The page itself was final already; the reply may know more pages now
+      // Counting reads the page first, so it may settle a page cut short; it may also know more pages now
       if (next.settled) v.pages[next.page] = next;
       paint();
+      if (next.waitMs > 0) await sleep(Math.min(next.waitMs, MAX_WAIT_MS));
     }
   }
 
@@ -229,7 +252,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         type: MetAgent.MSG.FETCH_WALLET_LP,
         wallet,
         page,
-        filter: MetAgent.walletRequestFilter(v.filter),
+        filter: requestFilter(v),
         fresh,
         readOn, // continues a page cut short: the background mustn't start over
       }, { timeoutMs: MetAgent.WALLET_LP_REPLY_TIMEOUT_MS });
@@ -261,8 +284,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       loadStrategies();
       loadBins();
     }
-    if (again) loadPage(page, { round: round + 1 });
-    else if (reply?.success && !reply.summary?.complete) countSummary(seq);
+    if (again) {
+      // The API is rate limited: ask again once it may be asked (the reply says when)
+      const wait = Math.min(reply.waitMs || 0, MAX_WAIT_MS);
+      if (wait > 0) setTimeout(() => { if (s.walletView === v && s.wallet === wallet && seq === v.seq) loadPage(page, { round: round + 1 }); }, wait);
+      else loadPage(page, { round: round + 1 });
+    } else if (reply?.success && !reply.summary?.complete) {
+      countSummary(seq);
+    }
   }
 
   // The background reads a wallet's open pools before page 1 can be sorted: show how far it got
@@ -279,6 +308,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (!v) return;
     if (JSON.stringify(filter) === JSON.stringify(v.filter)) return;
     v.filter = { ...filter };
+    v.request = null;
     v.pages = {};
     v.summary = null;
     v.summaryStopped = false;
@@ -290,6 +320,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const v = MetAgent.state.walletView;
     if (!v) return;
     v.pages = {};
+    v.request = null; // a preset range moves to now
     v.summary = null;
     v.summaryStopped = false;
     v.strategies = {};

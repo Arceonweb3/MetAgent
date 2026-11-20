@@ -176,8 +176,9 @@ MetAgent.isDiscordSnowflake = (s) => typeof s === "string" && /^\d{17,20}$/.test
  * @property {?number} lastPage          the last page once every position is loaded, else null (unknown)
  * @property {boolean} settled           the page is final; false: cut short, it may still change (ask again)
  * @property {number} pagesKnown         pages known to have positions (at least up to walletPagerReach(page) when they exist)
- * @property {string[]} failed           sources that didn't answer: "DLMM" and/or "DAMM v2"
+ * @property {string[]} failed           sources that didn't answer after their tries: "DLMM" and/or "DAMM v2"
  * @property {boolean} scanCapped        a list was cut at its cap (pool lists, DAMM v2 pages; see src/bg/wallet.js)
+ * @property {number} waitMs             > 0: reading stopped for the API's rate limit; ask again after this many ms
  * @property {WalletLpSummary} summary
  *
  * @typedef {Object} LpPosition
@@ -192,13 +193,13 @@ MetAgent.isDiscordSnowflake = (s) => typeof s === "string" && /^\d{17,20}$/.test
  * @property {?number} closedAt
  * @property {?number} holdSec           open → now, or open → close
  * @property {?number} depositUsd
- * @property {?number} depositSol         DLMM only (DAMM v2 gives no SOL amounts)
+ * @property {?number} depositSol        null when the API gave none (older DAMM v2 rows)
  * @property {?number} withdrawUsd
- * @property {?number} withdrawSol        DLMM only
+ * @property {?number} withdrawSol
  * @property {?number} feesUsd           trading fees: claimed, plus unclaimed for an open position (no farm rewards)
- * @property {?number} feesSol           the same in SOL, DLMM only
+ * @property {?number} feesSol           the same in SOL
  * @property {?number} valueUsd          an open position's current value
- * @property {?number} valueSol          DLMM only
+ * @property {?number} valueSol
  * @property {?number} pnlUsd
  * @property {?number} pnlPct            already in percent
  * @property {?number} pnlSol            the API's own SOL PnL (SOL price at each deposit and withdrawal),
@@ -216,8 +217,11 @@ MetAgent.isDiscordSnowflake = (s) => typeof s === "string" && /^\d{17,20}$/.test
  * @typedef {Object} WalletLpSummary   the positions of the query (status, search, hidden tokens, time range) added up;
  *                                     a sum is null when a position lacks that value
  * @property {"open"|"closed"|"all"} status
- * @property {boolean} complete          every position of the query is read; false: the sums so far
- * @property {boolean} [exact]           closed, nothing filtered: count, pnlUsd and pnlSol are the APIs' all-time totals
+ * @property {boolean} complete          every number is final; false: the sums so far (countAll reads on)
+ * @property {boolean} [exact]           closed, nothing filtered: count, pnlUsd and pnlSol are the APIs' all-time totals;
+ *                                       with the per-pool totals also fees and deposits (complete, wins null)
+ * @property {boolean} [feesPartial]     exact fees and deposits reach back 365 days only (DLMM's list), the count further
+ * @property {?{done: number, total: number}} progress   counting: closed-list pools read / listed (no search or hidden tokens)
  * @property {number} count
  * @property {?number} pnlUsd
  * @property {?number} pnlSol
@@ -229,8 +233,8 @@ MetAgent.isDiscordSnowflake = (s) => typeof s === "string" && /^\d{17,20}$/.test
  * @property {?number} valueSol
  * @property {number} inRange            positions in range (DLMM open)
  * @property {number} rangeKnown         positions whose range state is known
- * @property {number} winsUsd            positions with a gain in USD
- * @property {number} winsSol            ... in SOL
+ * @property {?number} winsUsd           positions with a gain in USD (null: not counted, the unfiltered all-time totals)
+ * @property {?number} winsSol           ... in SOL
  * @property {number} emptyHidden        open positions left out because their liquidity is all withdrawn
  *                                       (value $0.00; filter.showEmpty brings them back)
  *

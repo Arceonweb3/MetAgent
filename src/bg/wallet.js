@@ -9,7 +9,7 @@
      DLMM    /portfolio/open?user=      pools with open positions
              /portfolio?user=           pools with closed positions, newest close first
              /positions/<pool>/pnl?user= the positions in one pool (status=open / closed)
-             /portfolio/total?user=     all-time totals
+             /portfolio/total?user=     all-time totals (PnL, count; no fees)
      DAMM v2 /wallets/<w>/open_positions, /closed_positions (cursor), /total
 
    DLMM has no "every position of a wallet" call, so a page merges
@@ -27,6 +27,17 @@
    open pools dominate the first page (one request each), so they are
    read 16 at a time and the tab hears the progress; "Closed" skips
    them. Later pages usually need no request at all.
+
+   Summary of closed positions: unfiltered, it needs no position at
+   all (the all-time totals, plus fees and deposits added up from the
+   closed-pool list's per-pool totals: 1000 pools per request). A time
+   range, search or hidden token needs every matching position: one
+   request per closed pool (a busy wallet: 1600 pools in 90 days,
+   checked 20 Nov 2026; 30 days, 530 pools: 73s at 3 at a time). The
+   data APIs allow 300 requests per 10s window per host, so counting
+   (countAll) reads 8 pools at a time, stops a round while fewer than
+   RATE_RESERVE are left and says how long to wait (waitMs), and a
+   request that failed for a passing reason is asked again.
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
@@ -51,8 +62,19 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   // the view asks again (the same query reads on): it keeps one answer from taking too long.
   bg.WALLET_LP_REQUESTS_PER_REPLY = 16;
   // Requests per countAll reply: the summary of a time range reads the whole range, a round at a time
-  bg.WALLET_LP_SUMMARY_REQUESTS = 24;
+  bg.WALLET_LP_SUMMARY_REQUESTS = 48;
   const CONCURRENCY = 3;          // closed pools at once (fetched only as far as the page needs)
+  const COUNT_CONCURRENCY = 8;    // closed pools at once while counting a summary (countAll)
+  // countAll reads past the scan cap, up to this many pages of each closed list (10,000 DLMM pools)
+  const COUNT_LIST_PAGES = 200;
+  // countAll leaves this many requests of a host's rate-limit window for everything else (pages, candles)
+  const RATE_RESERVE = 60;
+  const MAX_TRIES = 3;            // tries per request that failed for a passing reason (not counting a paused host)
+  const ROUND_MS = 20000;         // one reply reads at most this long (the view's reply timeout is 30s)
+  // Summary fees and deposits from the per-pool totals: rows per request, requests per list at most
+  const FEE_LIST_SIZE = 1000;     // /portfolio and DAMM v2 closed_positions accept it (checked 20 Nov 2026)
+  const FEE_LIST_PAGES = 20;
+  const DAMM_FEE_DAYS = 1000;     // covers DAMM v2's whole life (its start_time window is ~1500 days)
   bg.WALLET_LP_OPEN_CONCURRENCY = 16; // open pools at once (all are needed for page 1; 16 and 24 measured without a 429)
   const DAY = 86400;
   const MAX_DAYS = 365;           // DLMM's days_back maximum; DAMM v2 is asked for the same span
@@ -75,6 +97,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   const str = (v) => (typeof v === "string" ? v : "");
   // DAMM v2 amounts: { amount_x_usd, amount_y_usd } (amount_usd in some answers)
   const usdOf = (t) => (t ? num(t.amount_usd) ?? sum(num(t.amount_x_usd), num(t.amount_y_usd)) : null);
+  const solOf = (t) => (t ? num(t.amount_sol) ?? sum(num(t.amount_x_sol), num(t.amount_y_sol)) : null);
   const tokenOf = (mint, symbol) => ({ mint: str(mint), symbol: str(symbol).trim() || "?" });
 
   /* ── The request ─────────────────────────────────────────────── */
@@ -195,6 +218,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     const x = tokenOf(row?.token_x?.address, row?.token_x?.symbol);
     const y = tokenOf(row?.token_y?.address, row?.token_y?.symbol);
     const unclaimed = closed ? null : usdOf(row?.current_position?.unclaimed_fees);
+    const unclaimedSol = closed ? null : solOf(row?.current_position?.unclaimed_fees);
     return finish({
       address: str(row?.position_address),
       pool: str(row?.pool_address),
@@ -206,13 +230,13 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       createdAt: int(row?.created_at),
       closedAt: closed ? int(row?.closed_at) : null,
       depositUsd: usdOf(row?.total_deposits),
-      depositSol: null,                 // DAMM v2 gives no SOL amounts, only the PnL in SOL
+      depositSol: solOf(row?.total_deposits), // the amount_*_sol fields (live, 20 Nov 2026; not in the OpenAPI schema)
       withdrawUsd: usdOf(row?.total_withdraws),
-      withdrawSol: null,
+      withdrawSol: solOf(row?.total_withdraws),
       feesUsd: sum(usdOf(row?.total_claimed_fees), unclaimed),
-      feesSol: null,
+      feesSol: sum(solOf(row?.total_claimed_fees), unclaimedSol),
       valueUsd: closed ? null : usdOf(row?.current_position?.current_deposits),
-      valueSol: null,
+      valueSol: closed ? null : solOf(row?.current_position?.current_deposits),
       pnlUsd: num(closed ? row?.pnl : row?.unrealized_pnl),
       pnlPct: num(closed ? row?.pnl_change_pct : row?.unrealized_pnl_change_pct),
       pnlSol: num(row?.pnl_sol),
@@ -301,16 +325,24 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       emptyHidden: 0,         // matching open positions left out because they are empty (bg.isEmptyLp)
       seen: new Set(),        // position addresses already read
       failed: new Set(),      // "DLMM" | "DAMM v2"
-      scanCapped: false,
+      scanCapped: false,      // the open lists were cut (the closed ones: dlmmListCapped, dammCapped)
+      uncapped: false,        // countAll: the closed lists are read past the scan cap
+      tries: new Map(),       // request key -> failed tries (MAX_TRIES)
+      waitMs: 0,              // the last fill stopped for the rate limit: ms until the host may be asked
+      feeTotals: null,        // promise of closedFeeTotals (unfiltered closed summary)
+      feeTotalsFailed: false,
       closedFetched: new Set(), // closed-list pools whose closed positions were asked for
       dlmmQueue: [],          // closed-list pools not asked for yet, newest close first
       dlmmListPage: 0,
       dlmmListDone: false,
+      dlmmListCapped: false,
+      dlmmListTotal: null,    // pools in the closed list (its totalCount), for the counting progress
       dlmmListBound: Infinity, // newest close a pool not listed yet can have
       dlmmMore: new Map(),    // pool -> { meta, status, page, bound }: a pool with more than one page of positions
       dammCursor: null,
       dammPages: 0,
       dammDone: false,
+      dammCapped: false,
       dammBound: Infinity,
       chain: Promise.resolve(),
     };
@@ -322,6 +354,26 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     if (!bg.lpMatchesFilter(p, q.filter)) return;
     if (!q.filter.showEmpty && bg.isEmptyLp(p)) q.emptyHidden++;
     else q.positions.push(p);
+  }
+
+  // A request that failed is asked again later, up to MAX_TRIES. A failure while the host is paused
+  // (after a 429) doesn't count: it never reached the host.
+  function again(q, key, url) {
+    if (bg.pausedMs(url) > 0) return true;
+    const tries = (q.tries.get(key) || 0) + 1;
+    q.tries.set(key, tries);
+    return tries < MAX_TRIES;
+  }
+
+  // Pages of a closed list a query reads: the scan cap, or far more while counting a summary
+  const listPages = (q) => (q.uncapped ? COUNT_LIST_PAGES : bg.WALLET_LP_SCAN_PAGES);
+
+  // countAll: read the closed lists on past the scan cap
+  function uncap(q) {
+    if (q.uncapped) return;
+    q.uncapped = true;
+    if (q.dlmmListCapped) Object.assign(q, { dlmmListCapped: false, dlmmListDone: false });
+    if (q.dammCapped) Object.assign(q, { dammCapped: false, dammDone: false });
   }
 
   // One pool's open or closed positions
@@ -353,14 +405,23 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   // The next page of the closed-pool list. With a search, every page up to the cap is read at once
   // after the first (its total says how many there are): the matches can be anywhere in the list.
   async function fetchDlmmPoolList(q) {
-    if (q.dlmmListPage >= bg.WALLET_LP_SCAN_PAGES) {
+    if (q.dlmmListPage >= listPages(q)) {
       q.dlmmListDone = true;
-      q.scanCapped = true;
+      q.dlmmListCapped = true;
       return 1;
     }
     const url = (page) => `${DLMM_API}/portfolio?user=${q.wallet}&page=${page}&page_size=${POOL_LIST_SIZE}&days_back=${daysBack(q.filter)}`;
     const first = ++q.dlmmListPage;
-    const data = await get(q, url(first));
+    let data;
+    try {
+      data = await get(q, url(first));
+    } catch (err) {
+      // Asked again later (the caller marks DLMM failed once the tries are used up)
+      q.dlmmListPage--;
+      if (again(q, `list|${first}`, DLMM_API)) return 1;
+      throw err;
+    }
+    if (first === 1) q.dlmmListTotal = num(data.totalCount);
     const items = Array.isArray(data.pools) ? data.pools : [];
     takePoolList(q, items);
     if (data.hasNext !== true || !items.length) {
@@ -371,7 +432,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     const pages = Math.ceil((num(data.totalCount) || 0) / (num(data.pageSize) || POOL_LIST_SIZE));
     // No usable total: read on page by page
     if (pages <= 1) return 1;
-    const last = Math.min(pages, bg.WALLET_LP_SCAN_PAGES);
+    const last = Math.min(pages, listPages(q));
     const rest = [];
     for (let page = 2; page <= last; page++) rest.push(page);
     // A page that fails doesn't throw away the ones that arrived: DLMM is reported as incomplete
@@ -382,15 +443,29 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     }
     q.dlmmListPage = last;
     q.dlmmListDone = true;
-    if (pages > last) q.scanCapped = true;
+    if (pages > last) q.dlmmListCapped = true;
     return 1 + rest.length;
   }
 
   // The next few closed-list pools, in parallel. Returns how many requests it made.
   async function fetchQueuedPools(q) {
-    const batch = q.dlmmQueue.splice(0, CONCURRENCY).filter((meta) => !q.closedFetched.has(meta.pool));
+    const batch = q.dlmmQueue.splice(0, q.uncapped ? COUNT_CONCURRENCY : CONCURRENCY).filter((meta) => !q.closedFetched.has(meta.pool));
     batch.forEach((meta) => q.closedFetched.add(meta.pool));
-    await Promise.all(batch.map((meta) => attempt(q, "DLMM", () => fetchDlmmPool(q, meta, "closed"))));
+    const retry = [];
+    await Promise.all(batch.map(async (meta) => {
+      try {
+        await fetchDlmmPool(q, meta, "closed");
+      } catch {
+        // Back to the front of the queue (it is among the newest left), unless its tries are used up
+        if (again(q, `closed|${meta.pool}`, DLMM_API)) {
+          q.closedFetched.delete(meta.pool);
+          retry.push(meta);
+        } else {
+          q.failed.add("DLMM");
+        }
+      }
+    }));
+    q.dlmmQueue.unshift(...retry);
     return batch.length;
   }
 
@@ -416,9 +491,9 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   const dammClosedStart = (q) => q.filter.from ?? nowSec() - MAX_DAYS * DAY;
 
   async function fetchDammClosed(q) {
-    if (q.dammPages >= bg.WALLET_LP_SCAN_PAGES) {
+    if (q.dammPages >= listPages(q)) {
       q.dammDone = true;
-      q.scanCapped = true;
+      q.dammCapped = true;
       return 1;
     }
     q.dammPages++;
@@ -434,8 +509,11 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       if (!q.dammCursor || !list.length) q.dammDone = true;
       else q.dammBound = Math.min(...list.map(bg.lpSortKey));
     } catch {
-      q.failed.add("DAMM v2");
-      q.dammDone = true;
+      q.dammPages--;
+      if (!again(q, `damm|${q.dammPages}`, DAMM_API)) {
+        q.failed.add("DAMM v2");
+        q.dammDone = true;
+      }
     }
     return 1;
   }
@@ -521,22 +599,29 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   // The streams that may still hold positions, each with the newest sort key it can still yield
   function pending(q) {
     const list = [];
-    if (!q.dammDone) list.push({ bound: q.dammBound, run: () => fetchDammClosed(q) });
+    if (!q.dammDone) list.push({ bound: q.dammBound, host: DAMM_API, run: () => fetchDammClosed(q) });
     for (const [key, more] of q.dlmmMore) {
       list.push({
         bound: more.bound,
+        host: DLMM_API,
         run: async () => {
           q.dlmmMore.delete(key);
-          await attempt(q, "DLMM", () => fetchDlmmPool(q, more.meta, more.status, more.page));
+          try {
+            await fetchDlmmPool(q, more.meta, more.status, more.page);
+          } catch {
+            if (again(q, `more|${key}|${more.page}`, DLMM_API)) q.dlmmMore.set(key, more);
+            else q.failed.add("DLMM");
+          }
           return 1;
         },
       });
     }
     if (q.dlmmQueue.length) {
-      list.push({ bound: q.dlmmQueue[0].lastClosedAt ?? Infinity, run: () => fetchQueuedPools(q) });
+      list.push({ bound: q.dlmmQueue[0].lastClosedAt ?? Infinity, host: DLMM_API, run: () => fetchQueuedPools(q) });
     } else if (!q.dlmmListDone) {
       list.push({
         bound: q.dlmmListBound,
+        host: DLMM_API,
         run: async () => {
           let n = 1;
           await attempt(q, "DLMM", async () => { n = await fetchDlmmPoolList(q); }, () => { q.dlmmListDone = true; });
@@ -555,20 +640,37 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     return q.filter.from != null && top < q.filter.from ? -Infinity : top;
   }
 
+  // ms to wait before asking the host: paused after a 429, or (reserve > 0) fewer than `reserve`
+  // requests left in its rate-limit window
+  function hostWait(url, reserve) {
+    const paused = bg.pausedMs(url);
+    if (paused > 0) return paused;
+    const room = reserve > 0 ? bg.rateRoom(url) : null;
+    return room && room.remaining <= reserve ? room.resetMs + 250 : 0;
+  }
+
   // Loads until `target` positions are certainly the newest and at least `count` are loaded (so the
-  // pager knows which pages exist), or every stream is read, or `budget` requests were made
-  async function fill(q, target, count = target, budget = bg.WALLET_LP_REQUESTS_PER_REPLY) {
+  // pager knows which pages exist), or every stream is read, or `budget` requests were made, or
+  // ROUND_MS passed. Stops early when the next request's host must wait (q.waitMs says how long).
+  async function fill(q, target, count = target, budget = bg.WALLET_LP_REQUESTS_PER_REPLY, { reserve = 0 } = {}) {
     if (!q.started) {
       q.started = true;
       await firstRound(q);
     }
+    q.waitMs = 0;
+    const until = Date.now() + ROUND_MS;
     let requests = 0;
-    while (requests < budget) {
+    while (requests < budget && Date.now() <= until) {
       const top = frontier(q);
       if (top === -Infinity) break;
       // Strictly newer than anything unread: the same test as `settled` in pageOf (a tie could still sort in)
       if (q.positions.length >= count && q.positions.filter((p) => bg.lpSortKey(p) > top).length >= target) break;
       const next = pending(q).reduce((a, b) => (b.bound > a.bound ? b : a));
+      const wait = hostWait(next.host, reserve);
+      if (wait > 0) {
+        q.waitMs = wait;
+        break;
+      }
       requests += (await next.run()) || 1;
     }
   }
@@ -588,7 +690,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       lastPage: top === -Infinity ? Math.max(1, Math.ceil(q.positions.length / PER_PAGE)) : null,
       pagesKnown: Math.max(1, Math.ceil(q.positions.length / PER_PAGE)),
       failed: [...q.failed].sort(),
-      scanCapped: q.scanCapped,
+      scanCapped: q.scanCapped || q.dlmmListCapped || q.dammCapped,
+      waitMs: q.waitMs,
     };
   }
 
@@ -617,13 +720,106 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
 
   const unfiltered = (f) => !f.token && !f.exclude?.length && f.from == null && f.to == null;
 
+  // A sum over rows; null when any row lacks the value
+  const addUp = (rows, value) => {
+    const values = rows.map(value);
+    return values.every((v) => v != null) ? values.reduce((a, b) => a + b, 0) : null;
+  };
+
+  async function answer(url) {
+    const data = await bg.fetchJson(url, { timeout: bg.TIMEOUTS.walletLp });
+    if (data == null || typeof data !== "object") throw new Error("No answer");
+    return data;
+  }
+
+  // DLMM: the closed-pool list, 1000 pools a request. Each pool's totalFee / totalFeeSol and
+  // totalDeposit / totalDepositSol are those of its closed positions (open ones left out; checked
+  // against the positions' own sums, 20 Nov 2026). Not cached with `get`: the pages are large.
+  async function dlmmClosedTotals(q) {
+    const url = (page) => `${DLMM_API}/portfolio?user=${q.wallet}&page=${page}&page_size=${FEE_LIST_SIZE}&days_back=${MAX_DAYS}`;
+    const first = await answer(url(1));
+    const size = num(first.pageSize) || FEE_LIST_SIZE;
+    const pages = first.hasNext === true ? Math.ceil((num(first.totalCount) || 0) / size) : 1;
+    if (first.hasNext === true && pages <= 1) throw new Error("No usable total");
+    if (pages > FEE_LIST_PAGES) throw new Error("Too many pools to add up");
+    const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => answer(url(i + 2))));
+    const pools = new Map();
+    for (const data of [first, ...rest]) {
+      for (const item of Array.isArray(data.pools) ? data.pools : []) pools.set(str(item?.poolAddress), item);
+    }
+    const rows = [...pools.values()];
+    return {
+      count: int(first.totalPositions),
+      depositUsd: addUp(rows, (r) => num(r.totalDeposit)),
+      depositSol: addUp(rows, (r) => num(r.totalDepositSol)),
+      feesUsd: addUp(rows, (r) => num(r.totalFee)),
+      feesSol: addUp(rows, (r) => num(r.totalFeeSol)),
+    };
+  }
+
+  // DAMM v2: every closed position, 1000 a request
+  async function dammClosedTotals(q) {
+    const rows = new Map();
+    let cursor = null;
+    for (let n = 0; n < FEE_LIST_PAGES; n++) {
+      let url = `${DAMM_API}/wallets/${q.wallet}/closed_positions?limit=${FEE_LIST_SIZE}&start_time=${nowSec() - DAMM_FEE_DAYS * DAY}`;
+      if (cursor) url += `&next_cursor=${encodeURIComponent(cursor)}`;
+      const data = await answer(url);
+      const list = Array.isArray(data.data) ? data.data : [];
+      list.forEach((row) => rows.set(str(row?.position_address), row));
+      cursor = typeof data.next_cursor === "string" && data.next_cursor ? data.next_cursor : null;
+      if (!cursor || !list.length) {
+        const all = [...rows.values()];
+        return {
+          count: all.length,
+          depositUsd: addUp(all, (r) => usdOf(r.total_deposits)),
+          depositSol: addUp(all, (r) => solOf(r.total_deposits)),
+          feesUsd: addUp(all, (r) => usdOf(r.total_claimed_fees)),
+          feesSol: addUp(all, (r) => solOf(r.total_claimed_fees)),
+        };
+      }
+    }
+    throw new Error("Too many positions to add up");
+  }
+
+  // The closed positions' fees and deposits, both protocols, without reading a position (unfiltered
+  // closed summary). null when either list failed or is too long; read once per query.
+  function closedFeeTotals(q) {
+    if (q.feeTotalsFailed) return Promise.resolve(null);
+    q.feeTotals ??= Promise.all([dlmmClosedTotals(q), dammClosedTotals(q)]).then(([dlmm, damm]) => {
+      const both = (key) => (dlmm[key] == null || damm[key] == null ? null : dlmm[key] + damm[key]);
+      // Without the USD fees (a list without the per-pool totals) the positions are counted instead
+      if (both("feesUsd") == null) return null;
+      return {
+        count: dlmm.count == null ? null : dlmm.count + damm.count,
+        depositUsd: both("depositUsd"),
+        depositSol: both("depositSol"),
+        feesUsd: both("feesUsd"),
+        feesSol: both("feesSol"),
+      };
+    }).catch(() => {
+      q.feeTotalsFailed = true;
+      return null;
+    });
+    return q.feeTotals;
+  }
+
+  // How far counting a summary got: closed-list pools read / listed (DLMM, which is nearly all the
+  // requests). Only without a search or hidden tokens, where every listed pool is read.
+  function countProgress(q) {
+    const f = q.filter;
+    if (f.status === "open" || f.token || f.exclude?.length || !q.dlmmListTotal) return null;
+    return { done: Math.min(q.closedFetched.size, q.dlmmListTotal), total: q.dlmmListTotal };
+  }
+
   /**
    * The summary of a query (WalletLpSummary, src/shared/protocol.js): the positions that match its
    * filter, added up. complete: false while some are unread (the numbers are those read so far).
    */
   async function summaryOf(q) {
     const list = q.positions;
-    const complete = frontier(q) === -Infinity;
+    // A closed list cut at the scan cap isn't the whole range: counting (countAll) reads it on
+    const complete = frontier(q) === -Infinity && !q.dlmmListCapped && !q.dammCapped;
     const out = {
       status: q.filter.status,
       complete,
@@ -641,13 +837,29 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       winsUsd: list.filter((p) => p.pnlUsd > 0).length,
       winsSol: list.filter((p) => p.pnlSol > 0).length,
       emptyHidden: q.emptyHidden,
+      progress: countProgress(q),
     };
-    // Closed, all time, nothing filtered: PnL and count come from the APIs' own totals, known before
-    // every position is read (and reaching past the 365 days the list reads)
+    // Closed, all time, nothing filtered: PnL and count come from the APIs' own totals, fees and
+    // deposits from the per-pool totals: every number is known without reading the positions
     if (q.filter.status === "closed" && unfiltered(q.filter)) {
-      const exact = await allTimeClosed(q);
+      const [exact, totals] = await Promise.all([allTimeClosed(q), closedFeeTotals(q)]);
       if (exact.count != null) {
         Object.assign(out, exact, { exact: true });
+        if (totals) {
+          Object.assign(out, {
+            complete: true,
+            depositUsd: totals.depositUsd,
+            depositSol: totals.depositSol,
+            feesUsd: totals.feesUsd,
+            feesSol: totals.feesSol,
+            // Fees and deposits reach back 365 days (DLMM's list); the all-time count says if that's all
+            feesPartial: totals.count == null || totals.count < exact.count,
+            // Wins need every position: not counted here
+            winsUsd: null,
+            winsSol: null,
+            progress: null,
+          });
+        }
       }
     }
     return out;
@@ -677,11 +889,16 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     // One page at a time per query: a second request waits, then reads what the first one loaded
     const run = q.chain.then(async () => {
       q.onProgress = onProgress;
+      // The unfiltered closed summary's totals load alongside the page
+      if (filter.status === "closed" && unfiltered(filter)) closedFeeTotals(q);
       try {
         // Enough positions to show this page, and to tell whether the pager's last number has any
         const reach = (M.walletPagerReach(page) - 1) * PER_PAGE + 1;
         await fill(q, page * PER_PAGE, reach);
-        if (countAll) await fill(q, Infinity, Infinity, bg.WALLET_LP_SUMMARY_REQUESTS);
+        if (countAll) {
+          uncap(q);
+          await fill(q, Infinity, Infinity, bg.WALLET_LP_SUMMARY_REQUESTS, { reserve: RATE_RESERVE });
+        }
         return { page, ...pageOf(q, page), summary: await summaryOf(q) };
       } finally {
         q.onProgress = null;

@@ -3,7 +3,9 @@
    Every request the background makes goes through request():
    one timeout style (it covers reading the answer too), and a host
    that answers HTTP 429 (rate limited) is paused for its
-   Retry-After, or 30s. Content scripts never fetch: they ask the
+   Retry-After, else until its X-RateLimit-Reset, else 30s. The
+   X-RateLimit headers of every answer are kept (bg.rateRoom), so
+   bulk work can slow down before a host says 429. Content scripts never fetch: they ask the
    background (see the router in background.js).
    Like every src/bg/ file, it attaches functions to MetAgent.bg
    and registers no browser listeners (only background.js does).
@@ -69,6 +71,31 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   const pausedUntil = new Map();
   const hostOf = (url) => new URL(url).host;
   const isPaused = (url) => (pausedUntil.get(hostOf(url)) || 0) > Date.now();
+  // Host -> { remaining, resetAt } from the last answer's X-RateLimit-* headers (Meteora's data APIs:
+  // 300 requests per 10s window per host, the reset as unix seconds; checked live 20 Nov 2026)
+  const rateLimits = new Map();
+  // X-RateLimit-Reset as a time in ms: unix seconds, or seconds from now when it's small; null if absent
+  function resetAtOf(headers) {
+    const reset = parseInt(headers?.get?.("X-RateLimit-Reset"), 10);
+    if (!Number.isFinite(reset) || reset < 0) return null;
+    return reset > 1e9 ? reset * 1000 : Date.now() + reset * 1000;
+  }
+  function noteRateLimit(url, headers) {
+    const remaining = parseInt(headers?.get?.("X-RateLimit-Remaining"), 10);
+    const resetAt = resetAtOf(headers);
+    if (Number.isFinite(remaining) && resetAt != null) rateLimits.set(hostOf(url), { remaining, resetAt });
+  }
+
+  // ms before the host may be asked again after a 429 (0: not paused)
+  bg.pausedMs = (url) => Math.max(0, (pausedUntil.get(hostOf(url)) || 0) - Date.now());
+
+  // { remaining, resetMs }: requests the host still allows in its current window, and ms until the
+  // window resets. null when the host sent no X-RateLimit headers or that window is over.
+  bg.rateRoom = function(url) {
+    const r = rateLimits.get(hostOf(url));
+    if (!r || r.resetAt <= Date.now()) return null;
+    return { remaining: r.remaining, resetMs: r.resetAt - Date.now() };
+  };
 
   /**
    * fetch() with a timeout; `signal` (optional) aborts it from outside. Resolves
@@ -89,9 +116,14 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
         body,
         signal: controller.signal,
       });
+      noteRateLimit(url, res.headers);
       if (res.status === 429 && pauseOn429) {
         const retryAfter = parseInt(res.headers.get("Retry-After"), 10);
-        pausedUntil.set(hostOf(url), Date.now() + (retryAfter > 0 ? retryAfter : 30) * 1000);
+        const resetAt = resetAtOf(res.headers);
+        // Retry-After, else the window's reset (1–60s from now), else 30s
+        const ms = retryAfter > 0 ? retryAfter * 1000
+          : resetAt != null ? Math.min(60000, Math.max(1000, resetAt - Date.now())) : 30000;
+        pausedUntil.set(hostOf(url), Date.now() + ms);
         console.warn(`[MetAgent Background] Rate limited by ${hostOf(url)}, pausing requests`);
       }
       let json;
