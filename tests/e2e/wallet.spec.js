@@ -102,20 +102,17 @@ test.describe("wallet view", () => {
     await openWallet(page, BOT);
     await expect(cards(page)).toHaveCount(2);
     expect(await pairs(page)).toEqual(["TEST / SOL", "DAMMY / SOL"]);
-    const caption = inShadow(page, "#metagent-wallet-filter-caption");
-    await expect(caption).toHaveText("All open positions · 3 empty hidden");
     await inShadow(page, "#metagent-wallet-hide-btn").click();
     const toggle = inShadow(page, "#metagent-wallet-hide-empty");
     await expect(toggle).toBeChecked();
     await expect(inShadow(page, "#metagent-wallet-empty-count")).toHaveText("(3)");
     await toggle.uncheck();
     await expect(cards(page)).toHaveCount(5);
-    await expect(caption).toHaveText("All open positions");
-    await page.keyboard.press("Escape"); // the panel floats over the filter line
+    await expect(inShadow(page, "#metagent-wallet-empty-count")).toHaveText("");
+    await page.keyboard.press("Escape");
     // The setting stays when the filters are cleared, like the tab and the unit
-    await inShadow(page, "#metagent-wallet-token").fill("TEST");
-    await expect(inShadow(page, "#metagent-wallet-clear")).toBeEnabled();
-    await inShadow(page, "#metagent-wallet-clear").click();
+    await inShadow(page, "#metagent-wallet-token").fill("SOL");
+    await inShadow(page, "#metagent-wallet-clear-empty").click();
     await expect(cards(page)).toHaveCount(5);
     await expect(inShadow(page, "#metagent-wallet-hide-empty")).not.toBeChecked();
     expect(page.metagentErrors).toEqual([]);
@@ -159,7 +156,6 @@ test.describe("wallet view", () => {
     await expect(statValues(page).first()).toHaveText("+$16.20");
     await expect(statValues(page).nth(1)).toHaveText("$82.80"); // fees: 24 × 3.2 + 3 × 2
     await expect(inShadow(page, ".metagent-wallet-stat-sub").nth(2)).toHaveText("18 won in USD");
-    await expect(inShadow(page, "#metagent-wallet-filter-caption")).toHaveText("Closed in the last 24 hours");
   });
 
   test("older pages show on click, and a loaded page comes back without a request", async ({ context, page }) => {
@@ -249,12 +245,10 @@ test.describe("wallet view", () => {
     await page.keyboard.press("Escape");
     await expect(inShadow(page, "#metagent-wallet-hide-panel")).toBeHidden();
     await expect(inShadow(page, "#metagent-wallet-hide-btn")).toBeFocused();
-    // Clear filters is a real button: everything shows again
-    const clear = inShadow(page, "#metagent-wallet-clear");
-    await expect(clear).toBeEnabled();
-    await clear.click();
+    // Show all: everything shows again
+    await inShadow(page, "#metagent-wallet-hide-btn").click();
+    await inShadow(page, "#metagent-wallet-unhide-all").click();
     await expect(inShadow(page, "#metagent-wallet-hide-count")).toHaveText("Hidden · 0");
-    await expect(clear).toBeDisabled();
     await expect(cards(page)).toHaveCount(5);
     expect(await height()).toBe(start);
     expect(page.metagentErrors).toEqual([]);
@@ -299,7 +293,6 @@ test.describe("wallet view", () => {
     const input = inShadow(page, "#metagent-wallet-token");
     await input.fill("bonk");
     await expect.poll(async () => (await pairs(page)).every((n) => n.startsWith("BONK /")) && (await pairs(page)).length > 0).toBe(true);
-    await expect(inShadow(page, "#metagent-wallet-filter-caption")).toHaveText("“bonk”");
     // SOL is the quote of every pool here: no match
     await input.fill("SOL");
     await expect(inShadow(page, ".metagent-wallet-empty-title")).toHaveText("No closed positions match these filters");
@@ -312,26 +305,38 @@ test.describe("wallet view", () => {
     expect(page.metagentErrors).toEqual([]);
   });
 
-  test("custom dates filter the list; a wrong range is explained; Clear keeps the tab", async ({ context, page }) => {
+  test("custom dates filter the list; a wrong range is explained; All keeps the tab", async ({ context, page }) => {
     await mockApis(context, [], { wallets: [LP] });
     await openWallet(page, LP);
     await closedTab(page);
     await inShadow(page, "#metagent-wallet-custom-btn").click();
     await expect(inShadow(page, "#metagent-wallet-custom")).toBeVisible();
-    await expect(inShadow(page, "#metagent-wallet-from")).not.toHaveValue("");
-    await inShadow(page, "#metagent-wallet-from").fill("2026-11-10");
-    await inShadow(page, "#metagent-wallet-to").fill("2026-11-01");
+    // Opens on the last 7 days, written out as DD.MM.YYYY, with the start date selected for typing over
+    const from = inShadow(page, "#metagent-wallet-from");
+    const to = inShadow(page, "#metagent-wallet-to");
+    await expect(from).toHaveValue(/^\d{2}\.\d{2}\.\d{4}$/);
+    await expect(from).toBeFocused();
+    const day = (ago) => page.evaluate((n) => { const d = new Date(Date.now() - n * 86400e3); return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`; }, ago);
+    const padded = (ago) => page.evaluate((n) => { const d = new Date(Date.now() - n * 86400e3); return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`; }, ago);
+    // Not a real day: named, and the field is marked
+    await from.fill("31.02.2026");
+    await inShadow(page, "#metagent-wallet-apply").click();
+    await expect(inShadow(page, "#metagent-wallet-custom-hint")).toHaveText("The start date isn't a real day. Type it as DD.MM.YYYY.");
+    await expect(from).toHaveAttribute("aria-invalid", "true");
+    await from.fill(await day(2));
+    await to.fill(await day(5));
     await inShadow(page, "#metagent-wallet-apply").click();
     await expect(inShadow(page, "#metagent-wallet-custom-hint")).toHaveText("The start date is after the end date.");
-    const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
-    await inShadow(page, "#metagent-wallet-from").fill(today);
-    await inShadow(page, "#metagent-wallet-to").fill(today);
+    // Leaving a field writes the day it was read as
+    await to.fill(await day(0));
+    await to.press("Tab");
+    await expect(to).toHaveValue(await padded(0));
+    await from.fill(await day(0));
     await inShadow(page, "#metagent-wallet-apply").click();
     await expect(inShadow(page, "#metagent-wallet-custom")).toBeHidden();
     await expect(inShadow(page, "#metagent-wallet-custom-btn")).toHaveAttribute("aria-pressed", "true");
-    await expect(inShadow(page, "#metagent-wallet-filter-caption")).toContainText("Closed ");
-    await inShadow(page, "#metagent-wallet-clear").click();
-    await expect(inShadow(page, "#metagent-wallet-filter-caption")).toHaveText("All closed positions");
+    await inShadow(page, ".metagent-wallet-chip[data-range='all']").click();
+    await expect(inShadow(page, "#metagent-wallet-custom-btn")).toHaveAttribute("aria-pressed", "false");
     await expect(inShadow(page, ".metagent-wallet-seg-btn[data-status='closed']")).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -390,7 +395,7 @@ test.describe("wallet view", () => {
     // Too far for the automatic rounds: "Still searching", then Keep searching finds them
     await page.evaluate((w) => window.go(`/profile/${w}`), DEEP.address);
     await closedTab(page);
-    const day = (ago) => page.evaluate((n) => { const d = new Date(Date.now() - n * 86400e3); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }, ago);
+    const day = (ago) => page.evaluate((n) => { const d = new Date(Date.now() - n * 86400e3); return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`; }, ago);
     await inShadow(page, "#metagent-wallet-custom-btn").click();
     await inShadow(page, "#metagent-wallet-from").fill(await day(14));
     await inShadow(page, "#metagent-wallet-to").fill(await day(5));

@@ -28,7 +28,7 @@ const SYMBOL_RE = /^[\p{L}\p{N}._-]{1,20}$/u;
 const RANGES = [["24h", "24H", "the last 24 hours"], ["7d", "7D", "the last 7 days"], ["30d", "30D", "the last 30 days"], ["90d", "90D", "the last 90 days"], ["all", "All", ""]];
 const STATUSES = [["open", "Open"], ["closed", "Closed"]];
 const UNITS = [["usd", "USD"], ["sol", "SOL"]];
-const HINT = "Open positions opened, or closed positions closed, on a day in this range. Leave one side empty for an open end.";
+const HINT = "Type dates as DD.MM.YYYY (15.11 means this year). Leave one side empty for an open end.";
 
 /* ── Formatting ──────────────────────────────────────────────── */
 
@@ -81,6 +81,24 @@ MetAgent.formatDuration = function(sec) {
 const ago = (unix) => (unix == null ? "—" : `${MetAgent.formatDuration(Date.now() / 1000 - unix)} ago`);
 // "YYYY-MM-DD" in local time, for the date inputs
 const isoDay = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+// Typed dates: day first ("15.11.2026", "15/11/26", "15.11" for this year, "15112026") or ISO ("2026-11-15").
+// Returns "YYYY-MM-DD", "" for an empty field, or null when it isn't a real day.
+MetAgent.parseWalletDay = function(text, now = new Date()) {
+  const t = String(text || "").trim();
+  if (!t) return "";
+  let d, m, y;
+  let match = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (match) [, y, m, d] = match;
+  else if ((match = t.match(/^(\d{1,2})[.\/\- ](\d{1,2})(?:[.\/\- ](\d{2}|\d{4}))?\.?$/))) [, d, m, y] = match;
+  else if ((match = t.match(/^(\d{2})(\d{2})(\d{4})$/))) [, d, m, y] = match;
+  else return null;
+  y = y == null ? now.getFullYear() : Number(y) + (String(y).length === 2 ? 2000 : 0);
+  const date = new Date(y, Number(m) - 1, Number(d));
+  if (date.getFullYear() !== y || date.getMonth() !== Number(m) - 1 || date.getDate() !== Number(d)) return null;
+  return isoDay(date);
+};
+// "YYYY-MM-DD" as the fields show it: "15.11.2026"
+MetAgent.walletDayText = (value) => (value ? value.split("-").reverse().join(".") : "");
 const shortDay = (value) => (value ? new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "");
 const rangePct = (v) => (Math.abs(v) < 0.05 ? "0%" : `${v < 0 ? "−" : "+"}${Math.abs(v) >= 100 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}%`);
 
@@ -354,22 +372,6 @@ function pagerHtml(v) {
 // Filters beyond the tab: a search, hidden tokens, a time range
 const isFiltered = (f) => !!f.token || !!f.hide?.length || f.range !== "all";
 
-// "Opened in the last 7 days · “TTWO” · 2 hidden": what the list shows now
-function filterCaption(f) {
-  const parts = [];
-  const verb = f.status === "open" ? "Opened" : "Closed";
-  const preset = RANGES.find(([value]) => value === f.range);
-  if (preset?.[2]) parts.push(`${verb} in ${preset[2]}`);
-  if (f.range === "custom") {
-    if (f.from && f.to) parts.push(`${verb} ${shortDay(f.from)} – ${shortDay(f.to)}`);
-    else if (f.from) parts.push(`${verb} since ${shortDay(f.from)}`);
-    else if (f.to) parts.push(`${verb} until ${shortDay(f.to)}`);
-  }
-  if (f.token) parts.push(`“${f.token}”`);
-  if (f.hide?.length) parts.push(`${f.hide.length} hidden`);
-  return parts.join(" · ");
-}
-
 function progressText(v) {
   if (v.pages[v.page]) return "Reading older positions…"; // a page cut short, asked for again
   if (!v.progress?.total) return "Loading positions…";
@@ -424,7 +426,6 @@ const statusSeg = () => segHtml("Position status", STATUSES.map(([value, text]) 
 const unitSeg = () => segHtml("Amounts in", UNITS.map(([value, text]) => html`<button type="button" class="metagent-wallet-seg-btn" data-unit="${value}" aria-pressed="false">${text}</button>`));
 
 function frameHtml(wallet) {
-  const today = isoDay(new Date());
   return html`
     <section class="metagent-wallet" aria-label="Wallet LP history">
       <div class="metagent-wallet-head">
@@ -472,15 +473,10 @@ function frameHtml(wallet) {
           </button>
         </div>
         <div class="metagent-wallet-custom" id="metagent-wallet-custom" hidden>
-          <label class="metagent-wallet-date"><span>From</span><input class="metagent-wallet-input" id="metagent-wallet-from" type="date" max="${today}"></label>
-          <label class="metagent-wallet-date"><span>To</span><input class="metagent-wallet-input" id="metagent-wallet-to" type="date" max="${today}"></label>
+          <label class="metagent-wallet-date"><span>From</span><input class="metagent-wallet-input" id="metagent-wallet-from" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="10" placeholder="DD.MM.YYYY" aria-describedby="metagent-wallet-custom-hint"></label>
+          <label class="metagent-wallet-date"><span>To</span><input class="metagent-wallet-input" id="metagent-wallet-to" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="10" placeholder="DD.MM.YYYY" aria-describedby="metagent-wallet-custom-hint"></label>
           <button type="button" class="metagent-wallet-apply" id="metagent-wallet-apply">Apply</button>
           <p class="metagent-wallet-custom-hint" id="metagent-wallet-custom-hint">${HINT}</p>
-        </div>
-        <!-- One line, always there (empty when nothing is filtered), so the bar keeps its height -->
-        <div class="metagent-wallet-filter-state" id="metagent-wallet-filter-state">
-          <span class="metagent-wallet-filter-caption" id="metagent-wallet-filter-caption"></span>
-          <button type="button" class="metagent-wallet-btn metagent-wallet-clear" id="metagent-wallet-clear">Clear filters</button>
         </div>
       </div>
       <!-- tabindex -1: the focus waits here while a reload replaces the card it was on -->
@@ -499,7 +495,7 @@ function tokenInput(value) {
   return MetAgent.solana.isPublicKey(text) || SYMBOL_RE.test(text) ? text : null;
 }
 
-// Paints the controls (pressed buttons, custom panel, caption, hidden list) from the view; the inputs keep their text
+// Paints the controls (pressed buttons, custom panel, hidden list) from the view; the inputs keep their text
 function paintControls(v) {
   const f = v.filter;
   for (const btn of MetAgent.$$(".metagent-wallet-seg-btn[data-status]")) btn.setAttribute("aria-pressed", String(btn.dataset.status === f.status));
@@ -539,14 +535,6 @@ function paintControls(v) {
   const emptyCount = MetAgent.$("metagent-wallet-empty-count");
   const emptyHidden = !f.showEmpty && f.status === "open" ? v.summary?.emptyHidden || 0 : 0;
   if (emptyCount) emptyCount.textContent = emptyHidden ? `(${emptyHidden})` : "";
-  const filtered = isFiltered(f);
-  MetAgent.$("metagent-wallet-filter-state")?.classList.toggle("is-filtered", filtered);
-  const clear = MetAgent.$("metagent-wallet-clear");
-  if (clear) clear.disabled = !filtered;
-  const caption = MetAgent.$("metagent-wallet-filter-caption");
-  // Empty positions left out are named, so a wallet's "777 open" doesn't look like positions went missing
-  const base = filtered ? filterCaption(f) : `All ${f.status === "open" ? "open" : "closed"} positions`;
-  if (caption) caption.textContent = emptyHidden ? `${base} · ${emptyHidden} empty hidden` : base;
 }
 
 function bindFrame(section, wallet, handlers) {
@@ -654,9 +642,10 @@ function bindFrame(section, wallet, handlers) {
         if (open) {
           // A starting point: the last 7 days, or the range already applied
           const f = current();
-          if (fromEl && !fromEl.value) fromEl.value = f.range === "custom" ? f.from : isoDay(new Date(Date.now() - 7 * 86400e3));
-          if (toEl && !toEl.value) toEl.value = f.range === "custom" ? f.to : isoDay(new Date());
+          if (fromEl && !fromEl.value) fromEl.value = MetAgent.walletDayText(f.range === "custom" ? f.from : isoDay(new Date(Date.now() - 7 * 86400e3)));
+          if (toEl && !toEl.value) toEl.value = MetAgent.walletDayText(f.range === "custom" ? f.to : isoDay(new Date()));
           fromEl?.focus();
+          fromEl?.select(); // typing replaces the whole date
         }
         return;
       }
@@ -665,29 +654,40 @@ function bindFrame(section, wallet, handlers) {
     });
   }
 
+  const fail = (text, el) => {
+    if (hint) hint.textContent = text;
+    hint?.classList.add("is-error");
+    el?.setAttribute("aria-invalid", "true");
+    el?.focus();
+  };
   const applyCustom = () => {
-    const from = fromEl?.value || "";
-    const to = toEl?.value || "";
+    const from = MetAgent.parseWalletDay(fromEl?.value);
+    const to = MetAgent.parseWalletDay(toEl?.value);
+    const today = isoDay(new Date());
     hint?.classList.remove("is-error");
-    if (!from && !to) {
-      if (hint) hint.textContent = "Pick a start date, an end date, or both.";
-      hint?.classList.add("is-error");
-      return;
-    }
-    if (from && to && from > to) {
-      if (hint) hint.textContent = "The start date is after the end date.";
-      hint?.classList.add("is-error");
-      return;
-    }
+    fromEl?.removeAttribute("aria-invalid");
+    toEl?.removeAttribute("aria-invalid");
+    if (from === null) return fail("The start date isn't a real day. Type it as DD.MM.YYYY.", fromEl);
+    if (to === null) return fail("The end date isn't a real day. Type it as DD.MM.YYYY.", toEl);
+    if (from > today) return fail("The start date is in the future.", fromEl);
+    if (!from && !to) return fail("Type a start date, an end date, or both.", fromEl);
+    if (from && to && from > to) return fail("The start date is after the end date.", fromEl);
     if (hint) hint.textContent = HINT;
     showCustom(false);
     apply({ range: "custom", from, to });
     customBtn?.focus();
   };
   MetAgent.$("metagent-wallet-apply")?.addEventListener("click", applyCustom);
-  for (const el of [fromEl, toEl]) el?.addEventListener("keydown", (e) => { if (e.key === "Enter") applyCustom(); });
+  for (const el of [fromEl, toEl]) {
+    el?.addEventListener("keydown", (e) => { if (e.key === "Enter") applyCustom(); });
+    // Leaving a field writes the day it was read as ("1.11" → "01.11.2026"), so a typo shows before Apply
+    el?.addEventListener("blur", () => {
+      const day = MetAgent.parseWalletDay(el.value);
+      if (day) el.value = MetAgent.walletDayText(day);
+    });
+  }
 
-  // Clear: the filters beyond the tab (the tab, the unit and "hide empty" stay)
+  // Clear (the empty result's button): the filters beyond the tab (the tab, the unit and "hide empty" stay)
   const clear = () => {
     clearTimeout(debounce);
     const f = { ...MetAgent.newWalletView().filter, status: current().status, showEmpty: current().showEmpty };
@@ -702,7 +702,6 @@ function bindFrame(section, wallet, handlers) {
     paintControls({ ...view(), filter: f });
     handlers.onFilter(f);
   };
-  MetAgent.$("metagent-wallet-clear")?.addEventListener("click", clear);
   MetAgent.$("metagent-wallet-hide-empty")?.addEventListener("change", (e) => apply({ showEmpty: !e.target.checked }));
 
   const copy = MetAgent.$("metagent-wallet-copy");
@@ -761,8 +760,8 @@ MetAgent.renderWalletView = function(wallet, handlers) {
     const token = MetAgent.$("metagent-wallet-token");
     if (token) token.value = f.token;
     if (f.range === "custom") {
-      MetAgent.$("metagent-wallet-from").value = f.from;
-      MetAgent.$("metagent-wallet-to").value = f.to;
+      MetAgent.$("metagent-wallet-from").value = MetAgent.walletDayText(f.from);
+      MetAgent.$("metagent-wallet-to").value = MetAgent.walletDayText(f.to);
     }
     bindFrame(built, wallet, handlers);
   }

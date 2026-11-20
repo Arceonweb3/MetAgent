@@ -895,3 +895,19 @@ test("empty open positions ($0 left) are left out and counted, unless the filter
   assert.equal(shown.summary.emptyHidden, 0);
   assert.equal(shown.summary.count, 4);
 });
+
+/* ── Typed dates in the custom range ───────────────────────────── */
+
+test("parseWalletDay reads a typed day, day first or ISO, and refuses days that don't exist", () => {
+  const now = new Date(2026, 10, 20);
+  const cases = [
+    ["15.11.2026", "2026-11-15"], ["1.2.2026", "2026-02-01"], ["15/11/2026", "2026-11-15"], ["15-11-26", "2026-11-15"],
+    ["15.11", "2026-11-15"], ["15.11.", "2026-11-15"], ["15112026", "2026-11-15"], ["2026-11-15", "2026-11-15"], [" 3.1.2025 ", "2025-01-03"],
+    ["", ""], ["   ", ""],
+    ["31.02.2026", null], ["29.02.2025", null], ["0.1.2026", null], ["1.13.2026", null], ["yesterday", null], ["15.11.2026x", null], ["<b>", null],
+  ];
+  for (const [text, want] of cases) assert.equal(M.parseWalletDay(text, now), want, text);
+  assert.equal(M.parseWalletDay("29.02.2028", now), "2028-02-29");
+  assert.equal(M.walletDayText("2026-02-01"), "01.02.2026");
+  assert.equal(M.walletDayText(""), "");
+});

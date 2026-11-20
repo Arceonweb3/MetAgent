@@ -467,32 +467,6 @@
   color: var(--metagent-ui-error);
 }
 
-/* What the list shows, and Clear: one line of fixed height */
-#metagent-widget .metagent-wallet-filter-state {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  height: 20px;
-  font-size: 9.5px;
-  color: var(--metagent-ui-muted);
-}
-
-#metagent-widget .metagent-wallet-filter-state.is-filtered {
-  color: var(--metagent-ui-text);
-}
-
-#metagent-widget .metagent-wallet-filter-caption {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#metagent-widget .metagent-wallet-clear {
-  margin-left: auto;
-}
-
 /* ── List: position cards ────────────────────────────────────── */
 
 /* Every card (and its loading placeholder) is one height, and the list always keeps room for a full
