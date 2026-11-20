@@ -1014,3 +1014,24 @@ test("concurrent watchlist alert deliveries serialize storage writes without res
   assert.equal(b, true);
   assert.deepEqual(browser.data.local[WATCHLIST], []);
 });
+
+test("rugSignals ignores null and empty-string holder counts instead of coercing them to 0", () => {
+  const { bg } = setup();
+  const s = bg.rugSignals(MINT, [
+    { token_x: { address: MINT, holders: null }, token_y: { address: SOL } },
+    { token_x: { address: MINT, holders: "" }, token_y: { address: SOL } },
+  ], [], []);
+  assert.equal(s.holders, null);
+});
+
+test("createCache.rows() keeps independent TTLs for keys storing identical primitive values", () => {
+  let now = 1000;
+  const M = loadBackground({ now: () => now });
+  const c = M.bg.createCache({ ttl: (v) => (v === true ? 500 : 1000) });
+  c.set("a", true);
+  now += 200;
+  c.set("b", true);
+  const rows = c.rows();
+  assert.equal(rows.length, 2);
+  assert.notEqual(rows[0][2], rows[1][2]);
+});

@@ -17,7 +17,7 @@
    walletScan when the URL is a wallet page.
    ────────────────────────────────────────────────────────────── */
 
-import { ask, MSG, WALLET_LP_REPLY_TIMEOUT_MS } from "../shared/protocol.js";
+import { ask, MSG, WALLET_LP_REPLY_TIMEOUT_MS, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID } from "../shared/protocol.js";
 import { state, newWalletView } from "../state.js";
 import { setStatus } from "../widget/status.js";
 import { renderWalletView, paintWalletProgress, paintWalletView, clearWalletFrameTimers } from "../cards/wallet.js";
@@ -90,14 +90,25 @@ const STRATEGY_RETRY_MS = [4000, 35000];
 // The bins of the open DLMM positions on the page on screen (the bin chart), read on-chain in one
 // call (src/bg/bins.js). Unknown → "loading" (shimmer) → LpBins, or null: the plain range bar. A null
 // is asked again after the strategy waits (an RPC that was down or rate limited).
+const validBinRange = (p) =>
+  Number.isInteger(p.lowerBinId) && Number.isInteger(p.upperBinId) &&
+  Math.abs(p.lowerBinId) <= LP_BINS_MAX_ID && Math.abs(p.upperBinId) <= LP_BINS_MAX_ID &&
+  p.upperBinId >= p.lowerBinId && p.upperBinId - p.lowerBinId < LP_BINS_MAX_WIDTH;
+
 async function loadBins() {
   const s = state;
   const v = s.walletView;
   const reply = v?.pages[v.page];
   if (!reply) return;
   const epoch = v.epoch;
-  const wanted = reply.positions.filter((p) => p.type === "DLMM" && p.status === "open" &&
+  const open = reply.positions.filter((p) => p.type === "DLMM" && p.status === "open" &&
     Number.isInteger(p.lowerBinId) && Number.isInteger(p.upperBinId) && v.bins[p.address] === undefined);
+  const wanted = [];
+  for (const p of open) {
+    // Out-of-bounds bin IDs would make the background reject the whole batch; fall back to the plain bar
+    if (validBinRange(p)) wanted.push(p);
+    else v.bins[p.address] = null;
+  }
   if (!wanted.length) return;
   wanted.forEach((p) => { v.bins[p.address] = "loading"; });
   paintWalletView();

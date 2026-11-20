@@ -258,9 +258,10 @@ export function combineShapes(adds, total = adds.length) {
 
 // Shapes per (transaction, position): a transaction never changes. Kept in storage.session too,
 // with the strategies of closed positions, because Chrome stops the idle worker.
-const txShapes = createCache({ max: 2000 });
+const saveMirror = () => mirror.save();
+const txShapes = createCache({ max: 2000, onChange: saveMirror });
 // A result missing a transaction that failed to load (retry) isn't kept: the next ask reads it again
-const strategies = createCache({ ttl: (s) => (s?.retry ? 0 : s?.closed ? Infinity : 5 * 60 * 1000), max: 1000 });
+const strategies = createCache({ ttl: (s) => (s?.retry ? 0 : s?.closed ? Infinity : 5 * 60 * 1000), max: 1000, onChange: saveMirror });
 const mirror = sessionMirror(KEYS.lpStrategies, {
   txShapes: { cache: txShapes, rows: 1500 },
   strategies: { cache: strategies, rows: 800 },
@@ -285,7 +286,6 @@ function readShapes(signature, position) {
   return txShapes.load(`2|${signature}|${position}`, async () => {
     const tx = await limited(() => rpcResult("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "confirmed" }]));
     if (!tx) throw new Error("Transaction unavailable"); // not kept: asked again next time
-    mirror.save();
     return shapesInTransaction(tx, position);
   });
 }
@@ -364,7 +364,6 @@ export function lpStrategies(positions) {
       try {
         // "3|": results with entryBin and entryPrice (older ones kept in the session lack them)
         const result = await strategies.load(`3|${address}`, () => strategyOf(address, closed, price));
-        mirror.save();
         return [address, result];
       } catch {
         return [address, null];

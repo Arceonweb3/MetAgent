@@ -1077,3 +1077,18 @@ test("searching by a DLMM pool address populates baseFeePct and skips unnecessar
   const dammPoolCalls = net.calls.filter((u) => u.includes(`damm-v2.datapi.meteora.ag/pools/${dlmmPool}`));
   assert.equal(dammPoolCalls.length, 0, "DAMM pool detail should not be fetched when DAMM has 0 positions in this pool");
 });
+
+test("DAMM-only closed positions without SOL PnL report winsSol: null instead of 0 won in SOL", async () => {
+  const dammPool = key(99);
+  const noSolRow = {
+    ...dammRow("damm-no-sol", { createdAt: T - 900, closedAt: T - 300 }),
+    pool_address: dammPool,
+    pnl_sol: null,
+  };
+  const { page } = walletBackground({ extraDammClosed: [noSolRow] });
+  const res = await page(1, { status: "closed", token: dammPool });
+  assert.equal(res.positions.length, 1);
+  assert.equal(res.summary.pnlSol, null);
+  assert.equal(res.summary.winsSol, null);
+  assert.equal(res.summary.winsUsd, 1);
+});

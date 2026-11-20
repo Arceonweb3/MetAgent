@@ -20,7 +20,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import {
-  extApi, MSG, isTelegramBotToken, isTelegramChatId,
+  extApi, MSG, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID, isTelegramBotToken, isTelegramChatId,
   isDiscordBotToken, isDiscordSnowflake,
 } from "./shared/protocol.js";
 import { isAddressLike } from "./shared/pools.js";
@@ -33,7 +33,7 @@ import { checkWatchlist, sendTestAlert, dropSyncedTelegramSettings } from "./bg/
 import { walletBalance, quickFillPoolInfo } from "./bg/quickfill.js";
 import { parseWalletLpRequest, walletLpHistory, walletConfig } from "./bg/wallet.js";
 import { lpStrategies } from "./bg/strategy.js";
-import { lpBins, LP_BINS_MAX_WIDTH } from "./bg/bins.js";
+import { lpBins } from "./bg/bins.js";
 
 const ALARM = "pool_notifier";
 
@@ -123,7 +123,7 @@ const handlers = new Map([
 
   [MSG.FETCH_LP_BINS, (msg) => {
     const list = Array.isArray(msg.positions) ? msg.positions : [];
-    const binId = (n) => Number.isInteger(n) && Math.abs(n) <= 500_000;
+    const binId = (n) => Number.isInteger(n) && Math.abs(n) <= LP_BINS_MAX_ID;
     const valid = (p) => isPublicKey(p?.address) && isPublicKey(p?.pool) &&
       binId(p.lowerBinId) && binId(p.upperBinId) && p.upperBinId >= p.lowerBinId &&
       p.upperBinId - p.lowerBinId < LP_BINS_MAX_WIDTH;

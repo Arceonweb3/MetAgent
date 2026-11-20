@@ -96,13 +96,25 @@ export function createCache({ ttl = Infinity, max = Infinity, onChange = null } 
      */
     rows(limit = Infinity) {
       dropExpired();
-      const byValue = new Map();
+      const byValue = new Map(); // value -> Map<exp, row>
+      const out = [];
       for (const [key, { value, expiresAt }] of entries) {
-        const row = byValue.get(value);
-        if (row) row[0].push(key);
-        else byValue.set(value, [[key], value, Number.isFinite(expiresAt) ? expiresAt : null]);
+        const exp = Number.isFinite(expiresAt) ? expiresAt : null;
+        let byExp = byValue.get(value);
+        if (!byExp) {
+          byExp = new Map();
+          byValue.set(value, byExp);
+        }
+        const row = byExp.get(exp);
+        if (row) {
+          row[0].push(key);
+        } else {
+          const created = [[key], value, exp];
+          byExp.set(exp, created);
+          out.push(created);
+        }
       }
-      return [...byValue.values()].slice(-limit);
+      return out.slice(-limit);
     },
 
     // Puts saved rows back. Expired rows and keys the cache already has are skipped.

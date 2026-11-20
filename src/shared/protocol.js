@@ -98,6 +98,8 @@ export const WALLET_LP_REPLY_TIMEOUT_MS = 30000;
 export const WALLET_LP_PER_PAGE = 5;
 export const WALLET_LP_MAX_PAGE = 100;
 export const WALLET_LP_MAX_HIDDEN = 10;
+export const LP_BINS_MAX_WIDTH = 1400; // DLMM program's widest position; wider is a misread
+export const LP_BINS_MAX_ID = 500_000;
 export const SYMBOL_RE = /^[\p{L}\p{N}._-]{1,20}$/u;
 export const walletPagerReach = (page) => Math.min(WALLET_LP_MAX_PAGE, Math.max(5, page + 2));
 

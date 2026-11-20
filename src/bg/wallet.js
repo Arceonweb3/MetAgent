@@ -335,6 +335,7 @@ const wants = (q, status) => q.filter.status === "all" || q.filter.status === st
 function newQuery(wallet, filter, gen) {
   return {
     wallet, filter, gen,
+    startedAt: nowSec(),    // anchors default closed-range start_time so caching & pagination stay consistent
     started: false,
     onProgress: null,
     positions: [],          // matching positions, any order (sorted when a page is read)
@@ -514,7 +515,7 @@ async function fetchDammOpen(q, pool = null) {
 }
 
 // DAMM v2 closed_positions without start_time picks its own range: ask for the same span as DLMM
-const dammClosedStart = (q) => q.filter.from ?? nowSec() - MAX_DAYS * DAY;
+const dammClosedStart = (q) => q.filter.from ?? q.startedAt - MAX_DAYS * DAY;
 
 async function fetchDammClosed(q) {
   if (q.dammPages >= listPages(q)) {
@@ -702,7 +703,8 @@ async function fill(q, target, count = target, budget = walletConfig.requestsPer
       q.waitMs = wait;
       break;
     }
-    requests += (await next.run()) || 1;
+    const spent = await next.run();
+    requests += typeof spent === "number" ? spent : 1;
   }
 }
 
@@ -781,9 +783,10 @@ async function dlmmClosedTotals(q) {
 // DAMM v2: every closed position, 1000 a request
 async function dammClosedTotals(q) {
   const rows = new Map();
+  const startTime = q.startedAt - DAMM_FEE_DAYS * DAY;
   let cursor = null;
   for (let n = 0; n < FEE_LIST_PAGES; n++) {
-    let url = `${DAMM_API}/wallets/${q.wallet}/closed_positions?limit=${FEE_LIST_SIZE}&start_time=${nowSec() - DAMM_FEE_DAYS * DAY}`;
+    let url = `${DAMM_API}/wallets/${q.wallet}/closed_positions?limit=${FEE_LIST_SIZE}&start_time=${startTime}`;
     if (cursor) url += `&next_cursor=${encodeURIComponent(cursor)}`;
     const data = await fetchAnswer(url);
     const list = Array.isArray(data.data) ? data.data : [];
@@ -856,8 +859,8 @@ async function summaryOf(q) {
     valueSol: q.filter.status === "open" ? field("valueSol") : null,
     inRange: list.filter((p) => p.inRange === true).length,
     rangeKnown: list.filter((p) => p.inRange != null).length,
-    winsUsd: list.filter((p) => p.pnlUsd > 0).length,
-    winsSol: list.filter((p) => p.pnlSol > 0).length,
+    winsUsd: list.some((p) => p.pnlUsd != null) ? list.filter((p) => p.pnlUsd > 0).length : null,
+    winsSol: list.some((p) => p.pnlSol != null) ? list.filter((p) => p.pnlSol > 0).length : null,
     emptyHidden: q.emptyHidden,
     progress: countProgress(q),
   };

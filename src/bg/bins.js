@@ -20,7 +20,8 @@
    gets null: the card then shows the plain range bar, never a guess.
    ────────────────────────────────────────────────────────────── */
 
-import { DLMM_PROGRAM } from "../shared/protocol.js";
+import { DLMM_PROGRAM, LP_BINS_MAX_WIDTH } from "../shared/protocol.js";
+export { LP_BINS_MAX_WIDTH };
 import { base58Decode, findProgramAddress } from "../shared/solana.js";
 import { rpc } from "./http.js";
 import { createCache } from "./cache.js";
@@ -29,7 +30,6 @@ const BINS_PER_ARRAY = 70;
 const POSITION = { disc: [117, 176, 212, 199, 245, 180, 133, 182], pair: 8, shares: 72, lower: 7912, upper: 7916, extended: 8120, extStride: 112, baseSize: 8120 };
 const BIN_ARRAY = { disc: [92, 142, 92, 220, 5, 148, 70, 181], index: 8, pair: 24, bins: 56, binSize: 144, size: 56 + 70 * 144 };
 const LB_PAIR = { disc: [33, 11, 49, 98, 181, 101, 177, 13], activeId: 76, binStep: 80, minSize: 84 };
-export const LP_BINS_MAX_WIDTH = 1400;      // the program's widest position; wider is a misread
 const MAX_ACCOUNTS = 100;                   // getMultipleAccounts' limit per call
 const cache = createCache({ ttl: 60_000, max: 200 }); // open positions change: one minute
 

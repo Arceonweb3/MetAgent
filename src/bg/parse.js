@@ -168,8 +168,10 @@ export function rugSignals(mint, dlmmList, dammList, pairs) {
       if (p.is_blacklisted === true) blacklisted++;
       const tok = side.token;
       if (tok) {
-        const h = Number(tok.holders);
-        if (Number.isFinite(h) && h >= 0 && (holders == null || h > holders)) holders = h;
+        if (tok.holders != null && tok.holders !== "") {
+          const h = Number(tok.holders);
+          if (Number.isFinite(h) && h >= 0 && (holders == null || h > holders)) holders = h;
+        }
         const mc = Number(tok.market_cap);
         if (Number.isFinite(mc) && mc > 0 && (fdvUsd == null || mc > fdvUsd)) fdvUsd = mc;
         if (typeof tok.freeze_authority_disabled === "boolean") {
