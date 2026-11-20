@@ -1,6 +1,6 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent, CORE } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadMetAgent, CORE } from "./load.js";
 
 const M = loadMetAgent(CORE);
 
@@ -43,4 +43,12 @@ test("html`` escapes every value but keeps nested html``, arrays of it and rawHt
   assert.equal(out, `<b title="&lt;img src=x onerror=&quot;alert(1)&quot;&gt;">&lt;img src=x onerror=&quot;alert(1)&quot;&gt;</b><i>a&amp;b</i>&lt;u&gt;<hr>0`);
   // Works like a string where one is expected
   assert.equal(`${M.html`<p>${"x"}</p>`}`, "<p>x</p>");
+});
+
+test("formatUSD handles rounding boundaries without $1000.00 or $1000.00K, and formatPctChange avoids -0.0%", () => {
+  assert.equal(M.formatUSD(999.999), "$1.00K");
+  assert.equal(M.formatUSD(-999.999), "-$1.00K");
+  assert.equal(M.formatUSD(999_999.999), "$1.00M");
+  assert.equal(M.formatUSD(999_999_999.999), "$1.00B");
+  assert.equal(M.formatPctChange(-0.02), `<span class="metagent-green">+0.0%</span>`);
 });

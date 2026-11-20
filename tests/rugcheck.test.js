@@ -1,6 +1,6 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent, CORE } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadMetAgent, CORE } from "./load.js";
 
 const M = loadMetAgent(CORE);
 
@@ -294,4 +294,17 @@ test("evaluateTokenRugRisk never says safe when the mint account wasn't read", (
   // A hard flag found without the RPC (Meteora's freeze hint) is still danger
   const hinted = M.evaluateTokenRugRisk({ ...market, mintMeta: null, freezeAuthorityDisabledHint: false });
   assert.equal(hinted.status, "danger");
+});
+
+test("WSOL is not whitelisted as an institutional freeze-authority stablecoin mint", () => {
+  const res = M.evaluateTokenRugRisk({
+    mint: "So11111111111111111111111111111111111111112",
+    mintMeta: { exists: true, freezeAuthority: "EvilFreeze111111111111111111111111111111111", mintAuthority: null, transferFeePct: 0, isToken2022: false },
+    holders: 500000,
+    fdvUsd: 50_000_000_000,
+    poolAgeHours: 10000,
+    hasTrustedQuote: true,
+  });
+  assert.equal(res.status, "danger");
+  assert.equal(res.hardFlags.some((f) => f.code === "freeze_authority"), true);
 });

@@ -64,14 +64,6 @@
   letter-spacing: -0.1px;
 }
 
-#metagent-widget .metagent-notify-card.metagent-notify-card-embedded {
-  padding: 0;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  gap: 8px;
-}
-
 /* ── No-pools card ─────────────────────────────────────────────
    One button look for the whole card (26px, 1px border, 10px/600 text, neutral fill).
    The type choices and Notify form one joined block (shared borders, outer corners rounded);
@@ -79,6 +71,10 @@
    Dots mark the pool type: DLMM blue, DAMM v2 orange, Both half/half. */
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded {
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
   gap: 0;
 }
 
@@ -235,6 +231,7 @@
 
 #metagent-widget .metagent-empty-icon {
   margin-bottom: 4px;
+  color: #5c5c5c;
   opacity: 0.7;
 }
 

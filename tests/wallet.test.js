@@ -1,8 +1,8 @@
 // The wallet view's LP history: wallet URLs, the base token, request checks, and the background's
 // page-by-page merge of DLMM and DAMM v2 positions against fake API answers.
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent, loadBackground, CORE } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadMetAgent, loadBackground, CORE } from "./load.js";
 
 const SOL = "So11111111111111111111111111111111111111112";
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -312,7 +312,7 @@ function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [], 
         .filter((r) => status === "all" || (status === "closed") === r.isClosed);
       return reply({ hasNext: false, positions: rows });
     }
-    if (p.startsWith("/pools/")) return reply({ token_x: { address: MINT, symbol: "TKN" }, token_y: { address: SOL, symbol: "SOL" }, pool_config: { bin_step: 80 } });
+    if (p.startsWith("/pools/")) return reply({ token_x: { address: MINT, symbol: "TKN" }, token_y: { address: SOL, symbol: "SOL" }, pool_config: { bin_step: 80, base_fee_pct: 0.2 } });
     // DAMM v2 lists filter by `pool` like the real API
     const inPool = (rows) => rows.filter((r) => !u.searchParams.get("pool") || r.pool_address === u.searchParams.get("pool"));
     if (p.endsWith("/open_positions")) {
@@ -1055,4 +1055,25 @@ test("parseWalletDay reads a typed day, day first or ISO, and refuses days that 
   assert.equal(M.parseWalletDay("29.02.2028", now), "2028-02-29");
   assert.equal(M.walletDayText("2026-02-01"), "01.02.2026");
   assert.equal(M.walletDayText(""), "");
+});
+
+test("combineShapes: single-sided add with $0 on the unused side is not diluted by a phantom $1 weight", () => {
+  const bg = loadBackground({}).bg;
+  // Two-sided shape entry where X had $0 and Y had $1000: only Y's shape should get weight
+  const result = bg.combineShapes([
+    { shapes: [{ shape: "Spot", side: "x" }, { shape: "Bid-Ask", side: "y" }], usdX: 0, usdY: 1000 },
+  ]);
+  assert.equal(result.label, "Bid-Ask");
+  assert.deepEqual(structuredClone(result.mix), [{ shape: "Bid-Ask", pct: 100 }]);
+});
+
+test("searching by a DLMM pool address populates baseFeePct and skips unnecessary DAMM pool detail fetch", async () => {
+  const { page, net } = walletBackground();
+  const dlmmPool = key(10);
+  const res = await page(1, { status: "open", token: dlmmPool });
+  assert.equal(res.positions.length, 1);
+  assert.equal(res.positions[0].pool, dlmmPool);
+  assert.equal(res.positions[0].baseFeePct, 0.2);
+  const dammPoolCalls = net.calls.filter((u) => u.includes(`damm-v2.datapi.meteora.ag/pools/${dlmmPool}`));
+  assert.equal(dammPoolCalls.length, 0, "DAMM pool detail should not be fetched when DAMM has 0 positions in this pool");
 });

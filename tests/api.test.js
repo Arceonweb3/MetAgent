@@ -1,6 +1,6 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent, loadBackground, CORE } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadMetAgent, loadBackground, CORE } from "./load.js";
 
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const SOL = "So11111111111111111111111111111111111111112";
@@ -633,4 +633,29 @@ test("a pool quoted in PYUSD / USDG / USDS gets the $1 fallback (EURC doesn't)",
   const EURC = "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr";
   assert.equal(M.tokenUsdPrice(quoted(EURC), MINT), null, "EURC is not a dollar");
   assert.equal(bg.meteoraPoolUsdPrice({ current_price: "0.02", token_x: { address: MINT }, token_y: { address: EURC } }, MINT).poolUsdPrice, null);
+});
+
+test("URL parsing regressions: Birdeye non-Solana chain paths, lowercased ignored DexScreener addresses, spoofed hosts and invalid URLs", () => {
+  // Birdeye non-Solana chain path (e.g. /tron/token/<base58>) must not match as Solana
+  assert.deepEqual([...M.extractAddressesFromURL(`https://birdeye.so/tron/token/${MINT}`)], []);
+  assert.deepEqual([...M.extractAddressesFromURL(`https://birdeye.so/solana/token/${MINT}`)], [MINT]);
+  assert.deepEqual([...M.extractAddressesFromURL(`https://birdeye.so/token/${MINT}?chain=solana`)], [MINT]);
+
+  // Lowercased ignored addresses on DexScreener (e.g. WSOL or Token Program) must be rejected
+  assert.deepEqual([...M.extractAddressesFromURL(`https://dexscreener.com/solana/${SOL.toLowerCase()}`)], []);
+  assert.deepEqual([...M.extractAddressesFromURL("https://dexscreener.com/solana/tokenkegqfezyinwajbnbgkpfxcwubvf9ss623vq5da")], []);
+
+  // Malformed URL strings never throw in any URL helper
+  assert.deepEqual([...M.extractAddressesFromURL("not a valid url :::")], []);
+  assert.equal(M.detectAddressKindFromURL(MINT, "not a valid url :::"), "unknown");
+  assert.equal(M.detectOtherChain("not a valid url :::"), null);
+  assert.equal(M.extractWalletFromURL("not a valid url :::"), null);
+
+  // Spoofed lookalike hostnames must not trigger site-specific rules
+  assert.equal(M.detectOtherChain("https://notdexscreener.com/bsc/0x1234"), null);
+  assert.equal(M.extractWalletFromURL(`https://gmgn.ai.evil.com/sol/address/${MINT}`), null);
+
+  // Base58 strings of valid length that do NOT decode to 32 bytes are rejected by isValidSolanaAddress
+  assert.equal(M.isValidSolanaAddress("1".repeat(33)), false);
+  assert.equal(M.isValidSolanaAddress("z".repeat(44)), false);
 });

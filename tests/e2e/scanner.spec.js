@@ -1,6 +1,6 @@
 // @ts-check
 // The scanner widget on a trading site: mount, scan, filters, token switch, collapse, errors
-const { test, expect, token, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet } = require("./fixtures");
+import { test, expect, token, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet } from "./fixtures.js";
 
 const BASIC = token({
   seed: "basic",

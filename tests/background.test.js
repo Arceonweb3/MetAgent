@@ -1,8 +1,8 @@
 // The background (src/bg/) against fake API answers: scans, caches, the 429 pause, alerts.
 // Each test loads its own copy, so no state leaks between tests.
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadBackground } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadBackground } from "./load.js";
 
 const MINT = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr";
 const SOL = "So11111111111111111111111111111111111111112";
@@ -295,13 +295,14 @@ test("after a service worker restart, the saved caches answer a recent token at 
 // ── Alerts ──
 
 const watchEntry = (poolType) => ({ mint: MINT, symbol: "TKN", name: "Token", poolType, tabId: 7, addedAt: 0 });
-const telegramOn = { metagent_tg_token: "123:TEST", metagent_tg_chat_id: "42", metagent_tg_enabled: true };
+const TG_TOKEN = "123456789:FAKE_test_token_not_a_real_bot_00";
+const telegramOn = { metagent_tg_token: TG_TOKEN, metagent_tg_chat_id: "42", metagent_tg_enabled: true };
 
 test("old Telegram settings in browser sync are moved to local storage and deleted from sync", async () => {
   // background.js runs it at start-up (router: true loads it)
   const { browser } = setup({ sync: telegramOn, local: { metagent_tg_chat_id: "99" }, router: true });
   await until(() => Object.keys(browser.data.sync).length === 0, "the sync cleanup");
-  assert.equal(browser.data.local.metagent_tg_token, "123:TEST", "a token only in sync is kept locally");
+  assert.equal(browser.data.local.metagent_tg_token, TG_TOKEN, "a token only in sync is kept locally");
   assert.equal(browser.data.local.metagent_tg_chat_id, "99", "local values win");
 });
 
@@ -850,4 +851,39 @@ test("TEST_DISCORD refuses malformed credentials before any request and answers 
     [7, "The user ID is 17–20 digits"],
   ]);
   assert.equal(urls(net, "discord.com"), 0);
+});
+
+test("isTelegramBotToken and isTelegramChatId validate credential shapes strictly", () => {
+  const M = loadBackground();
+  assert.equal(M.isTelegramBotToken(TG_TOKEN), true);
+  for (const bad of ["", "123:TEST", "not-a-token", "123:abc/../../sendMessage", "abc:1234567890123456789012345"]) {
+    assert.equal(M.isTelegramBotToken(bad), false, bad);
+  }
+  for (const good of ["42", "-1001234567890", "@my_channel_123"]) {
+    assert.equal(M.isTelegramChatId(good), true, good);
+  }
+  for (const bad of ["", "abc def", "@ab", "@bad-dash", "123abc"]) {
+    assert.equal(M.isTelegramChatId(bad), false, bad);
+  }
+});
+
+test("TEST_TELEGRAM refuses malformed credentials before any request and answers the tab that asked", async () => {
+  const { M, send, net, browser } = setup({ router: true });
+  await send({ type: M.MSG.TEST_TELEGRAM, tgToken: "123:short", tgChat: "42" });
+  await send({ type: M.MSG.TEST_TELEGRAM, tgToken: TG_TOKEN, tgChat: "not a chat" });
+  await until(() => browser.sent.filter((s) => s.msg.type === M.MSG.TG_ERROR).length === 2, "two answers");
+  assert.deepEqual(browser.sent.map((s) => [s.tabId, s.msg.error]), [
+    [7, "That isn't a Telegram bot token"],
+    [7, "Check the chat ID (a number or @channel)"],
+  ]);
+  assert.equal(urls(net, "api.telegram.org"), 0);
+});
+
+test("Telegram with a malformed stored token isn't treated as a channel: nothing is sent to Telegram", async () => {
+  const { bg, net, browser } = setup({
+    local: { [WATCHLIST]: [watchEntry("dlmm")], metagent_tg_token: "123:bad/path", metagent_tg_chat_id: "42", metagent_tg_enabled: true },
+  });
+  await bg.getPools(MINT, { addressKind: "mint" });
+  await until(() => browser.data.local[WATCHLIST].length === 0, "the browser-only alert");
+  assert.equal(urls(net, "api.telegram.org"), 0);
 });

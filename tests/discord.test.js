@@ -1,8 +1,8 @@
 // Discord DMs (src/bg/discord.js): escaping, the message body, the REST calls, the one-time Gateway login.
 // Fake fetch, fake storage and a fake WebSocket; nothing leaves the test.
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadBackground } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadBackground } from "./load.js";
 
 // Fake credentials in the valid shapes (not a real bot); the bot id is the token's first part
 const TOKEN = "MTIzNDU2Nzg5MDEyMzQ1Njc4.GfakeX.fake_discord_token_not_a_real_bot_00";

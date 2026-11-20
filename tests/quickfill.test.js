@@ -1,6 +1,8 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent, quickFillBackup } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { loadMetAgent, fakeStorage, quickFillBackup, ROOT } from "./load.js";
 
 const M = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/shared/hotkey.js", "src/quickfill/validate.js", "src/quickfill/defaults.js"]);
 const { qf } = M;
@@ -32,7 +34,7 @@ test("parseRoute works on pool pages opened without a MetAgent link", () => {
 });
 
 test("Quick Fill is injected on every Meteora host", () => {
-  const manifest = require("../manifest.json");
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "src/manifest.json"), "utf8"));
   const matches = manifest.content_scripts[1].matches;
   for (const host of ["https://app.meteora.ag/*", "https://www.meteora.ag/*", "https://meteora.ag/*"]) {
     assert.ok(matches.includes(host), `missing ${host}`);
@@ -323,11 +325,14 @@ test("marketPriceOf reads the price from Meteora's market-price button", () => {
   }
 });
 
-test("applyOffset keeps precision on tiny prices", () => {
+test("applyOffset keeps precision on tiny prices and integer/fractional offsets", () => {
   assert.equal(qf.applyOffset("0.0000000302946095", "0"), "0.0000000302946095");
   assert.equal(qf.applyOffset("0.00000002", "50"), "0.00000003");
   assert.equal(qf.applyOffset("100", "-5"), "95");
-  assert.equal(qf.applyOffset("1,000.5", "10"), "1100.5");
+  assert.equal(qf.applyOffset("1,000.5", "10"), "1100.55");
+  assert.equal(qf.applyOffset("1", "5"), "1.05");
+  assert.equal(qf.applyOffset("10", "-5"), "9.5");
+  assert.equal(qf.applyOffset("0.01", "2.5"), "0.01025");
   assert.equal(qf.applyOffset("abc", "5"), null);
   assert.equal(qf.applyOffset("1", "99"), null);
 });
@@ -461,7 +466,6 @@ test("every field strategyFields lists is one validateStrategy knows", () => {
 });
 
 // ── Store ──
-const { fakeStorage } = require("./load");
 
 function loadStore(initial) {
   const fake = fakeStorage(initial);
@@ -514,4 +518,23 @@ test("a throwing mutator does not block later store updates", async () => {
   await assert.rejects(q.store.update(() => { throw new Error("boom"); }));
   await q.store.update((s) => ({ ...s, dammPercent: "7" }));
   assert.equal(data[q.SETTINGS_KEY].dammPercent, "7");
+});
+
+test("sanitizeSettings fallback hotkeys never collide with another slot's saved hotkey", () => {
+  const defaults = qf.defaultSettings();
+  // Slot 0 uses Alt+2 (slot 1's default), while slot 1 is corrupt and must pick an unused fallback
+  const sanitized = qf.sanitizeSettings({
+    hotkeys: [defaults.hotkeys[1], "corrupt-hotkey", defaults.hotkeys[2]],
+  });
+  const keys = sanitized.hotkeys.map((hk) => `${hk.ctrl ? "C" : ""}${hk.alt ? "A" : ""}${hk.shift ? "S" : ""}${hk.code}`);
+  assert.equal(new Set(keys).size, keys.length, `expected unique hotkeys, got ${keys.join(", ")}`);
+  assert.equal(sanitized.hotkeys[0].code, defaults.hotkeys[1].code);
+  assert.equal(sanitized.hotkeys[1].code, defaults.hotkeys[0].code);
+});
+
+test("createDamm invalid initialFee error message refers to initial fee, not base fee", () => {
+  const bad = { ...qf.defaultStrategies("createDamm")[0], collection: "Quote + Compounding", feeMode: "Time Scheduler", initialFee: "50%" };
+  const errors = qf.validateStrategy("createDamm", bad);
+  assert.match(errors.initialFee, /initial fee/i);
+  assert.doesNotMatch(errors.initialFee, /base fee/i);
 });

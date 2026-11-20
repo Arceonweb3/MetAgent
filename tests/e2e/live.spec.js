@@ -2,7 +2,7 @@
 // Smoke tests against the real APIs (DexScreener, Meteora Data API, Solana RPC). Telegram stays
 // mocked. Results depend on the market and on rate limits, so they only check that things work.
 // Run with: npm run test:e2e:live
-const { test, expect, mockTelegram, mockDiscord, inShadow, waitForWidget } = require("./fixtures");
+import { test, expect, mockTelegram, mockDiscord, inShadow, waitForWidget } from "./fixtures.js";
 
 const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 const JUP_DLMM_POOL = "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg";

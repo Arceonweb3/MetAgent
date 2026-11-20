@@ -1,8 +1,8 @@
 // The scan controller's rules for results (src/scan/controller.js): which payload may replace the
 // one on screen. Rendering is replaced by a recorder; each test loads its own copy.
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent, CORE } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadMetAgent, CORE } from "./load.js";
 
 const MINT = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr";
 const OTHER = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";

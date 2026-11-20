@@ -7,28 +7,35 @@
    positions per page as cards (status, range, strategy, PnL, size,
    fees, time; open DLMM cards add a bin chart), and a pager. The frame (header and filter inputs) is
    built once per wallet, so typing keeps its focus; summary, list
-   and pager are repainted from MetAgent.state.walletView. Loading
+   and pager are repainted from state.walletView. Loading
    pages is src/scan/wallet.js: it passes its actions in as handlers.
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
-
-// Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
-(function() {
-
-// Every value in html`` is escaped (pool and token names come from token creators)
-const html = MetAgent.html;
+import { SYMBOL_RE, WALLET_LP_PER_PAGE, WALLET_LP_MAX_PAGE, WALLET_LP_MAX_HIDDEN } from "../shared/protocol.js";
+import { lpBinOfPrice, lpRangeFromEntry, lpRangeFrom } from "../shared/pools.js";
+import { isPublicKey } from "../shared/solana.js";
+import { html, setHtml } from "../config.js";
+import { formatUSD, truncateAddr } from "../formatters.js";
+import { $, $$, activeElement, eventTarget } from "../ui/shadow.js";
+import { iconHtml } from "../ui/icons.js";
+import { copyText } from "../ui/helpers.js";
+import { state, newWalletView } from "../state.js";
+import { showLoading } from "../widget/status.js";
 
 // After a row's hide button: the position of that row, so the focus can go to the row that takes its
 // place once the list has reloaded (instead of jumping to the top)
 let rowFocusAfterHide = null;
+let activeDebounce = null;
 const TOKEN_DEBOUNCE_MS = 400;
-// Same rule as the background (src/bg/wallet.js): letters and digits of any script, plus . _ -
-const SYMBOL_RE = /^[\p{L}\p{N}._-]{1,20}$/u;
 const RANGES = [["24h", "24H", "the last 24 hours"], ["7d", "7D", "the last 7 days"], ["30d", "30D", "the last 30 days"], ["90d", "90D", "the last 90 days"], ["all", "All", ""]];
 const STATUSES = [["open", "Open"], ["closed", "Closed"]];
 const UNITS = [["usd", "USD"], ["sol", "SOL"]];
 const HINT = "Type dates as DD.MM.YYYY (15.11 means this year). Leave one side empty for an open end.";
+
+export function clearWalletFrameTimers() {
+  clearTimeout(activeDebounce);
+  activeDebounce = null;
+}
 
 /* ── Formatting ──────────────────────────────────────────────── */
 
@@ -44,7 +51,7 @@ function formatSol(v) {
 }
 
 // An amount in the unit on screen: "$1.23K" / "0.42 SOL" / "—"
-const money = (v, unit) => (unit === "sol" ? formatSol(v) : MetAgent.formatUSD(v));
+const money = (v, unit) => (unit === "sol" ? formatSol(v) : formatUSD(v));
 
 // "+$1.23K" / "-0.200 SOL" / "$0.00" / "—"
 function signed(v, unit) {
@@ -67,7 +74,7 @@ const inUnit = (o, field, unit) => o?.[`${field}${unit === "sol" ? "Sol" : "Usd"
 const pctInUnit = (p, unit) => (unit === "sol" ? p.pnlSolPct : p.pnlPct);
 
 // "45s", "12m", "3h 5m", "4d 2h"
-MetAgent.formatDuration = function(sec) {
+export function formatDuration(sec) {
   if (sec == null || !Number.isFinite(sec) || sec < 0) return "—";
   if (sec < 60) return `${Math.round(sec)}s`;
   const m = Math.floor(sec / 60);
@@ -76,14 +83,15 @@ MetAgent.formatDuration = function(sec) {
   if (h < 24) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
   const d = Math.floor(h / 24);
   return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
-};
+}
 
-const ago = (unix) => (unix == null ? "—" : `${MetAgent.formatDuration(Date.now() / 1000 - unix)} ago`);
+const ago = (unix) => (unix == null ? "—" : `${formatDuration(Math.max(0, Date.now() / 1000 - unix))} ago`);
 // "YYYY-MM-DD" in local time, for the date inputs
 const isoDay = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
 // Typed dates: day first ("15.11.2026", "15/11/26", "15.11" for this year, "15112026") or ISO ("2026-11-15").
 // Returns "YYYY-MM-DD", "" for an empty field, or null when it isn't a real day.
-MetAgent.parseWalletDay = function(text, now = new Date()) {
+export function parseWalletDay(text, now = new Date()) {
   const t = String(text || "").trim();
   if (!t) return "";
   let d, m, y;
@@ -96,9 +104,10 @@ MetAgent.parseWalletDay = function(text, now = new Date()) {
   const date = new Date(y, Number(m) - 1, Number(d));
   if (date.getFullYear() !== y || date.getMonth() !== Number(m) - 1 || date.getDate() !== Number(d)) return null;
   return isoDay(date);
-};
+}
+
 // "YYYY-MM-DD" as the fields show it: "15.11.2026"
-MetAgent.walletDayText = (value) => (value ? value.split("-").reverse().join(".") : "");
+export const walletDayText = (value) => (value ? value.split("-").reverse().join(".") : "");
 const shortDay = (value) => (value ? new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "");
 const rangePct = (v) => (Math.abs(v) < 0.05 ? "0%" : `${v < 0 ? "−" : "+"}${Math.abs(v) >= 100 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}%`);
 
@@ -127,7 +136,7 @@ function strategyHtml(p, strategy) {
 function entryOf(p, strategy) {
   if (strategy === "loading") return undefined;
   const exactBin = strategy?.entryBin ?? p.depositEntryBin ?? null;
-  const candleBin = exactBin != null ? null : MetAgent.lpBinOfPrice(p, strategy?.entryPrice);
+  const candleBin = exactBin != null ? null : lpBinOfPrice(p, strategy?.entryPrice);
   return { bin: exactBin ?? candleBin, approx: candleBin != null && strategy.entryExact !== true };
 }
 
@@ -135,10 +144,10 @@ function entryOf(p, strategy) {
 function rangeHtml(p, strategy) {
   if (p.type !== "DLMM") return html`<span class="metagent-wallet-range-label">Range</span><span class="metagent-wallet-range-none">— (DAMM v2)</span>`;
   const entry = entryOf(p, strategy);
-  const r = entry ? MetAgent.lpRangeFromEntry(p, entry.bin) : null;
+  const r = entry ? lpRangeFromEntry(p, entry.bin) : null;
   const near = entry?.approx ? "≈" : "";
   // Without any entry (only the quote token was deposited): the range's width, from its own min and max
-  const width = !r && entry ? MetAgent.lpRangeFrom(p, p.minPrice) : null;
+  const width = !r && entry ? lpRangeFrom(p, p.minPrice) : null;
   const ends = r
     ? html`<span class="metagent-wallet-range-down">↓ ${near}${rangePct(r.downPct)}</span><span class="metagent-wallet-range-up">↑ ${near}${rangePct(r.upPct)}</span>`
     : width
@@ -154,7 +163,7 @@ const MAX_BARS = 70;
  * The bars of a bin chart: LpBins.bins grouped into at most `maxBars`, each { x, y } (the X and Y
  * parts, valued in Y) and `h`, its height in % of the tallest bar (0 for an empty one, else at least 4).
  */
-MetAgent.walletBinBars = function(lpBins, maxBars = MAX_BARS) {
+export function walletBinBars(lpBins, maxBars = MAX_BARS) {
   const bins = lpBins?.bins || [];
   const size = Math.max(1, Math.ceil(bins.length / maxBars));
   const bars = [];
@@ -169,7 +178,7 @@ MetAgent.walletBinBars = function(lpBins, maxBars = MAX_BARS) {
   const max = Math.max(0, ...bars.map((b) => b.x + b.y));
   for (const b of bars) b.h = max > 0 && b.x + b.y > 0 ? Math.max(4, Math.round(((b.x + b.y) / max) * 100)) : 0;
   return bars;
-};
+}
 
 // Where a bin sits along the chart, 0–100 (the middle of its bar), clamped to the edges
 const binPct = (bins, id) => Math.min(100, Math.max(0, ((id - bins.lowerBinId + 0.5) / bins.bins.length) * 100));
@@ -189,7 +198,7 @@ function chartHtml(p, strategy, bins) {
   const where = below ? "below the range" : above ? "above the range"
     : `${Math.round(binPct(bins, active))}% of the way up the range`;
   const label = `Liquidity in ${n} bin${n === 1 ? "" : "s"}: ${yName || "quote"} below the price, ${xName || "token"} above. Price now ${where}.`;
-  const bars = MetAgent.walletBinBars(bins);
+  const bars = walletBinBars(bins);
   // Everything withdrawn, the position account still open: nothing to draw
   if (!bars.some((b) => b.h)) return html`<span class="metagent-wallet-bins-none">No liquidity left in the range</span>`;
   const binBar = (b) => {
@@ -211,8 +220,8 @@ function chartHtml(p, strategy, bins) {
 
 // The plain bar from min to max with the entry (tick) and the price now (dot), when the bins are unknown
 function barHtml(p, entry) {
-  const r = entry ? MetAgent.lpRangeFromEntry(p, entry.bin) : null;
-  const nowPct = r ? r.nowPct : MetAgent.lpRangeFromEntry(p, p.lowerBinId)?.nowPct ?? null;
+  const r = entry ? lpRangeFromEntry(p, entry.bin) : null;
+  const nowPct = r ? r.nowPct : lpRangeFromEntry(p, p.lowerBinId)?.nowPct ?? null;
   if (nowPct == null) return "";
   const where = nowPct <= 0 ? "at or below the range's low end" : nowPct >= 100 ? "at or above the range's high end" : `${Math.round(nowPct)}% of the way up the range`;
   return html`
@@ -234,7 +243,7 @@ function factsText(p, unit) {
 }
 
 function timeText(p) {
-  if (p.status === "closed") return `Closed ${ago(p.closedAt)} · held ${MetAgent.formatDuration(p.holdSec)}`;
+  if (p.status === "closed") return `Closed ${ago(p.closedAt)} · held ${formatDuration(p.holdSec)}`;
   return `Opened ${ago(p.createdAt)}`;
 }
 
@@ -268,7 +277,7 @@ function rowHtml(p, strategy, unit, bins) {
   `;
 }
 
-const skeletonRows = () => Array.from({ length: MetAgent.WALLET_LP_PER_PAGE_VIEW }, () => html`
+const skeletonRows = () => Array.from({ length: WALLET_LP_PER_PAGE }, () => html`
   <li class="metagent-wallet-row metagent-wallet-row-skel" aria-hidden="true">
     <span class="metagent-skel metagent-wallet-skel-top"></span>
     <span class="metagent-skel metagent-wallet-skel-sub"></span>
@@ -349,8 +358,8 @@ function emptyHtml(title, sub, button) {
  * when they would pass `pages` (how many pages have positions; null: no limit). null marks a gap
  * ("…"). [] when there is only page 1. Page 1 → [1, 2, 3, 4, 5]; page 6 → [1, null, 5, 6, 7, 8].
  */
-MetAgent.walletPageNumbers = function(page, pages) {
-  const end = Math.min(pages ?? MetAgent.WALLET_LP_MAX_PAGE, MetAgent.WALLET_LP_MAX_PAGE);
+export function walletPageNumbers(page, pages) {
+  const end = Math.min(pages ?? WALLET_LP_MAX_PAGE, WALLET_LP_MAX_PAGE);
   if (end <= 1) return [];
   const hi = Math.min(end, Math.max(2, page - 1) + 3);
   const lo = Math.max(2, hi - 3);
@@ -358,7 +367,7 @@ MetAgent.walletPageNumbers = function(page, pages) {
   if (lo > 2) numbers.push(null);
   for (let n = lo; n <= hi; n++) numbers.push(n);
   return numbers;
-};
+}
 
 // How many pages have positions: the last page once a reply knows it, else the most any reply has seen
 function pagesWithPositions(v) {
@@ -371,7 +380,7 @@ function pagesWithPositions(v) {
 // has one page, it shows just the current page between the disabled steps
 function pagerHtml(v) {
   const current = v.pages[v.page];
-  const known = Object.keys(v.pages).length ? MetAgent.walletPageNumbers(v.page, pagesWithPositions(v)) : [];
+  const known = Object.keys(v.pages).length ? walletPageNumbers(v.page, pagesWithPositions(v)) : [];
   const numbers = (known.length ? known : [v.page]).map((n) => (n == null
     ? html`<span class="metagent-wallet-page-gap" aria-hidden="true">…</span>`
     : html`<button type="button" class="metagent-wallet-page${n === v.page ? " is-current" : ""}" data-page="${n}" aria-label="Page ${n}" ${n === v.page ? html`aria-current="page"` : ""}>${n}</button>`));
@@ -445,11 +454,11 @@ function frameHtml(wallet) {
       <div class="metagent-wallet-head">
         <span class="metagent-wallet-kicker">LP history</span>
         <button type="button" class="metagent-wallet-addr" id="metagent-wallet-copy" aria-label="Copy wallet address">
-          <span class="metagent-wallet-addr-text">${MetAgent.truncateAddr(wallet)}</span>${MetAgent.iconHtml("copy", { size: 10 })}
+          <span class="metagent-wallet-addr-text">${truncateAddr(wallet)}</span>${iconHtml("copy", { size: 10 })}
         </button>
         <a class="metagent-wallet-btn metagent-wallet-ext" href="https://solscan.io/account/${wallet}" target="_blank" rel="noopener noreferrer" aria-label="Open the wallet on Solscan">Solscan ↗</a>
         <button type="button" class="metagent-btn-icon metagent-wallet-refresh" id="metagent-wallet-refresh" aria-label="Refresh LP history">
-          ${MetAgent.iconHtml("refresh", { size: 11 })}
+          ${iconHtml("refresh", { size: 11 })}
         </button>
       </div>
       <div class="metagent-wallet-summary" id="metagent-wallet-summary" aria-live="polite"></div>
@@ -482,7 +491,7 @@ function frameHtml(wallet) {
         <div class="metagent-wallet-time" role="group" aria-label="Time range">
           ${RANGES.map(([value, label, text]) => html`<button type="button" class="metagent-wallet-chip" data-range="${value}" aria-pressed="false" aria-label="${text ? `In ${text}` : "Any time"}">${label}</button>`)}
           <button type="button" class="metagent-wallet-chip metagent-wallet-chip-custom" data-range="custom" id="metagent-wallet-custom-btn" aria-pressed="false" aria-expanded="false" aria-controls="metagent-wallet-custom" aria-label="Custom date range">
-            ${MetAgent.iconHtml("calendar", { size: 10 })}
+            ${iconHtml("calendar", { size: 10 })}
             <span id="metagent-wallet-custom-label">Dates</span>
           </button>
         </div>
@@ -506,77 +515,78 @@ function frameHtml(wallet) {
 function tokenInput(value) {
   const text = value.trim().replace(/^\$/, "");
   if (!text) return "";
-  return MetAgent.solana.isPublicKey(text) || SYMBOL_RE.test(text) ? text : null;
+  return isPublicKey(text) || SYMBOL_RE.test(text) ? text : null;
 }
 
 // Paints the controls (pressed buttons, custom panel, hidden list) from the view; the inputs keep their text
 function paintControls(v) {
   const f = v.filter;
-  for (const btn of MetAgent.$$(".metagent-wallet-seg-btn[data-status]")) btn.setAttribute("aria-pressed", String(btn.dataset.status === f.status));
-  for (const btn of MetAgent.$$(".metagent-wallet-seg-btn[data-unit]")) btn.setAttribute("aria-pressed", String(btn.dataset.unit === v.unit));
-  for (const btn of MetAgent.$$(".metagent-wallet-chip")) btn.setAttribute("aria-pressed", String(btn.dataset.range === f.range));
-  const label = MetAgent.$("metagent-wallet-custom-label");
+  for (const btn of $$(".metagent-wallet-seg-btn[data-status]")) btn.setAttribute("aria-pressed", String(btn.dataset.status === f.status));
+  for (const btn of $$(".metagent-wallet-seg-btn[data-unit]")) btn.setAttribute("aria-pressed", String(btn.dataset.unit === v.unit));
+  for (const btn of $$(".metagent-wallet-chip")) btn.setAttribute("aria-pressed", String(btn.dataset.range === f.range));
+  const label = $("metagent-wallet-custom-label");
   if (label) {
     label.textContent = f.range !== "custom" ? "Dates"
       : f.from && f.to ? `${shortDay(f.from)} – ${shortDay(f.to)}`
         : f.from ? `From ${shortDay(f.from)}` : f.to ? `Until ${shortDay(f.to)}` : "Dates";
   }
   const hideList = f.hide || [];
-  const count = MetAgent.$("metagent-wallet-hide-count");
+  const count = $("metagent-wallet-hide-count");
   if (count) count.textContent = `Hidden · ${hideList.length}`;
-  MetAgent.$("metagent-wallet-hide-btn")?.classList.toggle("is-active", hideList.length > 0);
-  const empty = MetAgent.$("metagent-wallet-hidden-empty");
+  $("metagent-wallet-hide-btn")?.classList.toggle("is-active", hideList.length > 0);
+  const empty = $("metagent-wallet-hidden-empty");
   if (empty) empty.hidden = hideList.length > 0;
-  const all = MetAgent.$("metagent-wallet-unhide-all");
+  const all = $("metagent-wallet-unhide-all");
   if (all) all.hidden = hideList.length === 0;
-  const hidden = MetAgent.$("metagent-wallet-hidden");
+  const hidden = $("metagent-wallet-hidden");
   // Repainted only when the list changed, so a chip button keeps its focus otherwise
   if (hidden && hidden.dataset.hide !== JSON.stringify(hideList)) {
     hidden.dataset.hide = JSON.stringify(hideList);
     // A chip's × button with focus is replaced: keep the focus in the list (or on the input when it's empty)
-    const active = MetAgent.activeElement();
+    const active = activeElement();
     const hadFocus = !!active?.closest?.("#metagent-wallet-hidden");
-    MetAgent.setHtml(hidden, html`${hideList.map((h) => html`
+    setHtml(hidden, html`${hideList.map((h) => html`
       <li class="metagent-wallet-hidden-chip">
         <span class="metagent-wallet-hidden-label">${h.label}</span>
-        <button type="button" class="metagent-wallet-unhide" data-term="${h.term}" aria-label="Show ${h.label} again">${MetAgent.iconHtml("close", { size: 8 })}</button>
+        <button type="button" class="metagent-wallet-unhide" data-term="${h.term}" aria-label="Show ${h.label} again">${iconHtml("close", { size: 8 })}</button>
       </li>`)}`);
     hidden.hidden = !hideList.length;
-    if (hadFocus) (hidden.querySelector("button") || MetAgent.$("metagent-wallet-hide"))?.focus();
+    if (hadFocus) (hidden.querySelector("button") || $("metagent-wallet-hide"))?.focus();
   }
-  const hideEmpty = MetAgent.$("metagent-wallet-hide-empty");
+  const hideEmpty = $("metagent-wallet-hide-empty");
   if (hideEmpty) hideEmpty.checked = !f.showEmpty;
-  const emptyCount = MetAgent.$("metagent-wallet-empty-count");
+  const emptyCount = $("metagent-wallet-empty-count");
   const emptyHidden = !f.showEmpty && f.status === "open" ? v.summary?.emptyHidden || 0 : 0;
   if (emptyCount) emptyCount.textContent = emptyHidden ? `(${emptyHidden})` : "";
 }
 
 function bindFrame(section, wallet, handlers) {
-  let debounce = null;
-  const view = () => MetAgent.state.walletView || MetAgent.newWalletView();
+  clearWalletFrameTimers();
+  const view = () => state.walletView || newWalletView();
   const current = () => ({ ...view().filter });
   const apply = (changes) => {
     const f = { ...current(), ...changes };
     paintControls({ ...view(), filter: f });
     handlers.onFilter(f);
   };
-  const customPanel = MetAgent.$("metagent-wallet-custom");
-  const customBtn = MetAgent.$("metagent-wallet-custom-btn");
-  const hint = MetAgent.$("metagent-wallet-custom-hint");
-  const fromEl = MetAgent.$("metagent-wallet-from");
-  const toEl = MetAgent.$("metagent-wallet-to");
+  const customPanel = $("metagent-wallet-custom");
+  const customBtn = $("metagent-wallet-custom-btn");
+  const hint = $("metagent-wallet-custom-hint");
+  const fromEl = $("metagent-wallet-from");
+  const toEl = $("metagent-wallet-to");
   const showCustom = (open) => {
     if (customPanel) customPanel.hidden = !open;
     customBtn?.setAttribute("aria-expanded", String(open));
   };
 
   // Typing in MetAgent's inputs must not trigger the page's own shortcuts ("/" search, etc.)
-  const filters = MetAgent.$("metagent-wallet-filters");
+  const filters = $("metagent-wallet-filters");
   for (const type of ["keydown", "keyup", "keypress"]) filters?.addEventListener(type, (e) => e.stopPropagation());
 
-  const token = MetAgent.$("metagent-wallet-token");
+  const token = $("metagent-wallet-token");
   const applyToken = () => {
-    clearTimeout(debounce);
+    clearWalletFrameTimers();
+    if (!section.isConnected || state.wallet !== wallet) return;
     const value = tokenInput(token?.value || "");
     if (value === null) {
       token?.setAttribute("aria-invalid", "true");
@@ -586,15 +596,15 @@ function bindFrame(section, wallet, handlers) {
     apply({ token: value });
   };
   token?.addEventListener("input", () => {
-    clearTimeout(debounce);
-    debounce = setTimeout(applyToken, TOKEN_DEBOUNCE_MS);
+    clearWalletFrameTimers();
+    activeDebounce = setTimeout(applyToken, TOKEN_DEBOUNCE_MS);
   });
   token?.addEventListener("keydown", (e) => { if (e.key === "Enter") applyToken(); });
 
   // Hidden tokens: a dropdown with the "hide" input and a chip per token, so the bar never grows
-  const hideBtn = MetAgent.$("metagent-wallet-hide-btn");
-  const hidePanel = MetAgent.$("metagent-wallet-hide-panel");
-  const hideInput = MetAgent.$("metagent-wallet-hide");
+  const hideBtn = $("metagent-wallet-hide-btn");
+  const hidePanel = $("metagent-wallet-hide-panel");
+  const hideInput = $("metagent-wallet-hide");
   const showHidePanel = (open, { focus = true } = {}) => {
     if (!hidePanel) return;
     hidePanel.hidden = !open;
@@ -610,14 +620,14 @@ function bindFrame(section, wallet, handlers) {
   });
   // A click anywhere else in the window closes it
   section.addEventListener("pointerdown", (e) => {
-    const target = MetAgent.eventTarget(e);
+    const target = eventTarget(e);
     if (hidePanel && !hidePanel.hidden && !target?.closest?.(".metagent-wallet-hide-wrap")) showHidePanel(false, { focus: false });
   });
 
   const hideToken = (term, label) => {
     const hide = current().hide || [];
-    const key = (t) => (MetAgent.solana.isPublicKey(t) ? t : t.toLowerCase());
-    if (hide.some((h) => key(h.term) === key(term)) || hide.length >= MetAgent.WALLET_LP_MAX_HIDDEN) return false;
+    const key = (t) => (isPublicKey(t) ? t : t.toLowerCase());
+    if (hide.some((h) => key(h.term) === key(term)) || hide.length >= WALLET_LP_MAX_HIDDEN) return false;
     apply({ hide: [...hide, { term, label }] });
     return true;
   };
@@ -630,25 +640,25 @@ function bindFrame(section, wallet, handlers) {
       if (value === null) hideInput.setAttribute("aria-invalid", "true");
       return;
     }
-    const label = MetAgent.solana.isPublicKey(value) ? MetAgent.truncateAddr(value) : value.toUpperCase();
-    if (!hideToken(value, label) && (current().hide || []).length >= MetAgent.WALLET_LP_MAX_HIDDEN) {
+    const label = isPublicKey(value) ? truncateAddr(value) : value.toUpperCase();
+    if (!hideToken(value, label) && (current().hide || []).length >= WALLET_LP_MAX_HIDDEN) {
       hideInput.setAttribute("aria-invalid", "true");
       return;
     }
     hideInput.value = "";
   });
-  MetAgent.$("metagent-wallet-unhide-all")?.addEventListener("click", () => {
+  $("metagent-wallet-unhide-all")?.addEventListener("click", () => {
     apply({ hide: [] });
     hideInput?.focus();
   });
 
-  for (const btn of MetAgent.$$(".metagent-wallet-seg-btn[data-status]")) {
+  for (const btn of $$(".metagent-wallet-seg-btn[data-status]")) {
     btn.addEventListener("click", () => apply({ status: btn.dataset.status }));
   }
-  for (const btn of MetAgent.$$(".metagent-wallet-seg-btn[data-unit]")) {
+  for (const btn of $$(".metagent-wallet-seg-btn[data-unit]")) {
     btn.addEventListener("click", () => handlers.onUnit(btn.dataset.unit));
   }
-  for (const btn of MetAgent.$$(".metagent-wallet-chip")) {
+  for (const btn of $$(".metagent-wallet-chip")) {
     btn.addEventListener("click", () => {
       if (btn.dataset.range === "custom") {
         const open = customPanel?.hidden !== false;
@@ -656,8 +666,8 @@ function bindFrame(section, wallet, handlers) {
         if (open) {
           // A starting point: the last 7 days, or the range already applied
           const f = current();
-          if (fromEl && !fromEl.value) fromEl.value = MetAgent.walletDayText(f.range === "custom" ? f.from : isoDay(new Date(Date.now() - 7 * 86400e3)));
-          if (toEl && !toEl.value) toEl.value = MetAgent.walletDayText(f.range === "custom" ? f.to : isoDay(new Date()));
+          if (fromEl && !fromEl.value) fromEl.value = walletDayText(f.range === "custom" ? f.from : isoDay(new Date(Date.now() - 7 * 86400e3)));
+          if (toEl && !toEl.value) toEl.value = walletDayText(f.range === "custom" ? f.to : isoDay(new Date()));
           fromEl?.focus();
           fromEl?.select(); // typing replaces the whole date
         }
@@ -675,8 +685,8 @@ function bindFrame(section, wallet, handlers) {
     el?.focus();
   };
   const applyCustom = () => {
-    const from = MetAgent.parseWalletDay(fromEl?.value);
-    const to = MetAgent.parseWalletDay(toEl?.value);
+    const from = parseWalletDay(fromEl?.value);
+    const to = parseWalletDay(toEl?.value);
     const today = isoDay(new Date());
     hint?.classList.remove("is-error");
     fromEl?.removeAttribute("aria-invalid");
@@ -691,20 +701,20 @@ function bindFrame(section, wallet, handlers) {
     apply({ range: "custom", from, to });
     customBtn?.focus();
   };
-  MetAgent.$("metagent-wallet-apply")?.addEventListener("click", applyCustom);
+  $("metagent-wallet-apply")?.addEventListener("click", applyCustom);
   for (const el of [fromEl, toEl]) {
     el?.addEventListener("keydown", (e) => { if (e.key === "Enter") applyCustom(); });
     // Leaving a field writes the day it was read as ("1.11" → "01.11.2026"), so a typo shows before Apply
     el?.addEventListener("blur", () => {
-      const day = MetAgent.parseWalletDay(el.value);
-      if (day) el.value = MetAgent.walletDayText(day);
+      const day = parseWalletDay(el.value);
+      if (day) el.value = walletDayText(day);
     });
   }
 
   // Clear (the empty result's button): the filters beyond the tab (the tab, the unit and "hide empty" stay)
   const clear = () => {
-    clearTimeout(debounce);
-    const f = { ...MetAgent.newWalletView().filter, status: current().status, showEmpty: current().showEmpty };
+    clearWalletFrameTimers();
+    const f = { ...newWalletView().filter, status: current().status, showEmpty: current().showEmpty };
     if (token) token.value = "";
     token?.removeAttribute("aria-invalid");
     if (hideInput) hideInput.value = "";
@@ -716,15 +726,15 @@ function bindFrame(section, wallet, handlers) {
     paintControls({ ...view(), filter: f });
     handlers.onFilter(f);
   };
-  MetAgent.$("metagent-wallet-hide-empty")?.addEventListener("change", (e) => apply({ showEmpty: !e.target.checked }));
+  $("metagent-wallet-hide-empty")?.addEventListener("change", (e) => apply({ showEmpty: !e.target.checked }));
 
-  const copy = MetAgent.$("metagent-wallet-copy");
-  copy?.addEventListener("click", () => MetAgent.copyText(wallet, { el: copy.querySelector(".metagent-wallet-addr-text"), show: "Copied" }));
-  MetAgent.$("metagent-wallet-refresh")?.addEventListener("click", handlers.onRefresh);
+  const copy = $("metagent-wallet-copy");
+  copy?.addEventListener("click", () => copyText(wallet, { el: copy.querySelector(".metagent-wallet-addr-text"), show: "Copied" }));
+  $("metagent-wallet-refresh")?.addEventListener("click", handlers.onRefresh);
 
   // List and pager are repainted, so their buttons are handled here once
   section.addEventListener("click", (e) => {
-    const target = MetAgent.eventTarget(e);
+    const target = eventTarget(e);
     const pageBtn = target?.closest?.(".metagent-wallet-page");
     if (pageBtn && !pageBtn.disabled) {
       const n = Number(pageBtn.dataset.page);
@@ -733,10 +743,10 @@ function bindFrame(section, wallet, handlers) {
     }
     const rowHide = target?.closest?.(".metagent-wallet-row-hide");
     if (rowHide) {
-      if (!MetAgent.solana.isPublicKey(rowHide.dataset.hide)) return;
+      if (!isPublicKey(rowHide.dataset.hide)) return;
       const rows = [...section.querySelectorAll(".metagent-wallet-row-hide")];
       rowFocusAfterHide = Math.max(0, rows.indexOf(rowHide));
-      hideToken(rowHide.dataset.hide, rowHide.dataset.label || MetAgent.truncateAddr(rowHide.dataset.hide));
+      hideToken(rowHide.dataset.hide, rowHide.dataset.label || truncateAddr(rowHide.dataset.hide));
       return;
     }
     const unhide = target?.closest?.(".metagent-wallet-unhide");
@@ -752,51 +762,49 @@ function bindFrame(section, wallet, handlers) {
 
 /* ── Entry points ────────────────────────────────────────────── */
 
-// Cards on one page (the background's bg.WALLET_LP_PER_PAGE), for the loading placeholders
-MetAgent.WALLET_LP_PER_PAGE_VIEW = 5;
-
 /**
  * Shows the wallet view for `wallet` in the widget's content area, building its frame when another
  * view (or another wallet) is there.
  * handlers: { onFilter(filter), onUnit(unit), onPage(n), onRefresh(), onRetry(), onMore() }.
  */
-MetAgent.renderWalletView = function(wallet, handlers) {
-  const content = MetAgent.$("metagent-content");
+export function renderWalletView(wallet, handlers) {
+  const content = $("metagent-content");
   if (!content) return;
   const section = content.querySelector(".metagent-wallet");
   if (!section || section.dataset.wallet !== wallet) {
-    MetAgent.setHtml(content, frameHtml(wallet));
+    clearWalletFrameTimers();
+    setHtml(content, frameHtml(wallet));
     // The token views compare their markup with this to skip a repaint: it isn't theirs now
     content._metagentHtml = null;
     const built = content.querySelector(".metagent-wallet");
     built.dataset.wallet = wallet;
-    const f = MetAgent.state.walletView?.filter || MetAgent.newWalletView().filter;
-    const token = MetAgent.$("metagent-wallet-token");
+    const f = state.walletView?.filter || newWalletView().filter;
+    const token = $("metagent-wallet-token");
     if (token) token.value = f.token;
     if (f.range === "custom") {
-      MetAgent.$("metagent-wallet-from").value = MetAgent.walletDayText(f.from);
-      MetAgent.$("metagent-wallet-to").value = MetAgent.walletDayText(f.to);
+      $("metagent-wallet-from").value = walletDayText(f.from);
+      $("metagent-wallet-to").value = walletDayText(f.to);
     }
     bindFrame(built, wallet, handlers);
   }
-  MetAgent.showLoading(false);
-  MetAgent.paintWalletView();
-};
+  showLoading(false);
+  paintWalletView();
+}
 
 // Just the progress line of a page that is loading (no repaint of the list)
-MetAgent.paintWalletProgress = function() {
-  const v = MetAgent.state.walletView;
-  const el = MetAgent.$("metagent-wallet-progress");
+export function paintWalletProgress() {
+  const v = state.walletView;
+  const el = $("metagent-wallet-progress");
   if (v && el) el.textContent = progressText(v);
-};
+}
 
-// Repaints summary, list, notes and pager from MetAgent.state.walletView
-MetAgent.paintWalletView = function() {
-  const v = MetAgent.state.walletView;
-  const list = MetAgent.$("metagent-wallet-list");
+// Repaints summary, list, notes and pager from state.walletView
+export function paintWalletView() {
+  const v = state.walletView;
+  const list = $("metagent-wallet-list");
   if (!v || !list) return;
   // A pager button with focus is replaced below: give focus back to the same button afterwards
-  const active = MetAgent.activeElement();
+  const active = activeElement();
   const pagerFocus = active?.closest?.("#metagent-wallet-pager") ? active.getAttribute("aria-label") : null;
   // The list is rebuilt below (a reload, the strategies arriving, the unit): the focus goes back to
   // the same control of the card at the same position, so it never jumps to the top
@@ -805,11 +813,11 @@ MetAgent.paintWalletView = function() {
   const focusedCard = listFocus ? cards().indexOf(active.closest?.(".metagent-wallet-card")) : -1;
   const focusedKind = active?.classList?.contains("metagent-wallet-row-hide") ? ".metagent-wallet-row-hide" : ".metagent-wallet-open";
   const reply = v.pages[v.page];
-  MetAgent.setHtml(MetAgent.$("metagent-wallet-summary"), summaryHtml(v.summary, v.filter, v.unit, v.summaryStopped));
+  setHtml($("metagent-wallet-summary"), summaryHtml(v.summary, v.filter, v.unit, v.summaryStopped));
   list.setAttribute("aria-busy", v.loading ? "true" : "false");
   // Open cards are taller (the bin chart): the list keeps room for 5 of the tab's height
   list.dataset.status = v.filter.status === "open" ? "open" : "closed";
-  MetAgent.setHtml(list, html`${listHtml(v)}`);
+  setHtml(list, html`${listHtml(v)}`);
   // Another page: when the list's top is scrolled out of view, bring the new page's first row up
   if (list.dataset.page !== String(v.page)) {
     const seen = list.dataset.page != null;
@@ -818,14 +826,14 @@ MetAgent.paintWalletView = function() {
     const above = content ? list.getBoundingClientRect().top - content.getBoundingClientRect().top - 6 : 0;
     if (seen && above < 0) content.scrollTop += above;
   }
-  MetAgent.setHtml(MetAgent.$("metagent-wallet-notes"), noteHtml(v));
-  const pager = MetAgent.$("metagent-wallet-pager");
-  MetAgent.setHtml(pager, pagerHtml(v));
+  setHtml($("metagent-wallet-notes"), noteHtml(v));
+  const pager = $("metagent-wallet-pager");
+  setHtml(pager, pagerHtml(v));
   if (pagerFocus) {
     const buttons = [...pager.querySelectorAll("button")];
     const same = buttons.find((b) => b.getAttribute("aria-label") === pagerFocus && !b.disabled);
     (same || pager.querySelector("[aria-current='page']") || list.querySelector("a"))?.focus();
-  } else if (listFocus && !list.contains(MetAgent.activeElement())) {
+  } else if (listFocus && !list.contains(activeElement())) {
     const now = cards();
     const card = focusedCard >= 0 && now.length ? now[Math.min(focusedCard, now.length - 1)] : null;
     (card?.querySelector(focusedKind) || card?.querySelector("a") || list.querySelector("a, button") || list)?.focus();
@@ -834,7 +842,7 @@ MetAgent.paintWalletView = function() {
   // focus, unless the user has moved on from where the reload left it
   if (rowFocusAfterHide != null && !v.loading && reply) {
     const now = cards();
-    const at = MetAgent.activeElement();
+    const at = activeElement();
     const parked = !at || at === document.body || list.contains(at);
     if (parked && now.length) {
       const card = now[Math.min(rowFocusAfterHide, now.length - 1)];
@@ -843,5 +851,4 @@ MetAgent.paintWalletView = function() {
     rowFocusAfterHide = null;
   }
   paintControls(v);
-};
-})();
+}

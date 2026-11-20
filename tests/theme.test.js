@@ -1,6 +1,8 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent, fakeStorage } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { loadMetAgent, fakeStorage, ROOT } from "./load.js";
 
 const M = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/shared/store.js", "src/config.js", "src/theme.js"]);
 const HEX = /^#[0-9A-F]{6}$/;
@@ -24,14 +26,11 @@ test("seven presets with the user's colours, default first", () => {
 });
 
 test("every preset has its own mascot logo, shipped and web-accessible; unknown ids get Default's", () => {
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const ROOT = path.join(__dirname, "..");
   const L = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/shared/store.js", "src/config.js", "src/theme.js"], { extApi: { runtime: { getURL: (p) => `ext://${p}` } } });
   assert.equal(L.themeLogo("nope"), L.themeLogo("default"));
   const logos = L.themePresets.map((p) => L.themeLogo(p.id));
   assert.equal(new Set(logos).size, 7);
-  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "src/manifest.json"), "utf8"));
   const accessible = manifest.web_accessible_resources.flatMap((r) => r.resources);
   for (const url of logos) {
     const file = url.replace("ext://", "");

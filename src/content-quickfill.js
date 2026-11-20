@@ -1,41 +1,47 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent Quick Fill — Entry Point
+   MetAgent Quick Fill — Entry Point (bundled to dist/content-quickfill.js)
    Runs on meteora.ag (app. and www.) only, separate from the pool scanner widget.
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
+import { isContextAlive } from "./shared/protocol.js";
+import { startTheme } from "./theme.js";
+import { widget } from "./quickfill/widget.js";
+import { setupHotkeys } from "./quickfill/hotkeys.js";
 
-(function() {
-  if (window.__METAGENT_QUICKFILL_INJECTED__) return;
+if (!window.__METAGENT_QUICKFILL_INJECTED__) {
   window.__METAGENT_QUICKFILL_INJECTED__ = true;
-  MetAgent.startTheme();
+  startTheme();
 
-  const { qf } = MetAgent;
   const ROUTE_POLL_MS = 250;
   let lastHref = null;
   let routeTimer = null;
+  let stopHotkeys = null;
 
   // Meteora is a single-page app: links change the URL without loading a new page
   function checkRoute() {
     // A copy left behind by an extension reload or update stops here (the new copy runs its own)
-    if (!MetAgent.isContextAlive()) {
+    if (!isContextAlive()) {
       clearInterval(routeTimer);
+      routeTimer = null;
       window.removeEventListener("popstate", checkRoute);
+      stopHotkeys?.();
+      stopHotkeys = null;
+      widget.teardown();
       return;
     }
-    qf.widget.keepAttached();
+    widget.keepAttached();
     if (location.href === lastHref) return;
     lastHref = location.href;
-    qf.widget.onRouteChange();
+    widget.onRouteChange();
   }
 
   async function init() {
-    await qf.widget.loadSettings();
-    qf.setupHotkeys();
-    qf.widget.watchSettings();
+    await widget.loadSettings();
+    stopHotkeys = setupHotkeys();
+    widget.watchSettings();
 
     const start = () => {
-      qf.widget.mount();
+      widget.mount();
       checkRoute();
       routeTimer = setInterval(checkRoute, ROUTE_POLL_MS);
       window.addEventListener("popstate", checkRoute);
@@ -47,4 +53,4 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   }
 
   init();
-})();
+}

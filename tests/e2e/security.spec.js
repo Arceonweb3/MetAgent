@@ -1,6 +1,6 @@
 // @ts-check
 // Token creators control names and symbols: none of it may become markup
-const { test, expect, token, mockApis, inShadow, waitForWidget, storageSet } = require("./fixtures");
+import { test, expect, token, mockApis, inShadow, waitForWidget, storageSet } from "./fixtures.js";
 
 const XSS = `<img src=x onerror="window.__pwned=1">"'><svg onload=window.__pwned=2>`;
 const EVIL = token({
@@ -44,7 +44,7 @@ test.describe("untrusted token data", () => {
     const md = token({ seed: "md", symbol: "A_*B`[x]", name: "n", pools: [{ type: "DLMM", quote: "SOL" }] });
     const apis = await mockApis(context, [md]);
     await storageSet(serviceWorker, {
-      metagent_tg_token: "123:test-token",
+      metagent_tg_token: "123456789:FAKE_test_token_not_a_real_bot_00",
       metagent_tg_chat_id: "42",
       metagent_tg_enabled: true,
       metagent_pending_notifs: [{ mint: md.mint, symbol: md.symbol, name: "n", poolType: "all", addedAt: Date.now() }],

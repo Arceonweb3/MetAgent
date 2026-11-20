@@ -1,43 +1,53 @@
-// Builds the release zip, MetAgent-v<manifest version>.zip in the repo root, from the committed files
-// only (git archive): local leftovers and uncommitted edits can't slip in. design/, tests/ and
-// node_modules/ are never part of it. Run with `npm run package`.
-const { execFileSync } = require("node:child_process");
-const fs = require("node:fs");
-const path = require("node:path");
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Release packager
+   Builds MetAgent-v<manifest version>.zip in the repo root from
+   a clean esbuild output of the committed source + static assets,
+   so end users can unzip and Load Unpacked with zero Node/build
+   steps. design/, tests/ and node_modules/ are never included.
+   Run with `npm run package`.
+   ────────────────────────────────────────────────────────────── */
 
-const ROOT = path.join(__dirname, "..");
-// What the extension loads, plus the docs a store reviewer or user reads
-const FILES = ["manifest.json", "background.js", "content.js", "content-quickfill.js", "src", "styles", "icons", "README.md", "RELEASE_NOTES.md", "LICENSE"];
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { ROOT, buildExtension } from "./build.js";
+
+// Tracked inputs that affect the packaged extension
+const INPUTS = ["src", "styles", "icons", "scripts", "README.md", "RELEASE_NOTES.md", "LICENSE"];
 
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" });
-const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "src/manifest.json"), "utf8"));
 
-// Every file the manifest names must be in the package
-const named = [
-  ...(manifest.content_scripts || []).flatMap((c) => [...(c.js || []), ...(c.css || [])]),
-  ...(manifest.background?.scripts || []), manifest.background?.service_worker,
-  ...Object.values(manifest.icons || {}), ...Object.values(manifest.action?.default_icon || {}),
-  ...(manifest.web_accessible_resources || []).flatMap((w) => w.resources || []),
-].filter((p) => typeof p === "string");
-const outside = named.filter((p) => !FILES.some((f) => p === f || p.startsWith(`${f}/`)));
-if (outside.length) {
-  console.error(`The manifest names files outside the package list: ${outside.join(", ")}`);
-  process.exit(1);
-}
-
-const dirty = git("status", "--porcelain", "--", ...FILES).trim();
+const dirty = git("status", "--porcelain", "--", ...INPUTS).trim();
 if (dirty) {
-  console.error(`Commit these first (the package is built from the last commit):\n${dirty}`);
+  console.error(`Commit these first (the release zip is built from clean source):\n${dirty}`);
   process.exit(1);
 }
 
-const out = `MetAgent-v${manifest.version}.zip`;
-git("archive", "--format=zip", "-o", out, "HEAD", "--", ...FILES);
-const listed = new Set(git("ls-tree", "-r", "--name-only", "HEAD", "--", ...FILES).split("\n"));
-const missing = named.filter((p) => !p.includes("*") && !listed.has(p));
-if (missing.length) {
-  fs.rmSync(path.join(ROOT, out));
-  console.error(`Not committed, so not packaged: ${missing.join(", ")}`);
-  process.exit(1);
+const outName = `MetAgent-v${manifest.version_name || manifest.version}.zip`;
+const outPath = path.join(ROOT, outName);
+const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "metagent-pkg-"));
+
+function countFiles(dir) {
+  let count = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    count += entry.isDirectory() ? countFiles(path.join(dir, entry.name)) : 1;
+  }
+  return count;
 }
-console.log(`${out}: ${listed.size - 1} files, ${Math.round(fs.statSync(path.join(ROOT, out)).size / 1024)} KB`);
+
+try {
+  await buildExtension({ outDir: stageDir, silent: true });
+  fs.rmSync(outPath, { force: true });
+  if (process.platform === "win32") {
+    execFileSync("powershell", ["-NoProfile", "-Command", `Compress-Archive -Path '${stageDir}\\*' -DestinationPath '${outPath}'`], { stdio: "inherit" });
+  } else {
+    execFileSync("zip", ["-rq", outPath, "."], { cwd: stageDir, stdio: "inherit" });
+  }
+  const files = countFiles(stageDir);
+  const sizeKb = Math.round(fs.statSync(outPath).size / 1024);
+  console.log(`${outName}: ${files} files, ${sizeKb} KB`);
+} finally {
+  fs.rmSync(stageDir, { recursive: true, force: true });
+}

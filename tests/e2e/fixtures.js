@@ -6,12 +6,15 @@
    - Mocked mode answers DexScreener, the Meteora Data API, the Solana RPC and Telegram from a
      scenario object (see `scenario()` below). Live mode only stubs the host pages and Telegram. */
 
-const path = require("node:path");
-const crypto = require("node:crypto");
-const { test: base, chromium, expect } = require("@playwright/test");
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { test as base, chromium, expect } from "@playwright/test";
+import { loadBackground } from "../load.js";
 
-// The unpacked extension: the repo root, or a release package unzipped elsewhere (METAGENT_EXTENSION_PATH)
-const EXTENSION_PATH = process.env.METAGENT_EXTENSION_PATH ? path.resolve(process.env.METAGENT_EXTENSION_PATH) : path.resolve(__dirname, "../..");
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// The unpacked extension: built dist/, or a release package unzipped elsewhere (METAGENT_EXTENSION_PATH)
+const EXTENSION_PATH = process.env.METAGENT_EXTENSION_PATH ? path.resolve(process.env.METAGENT_EXTENSION_PATH) : path.resolve(__dirname, "../../dist");
 const WSOL = "So11111111111111111111111111111111111111112";
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const SPL_TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -197,7 +200,7 @@ function strategyAnswers(wallets) {
 const ACTIVE_BIN = -504;
 let solanaHelpers = null;
 async function binAccounts(wallets) {
-  solanaHelpers ||= require("../load").loadBackground().solana;
+  solanaHelpers ||= loadBackground().solana;
   const { findProgramAddress, base58Decode } = solanaHelpers;
   const out = new Map();
   const u128 = (buf, at, v) => { buf.writeBigUInt64LE(BigInt(v) & ((1n << 64n) - 1n), at); buf.writeBigUInt64LE(BigInt(v) >> 64n, at + 8); };
@@ -495,7 +498,7 @@ async function storageSet(serviceWorker, values) {
   return serviceWorker.evaluate((v) => chrome.storage.local.set(v), values);
 }
 
-module.exports = {
+export {
   test, expect, token, wallet, mockApis, mockTelegram, mockDiscord, address, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet,
   datapiPool, dexPair, WSOL, USDC,
 };

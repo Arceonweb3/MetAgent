@@ -2,7 +2,7 @@
 // Quick Fill on meteora.ag: which pages show the strategy window, and a full DLMM fill on a stub of
 // Meteora's form that must never click a submit / wallet control, except the start button when a
 // strategy has auto-start on.
-const { test, expect, token, mockApis, inShadow } = require("./fixtures");
+import { test, expect, token, mockApis, inShadow } from "./fixtures.js";
 
 const T = token({ seed: "qf", symbol: "QFT", pools: [{ type: "DLMM", quote: "SOL", binStep: 80, baseFee: 0.25 }] });
 const POOL = T.pools[0].address;
@@ -196,10 +196,10 @@ test.describe("Quick Fill", () => {
   }
 
   test("Create DLMM: the offset applies to the market price, not to a price left in the field", async ({ context, page, serviceWorker }) => {
-    // 0.0030932 is left from an earlier fill; the market price is 0.003256, so -5% must give 0.003093
-    const text = await fillCreateDlmm(context, page, serviceWorker, { offset: "-5", price: "0.0030932" });
-    expect(text).toContain("price 0.003093 SOL");
-    await expect(page.locator("#price")).toHaveValue("0.003093");
+    // 0.001234 is left from an earlier fill; the market price is 0.003256, so -5% must give 0.0030932
+    const text = await fillCreateDlmm(context, page, serviceWorker, { offset: "-5", price: "0.001234" });
+    expect(text).toContain("price 0.0030932 SOL");
+    await expect(page.locator("#price")).toHaveValue("0.0030932");
     await expect(page.locator(".dd .trigger").first()).toHaveText("1%");
     await expect(page.locator(".dd .trigger").last()).toHaveText("100");
   });

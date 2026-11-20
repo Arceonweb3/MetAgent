@@ -1,30 +1,23 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Filter + sort engine
-   Applies MetAgent.state.filterState to the scanned pools. The filter
+   Applies state.filterState to the scanned pools. The filter
    window (markup, events, sync) only edits filterState.
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
+import { state } from "../state.js";
+import { poolsForFilterType } from "./chips.js";
 
 // The pools the window treats as existing: with "Verified quotes only" on (the default), pools paired
 // with an untrusted quote count as if they weren't there (pool count, missing types, the no-pools view).
-// The one place that filter is applied; the filter window's chips work from the draft and read all pools.
-MetAgent.visiblePools = function() {
-  const { filterState, cachedAllPools } = MetAgent.state;
+export function visiblePools() {
+  const { filterState, cachedAllPools } = state;
   return filterState.onlyTrustedQuotes ? cachedAllPools.filter((p) => p.isTrustedQuote) : [...cachedAllPools];
-};
+}
 
 // The visible pools after the other filters, sorted: what the cards and the pool hotkeys show
-MetAgent.getFilteredAndSortedPools = function() {
-  const { filterState } = MetAgent.state;
-  let list = MetAgent.visiblePools();
-
-  // Filter by pool type
-  if (filterState.poolType === "dlmm") {
-    list = list.filter((p) => p.type === "DLMM");
-  } else if (filterState.poolType === "damm") {
-    list = list.filter((p) => p.type === "DAMM v2");
-  }
+export function getFilteredAndSortedPools() {
+  const { filterState } = state;
+  let list = poolsForFilterType(visiblePools(), filterState.poolType);
 
   // Filter by specific bin step(s) - DLMM only (DAMM v2 has no bin steps)
   if (filterState.poolType !== "damm" && filterState.binSteps && filterState.binSteps.length > 0 && !filterState.binSteps.includes("all")) {
@@ -70,4 +63,4 @@ MetAgent.getFilteredAndSortedPools = function() {
   }
 
   return list;
-};
+}

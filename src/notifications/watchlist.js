@@ -4,14 +4,24 @@
    item removal, clear all, and async token metadata resolution.
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
+import { MSG, ask } from "../shared/protocol.js";
+import { NOTIFY_TYPE_LABELS, normalizeAlertTarget } from "../shared/pools.js";
+import { h, html, setHtml } from "../config.js";
+import { truncateAddr } from "../formatters.js";
+import { $ } from "../ui/shadow.js";
+import { icon } from "../ui/icons.js";
+import { copyText } from "../ui/helpers.js";
+import { watchlist } from "./storage.js";
+
+// Remember mints we already tried resolving metadata for so missing-metadata tokens don't re-fetch every render
+const metaAttempted = new Set();
 
 // Render active watchlist items in the Watchlist tab pane
-MetAgent.renderWatchlist = function(pending) {
-  const listEl = MetAgent.$("metagent-pending-notifs-list");
-  const badgeEl = MetAgent.$("metagent-notif-tab-badge");
-  const headerText = MetAgent.$("metagent-watchlist-header-text");
-  const clearBtn = MetAgent.$("metagent-btn-clear-watchlist");
+export function renderWatchlist(pending) {
+  const listEl = $("metagent-pending-notifs-list");
+  const badgeEl = $("metagent-notif-tab-badge");
+  const headerText = $("metagent-watchlist-header-text");
+  const clearBtn = $("metagent-btn-clear-watchlist");
 
   const items = pending || [];
   if (badgeEl) badgeEl.textContent = items.length;
@@ -21,7 +31,7 @@ MetAgent.renderWatchlist = function(pending) {
   if (!listEl) return;
 
   if (items.length === 0) {
-    MetAgent.setHtml(listEl, MetAgent.html`
+    setHtml(listEl, html`
       <div class="metagent-watchlist-empty">
         <div class="metagent-watchlist-empty-icon">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -39,10 +49,9 @@ MetAgent.renderWatchlist = function(pending) {
   }
 
   // Built with DOM calls: symbols and names come from token creators
-  const h = MetAgent.h;
   listEl.replaceChildren(...items.map((p) => {
     const ticker = p.symbol ? `$${String(p.symbol).toUpperCase()}` : "TOKEN";
-    const poolType = MetAgent.normalizeAlertTarget(p.poolType); // also maps legacy "damm_v2"
+    const poolType = normalizeAlertTarget(p.poolType); // also maps legacy "damm_v2"
     return h("div", { class: "metagent-watchlist-item", "data-mint": p.mint },
       h("div", { class: "metagent-watchlist-main" },
         h("div", { class: "metagent-watchlist-head" },
@@ -52,74 +61,73 @@ MetAgent.renderWatchlist = function(pending) {
         h("div", {
           class: "metagent-copy-notif-addr", "data-mint": p.mint, role: "button", tabindex: "0", "aria-label": "Copy token address",
         },
-          h("span", { class: "metagent-notif-addr-text", text: MetAgent.truncateAddr(p.mint) }),
-          MetAgent.icon("copy", { size: 10, className: "metagent-watchlist-copy-icon" }),
+          h("span", { class: "metagent-notif-addr-text", text: truncateAddr(p.mint) }),
+          icon("copy", { size: 10, className: "metagent-watchlist-copy-icon" }),
         ),
       ),
       h("div", { class: "metagent-watchlist-actions" },
-        h("button", { class: `metagent-watchlist-type-chip is-${poolType}`, "data-mint": p.mint, "data-type": poolType, text: MetAgent.NOTIFY_TYPE_LABELS[poolType] }),
+        h("button", { class: `metagent-watchlist-type-chip is-${poolType}`, "data-mint": p.mint, "data-type": poolType, text: NOTIFY_TYPE_LABELS[poolType] }),
         h("button", { class: "metagent-watchlist-del-btn metagent-del-notif-btn", "data-mint": p.mint, "aria-label": "Remove from watchlist", text: "✕" }),
       ),
     );
   }));
 
   // Attach copy listeners for address chips
-  listEl.querySelectorAll('.metagent-copy-notif-addr').forEach(el => {
+  listEl.querySelectorAll(".metagent-copy-notif-addr").forEach((el) => {
     // role="button": Enter and Space work like a click
-    el.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
+    el.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
       e.preventDefault();
       el.click();
     });
-    el.addEventListener('click', (e) => {
+    el.addEventListener("click", (e) => {
       e.stopPropagation();
-      const mintToCopy = el.getAttribute('data-mint');
+      const mintToCopy = el.getAttribute("data-mint");
       if (!mintToCopy) return;
 
-      MetAgent.copyText(mintToCopy, {
-        el: el.querySelector('.metagent-notif-addr-text'),
+      copyText(mintToCopy, {
+        el: el.querySelector(".metagent-notif-addr-text"),
         show: (span) => {
-          span.textContent = 'Copied ✓';
-          span.classList.add('is-copied');
+          span.textContent = "Copied ✓";
+          span.classList.add("is-copied");
         },
         ms: 1400,
       });
     });
   });
 
-  // Attach cycle listeners for pool type chips (the list re-renders via MetAgent.watchlist.watch in src/runtime/listeners.js)
-  listEl.querySelectorAll('.metagent-watchlist-type-chip').forEach(chip => {
-    chip.addEventListener('click', (e) => {
+  // Attach cycle listeners for pool type chips (the list re-renders via watchlist.watch in src/runtime/listeners.js)
+  listEl.querySelectorAll(".metagent-watchlist-type-chip").forEach((chip) => {
+    chip.addEventListener("click", (e) => {
       e.stopPropagation();
-      const targetMint = chip.getAttribute('data-mint');
+      const targetMint = chip.getAttribute("data-mint");
       if (!targetMint) return;
-      const currentType = chip.getAttribute('data-type') || 'all';
-      const nextType = currentType === 'all' ? 'dlmm' : currentType === 'dlmm' ? 'damm' : 'all';
+      const currentType = chip.getAttribute("data-type") || "all";
+      const nextType = currentType === "all" ? "dlmm" : currentType === "dlmm" ? "damm" : "all";
 
-      MetAgent.watchlist.setTarget(targetMint, nextType);
+      watchlist.setTarget(targetMint, nextType);
     });
   });
 
   // Attach delete item listeners
-  listEl.querySelectorAll('.metagent-del-notif-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+  listEl.querySelectorAll(".metagent-del-notif-btn").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      const targetMint = btn.getAttribute('data-mint');
+      const targetMint = btn.getAttribute("data-mint");
       if (!targetMint) return;
-      MetAgent.watchlist.remove(targetMint);
+      watchlist.remove(targetMint);
     });
   });
 
-  // Asynchronously resolve missing ticker/name for older entries
-  const missing = items.filter(item => !item.symbol && !item.name);
-  if (missing.length > 0) {
-    missing.forEach(item => {
-      // fast:false = one fresh final answer: no cached reply, nothing pushed to this tab later
-      MetAgent.ask({ type: MetAgent.MSG.FETCH_POOLS, address: item.mint, addressKind: "mint", fast: false }).then((resp) => {
-        if (resp?.success && (resp.data?.tokenSymbol || resp.data?.tokenName)) {
-          MetAgent.watchlist.fillMeta(item.mint, { symbol: resp.data.tokenSymbol, name: resp.data.tokenName });
-        }
-      }, () => {});
-    });
+  // Asynchronously resolve missing ticker/name for older entries (once per mint per session)
+  const missing = items.filter((item) => !item.symbol && !item.name && !metaAttempted.has(item.mint));
+  for (const item of missing) {
+    metaAttempted.add(item.mint);
+    // fast:false = one fresh final answer: no cached reply, nothing pushed to this tab later
+    ask({ type: MSG.FETCH_POOLS, address: item.mint, addressKind: "mint", fast: false }).then((resp) => {
+      if (resp?.success && (resp.data?.tokenSymbol || resp.data?.tokenName)) {
+        watchlist.fillMeta(item.mint, { symbol: resp.data.tokenSymbol, name: resp.data.tokenName });
+      }
+    }, () => {});
   }
-};
+}

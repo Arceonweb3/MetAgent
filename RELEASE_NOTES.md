@@ -1,5 +1,27 @@
 # Release Notes
 
+## [v1.5.0-dev] - In Development
+
+### 📊 Wallet LP History
+- **LP history on wallet & profile pages**: Automatically switches to LP history on GMGN, pump.fun, Solscan, and Jupiter wallet pages (DLMM + DAMM v2, Open & Closed, 5 cards per page, USD/SOL toggle, search, token hiding, and time ranges including typed custom dates).
+- **Live bin liquidity chart & strategy decoding**: Open DLMM cards display an on-chain liquidity bin distribution chart and decoded strategy shape (Spot, Curve, Bid-Ask, or weighted mixes).
+- **Faster summaries & caching**: Closed pool histories are cached across time ranges; unfiltered closed summaries read per-pool totals directly.
+
+### 🔔 Alerts & Security
+- **Discord DM alerts & redesigned Alerts window**: Added Discord bot DM support alongside Telegram in a unified two-pane Alerts window with built-in Setup & How-to guides.
+- **Strict Telegram validation**: Bot tokens and chat IDs are validated strictly across UI, background message router, alerts runner, and backup imports before any request reaches `api.telegram.org`.
+- **Hardened URL & host checks**: Exact domain matching (`onHost`), Solana-anchored Birdeye path matching, lowercased DexScreener ignore-list filtering, 32-byte public-key verification, and a rate-limited Shadow DOM host guard.
+
+### ⚡ Quick Fill & Settings
+- **Opt-in Auto-start**: Per-strategy auto-submit toggle on DLMM/DAMM v2 pool pages (off by default, never on create pages, wallet still confirms).
+- **Window corner picker**: Choose any of the 4 viewport corners in Settings → General.
+- **Exact price offset math**: Fixed integer/fractional truncation in `applyOffset` (e.g., `1,000.5` + `10%` → `1100.55`).
+
+### 🏗️ Architecture & Fixes
+- **ES Modules + `esbuild` build pipeline**: Migrated all 66 modules under `src/` to standard ES modules bundled into unminified IIFE files in `dist/` (`src/manifest.json` → `dist/manifest.json`). End-user release `.zip` installation remains zero-dependency.
+- **Firefox minimum version**: Bumped Gecko `strict_min_version` to `121.0` for CSS `:has()` support.
+- **Stability & math fixes**: Fixed phantom `$1` dilution in single-sided `combineShapes`, `0 * Infinity` `NaN` guard in `positionBins`, `formatUSD` rounding boundaries, negative zero in `formatPctChange`, bounded background caches, modal/hotkey save races, stale wallet retry cancellation, and deduplicated two-pane modal CSS.
+
 ## [v1.4.0] - 2026-11-13
 
 **Download**: `MetAgent-v1.4.0.zip` from the GitHub release (install steps in the README).

@@ -4,19 +4,20 @@
    the widget's content area and wires their buttons
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
-
-// Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
-(function() {
-
-// Every value in html`` is escaped (token names, symbols and URLs come from token creators)
-const html = MetAgent.html;
+import { html, setHtml } from "../config.js";
+import { $ } from "../ui/shadow.js";
+import { state, resetFilterState, isRugGateBlocking } from "../state.js";
+import { showLoading, syncFilterDot } from "../widget/status.js";
+import { visiblePools, getFilteredAndSortedPools } from "../filter/apply.js";
+import { notifyTargetsFor, missingPoolCardHtml, missingPoolBarHtml, bindNotifyCard } from "./notify.js";
+import { renderTokenBarHtml, renderTokenRugBannerHtml, onClickOnce, bindTokenBarEvents } from "./token-bar.js";
+import { rugGateHtml, poolCardHtml } from "./pool-card.js";
 
 // Replaces only the top-level blocks (token bar, each card, notify bar) whose markup changed. Unchanged
 // blocks keep their DOM, so a live refresh doesn't reset hover, focus or copy feedback on them.
 function patchContent(container, view) {
   const tpl = document.createElement("template");
-  MetAgent.setHtml(tpl, view);
+  setHtml(tpl, view);
   const next = Array.from(tpl.content.children);
   for (const node of Array.from(container.childNodes)) {
     if (node.nodeType !== 1) node.remove();
@@ -33,23 +34,23 @@ function patchContent(container, view) {
   for (let i = next.length; i < prev.length; i++) prev[i].remove();
 }
 
-MetAgent.renderNoPools = function(mint, symbol, name, otherChain) {
-  const content = MetAgent.$("metagent-content");
+export function renderNoPools(mint, symbol, name, otherChain) {
+  const content = $("metagent-content");
   if (!content) return;
-  const tokenMint = otherChain ? "" : (mint || MetAgent.state.currentTokenMint || MetAgent.state.currentMint || "");
-  const tokenSymbol = otherChain ? "" : (symbol || MetAgent.state.currentTokenSymbol || "");
-  const tokenName = otherChain ? "" : (name || MetAgent.state.currentTokenName || "");
-  const rugCheck = tokenMint ? (MetAgent.state.cachedRugCheck || null) : null;
-  const isRugDrawerOpen = !!(tokenMint && MetAgent.state.isRugDrawerOpen);
-  const resolvedMarketCap = tokenMint ? (MetAgent.state.cachedMarketCap || null) : null;
+  const tokenMint = otherChain ? "" : (mint || state.currentTokenMint || state.currentMint || "");
+  const tokenSymbol = otherChain ? "" : (symbol || state.currentTokenSymbol || "");
+  const tokenName = otherChain ? "" : (name || state.currentTokenName || "");
+  const rugCheck = tokenMint ? (state.cachedRugCheck || null) : null;
+  const isRugDrawerOpen = !!(tokenMint && state.isRugDrawerOpen);
+  const resolvedMarketCap = tokenMint ? (state.cachedMarketCap || null) : null;
 
   let view;
   if (tokenMint) {
     view = html`
       <div class="metagent-no-pools-view">
-        ${MetAgent.renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap: resolvedMarketCap })}
-        ${MetAgent.renderTokenRugBannerHtml(rugCheck)}
-        ${MetAgent.missingPoolCardHtml(tokenMint, tokenSymbol, tokenName, ["all", "dlmm", "damm"])}
+        ${renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap: resolvedMarketCap })}
+        ${renderTokenRugBannerHtml(rugCheck)}
+        ${missingPoolCardHtml(tokenMint, tokenSymbol, tokenName)}
       </div>
     `;
   } else {
@@ -61,8 +62,8 @@ MetAgent.renderNoPools = function(mint, symbol, name, otherChain) {
       <div class="metagent-empty">
         <div class="metagent-empty-icon">
           <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
-            <circle cx="16" cy="16" r="12" stroke="#5c5c5c" stroke-width="1.5" stroke-dasharray="4 3"/>
-            <path d="M12 20L20 12M12 12L20 20" stroke="#5c5c5c" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="16" cy="16" r="12" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3"/>
+            <path d="M12 20L20 12M12 12L20 20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
           </svg>
         </div>
         <p class="metagent-empty-title">${otherChain ? `${otherChain.toUpperCase()} Token Detected` : "No Token Detected"}</p>
@@ -76,51 +77,51 @@ MetAgent.renderNoPools = function(mint, symbol, name, otherChain) {
     `;
   }
 
-  MetAgent.showLoading(false);
-  MetAgent.syncFilterDot();
+  showLoading(false);
+  syncFilterDot();
   // Auto-refresh of a token without pools returns the same view: keep the DOM (and its listeners) as is
   const markup = String(view);
   if (content._metagentHtml === markup) return;
-  MetAgent.setHtml(content, view);
+  setHtml(content, view);
   content._metagentHtml = markup;
 
   if (tokenMint) {
-    MetAgent.bindNotifyCard(content, tokenMint, tokenSymbol, tokenName);
-    MetAgent.bindTokenBarEvents(tokenMint, () => MetAgent.renderNoPools(mint, symbol, name, otherChain));
+    bindNotifyCard(content, tokenMint, tokenSymbol, tokenName);
+    bindTokenBarEvents(tokenMint, () => renderNoPools(mint, symbol, name, otherChain));
   }
-};
+}
 
-MetAgent.renderPoolsView = function() {
-  const content = MetAgent.$("metagent-content");
+export function renderPoolsView() {
+  const content = $("metagent-content");
   if (!content) return;
 
-  const { currentMint, cachedMarketCap, filterState } = MetAgent.state;
+  const { currentMint, cachedMarketCap, filterState } = state;
   // Pools hidden by "Verified quotes only" count as non-existent: the window looks as if they were never there
-  const cachedAllPools = MetAgent.visiblePools();
+  const cachedAllPools = visiblePools();
   if (cachedAllPools.length === 0) {
-    MetAgent.renderNoPools(MetAgent.state.currentTokenMint || currentMint, MetAgent.state.currentTokenSymbol, MetAgent.state.currentTokenName);
+    renderNoPools(state.currentTokenMint || currentMint, state.currentTokenSymbol, state.currentTokenName);
     return;
   }
 
-  const resolvedMint = MetAgent.state.currentTokenMint || cachedAllPools[0]?._tokenMint || currentMint;
+  const resolvedMint = state.currentTokenMint || cachedAllPools[0]?._tokenMint || currentMint;
   // The token may be the quote side of the first pool, so prefer the resolved token symbol
-  const tokenSymbol = MetAgent.state.currentTokenSymbol || cachedAllPools[0]?.baseToken?.symbol || "";
-  const notifyTargets = MetAgent.notifyTargetsFor(cachedAllPools);
+  const tokenSymbol = state.currentTokenSymbol || cachedAllPools[0]?.baseToken?.symbol || "";
+  const notifyTargets = notifyTargetsFor(cachedAllPools);
   const totalCount = cachedAllPools.length;
 
-  // background.js already falls back to any pair's market cap / FDV
+  // background already falls back to any pair's market cap / FDV
   const resolvedMarketCap = cachedMarketCap || null;
 
-  const filteredPools = MetAgent.getFilteredAndSortedPools();
+  const filteredPools = getFilteredAndSortedPools();
   const displayPools = filteredPools.slice(0, filterState.topN);
 
-  MetAgent.syncFilterDot();
+  syncFilterDot();
 
-  const rugCheck = MetAgent.state.cachedRugCheck || null;
-  const isRugDrawerOpen = !!MetAgent.state.isRugDrawerOpen;
-  const isGated = MetAgent.isRugGateBlocking();
+  const rugCheck = state.cachedRugCheck || null;
+  const isRugDrawerOpen = !!state.isRugDrawerOpen;
+  const isGated = isRugGateBlocking();
 
-  const parts = [MetAgent.renderTokenBarHtml({
+  const parts = [renderTokenBarHtml({
     tokenMint: resolvedMint,
     tokenSymbol,
     rugCheck,
@@ -130,9 +131,9 @@ MetAgent.renderPoolsView = function() {
   })];
 
   if (isGated && rugCheck) {
-    parts.push(MetAgent.rugGateHtml(rugCheck, totalCount));
+    parts.push(rugGateHtml(rugCheck, totalCount));
   } else {
-    parts.push(MetAgent.renderTokenRugBannerHtml(rugCheck, { showRelock: true }));
+    parts.push(renderTokenRugBannerHtml(rugCheck, { showRelock: true }));
 
     if (displayPools.length === 0) {
       parts.push(html`
@@ -143,21 +144,18 @@ MetAgent.renderPoolsView = function() {
         </div>
       `);
     } else {
-      displayPools.forEach((pool, i) => parts.push(MetAgent.poolCardHtml(pool, i === 0)));
+      displayPools.forEach((pool, i) => parts.push(poolCardHtml(pool, i === 0)));
     }
 
-    // Offer an alert for pool types this token doesn't have yet (also when filters hide every pool)
-    if (notifyTargets.length > 0 && resolvedMint) {
-      const tokenName = MetAgent.state.currentTokenName || "";
-      parts.push(notifyTargets.length === 1
-        ? MetAgent.missingPoolBarHtml(resolvedMint, tokenSymbol, tokenName, notifyTargets[0])
-        : MetAgent.missingPoolCardHtml(resolvedMint, tokenSymbol, tokenName, notifyTargets));
+    // Offer an alert for the one pool type this token doesn't have yet (also when filters hide every pool)
+    if (notifyTargets.length === 1 && resolvedMint) {
+      parts.push(missingPoolBarHtml(resolvedMint, tokenSymbol, state.currentTokenName || "", notifyTargets[0]));
     }
   }
 
   // Read layout before any style write, so the browser doesn't have to lay out the page twice
   const scrollTop = content.scrollTop;
-  MetAgent.showLoading(false);
+  showLoading(false);
   // Auto-refresh often returns identical data: keep the DOM (hover, focus, copy feedback) untouched then
   const view = html`${parts}`;
   const markup = String(view);
@@ -166,34 +164,34 @@ MetAgent.renderPoolsView = function() {
   content._metagentHtml = markup;
   if (content.scrollTop !== scrollTop) content.scrollTop = scrollTop;
 
-  if (!isGated && notifyTargets.length > 0 && resolvedMint) {
-    MetAgent.bindNotifyCard(content, resolvedMint, tokenSymbol, MetAgent.state.currentTokenName || "");
+  if (!isGated && notifyTargets.length === 1 && resolvedMint) {
+    bindNotifyCard(content, resolvedMint, tokenSymbol, state.currentTokenName || "");
   }
 
-  MetAgent.bindTokenBarEvents(resolvedMint, () => MetAgent.renderPoolsView());
+  bindTokenBarEvents(resolvedMint, () => renderPoolsView());
 
   // Option B: Bypass protective rug warning gate for the active token
-  MetAgent.onClickOnce(MetAgent.$("metagent-rug-bypass"), () => {
-    MetAgent.state.rugGateDismissedMint = resolvedMint;
-    MetAgent.renderPoolsView();
+  onClickOnce($("metagent-rug-bypass"), () => {
+    state.rugGateDismissedMint = resolvedMint;
+    renderPoolsView();
   });
 
   // Re-lock pools behind protective rug warning gate
-  MetAgent.onClickOnce(MetAgent.$("metagent-rug-relock"), () => {
-    MetAgent.state.rugGateDismissedMint = null;
-    MetAgent.renderPoolsView();
+  onClickOnce($("metagent-rug-relock"), () => {
+    state.rugGateDismissedMint = null;
+    renderPoolsView();
   });
 
   // Reset filters handler
-  MetAgent.onClickOnce(MetAgent.$("metagent-clear-filters"), () => {
-    MetAgent.resetFilterState();
-    MetAgent.renderPoolsView();
+  onClickOnce($("metagent-clear-filters"), () => {
+    resetFilterState();
+    renderPoolsView();
   });
-};
+}
 
 // onRetry: what the Retry button does (the scan passes it in; this view never calls back into the scan itself)
-MetAgent.renderError = function(err, { onRetry } = {}) {
-  const content = MetAgent.$("metagent-content");
+export function renderError(err, { onRetry } = {}) {
+  const content = $("metagent-content");
   if (!content) return;
   const view = html`
     <div class="metagent-empty">
@@ -202,12 +200,11 @@ MetAgent.renderError = function(err, { onRetry } = {}) {
       <button class="metagent-action-btn" id="metagent-retry">Retry Scan</button>
     </div>
   `;
-  MetAgent.showLoading(false);
+  showLoading(false);
   // Polls can repeat the same error: keep the DOM (and focus on Retry) when nothing changed
   const markup = String(view);
   if (content._metagentHtml === markup) return;
-  MetAgent.setHtml(content, view);
+  setHtml(content, view);
   content._metagentHtml = markup;
-  if (onRetry) MetAgent.$("metagent-retry")?.addEventListener("click", onRetry);
-};
-})();
+  if (onRetry) $("metagent-retry")?.addEventListener("click", onRetry);
+}

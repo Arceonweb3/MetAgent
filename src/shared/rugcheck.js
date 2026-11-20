@@ -1,16 +1,15 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Shared Anti-Rug Evaluator (Ported from Meteora DLMM AI)
    Pure, stateless Stage 1 token safety engine.
-   Loaded by both background.js (for Telegram alerts) and content
-   scripts (for the widget safety badge and protective pool gate).
+   Loaded by both background (for alerts) and content scripts
+   (for the widget safety badge and protective pool gate).
    Keep free of DOM and window-only globals.
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
-  (typeof window !== "undefined" ? window : self).MetAgent || {};
+import { MINTS } from "./pools.js";
+import { PROGRAMS } from "./solana.js";
 
-
-MetAgent.RUG_THRESHOLDS = {
+export const RUG_THRESHOLDS = {
   MIN_HOLDERS: 100,
   MIN_FDV_USD: 8000,
   MIN_AGE_HOURS: 1.0,
@@ -21,19 +20,18 @@ MetAgent.RUG_THRESHOLDS = {
 };
 
 // Regulated institutional mints that legitimately retain compliance freeze authorities
-MetAgent.INSTITUTIONAL_FREEZE_MINTS = new Set([
-  "So11111111111111111111111111111111111111112",  // Wrapped SOL
-  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC (Circle)
-  "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT (Tether)
-  "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo", // PYUSD (PayPal / Paxos)
-  "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH", // USDG (Global Dollar / Paxos)
-  "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr", // EURC (Circle)
+export const INSTITUTIONAL_FREEZE_MINTS = new Set([
+  MINTS.USDC,
+  MINTS.USDT,
+  MINTS.PYUSD,
+  MINTS.USDG,
+  MINTS.EURC,
   "USDH1SM1ojwWUga67PGrgFWUHibbjqMvuMaDkRJTgkX",  // USDH (Hubble)
   "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",  // cbBTC (Coinbase)
 ]);
 
 // Regulated issuer freeze authority pubkeys (stablecoins, cbBTC, tokenized equities)
-MetAgent.INSTITUTIONAL_FREEZE_AUTHORITIES = new Set([
+export const INSTITUTIONAL_FREEZE_AUTHORITIES = new Set([
   "7dGbd2QZcCKcTndnHcTL8q7SMVXAkp688NTQYwrRCrar", // Circle (USDC)
   "6FF2CPcL6fat16QVJH6W27DeBcX7TSqbwY3a5wtyVJLC", // Circle (EURC)
   "Q6XprfkF8RQQKoQVG33xT88H7wi8Uk1B1CC7YAs69Gi",  // Tether (USDT)
@@ -45,7 +43,7 @@ MetAgent.INSTITUTIONAL_FREEZE_AUTHORITIES = new Set([
 ]);
 
 // What a mint check reports when there is no mint account to read (also used by src/bg/pools.js)
-MetAgent.NO_MINT_ACCOUNT = Object.freeze({
+export const NO_MINT_ACCOUNT = Object.freeze({
   exists: false,
   freezeAuthority: null,
   mintAuthority: null,
@@ -58,17 +56,17 @@ MetAgent.NO_MINT_ACCOUNT = Object.freeze({
  * Parses Solana JSON-RPC `getAccountInfo` (`encoding: "jsonParsed"`) result.value
  * for SPL Token and Token-2022 mint accounts.
  */
-MetAgent.parseMintAccountRpc = function(rpcValue) {
-  if (!rpcValue || !rpcValue.data) return { ...MetAgent.NO_MINT_ACCOUNT };
+export function parseMintAccountRpc(rpcValue) {
+  if (!rpcValue || !rpcValue.data) return { ...NO_MINT_ACCOUNT };
 
   const owner = rpcValue.owner || "";
-  const isToken2022 = owner === MetAgent.solana.PROGRAMS.TOKEN_2022;
-  const isSplToken = owner === MetAgent.solana.PROGRAMS.TOKEN;
+  const isToken2022 = owner === PROGRAMS.TOKEN_2022;
+  const isSplToken = owner === PROGRAMS.TOKEN;
   const parsed = rpcValue.data && typeof rpcValue.data === "object" && !Array.isArray(rpcValue.data)
     ? rpcValue.data.parsed
     : null;
   if ((!isSplToken && !isToken2022) || !parsed || (parsed.type && parsed.type !== "mint")) {
-    return { ...MetAgent.NO_MINT_ACCOUNT };
+    return { ...NO_MINT_ACCOUNT };
   }
   const info = parsed.info || {};
 
@@ -98,29 +96,20 @@ MetAgent.parseMintAccountRpc = function(rpcValue) {
     transferFeePct: Math.round(transferFeeBps) / 100,
     isToken2022,
   };
-};
+}
 
 // Normalize epoch timestamps that may arrive in seconds or milliseconds
-MetAgent.normalizeEpochMs = function(ts) {
+export function normalizeEpochMs(ts) {
   const n = Number(ts);
   if (!Number.isFinite(n) || n <= 0) return null;
   return n > 1e12 ? n : n * 1000;
-};
+}
 
 /**
  * Evaluates Stage 1 Anti-Rug & Market Quality checks for a token.
- *
- * Returns:
- *   {
- *     status: "safe" | "caution" | "danger" | "unknown" (on-chain checks didn't run),
- *     hardFlags: [{ code, short, detail }],
- *     cautionFlags: [{ code, short, detail }],
- *     infoFlags: [{ code, short, detail }],
- *     metrics: { ... }
- *   }
  */
-MetAgent.evaluateTokenRugRisk = function(input = {}) {
-  const T = MetAgent.RUG_THRESHOLDS;
+export function evaluateTokenRugRisk(input = {}) {
+  const T = RUG_THRESHOLDS;
   const mint = String(input.mint || "");
   const mintMeta = input.mintMeta || null;
   const rpcFailed = !!(mintMeta && mintMeta.rpcFailed);
@@ -136,7 +125,7 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
   if (input.poolAgeHours != null && Number.isFinite(Number(input.poolAgeHours))) {
     ageHours = Math.max(0, Number(input.poolAgeHours));
   } else {
-    const createdMs = MetAgent.normalizeEpochMs(input.createdAtMs);
+    const createdMs = normalizeEpochMs(input.createdAtMs);
     const nowMs = input.nowMs != null ? Number(input.nowMs) : Date.now();
     if (createdMs != null && nowMs >= createdMs) {
       ageHours = (nowMs - createdMs) / 3600000;
@@ -165,8 +154,8 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
   }
 
   const isWhitelistedFreeze =
-    MetAgent.INSTITUTIONAL_FREEZE_MINTS.has(mint) ||
-    (freezeAddr != null && MetAgent.INSTITUTIONAL_FREEZE_AUTHORITIES.has(freezeAddr));
+    INSTITUTIONAL_FREEZE_MINTS.has(mint) ||
+    (freezeAddr != null && INSTITUTIONAL_FREEZE_AUTHORITIES.has(freezeAddr));
 
   if (freezeActive && !isWhitelistedFreeze) {
     const shortAddr = freezeAddr ? ` (${freezeAddr.slice(0, 4)}…${freezeAddr.slice(-4)})` : "";
@@ -261,9 +250,6 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
     });
   }
 
-  // Freeze authority and the transfer tax are hard checks read from the mint account. Without it
-  // (RPC down, or no mint account) "safe" would be a guess: the result is "unknown" unless a hard
-  // flag was found anyway (from Meteora's freeze hint or the blacklist). Caution flags still list.
   const rpcChecked = !!(mintMeta && mintMeta.exists);
   let status = "safe";
   if (hardFlags.length > 0) status = "danger";
@@ -291,5 +277,4 @@ MetAgent.evaluateTokenRugRisk = function(input = {}) {
       rpcChecked,
     },
   };
-};
-
+}

@@ -1,7 +1,7 @@
 // MetAgent.createStore (src/shared/store.js) and the main window hotkey store (src/widget/hotkey-store.js)
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent, fakeStorage, CORE } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadMetAgent, fakeStorage, CORE } from "./load.js";
 
 const plain = (v) => JSON.parse(JSON.stringify(v));
 // A store of a whole number, at least 0 (anything else stored reads as 0)
@@ -80,4 +80,17 @@ test("saveHotkeys stores the keys, and loadSavedHotkeys reads them back into the
   const other = loadMetAgent(HOTKEY_FILES, { extApi: fake });
   await other.loadSavedHotkeys();
   assert.equal(other.state.hotkeys.copyTopPool.label, "Alt + X");
+});
+
+test("saveHotkeys leaves state.hotkeys unchanged when storage fails", async () => {
+  const failing = { storage: { local: {
+    get: async () => ({}),
+    set: async () => { throw new Error("quota exceeded"); },
+    remove: async () => {},
+  }, onChanged: { addListener() {} } } };
+  const M = loadMetAgent(HOTKEY_FILES, { extApi: failing });
+  const before = M.state.hotkeys.copyTopPool.code;
+  const changed = { ...M.state.hotkeys, copyTopPool: { ...M.state.hotkeys.copyTopPool, code: "KeyZ", keyChar: "Z" } };
+  assert.equal(await M.saveHotkeys(changed), false);
+  assert.equal(M.state.hotkeys.copyTopPool.code, before);
 });

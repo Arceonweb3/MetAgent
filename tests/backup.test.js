@@ -1,6 +1,6 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent, CORE, quickFillBackup } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadMetAgent, CORE, quickFillBackup } from "./load.js";
 
 const M = loadMetAgent([...CORE, "src/theme.js", "src/shared/solana.js", "src/quickfill/validate.js", "src/quickfill/defaults.js", "src/settings/backup.js"]);
 const { backup, qf } = M;

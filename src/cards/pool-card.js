@@ -3,25 +3,20 @@
    Both return markup; src/cards/render.js puts them on screen
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
-
-// Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
-(function() {
-
-// Every value in html`` is escaped (token names, symbols and URLs come from token creators)
-const html = MetAgent.html;
+import { html, rawHtml } from "../config.js";
+import { formatFeeRate, formatUSD, formatPctChange } from "../formatters.js";
+import { poolWaitsForDexListing } from "../state.js";
 
 // A data box's value: while it is still on its way, a shimmer instead of the "—" for "unknown"
 const orSkeleton = (value, pending) =>
   value === "—" && pending ? html`<span class="metagent-skel metagent-skel-val" role="img" aria-label="Loading"></span>` : value;
 
 // What replaces the pool list on a token with a danger result, until the user dismisses it
-MetAgent.rugGateHtml = function(rugCheck, totalCount) {
+export function rugGateHtml(rugCheck, totalCount) {
   const hardItems = rugCheck.hardFlags
     .map((f) => html`<li class="metagent-rug-gate-flag metagent-rug-gate-hard">${f.detail}</li>`);
   const cautionItems = rugCheck.cautionFlags
     .map((f) => html`<li class="metagent-rug-gate-flag metagent-rug-gate-caution">${f.detail}</li>`);
-
 
   return html`
     <div class="metagent-rug-gate" role="alert">
@@ -47,18 +42,18 @@ MetAgent.rugGateHtml = function(rugCheck, totalCount) {
       </button>
     </div>
   `;
-};
+}
 
 // One pool: header with the Trade button, then the 4x2 grid of metric tiles
-MetAgent.poolCardHtml = function(pool, isTop) {
-  const feeRateStr = pool.fee24hPct != null && pool.fee24hPct > 0 ? MetAgent.formatFeeRate(pool.fee24hPct) : "—";
-  const feeUsdStr = MetAgent.formatUSD(pool.fee24h);
-  const volStr = MetAgent.formatUSD(pool.volume24h);
-  const tvlStr = MetAgent.formatUSD(pool.tvl);
+export function poolCardHtml(pool, isTop) {
+  const feeRateStr = formatFeeRate(pool.fee24hPct);
+  const feeUsdStr = formatUSD(pool.fee24h);
+  const volStr = formatUSD(pool.volume24h);
+  const tvlStr = formatUSD(pool.tvl);
   // formatPctChange returns its own <span> markup with the colour class (green / red): the one source of that colour
-  const changeStr = MetAgent.formatPctChange(pool.priceChange24h);
+  const changeStr = formatPctChange(pool.priceChange24h);
 
-  const waitingForDex = MetAgent.poolWaitsForDexListing(pool);
+  const waitingForDex = poolWaitsForDexListing(pool);
   const badgeSlug = pool.type.toLowerCase().replace(/\s+/g, "-");
   const cleanGap = pool.priceGapPct != null
     ? (Math.abs(pool.priceGapPct) < 0.05 ? 0 : pool.priceGapPct)
@@ -128,7 +123,7 @@ MetAgent.poolCardHtml = function(pool, isTop) {
         </div>
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">24H CHANGE</span>
-          <span class="metagent-tile-val">${changeStr ? MetAgent.rawHtml(changeStr) : orSkeleton("—", waitingForDex)}</span>
+          <span class="metagent-tile-val">${changeStr ? rawHtml(changeStr) : orSkeleton("—", waitingForDex)}</span>
         </div>
         <div class="metagent-tile ${priceDiffTileClass}">
           <span class="metagent-tile-lbl metagent-tile-lbl-row">
@@ -140,6 +135,4 @@ MetAgent.poolCardHtml = function(pool, isTop) {
       </div>
     </div>
   `;
-};
-
-})();
+}

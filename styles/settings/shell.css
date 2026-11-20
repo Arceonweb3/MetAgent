@@ -1,19 +1,23 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — The Settings window
+   MetAgent — Shared two-pane window shell (Settings + Alerts)
    The frame, header, footer, buttons, cards and switches are the
-   shared parts in styles/base.css (adjusted here only under
-   #metagent-settings-overlay). This file adds the large layout
-   (navigation rail, slot list, form grid) and the hotkey rows.
+   shared parts in styles/base.css (adjusted here under
+   #metagent-settings-overlay and #metagent-notifications-overlay).
+   This file adds the large layout (navigation rail, slot list,
+   form grid) and the shared Settings/Alerts frame rules.
    ────────────────────────────────────────────────────────────── */
 
-#metagent-settings-overlay {
+#metagent-settings-overlay,
+#metagent-notifications-overlay {
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color: var(--metagent-ui-text);
   -webkit-font-smoothing: antialiased;
 }
 
 #metagent-settings-overlay button,
-#metagent-settings-overlay input {
+#metagent-settings-overlay input,
+#metagent-notifications-overlay button,
+#metagent-notifications-overlay input {
   margin: 0;
   font-family: inherit;
 }
@@ -27,19 +31,26 @@
 
 #metagent-settings-overlay button:focus-visible,
 #metagent-settings-overlay input:focus-visible,
-#metagent-settings-overlay [tabindex]:focus-visible {
+#metagent-settings-overlay a:focus-visible,
+#metagent-settings-overlay [tabindex]:focus-visible,
+#metagent-notifications-overlay button:focus-visible,
+#metagent-notifications-overlay input:focus-visible,
+#metagent-notifications-overlay a:focus-visible,
+#metagent-notifications-overlay [tabindex]:focus-visible {
   outline: 2px solid var(--metagent-ui-focus);
   outline-offset: 1px;
 }
 
-#metagent-settings-overlay .metagent-switch-input:focus-visible + .metagent-switch-track {
+#metagent-settings-overlay .metagent-switch-input:focus-visible + .metagent-switch-track,
+#metagent-notifications-overlay .metagent-switch-input:focus-visible + .metagent-switch-track {
   outline: 2px solid var(--metagent-ui-focus);
   outline-offset: 2px;
 }
 
 /* ── Frame: one fixed size for every section (the DLMM positions size), so switching
    sections never resizes the window; longer content scrolls inside the pane ── */
-#metagent-settings-overlay .metagent-settings-card {
+#metagent-settings-overlay .metagent-settings-card,
+#metagent-notifications-overlay .metagent-notifications-card {
   width: min(630px, calc(100vw - 32px));
   max-width: min(630px, calc(100vw - 32px));
   height: min(400px, calc(100vh - 32px));
@@ -48,13 +59,15 @@
 }
 
 /* ── Header: the open section's title, the shared close button ── */
-#metagent-settings-overlay .metagent-modal-header {
+#metagent-settings-overlay .metagent-modal-header,
+#metagent-notifications-overlay .metagent-modal-header {
   min-height: 48px;
   padding: 0 12px 0 18px;
   border-bottom: 1px solid var(--metagent-ui-line);
 }
 
-#metagent-settings-overlay .metagent-modal-title {
+#metagent-settings-overlay .metagent-modal-title,
+#metagent-notifications-overlay .metagent-modal-title {
   margin: 0;
   font-size: 15px;
   font-weight: 700;
@@ -398,7 +411,8 @@
 }
 
 /* ── Footer ── */
-#metagent-settings-overlay .metagent-sw-footer {
+#metagent-settings-overlay .metagent-sw-footer,
+#metagent-notifications-overlay .metagent-notif-footer {
   gap: 12px;
   height: 50px;
   padding: 0 18px;

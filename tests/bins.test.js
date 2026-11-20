@@ -1,8 +1,8 @@
 // An open DLMM position's bins (src/bg/bins.js): account decoding, the share math, the one batched
 // RPC call; and the bars the card draws from them (src/cards/wallet.js).
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent, loadBackground, CORE } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadMetAgent, loadBackground, CORE } from "./load.js";
 
 // Values made inside the sandbox are another realm's objects: copied into this one to compare
 const same = (actual, expected, message) => assert.deepEqual(structuredClone(actual), expected, message);
@@ -180,4 +180,22 @@ test("bars: wide positions are grouped, heights in % of the tallest, empty bins 
   assert.equal(wide.at(-1).y, 475 - 67 * 7);
   same(M.walletBinBars(bins(2, (i) => (i ? [1000, 0] : [1, 0]))).map((b) => b.h), [4, 100], "a tiny bin stays visible");
   same(M.walletBinBars(bins(2, () => [NaN, -1])).map((b) => b.h), [0, 0], "bad numbers count as nothing");
+});
+
+test("positionBins guards 0 * Infinity -> NaN on empty X at extreme bin IDs and rejects non-zero overflow", () => {
+  const { bg } = loadBackground();
+  const id = 50000;
+  const idx = bg.binArrayIndex(id);
+  const offset = id - idx * 70;
+  const base = { pool: LIVE_POOL, lower: id, upper: id, shares: [1n] };
+  const pair = { activeId: id, binStep: 200 }; // 1.02 ** 50000 overflows to Infinity
+
+  const binsZeroX = [];
+  binsZeroX[offset] = { x: 0n, y: 123n, supply: 1n };
+  const resZeroX = bg.positionBins(base, pair, new Map([[idx, { bins: binsZeroX }]]));
+  same(resZeroX.bins, [[0, 123]], "x === 0n produces 0 instead of 0 * Infinity = NaN");
+
+  const binsNonZeroX = [];
+  binsNonZeroX[offset] = { x: 10n, y: 0n, supply: 1n };
+  assert.equal(bg.positionBins(base, pair, new Map([[idx, { bins: binsNonZeroX }]])), null, "non-finite x * step^id returns null");
 });

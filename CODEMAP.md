@@ -1,8 +1,8 @@
 # MetAgent code map
 
-Load order: `manifest.json` is the source of truth (`content_scripts[0]` scanner, `content_scripts[1]` Quick Fill, `background.scripts`). Don't copy the lists here.
+Build & modules: `src/` uses standard ES modules. `scripts/build.js` bundles the three entrypoints (`src/background.js`, `src/content.js`, `src/content-quickfill.js`) with `esbuild` into unminified IIFE files in `dist/` and copies `src/manifest.json` (as `dist/manifest.json`), `styles/`, `icons/` and docs. `tests/structure.test.js` verifies all three bundles load cleanly and enforces architectural invariants.
 
-Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → `FETCH_POOLS` → `bg.servePools` / `bg.getPools` (`src/bg/pools.js`) → the final payload (or a cached one, then the fresh one as `POOLS_ENRICHED`) → `MetAgent.normalizePair` → `MetAgent.applyPoolsResult` → `state.cachedAllPools` → `MetAgent.getFilteredAndSortedPools` → `MetAgent.renderPoolsView`.
+Data flow: URL change (`src/content.js`) → `extractAddressesFromURL` → `FETCH_POOLS` → `servePools` / `getPools` (`src/bg/pools.js`) → the final payload (or a cached one, then the fresh one as `POOLS_ENRICHED`) → `normalizePair` → `applyPoolsResult` → `state.cachedAllPools` → `getFilteredAndSortedPools` → `renderPoolsView`.
 
 ## Feature → file → function
 
@@ -45,8 +45,8 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Scan, live poll, collapse | `src/scan/controller.js` | `scan`, `applyPoolsResult`, `receivePoolsPush`, `applyDeferredResult`, `refreshLive`, `startAutoPoll`, `stopAutoPoll`, `onWindowFocus`, `setCollapsed`, `toggleCollapse` |
 | Main window hotkeys | `src/widget/hotkeys.js`, `src/widget/hotkey-store.js` | `handleHotkey`; `hotkeyStore`, `sanitizeHotkeys`, `loadSavedHotkeys`, `saveHotkeys` |
 | Background messages, storage changes (content side) | `src/runtime/listeners.js` | `listenToExtension` |
-| Bootstrap, URL watching | `content.js` | injection guard, `init`, `watchUrl` |
-| Router, toolbar click, alarm | `background.js` | message `Map`, `action.onClicked`, `pool_notifier` alarm |
+| Bootstrap, URL watching | `src/content.js` | injection guard, pane side-effect imports, `init`, `watchUrl` |
+| Router, toolbar click, alarm | `src/background.js` | message `Map`, `action.onClicked`, `pool_notifier` alarm |
 | Requests, 429 pause, RPC | `src/bg/http.js` | `bg.fetchJson`, `postJson`, `rpc` (`{ value }` results), `rpcResult` (any result, e.g. getTransaction), `hedgedFirst`, `TIMEOUTS` |
 | Caches | `src/bg/cache.js` | `bg.createCache`, `sessionMirror` |
 | Messages to tabs | `src/bg/tabs.js` | `bg.sendToTab`, `broadcast`, `sendToWatchTab` (alert and alert failure: one MetAgent tab that confirms it) |
@@ -63,7 +63,7 @@ Data flow: URL change (`content.js`) → `MetAgent.extractAddressesFromURL` → 
 | Quick Fill settings | `src/quickfill/store.js` | `qf.store` (`metagent_quickfill`) |
 | Meteora DOM lookups, the only click paths | `src/quickfill/selectors.js` | `qf.dom.safeClick`, `startButton` / `startPosition` (auto-start), `fieldButton`, `tokenField`, `dropdownOptions`, `qf.isOwnUi` |
 | Form fill runner | `src/quickfill/fill.js` | `qf.fillStrategy`, `fillDamm` |
-| Strategy window, Quick Fill hotkeys | `src/quickfill/widget.js`, `hotkeys.js`, `content-quickfill.js` | `qf.widget` (`mount`, `triggerSlot`, `onRouteChange`), `qf.setupHotkeys` |
+| Strategy window, Quick Fill hotkeys | `src/quickfill/widget.js`, `hotkeys.js`, `src/content-quickfill.js` | `widget` (`mount`, `teardown`, `triggerSlot`, `onRouteChange`), `setupHotkeys` |
 
 ## Stylesheets
 
@@ -74,7 +74,7 @@ The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were c
 ## Gotchas by area
 
 **Background**
-- `background.js` only wires up. `src/bg/` files attach to `MetAgent.bg` and register no browser listeners. `pools.js` starts reading its saved caches from `storage.session` while it loads.
+- `src/background.js` only wires up (and exposes minimal E2E hooks on `globalThis.MetAgent`). `src/bg/` modules export pure/async functions and register no browser listeners. `pools.js` starts reading its saved caches from `storage.session` while it loads.
 - Router messages: `FETCH_POOLS`, `PING`, `GET_TAB_ID`, `CHECK_NOW`, `TEST_TELEGRAM`, `TEST_DISCORD`, `WALLET_BALANCE`, `POOL_INFO`, `FETCH_WALLET_LP`, `FETCH_LP_STRATEGIES`, `FETCH_LP_BINS`. Pushes to tabs: `WALLET_LP_PROGRESS`, `POOLS_ENRICHED`, `POOL_CREATED`, `TG_SUCCESS`, `TG_ERROR`, `DC_SUCCESS`, `DC_ERROR`.
 - `http.js` holds the only `fetch`. A host that answers 429 is paused for `Retry-After`, else until its `X-RateLimit-Reset` (1–60s), else 30s (`bg.pausedMs`); every answer's `X-RateLimit-Remaining`/`Reset` is kept (`bg.rateRoom`; Meteora's data APIs: 300 requests per 10s window per host, checked 20 Nov 2026); `postJson` (Telegram) and `postJsonResponse` (Discord, with a `headers` option) are not paused. `bg.rpc` asks PublicNode first, mainnet-beta too after 350ms or on failure. PublicNode keeps only a few days of transactions; mainnet-beta has the full history but answers 403 to extension origins, so `bg.dropRpcOrigin` (called at startup in `background.js`) adds a `declarativeNetRequest` session rule removing `Origin` on requests to it with `tabIds: [-1]` (the extension's own, not a page's).
 - Caches (`bg.createCache`): `justSettled` 1.2s, `recentResults` 60s stale-while-revalidate, `mintSecurity` 5 min (30s after an RPC failure), `datapiPools` 4s (a miss 15s), `searchAnswers` 5s (Meteora search, failures not kept), `knownMints` / `pairMints` 500 each. `sessionMirror` keeps mints, mint security and the newest 10 results in `storage.session` (1s debounce), because Chrome stops the idle worker. Content scripts ping at most every 20s while the user is active.
@@ -89,8 +89,8 @@ The order in `MetAgent.UI_STYLES` is the cascade order. Files in a folder were c
 - The stylesheets use `!important` only where a rule must beat a more specific one (5 left, listed in `tests/structure.test.js`). Don't add new ones: raise the selector's specificity instead.
 
 **Splitting a file**
-- A helper one file needs from another goes on `MetAgent` as a flat name (`MetAgent.poolCardHtml`), so `tests/structure.test.js` can see it and check the load order. It can't see names under `MetAgent.settingsUi` (`sw.*`).
-- A file that assigns to `MetAgent` runs again on a toolbar re-injection. Anything that must exist once needs a guard like `if (sw.panes.damm) return;`.
+- Use standard ES module `import` / `export` between files under `src/`. No `var MetAgent` globals; `tests/structure.test.js` verifies all three bundles build and load cleanly.
+- Cross-bundle state shared when both `dist/content.js` and `dist/content-quickfill.js` run on `meteora.ag` uses `globalThis.__METAGENT_*__` singletons (`shadow.js`, `theme.js`, `quickfill/store.js`, `state.js`).
 
 **Shadow root**
 - A new stylesheet goes in `MetAgent.UI_STYLES` and `web_accessible_resources`, nowhere else. The host stays hidden until every listed sheet has loaded. Windows inherit nothing from the page (`all: initial` on the host), so a root window sets its own font.

@@ -3,37 +3,37 @@
    Numeric, price, percentage, and address formatters
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
-
-MetAgent.formatUSD = function(val) {
+export function formatUSD(val) {
   if (val == null || isNaN(val)) return "—";
   const num = Number(val);
   // A loss keeps its sign; an amount that rounds to $0.00 shows none
-  if (num <= -0.001) return `-${MetAgent.formatUSD(-num)}`;
+  if (num <= -0.001) return `-${formatUSD(-num)}`;
   if (num < 0.001) return "$0.00";
-  if (num >= 1_000_000_000) return `$${(num / 1_000_000_000).toFixed(2)}B`;
-  if (num >= 1_000_000) return `$${(num / 1_000_000).toFixed(2)}M`;
-  if (num >= 1_000) return `$${(num / 1_000).toFixed(2)}K`;
+  // Step up at the .toFixed(2) rounding boundary so 999.999 shows "$1.00K" instead of "$1000.00"
+  if (num >= 999_995_000) return `$${(num / 1_000_000_000).toFixed(2)}B`;
+  if (num >= 999_995) return `$${(num / 1_000_000).toFixed(2)}M`;
+  if (num >= 999.995) return `$${(num / 1_000).toFixed(2)}K`;
   if (num >= 0.01) return `$${num.toFixed(2)}`;
   return "<$0.01";
-};
+}
 
-MetAgent.formatFeeRate = function(pct) {
+export function formatFeeRate(pct) {
   if (pct == null || isNaN(pct) || pct <= 0) return "—";
   const num = Number(pct);
   if (num >= 1000) return `${Math.round(num).toLocaleString("en-US")}%`;
   return `${num.toFixed(2)}%`;
-};
+}
 
-MetAgent.formatPctChange = function(val) {
+export function formatPctChange(val) {
   if (val == null || val === "" || isNaN(val)) return "";
-  const pct = Number(val); // API values may arrive as strings
+  const raw = Number(val); // API values may arrive as strings
+  const pct = Math.abs(raw) < 0.05 ? 0 : raw; // avoid "-0.0%"
   const sign = pct >= 0 ? "+" : "";
   const cls = pct >= 0 ? "metagent-green" : "metagent-red";
   return `<span class="${cls}">${sign}${pct.toFixed(1)}%</span>`;
-};
+}
 
-MetAgent.truncateAddr = function(addr) {
+export function truncateAddr(addr) {
   if (!addr) return "";
   return `${addr.slice(0, 4)}...${addr.slice(-4)}`;
-};
+}

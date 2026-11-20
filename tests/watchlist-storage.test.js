@@ -1,6 +1,6 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent, fakeStorage, CORE } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadMetAgent, fakeStorage, CORE } from "./load.js";
 
 const FILES = [...CORE, "src/notifications/storage.js"];
 const KEY = "metagent_pending_notifs";

@@ -1,54 +1,63 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Main window bootstrap (loaded last in
-   content_scripts[0])
-   The other files only define functions; this one starts them:
-   the widget, the first scan, page events (keys, tab
-   visibility, URL changes) and the extension listeners.
-     src/widget/shell.js         the widget frame
-     src/scan/controller.js      scan, live poll, results, collapse
-     src/runtime/listeners.js    background messages, storage changes
-     src/widget/hotkeys.js       key → command
+   MetAgent — Main window entrypoint (bundled to dist/content.js)
+   Imports all settings panes so they register on settingsUi.panes,
+   then starts the widget, first scan, page events (keys, tab
+   visibility, URL changes) and extension listeners.
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
+import { KEYS, isContextAlive } from "./shared/protocol.js";
+import { extStorage } from "./shared/store.js";
+import { removeStaleHosts, shadowHost } from "./ui/shadow.js";
+import { startTheme } from "./theme.js";
+import { state } from "./state.js";
+import { loadWidgetCorner } from "./widget/position.js";
+import { loadSavedHotkeys } from "./widget/hotkey-store.js";
+import { createWidget, updateHeaderTooltips } from "./widget/shell.js";
+import { handleHotkey } from "./widget/hotkeys.js";
+import { filterWindow } from "./filter/events.js";
+import { applyDeferredResult, onWindowFocus, startAutoPoll, stopAutoPoll, scan } from "./scan/controller.js";
+import { listenToExtension } from "./runtime/listeners.js";
 
-(() => {
-  "use strict";
+// Side-effect imports: register Settings panes on settingsUi.panes
+import "./settings/general.js";
+import "./settings/strategies.js";
+import "./settings/damm-pane.js";
+import "./settings/hotkeys.js";
 
-  // Prevent double-injection within the same JS execution realm.
-  // This must run before the DOM cleanup below, or a second injection would remove the live widget.
-  if (window.__METAGENT_INJECTED__) return;
+// Prevent double-injection within the same JS execution realm.
+// This must run before the DOM cleanup below, or a second injection would remove the live widget.
+if (!window.__METAGENT_INJECTED__) {
   window.__METAGENT_INJECTED__ = true;
 
   // Remove windows left behind by an older copy of the script (e.g. after the extension was reloaded)
-  MetAgent.removeStaleHosts();
+  removeStaleHosts();
 
   // The saved colour preset (asked now, so it usually arrives before the widget is painted)
-  MetAgent.startTheme();
+  startTheme();
 
   const URL_POLL_MS = 150;
 
   function init(startCollapsed) {
-    MetAgent.state.isCollapsed = !!startCollapsed;
-    MetAgent.loadSavedHotkeys().then(MetAgent.updateHeaderTooltips);
-    MetAgent.createWidget();
-    MetAgent.scan();
+    state.isCollapsed = !!startCollapsed;
+    loadSavedHotkeys().then(updateHeaderTooltips);
+    createWidget();
+    scan();
 
     // Global keyboard shortcuts
-    window.addEventListener("keydown", MetAgent.handleHotkey);
+    window.addEventListener("keydown", handleHotkey);
     // An update that arrived while the filter window was open is shown when it closes
-    MetAgent.filterWindow.addCloseListener(MetAgent.applyDeferredResult);
+    filterWindow.addCloseListener(applyDeferredResult);
 
     watchUrl();
-    MetAgent.listenToExtension();
+    listenToExtension();
 
     // Pause polling while the tab is in the background
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) MetAgent.stopAutoPoll();
-      else MetAgent.startAutoPoll(0);
+      if (document.hidden) stopAutoPoll();
+      else startAutoPoll(0);
     });
     // Poll at full speed again as soon as this window is the one in use
-    window.addEventListener("focus", MetAgent.onWindowFocus);
+    window.addEventListener("focus", onWindowFocus);
   }
 
   // These sites are single-page apps: a token click changes the URL without loading a page.
@@ -59,7 +68,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     const onUrlMaybeChanged = (href = window.location.href) => {
       if (href === lastUrl) return;
       lastUrl = href;
-      MetAgent.scan({ closeAllModals: true, navigated: true, url: href });
+      scan({ closeAllModals: true, navigated: true, url: href });
     };
 
     try {
@@ -80,22 +89,22 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     // Fallback for browsers without the Navigation API. Stops once the extension was reloaded
     // (this copy is orphaned then; the live poll stops on its own too).
     const urlPoll = setInterval(() => {
-      if (!MetAgent.isContextAlive()) {
+      if (!isContextAlive()) {
         clearInterval(urlPoll);
-        MetAgent.stopAutoPoll();
+        stopAutoPoll();
         return;
       }
       // A page re-render can remove the shadow host: put it back, with the widget and windows inside
-      if (MetAgent.state.widgetEl && !MetAgent.state.widgetEl.isConnected) MetAgent.shadowHost();
+      if (state.widgetEl && !state.widgetEl.isConnected) shadowHost();
       onUrlMaybeChanged();
     }, URL_POLL_MS);
   }
 
   // Read the shared collapsed state and the window corner first; without them (storage failed)
   // start expanded in the default corner
-  const key = MetAgent.KEYS.widgetCollapsed;
+  const key = KEYS.widgetCollapsed;
   Promise.all([
-    MetAgent.extStorage.get([key]).then((res) => res?.[key] === true, () => false),
-    MetAgent.loadWidgetCorner(),
+    extStorage.get([key]).then((res) => res?.[key] === true, () => false),
+    loadWidgetCorner(),
   ]).then(([collapsed]) => init(collapsed));
-})();
+}

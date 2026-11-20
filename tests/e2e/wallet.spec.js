@@ -1,7 +1,7 @@
 // @ts-check
 // The wallet view: a wallet or profile page shows the wallet's Meteora LP history (src/cards/wallet.js)
-const AxeBuilder = require("@axe-core/playwright").default;
-const { test, expect, token, wallet, mockApis, inShadow, waitForWidget, storageSet } = require("./fixtures");
+import AxeBuilder from "@axe-core/playwright";
+import { test, expect, token, wallet, mockApis, inShadow, waitForWidget, storageSet } from "./fixtures.js";
 
 // Open: 1 DLMM + 1 DAMM v2. Closed: 24 DLMM (6 pools) + 3 DAMM v2 = 27, 6 pages of 5
 const LP = wallet({ seed: "lp", symbols: ["TEST", "BONK"] });
@@ -375,12 +375,18 @@ test.describe("wallet view", () => {
   test("pages cut short by the background read on and are never shown wrong; Keep searching goes on", async ({ context, page, serviceWorker }) => {
     // 40 closed DLMM pools; the 10 oldest moved 10 days back, so a date range on them must first read
     // through the 30 newer pools (30 and more requests: more than one reply's budget allows)
-    const DEEP = wallet({ seed: "deep", closed: 160 });
-    for (const pool of DEEP.dlmmClosed.slice(30)) {
-      pool.meta.lastClosedAt -= 10 * 86400;
-      for (const r of pool.rows) { r.closedAt -= 10 * 86400; r.createdAt -= 10 * 86400; }
-    }
-    await mockApis(context, [], { wallets: [LP, DEEP] });
+    const makeDeep = (seed) => {
+      const w = wallet({ seed, closed: 160 });
+      for (const pool of w.dlmmClosed.slice(30)) {
+        pool.meta.lastClosedAt -= 10 * 86400;
+        for (const r of pool.rows) { r.closedAt -= 10 * 86400; r.createdAt -= 10 * 86400; }
+      }
+      return w;
+    };
+    const DEEP = makeDeep("deep");
+    // Second wallet so cross-range closedPools cache from DEEP doesn't short-circuit the counting-failure check
+    const DEEP2 = makeDeep("deep2");
+    await mockApis(context, [], { wallets: [LP, DEEP, DEEP2] });
     // One request per reply: every page arrives cut short first
     await serviceWorker.evaluate(() => { self.MetAgent.bg.WALLET_LP_REQUESTS_PER_REPLY = 1; });
 
@@ -398,16 +404,15 @@ test.describe("wallet view", () => {
 
     // Too far for the automatic rounds: the summary's counting reads on and fills the page by itself
     const day = (ago) => page.evaluate((n) => { const d = new Date(Date.now() - n * 86400e3); return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`; }, ago);
-    // `from` differs per run: the background keeps a query's reads for 5 minutes
-    const deepRange = async (from) => {
-      await page.evaluate((w) => window.go(`/profile/${w}`), DEEP.address);
+    const deepRange = async (target, from) => {
+      await page.evaluate((w) => window.go(`/profile/${w}`), target.address);
       await closedTab(page);
       await inShadow(page, "#metagent-wallet-custom-btn").click();
       await inShadow(page, "#metagent-wallet-from").fill(await day(from));
       await inShadow(page, "#metagent-wallet-to").fill(await day(5));
       await inShadow(page, "#metagent-wallet-apply").click();
     };
-    await deepRange(14);
+    await deepRange(DEEP, 14);
     await expect(cards(page)).toHaveCount(5, { timeout: 15000 });
     await expect(inShadow(page, "#metagent-wallet-more")).toHaveCount(0);
 
@@ -417,8 +422,7 @@ test.describe("wallet view", () => {
       const history = bg.walletLpHistory;
       bg.walletLpHistory = (req) => (req.countAll ? Promise.reject(new Error("no answer")) : history(req));
     });
-    await page.evaluate((w) => window.go(`/profile/${w}`), LP.address);
-    await deepRange(15);
+    await deepRange(DEEP2, 15);
     await expect(inShadow(page, ".metagent-wallet-empty-title")).toHaveText("Still searching", { timeout: 15000 });
     // 3 retries, 5s apart
     await expect(inShadow(page, ".metagent-wallet-note").last()).toContainText("stopped counting", { timeout: 30000 });

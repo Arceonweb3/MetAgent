@@ -4,22 +4,22 @@
    and the rug banner under the bar
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
+import { RUG_THRESHOLDS } from "../shared/rugcheck.js";
+import { html, setHtml } from "../config.js";
+import { truncateAddr, formatUSD } from "../formatters.js";
+import { $ } from "../ui/shadow.js";
+import { iconHtml } from "../ui/icons.js";
+import { copyText } from "../ui/helpers.js";
+import { state } from "../state.js";
 
-// Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
-(function() {
-
-// Every value in html`` is escaped (token names, symbols and URLs come from token creators)
-const html = MetAgent.html;
-
-MetAgent.formatPoolAge = function(hours) {
+export function formatPoolAge(hours) {
   if (hours == null || !Number.isFinite(hours) || hours < 0) return "—";
   if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`;
   if (hours < 48) return `${hours.toFixed(1)}h`;
   return `${Math.round(hours / 24)}d`;
-};
+}
 
-MetAgent.renderRugPillHtml = function(rugCheck, isOpen) {
+export function renderRugPillHtml(rugCheck, isOpen) {
   if (!rugCheck) return "";
   const expanded = isOpen ? "true" : "false";
   if (rugCheck.status === "danger") {
@@ -33,12 +33,12 @@ MetAgent.renderRugPillHtml = function(rugCheck, isOpen) {
     return html`<button type="button" class="metagent-rug-pill metagent-rug-unknown ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}" title="Freeze authority and transfer tax couldn't be read on-chain">Unchecked</button>`;
   }
   return html`<button type="button" class="metagent-rug-pill metagent-rug-safe ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Safe ✓</button>`;
-};
+}
 
-MetAgent.renderRugDrawerHtml = function(rugCheck) {
+export function renderRugDrawerHtml(rugCheck) {
   if (!rugCheck) return "";
   const m = rugCheck.metrics || {};
-  const T = MetAgent.RUG_THRESHOLDS;
+  const T = RUG_THRESHOLDS;
 
   let freezeVal = "—";
   let freezeCls = "";
@@ -78,7 +78,7 @@ MetAgent.renderRugDrawerHtml = function(rugCheck) {
   let ageVal = "—";
   let ageCls = "";
   if (m.poolAgeHours != null) {
-    const baseAge = MetAgent.formatPoolAge(m.poolAgeHours);
+    const baseAge = formatPoolAge(m.poolAgeHours);
     if (m.poolAgeHours < m.effectiveMinAgeHours) {
       ageVal = `${baseAge} !`;
       ageCls = "metagent-gap-mild-text";
@@ -135,30 +135,27 @@ MetAgent.renderRugDrawerHtml = function(rugCheck) {
       ${notes.length ? html`<div class="metagent-rug-notes">${notes}</div>` : ""}
     </div>
   `;
-};
+}
 
-MetAgent.renderTokenBarHtml = function({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap, poolCount = null }) {
-  const mintShort = MetAgent.truncateAddr(tokenMint);
+export function renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap, poolCount = null }) {
+  const mintShort = truncateAddr(tokenMint);
   return html`
     <div class="metagent-token-bar">
-      <span class="metagent-token-addr" id="metagent-copy-mint">
+      <button type="button" class="metagent-token-addr" id="metagent-copy-mint" aria-label="Copy token address">
         <span class="metagent-token-addr-label">${tokenSymbol ? html`<strong>${tokenSymbol}</strong><span>·</span>` : ""}<span>${mintShort}</span></span>
-        <svg class="metagent-token-copy-icon" width="9" height="9" viewBox="0 0 12 12" fill="none" opacity="0.6">
-          <rect x="3.5" y="3.5" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.2"/>
-          <path d="M2.5 8.5H2C1.44772 8.5 1 8.05228 1 7.5V2C1 1.44772 1.44772 1 2 1H7.5C8.05228 1 8.5 1.44772 8.5 2V2.5" stroke="currentColor" stroke-width="1.2"/>
-        </svg>
-      </span>
+        ${iconHtml("copy", { size: 9, className: "metagent-token-copy-icon" })}
+      </button>
       <div class="metagent-token-bar-right">
-        ${MetAgent.renderRugPillHtml(rugCheck, isRugDrawerOpen)}
-        ${marketCap != null ? html`<span class="metagent-market-ref">mc: <strong>${MetAgent.formatUSD(marketCap)}</strong></span>` : ""}
+        ${renderRugPillHtml(rugCheck, isRugDrawerOpen)}
+        ${marketCap != null ? html`<span class="metagent-market-ref">mc: <strong>${formatUSD(marketCap)}</strong></span>` : ""}
         ${poolCount != null ? html`<span class="metagent-pool-count">${poolCount} pool${poolCount !== 1 ? "s" : ""}</span>` : ""}
       </div>
     </div>
-    ${isRugDrawerOpen ? MetAgent.renderRugDrawerHtml(rugCheck) : ""}
+    ${isRugDrawerOpen ? renderRugDrawerHtml(rugCheck) : ""}
   `;
-};
+}
 
-MetAgent.renderTokenRugBannerHtml = function(rugCheck, { showRelock = false } = {}) {
+export function renderTokenRugBannerHtml(rugCheck, { showRelock = false } = {}) {
   if (rugCheck?.status === "danger") {
     return html`
       <div class="metagent-warning-banner metagent-warning-severe metagent-token-rug-banner" role="status">
@@ -177,30 +174,28 @@ MetAgent.renderTokenRugBannerHtml = function(rugCheck, { showRelock = false } = 
     `;
   }
   return "";
-};
+}
 
 // Adds a click handler once per element: elements kept across renders (see patchContent) are already wired
-MetAgent.onClickOnce = function(el, handler) {
+export function onClickOnce(el, handler) {
   if (!el || el._metagentBound) return;
   el._metagentBound = true;
   el.addEventListener("click", handler);
-};
+}
 
-MetAgent.bindTokenBarEvents = function(tokenMint, onDrawerToggle) {
-  MetAgent.onClickOnce(MetAgent.$("metagent-rug-pill"), (e) => {
+export function bindTokenBarEvents(tokenMint, onDrawerToggle) {
+  onClickOnce($("metagent-rug-pill"), (e) => {
     e.stopPropagation();
-    MetAgent.state.isRugDrawerOpen = !MetAgent.state.isRugDrawerOpen;
+    state.isRugDrawerOpen = !state.isRugDrawerOpen;
     onDrawerToggle();
   });
 
-  MetAgent.onClickOnce(MetAgent.$("metagent-copy-mint"), () => {
+  onClickOnce($("metagent-copy-mint"), () => {
     if (!tokenMint) return;
-    MetAgent.copyText(tokenMint, {
-      el: MetAgent.$("metagent-copy-mint"),
-      show: (el) => { MetAgent.setHtml(el, html`<strong>Copied!</strong>`); },
+    copyText(tokenMint, {
+      el: $("metagent-copy-mint"),
+      show: (el) => { setHtml(el, html`<strong>Copied!</strong>`); },
       ms: 1200,
     });
   });
-};
-
-})();
+}

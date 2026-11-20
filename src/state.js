@@ -6,27 +6,22 @@
    updates the view.
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
-
-// Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
-(function() {
-
 // Default filter parameters
-const defaultFilterState = {
+export const defaultFilterState = {
   poolType: "all",      // "all" | "dlmm" | "damm" (DAMM v2; the watchlist and alerts use the same names)
   binSteps: ["all"],    // array of bin steps, e.g. ["all"] or ["25", "50", "80"]
   baseFees: ["all"],    // array of base fee tiers, e.g. ["all"] or ["0.5", "1"]
   minVolume: 0,         // number: minimum 24h volume in USD
   minFeeTvlRatio: 0,    // number: minimum 24h fees/TVL yield percentage (e.g. 25 for 25%+)
   onlyWithTvl: false,   // boolean: only show pools with active TVL (>= $1, excluding micro-dust)
-  hideGapped: false,    // boolean: hide pools with a price-gap warning (> MetAgent.PRICE_GAP_WARN_PCT)
+  hideGapped: false,    // boolean: hide pools with a price-gap warning (> PRICE_GAP_WARN_PCT)
   onlyTrustedQuotes: true, // boolean (on by default, user can turn it off): only allow pools paired against authentic SOL, USDC, USDT or verified majors
   sortBy: "volume",     // "volume" | "fees" | "ratio" | "tvl"
   topN: 3,              // 3 | 5 | 10 | 999 ("all")
 };
 
 // Default hotkeys configuration
-const defaultHotkeys = {
+export const defaultHotkeys = {
   toggleWidget: { id: "toggleWidget", code: "KeyM", keyChar: "M", alt: true, ctrl: false, shift: false, label: "Alt + M", name: "Toggle Widget", desc: "Expand or collapse the MetAgent window" },
   openSettings: { id: "openSettings", code: "KeyS", keyChar: "S", alt: true, ctrl: false, shift: false, label: "Alt + S", name: "Open Settings", desc: "Strategies, wallet, backup and all hotkeys" },
   toggleFilter: { id: "toggleFilter", code: "KeyF", keyChar: "F", alt: true, ctrl: false, shift: false, label: "Alt + F", name: "Open Filters", desc: "Configure pool filters and sort rules" },
@@ -34,24 +29,22 @@ const defaultHotkeys = {
   openTop1Pool: { id: "openTop1Pool", code: "Digit1", keyChar: "1", alt: true, ctrl: false, shift: false, label: "Alt + 1", name: "Open #1 Pool", desc: "Open the #1 pool on Meteora" },
   openTop2Pool: { id: "openTop2Pool", code: "Digit2", keyChar: "2", alt: true, ctrl: false, shift: false, label: "Alt + 2", name: "Open #2 Pool", desc: "Open the #2 pool on Meteora" },
   openTop3Pool: { id: "openTop3Pool", code: "Digit3", keyChar: "3", alt: true, ctrl: false, shift: false, label: "Alt + 3", name: "Open #3 Pool", desc: "Open the #3 pool on Meteora" },
-  toggleNotifications: { id: "toggleNotifications", code: "KeyP", keyChar: "P", alt: true, ctrl: false, shift: false, label: "Alt + P", name: "Toggle Notifications", desc: "Open your notifications settings" }
+  toggleNotifications: { id: "toggleNotifications", code: "KeyP", keyChar: "P", alt: true, ctrl: false, shift: false, label: "Alt + P", name: "Toggle Notifications", desc: "Open your notifications settings" },
 };
 
-MetAgent.defaultHotkeys = defaultHotkeys;
-
-MetAgent.cloneFilterState = function(fs = defaultFilterState) {
+export function cloneFilterState(fs = defaultFilterState) {
   return {
     ...fs,
     binSteps: [...(fs.binSteps || ["all"])],
     baseFees: [...(fs.baseFees || ["all"])],
   };
-};
+}
 
-MetAgent.state = {
+export const state = {
   tabId: null,           // this tab's id (asked once from the background), scopes alerts to the tab that set them
   mode: "token",         // "token": a token's pools | "wallet": a wallet's LP history (src/scan/wallet.js)
   wallet: null,          // the wallet on screen in wallet mode
-  walletView: null,      // wallet mode: { filter, unit, pages, summary, page, loading, error, seq } (MetAgent.newWalletView)
+  walletView: null,      // wallet mode: { filter, unit, pages, summary, page, loading, error, seq } (newWalletView)
   currentMint: null,
   currentTokenMint: null,
   currentTokenSymbol: null,
@@ -80,21 +73,24 @@ MetAgent.state = {
   lastPayloadSeq: 0,     // `seq` of the background payload on screen (older ones arriving late are dropped)
   deferredResult: null,  // { result, mint }: update that arrived while the filter modal was open
   notifyDraft: null,     // { mint, type }: alert type picked in the notify card but not saved yet
-  filterState: MetAgent.cloneFilterState(defaultFilterState),
-  draftFilterState: MetAgent.cloneFilterState(defaultFilterState),
+  filterState: cloneFilterState(defaultFilterState),
+  draftFilterState: cloneFilterState(defaultFilterState),
   hotkeys: JSON.parse(JSON.stringify(defaultHotkeys)),
 };
+
+// Shared across bundles so Quick Fill on meteora.ag pauses its own hotkeys while Settings or hotkey recording is open
+globalThis.__METAGENT_STATE__ = state;
 
 // The wallet view's state for a newly opened wallet.
 // filter.status: "open" | "closed" (the background also takes "all"); filter.range: "all" | "24h" | "7d" | "30d" | "90d" | "custom";
 // filter.from / filter.to: "YYYY-MM-DD" (custom range only, either may be empty)
-MetAgent.newWalletView = function() {
+export function newWalletView() {
   return {
     // hide: tokens hidden from the list, [{ term (address or ticker), label (what its chip shows) }]
     filter: { token: "", hide: [], status: "open", range: "all", from: "", to: "", showEmpty: false },
     unit: "usd",     // amounts in "usd" or "sol" (per view, not stored)
     pages: {},       // page number -> WalletLpReply (src/shared/protocol.js)
-    // The filter as sent (MetAgent.walletRequestFilter), computed once per filter or Refresh: a preset
+    // The filter as sent (walletRequestFilter), computed once per filter or Refresh: a preset
     // range's `from` must stay the same, or each request would be a new query in the background
     request: null,
     summary: null,   // WalletLpSummary of the filter (the newest reply's)
@@ -104,16 +100,17 @@ MetAgent.newWalletView = function() {
     progress: null,  // { done, total }: open pools read so far while a page loads
     error: null,     // message of the last failed load
     seq: 0,          // increases with every load, so only the newest reply is shown
+    epoch: 0,        // bumped on refresh / filter change to cancel stale strategy & bin requests/retries
     strategies: {},  // position address -> LpStrategy, null (unknown) or "loading"
     strategyTries: {}, // position address -> times its strategy was asked for
     strategyRetry: new Set(), // positions whose strategy is due another try
     bins: {},        // open DLMM position address -> LpBins, null (couldn't be read) or "loading"
     binTries: {},    // position address -> failed reads of its bins
   };
-};
+}
 
-MetAgent.isFilterActive = function() {
-  const fs = MetAgent.state.filterState;
+export function isFilterActive() {
+  const fs = state.filterState;
   return (
     fs.poolType !== "all" ||
     (!fs.binSteps.includes("all") && fs.binSteps.length > 0) ||
@@ -126,31 +123,29 @@ MetAgent.isFilterActive = function() {
     fs.sortBy !== "volume" ||
     fs.topN !== 3
   );
-};
+}
 
 // Back to the default filters. The caller updates the view (the filter dot comes with the next render;
 // the filter window reads the state each time it opens).
-MetAgent.resetFilterState = function() {
-  MetAgent.state.filterState = MetAgent.cloneFilterState(defaultFilterState);
-  MetAgent.state.draftFilterState = MetAgent.cloneFilterState(defaultFilterState);
-};
+export function resetFilterState() {
+  state.filterState = cloneFilterState(defaultFilterState);
+  state.draftFilterState = cloneFilterState(defaultFilterState);
+}
 
 // Filter modal's "Reset Defaults": resets only the draft. The applied filters change on Apply,
 // and closing the modal without Apply keeps them.
-MetAgent.resetDraftFilterState = function() {
-  MetAgent.state.draftFilterState = MetAgent.cloneFilterState(defaultFilterState);
-};
+export function resetDraftFilterState() {
+  state.draftFilterState = cloneFilterState(defaultFilterState);
+}
 
 // A pool DexScreener hasn't listed yet: the boxes only it can fill shimmer instead of showing "—", for a limited time
-MetAgent.poolWaitsForDexListing = function(pool) {
-  return pool.awaitingDexListing && Date.now() < MetAgent.state.dexListingWaitUntil;
-};
+export function poolWaitsForDexListing(pool) {
+  return pool.awaitingDexListing && Date.now() < state.dexListingWaitUntil;
+}
 
 // True when Option B's high-risk warning screen is actively hiding pool cards for the current token
-MetAgent.isRugGateBlocking = function() {
-  const s = MetAgent.state;
-  if (!s.cachedRugCheck || s.cachedRugCheck.status !== "danger") return false;
-  const resolvedMint = s.currentTokenMint || s.cachedAllPools?.[0]?._tokenMint || s.currentMint;
-  return !resolvedMint || s.rugGateDismissedMint !== resolvedMint;
-};
-})();
+export function isRugGateBlocking() {
+  if (!state.cachedRugCheck || state.cachedRugCheck.status !== "danger") return false;
+  const resolvedMint = state.currentTokenMint || state.cachedAllPools?.[0]?._tokenMint || state.currentMint;
+  return !resolvedMint || state.rugGateDismissedMint !== resolvedMint;
+}

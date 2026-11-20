@@ -1,9 +1,12 @@
 // @ts-check
 // Performance measurements (mocked APIs, so runs are comparable). These record numbers rather than
 // enforce budgets: results go to test-results/perf.json and the test annotations.
-const fs = require("node:fs");
-const path = require("node:path");
-const { test, expect, token, mockApis, inShadow, waitForWidget } = require("./fixtures");
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { test, expect, token, mockApis, inShadow, waitForWidget } from "./fixtures.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const results = {};
 const record = (key, value) => { results[key] = value; test.info().annotations.push({ type: key, description: JSON.stringify(value) }); };

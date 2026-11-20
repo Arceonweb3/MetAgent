@@ -1,6 +1,6 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent, loadBackground, CORE } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadMetAgent, loadBackground, CORE } from "./load.js";
 
 // hedgedFirst races the Solana RPCs (src/bg/http.js)
 const M = loadBackground().bg;

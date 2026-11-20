@@ -1,13 +1,15 @@
-/* MetAgent — Settings: narrow layout (phones, small windows)
-   Loads after every other Settings stylesheet: its rules override them at the same specificity. */
+/* MetAgent — Settings & Alerts: narrow layout (phones, small windows)
+   Loads after shell.css / forms.css / hotkeys.css: its rules override them at the same specificity. */
 
 /* ── Narrow (phones, small windows): tabs on top, one column ── */
 @media (max-width: 680px) {
-  #metagent-settings-overlay {
+  #metagent-settings-overlay,
+  #metagent-notifications-overlay {
     padding: 8px;
   }
 
-  #metagent-settings-overlay .metagent-settings-card {
+  #metagent-settings-overlay .metagent-settings-card,
+  #metagent-notifications-overlay .metagent-notifications-card {
     width: calc(100vw - 16px);
     max-width: calc(100vw - 16px);
     height: calc(100vh - 16px);
@@ -18,7 +20,8 @@
     flex-direction: column;
   }
 
-  #metagent-settings-overlay .metagent-modal-header {
+  #metagent-settings-overlay .metagent-modal-header,
+  #metagent-notifications-overlay .metagent-modal-header {
     min-height: 52px;
     padding: 0 12px 0 16px;
   }
@@ -61,7 +64,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* Two rows here: lift the fixed 52px footer height (notifications/watchlist.css) so the buttons aren't clipped */
+  /* Two rows here: lift the fixed 52px footer height (styles/base.css) so the buttons aren't clipped */
   #metagent-settings-overlay .metagent-sw-footer {
     flex-wrap: wrap;
     height: auto;

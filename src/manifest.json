@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
   "name": "MetAgent — Meteora Pool Scanner",
-  "version": "1.4.0",
-  "version_name": "1.4.0",
+  "version": "1.5.0",
+  "version_name": "1.5.0-dev",
   "description": "Instantly detect Solana tokens on any page and surface their top Meteora pools (DLMM and DAMM v2).",
   "browser_specific_settings": {
     "gecko": {
       "id": "metagent@meteora-scanner",
-      "strict_min_version": "109.0"
+      "strict_min_version": "121.0"
     }
   },
   "permissions": ["activeTab", "storage", "scripting", "alarms", "declarativeNetRequestWithHostAccess"],
@@ -36,12 +36,7 @@
   },
   "background": {
     "service_worker": "background.js",
-    "scripts": [
-      "src/shared/protocol.js", "src/shared/pools.js", "src/shared/solana.js", "src/shared/rugcheck.js",
-      "src/bg/http.js", "src/bg/cache.js", "src/bg/tabs.js", "src/bg/parse.js",
-      "src/bg/pools.js", "src/bg/discord.js", "src/bg/alerts.js", "src/bg/quickfill.js", "src/bg/wallet.js", "src/bg/strategy.js", "src/bg/bins.js",
-      "background.js"
-    ]
+    "scripts": ["background.js"]
   },
   "web_accessible_resources": [
     {
@@ -93,80 +88,12 @@
         "*://dextools.io/*",
         "*://*.dextools.io/*"
       ],
-      "js": [
-        "src/shared/protocol.js",
-        "src/shared/pools.js",
-        "src/shared/solana.js",
-        "src/shared/rugcheck.js",
-        "src/shared/hotkey.js",
-        "src/shared/store.js",
-        "src/config.js",
-        "src/ui/shadow.js",
-        "src/ui/icons.js",
-        "src/theme.js",
-        "src/state.js",
-        "src/widget/hotkey-store.js",
-        "src/widget/position.js",
-        "src/formatters.js",
-        "src/widget/status.js",
-        "src/ui/helpers.js",
-        "src/ui/window.js",
-        "src/url.js",
-        "src/scan/payload.js",
-        "src/filter/apply.js",
-        "src/notifications/storage.js",
-        "src/cards/notify.js",
-        "src/cards/token-bar.js",
-        "src/cards/pool-card.js",
-        "src/cards/render.js",
-        "src/cards/wallet.js",
-        "src/filter/chips.js",
-        "src/filter/markup.js",
-        "src/filter/sync.js",
-        "src/filter/events.js",
-        "src/quickfill/validate.js",
-        "src/quickfill/defaults.js",
-        "src/quickfill/store.js",
-        "src/settings/window.js",
-        "src/settings/backup.js",
-        "src/settings/general.js",
-        "src/settings/strategy-fields.js",
-        "src/settings/strategies.js",
-        "src/settings/damm-pane.js",
-        "src/settings/hotkeys.js",
-        "src/notifications/watchlist.js",
-        "src/notifications/markup.js",
-        "src/notifications/modal.js",
-        "src/widget/shell.js",
-        "src/scan/wallet.js",
-        "src/scan/controller.js",
-        "src/widget/hotkeys.js",
-        "src/runtime/listeners.js",
-        "content.js"
-      ],
+      "js": ["content.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["https://app.meteora.ag/*", "https://www.meteora.ag/*", "https://meteora.ag/*"],
-      "js": [
-        "src/shared/protocol.js",
-        "src/shared/pools.js",
-        "src/shared/solana.js",
-        "src/shared/hotkey.js",
-        "src/shared/store.js",
-        "src/config.js",
-        "src/ui/shadow.js",
-        "src/ui/icons.js",
-        "src/theme.js",
-        "src/quickfill/validate.js",
-        "src/quickfill/defaults.js",
-        "src/quickfill/store.js",
-        "src/quickfill/selectors.js",
-        "src/quickfill/fill.js",
-        "src/quickfill/widget.js",
-        "src/quickfill/hotkeys.js",
-        "content-quickfill.js"
-      ],
+      "js": ["content-quickfill.js"],
       "run_at": "document_start"
     }
   ]

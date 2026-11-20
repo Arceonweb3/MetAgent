@@ -2,13 +2,14 @@
    MetAgent — Shared UI helpers (content scripts)
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
+import { extApi } from "../shared/protocol.js";
+import { flashStatusError } from "../widget/status.js";
 
 // Shows a short feedback label on an element ("Copied!", "Delivered ✓"), then restores it.
 // `show` is the text to show, or a function that changes the element.
 // The original content, class and inline style are saved only once, so a second click
 // before the restore can't save the feedback label as the "original".
-MetAgent.flashLabel = function(el, show, ms = 1400) {
+export function flashLabel(el, show, ms = 1400) {
   if (!el) return;
   if (el._metagentFlashTimer) clearTimeout(el._metagentFlashTimer);
   else el._metagentFlashOrig = {
@@ -27,19 +28,49 @@ MetAgent.flashLabel = function(el, show, ms = 1400) {
     else el.setAttribute("style", orig.style);
     el._metagentFlashTimer = null;
   }, ms);
-};
+}
 
 // Copies text to the clipboard. On success, `el` (optional) shows `show` for `ms` (see flashLabel);
 // on failure the status pill flashes an error. Resolves to true when copied.
-MetAgent.copyText = function(text, { el, show, ms } = {}) {
+export function copyText(text, { el, show, ms } = {}) {
   return navigator.clipboard.writeText(text).then(
     () => {
-      if (el) MetAgent.flashLabel(el, show, ms);
+      if (el) flashLabel(el, show, ms);
       return true;
     },
     () => {
-      MetAgent.flashStatusError("Could not copy to clipboard");
+      flashStatusError("Could not copy to clipboard");
       return false;
     }
   );
-};
+}
+
+// Extension version string for modal subtitles ("Settings · v1.4.0", "Alerts · v1.4.0")
+export function versionLabel(prefix) {
+  const manifest = extApi?.runtime?.getManifest?.();
+  const version = manifest?.version_name || manifest?.version;
+  return version ? `${prefix} · v${version}` : prefix;
+}
+
+// Arrow / Home / End keyboard navigation for vertical or horizontal ARIA tablists
+export function bindTablistKeys(tablist, getIds, getCurrentId, onSelect, focusId) {
+  tablist.addEventListener("keydown", (e) => {
+    const keys = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+    const ids = getIds();
+    if (!ids.length) return;
+    let next;
+    if (e.key in keys) {
+      const i = Math.max(0, ids.indexOf(getCurrentId()));
+      next = ids[(i + keys[e.key] + ids.length) % ids.length];
+    } else if (e.key === "Home") {
+      next = ids[0];
+    } else if (e.key === "End") {
+      next = ids[ids.length - 1];
+    } else {
+      return;
+    }
+    e.preventDefault();
+    onSelect(next);
+    focusId?.(next);
+  });
+}

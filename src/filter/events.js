@@ -4,28 +4,29 @@
    and exposes open / close / toggle
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
+import { state, cloneFilterState, resetDraftFilterState } from "../state.js";
+import { overlayWindow } from "../ui/window.js";
+import { renderPoolsView } from "../cards/render.js";
+import { toggleMultiSelectValue, paintRatioSliderBg } from "./chips.js";
+import { filterWindowCard } from "./markup.js";
+import { updateFilterModalUI } from "./sync.js";
 
-// Private scope (body not re-indented): helpers here stay out of the global scope all content scripts share
-(function() {
-
-// Fills the filter window's overlay (created by MetAgent.overlayWindow) and returns its card
+// Fills the filter window's overlay (created by overlayWindow) and returns its card
 function buildFilterWindow(modalEl) {
-  modalEl.replaceChildren(MetAgent.filterWindowCard());
+  modalEl.replaceChildren(filterWindowCard());
 
   // Modal event listeners
-  modalEl.querySelector("#metagent-close-modal")?.addEventListener("click", () => MetAgent.closeFilterModal());
+  modalEl.querySelector("#metagent-close-modal")?.addEventListener("click", () => closeFilterModal());
 
   modalEl.querySelector("#metagent-btn-fapply")?.addEventListener("click", () => {
-    const s = MetAgent.state;
-    s.filterState = MetAgent.cloneFilterState(s.draftFilterState);
-    MetAgent.closeFilterModal();
-    MetAgent.renderPoolsView();
+    state.filterState = cloneFilterState(state.draftFilterState);
+    closeFilterModal();
+    renderPoolsView();
   });
 
   modalEl.querySelector("#metagent-btn-freset")?.addEventListener("click", () => {
-    MetAgent.resetDraftFilterState();
-    MetAgent.updateFilterModalUI();
+    resetDraftFilterState();
+    updateFilterModalUI();
   });
 
   // Segmented button click listeners in filter modal
@@ -34,49 +35,29 @@ function buildFilterWindow(modalEl) {
     group.querySelectorAll(".metagent-fbtn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const val = btn.getAttribute("data-val");
-        const s = MetAgent.state;
         if (groupName === "topN") {
-          s.draftFilterState.topN = val === "all" ? 999 : parseInt(val, 10);
+          state.draftFilterState.topN = val === "all" ? 999 : parseInt(val, 10);
         } else if (groupName === "poolType") {
-          s.draftFilterState.poolType = val;
-          if (val === "damm") {
-            s.draftFilterState.binSteps = ["all"];
-          }
-          if (val === "damm" || val === "dlmm") {
-            const scopedPools = MetAgent.poolsForFilterType(s.cachedAllPools, val);
-            const activeFees = new Set(
-              scopedPools
-                .filter((p) => p.feeTierPct != null && !isNaN(p.feeTierPct))
-                .map((p) => String(Number(parseFloat(p.feeTierPct).toFixed(4))))
-            );
-            s.draftFilterState.baseFees = MetAgent.pruneMultiSelect(s.draftFilterState.baseFees, (f) => activeFees.has(String(f)));
-            if (val === "dlmm") {
-              const activeBins = new Set(
-                scopedPools
-                  .filter((p) => p.binStep != null && !isNaN(p.binStep))
-                  .map((p) => String(Number(p.binStep)))
-              );
-              s.draftFilterState.binSteps = MetAgent.pruneMultiSelect(s.draftFilterState.binSteps, (b) => activeBins.has(String(b)));
-            }
-          }
+          state.draftFilterState.poolType = val;
+          if (val === "damm") state.draftFilterState.binSteps = ["all"];
+          // updateFilterModalUI() prunes binSteps / baseFees to the scoped pools via renderChipGrid
         } else {
-          s.draftFilterState[groupName] = val;
+          state.draftFilterState[groupName] = val;
         }
-        MetAgent.updateFilterModalUI();
+        updateFilterModalUI();
       });
     });
   });
 
   // Bin step chips (multi-select toggle via event delegation - DLMM only)
   modalEl.querySelector("#metagent-chips-binstep")?.addEventListener("click", (e) => {
-    const s = MetAgent.state;
-    if (s.draftFilterState.poolType === "damm") return;
+    if (state.draftFilterState.poolType === "damm") return;
     const chip = e.target.closest(".metagent-chip");
     if (!chip || chip.classList.contains("is-disabled") || chip.disabled) return;
     const val = chip.getAttribute("data-binstep");
     if (!val) return;
-    s.draftFilterState.binSteps = MetAgent.toggleMultiSelectValue(s.draftFilterState.binSteps, val);
-    MetAgent.updateFilterModalUI();
+    state.draftFilterState.binSteps = toggleMultiSelectValue(state.draftFilterState.binSteps, val);
+    updateFilterModalUI();
   });
 
   // Base fee chips (multi-select toggle via event delegation)
@@ -85,47 +66,46 @@ function buildFilterWindow(modalEl) {
     if (!chip || chip.classList.contains("is-disabled") || chip.disabled) return;
     const val = chip.getAttribute("data-basefee");
     if (!val) return;
-    const s = MetAgent.state;
-    s.draftFilterState.baseFees = MetAgent.toggleMultiSelectValue(s.draftFilterState.baseFees, val);
-    MetAgent.updateFilterModalUI();
+    state.draftFilterState.baseFees = toggleMultiSelectValue(state.draftFilterState.baseFees, val);
+    updateFilterModalUI();
   });
 
   // Min 24h Fees/TVL Yield % range slider
   modalEl.querySelector("#metagent-slider-ratio")?.addEventListener("input", (e) => {
     const val = parseFloat(e.target.value) || 0;
-    MetAgent.state.draftFilterState.minFeeTvlRatio = val;
-    MetAgent.paintRatioSliderBg(e.target, val);
-    MetAgent.updateFilterModalUI();
+    state.draftFilterState.minFeeTvlRatio = val;
+    paintRatioSliderBg(e.target, val);
+    updateFilterModalUI();
   });
 
   // Min 24h Fees/TVL Yield % presets delegation
   modalEl.querySelector("#metagent-chips-minratio")?.addEventListener("click", (e) => {
     const chip = e.target.closest(".metagent-chip, .metagent-preset-btn");
     if (!chip) return;
-    MetAgent.state.draftFilterState.minFeeTvlRatio = parseFloat(chip.getAttribute("data-minratio")) || 0;
-    MetAgent.updateFilterModalUI();
+    state.draftFilterState.minFeeTvlRatio = parseFloat(chip.getAttribute("data-minratio")) || 0;
+    updateFilterModalUI();
   });
 
   // Min volume input
   modalEl.querySelector("#metagent-input-minvol")?.addEventListener("input", (e) => {
-    MetAgent.state.draftFilterState.minVolume = Math.max(0, parseFloat(e.target.value) || 0);
-    MetAgent.updateFilterModalUI();
+    state.draftFilterState.minVolume = Math.max(0, parseFloat(e.target.value) || 0);
+    updateFilterModalUI();
   });
 
   // Min volume presets delegation
   modalEl.querySelector("#metagent-chips-minvol")?.addEventListener("click", (e) => {
     const chip = e.target.closest(".metagent-chip, .metagent-preset-btn");
     if (!chip) return;
-    MetAgent.state.draftFilterState.minVolume = parseFloat(chip.getAttribute("data-minvol")) || 0;
-    MetAgent.updateFilterModalUI();
+    state.draftFilterState.minVolume = parseFloat(chip.getAttribute("data-minvol")) || 0;
+    updateFilterModalUI();
   });
 
   // Checkboxes inside filter modal
   // Like every other control: the draft changes, then the window shows it (the match badge counts it)
   for (const [id, field] of [["metagent-chk-tvl", "onlyWithTvl"], ["metagent-chk-gapped", "hideGapped"], ["metagent-chk-quotes", "onlyTrustedQuotes"]]) {
     modalEl.querySelector(`#${id}`)?.addEventListener("change", (e) => {
-      MetAgent.state.draftFilterState[field] = e.target.checked;
-      MetAgent.updateFilterModalUI();
+      state.draftFilterState[field] = e.target.checked;
+      updateFilterModalUI();
     });
   }
 
@@ -133,28 +113,21 @@ function buildFilterWindow(modalEl) {
 }
 
 // Edits go to draftFilterState; Apply copies it to filterState, closing without Apply drops it
-const filterWindow = MetAgent.overlayWindow({
+export const filterWindow = overlayWindow({
   id: "metagent-modal-overlay",
   flag: "isFilterMenuOpen",
   label: "Filter & Sort Pools",
   returnFocus: "#metagent-btn-filter",
   build: buildFilterWindow,
   onOpen() {
-    const s = MetAgent.state;
-    s.draftFilterState = MetAgent.cloneFilterState(s.filterState);
-    MetAgent.updateFilterModalUI();
+    state.draftFilterState = cloneFilterState(state.filterState);
+    updateFilterModalUI();
   },
   onClose() {
-    const s = MetAgent.state;
-    s.draftFilterState = MetAgent.cloneFilterState(s.filterState);
+    state.draftFilterState = cloneFilterState(state.filterState);
   },
 });
 
-// The window itself, for files loaded later (the scan shows updates that arrived while it was open
-// once it closes: filterWindow.addCloseListener in content.js)
-MetAgent.filterWindow = filterWindow;
-MetAgent.createFilterModal = () => filterWindow.create();
-MetAgent.closeFilterModal = () => filterWindow.close();
-MetAgent.toggleFilterModal = () => filterWindow.toggle();
-
-})();
+export const createFilterModal = () => filterWindow.create();
+export const closeFilterModal = () => filterWindow.close();
+export const toggleFilterModal = () => filterWindow.toggle();

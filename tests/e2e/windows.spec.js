@@ -1,8 +1,8 @@
 // @ts-check
 // The centred windows (filter, Settings, alerts): keyboard, focus, backup, accessibility, layout
-const fs = require("node:fs");
-const AxeBuilder = require("@axe-core/playwright").default;
-const { test, expect, token, address, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet } = require("./fixtures");
+import fs from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { test, expect, token, address, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet } from "./fixtures.js";
 
 const T = token({
   seed: "windows",
@@ -240,7 +240,7 @@ test.describe("windows", () => {
   });
 
   test("alerts: closing before the saved Telegram settings load keeps them", async ({ context, page, serviceWorker }) => {
-    const saved = { metagent_tg_token: "123456:ABC-saved", metagent_tg_chat_id: "777" };
+    const saved = { metagent_tg_token: "123456789:FAKE_saved_token_not_a_real_bot_00", metagent_tg_chat_id: "777" };
     await storageSet(serviceWorker, saved);
     await open(page, context);
     // Open and close in one task: the window closes while its fields are still empty
@@ -260,7 +260,7 @@ test.describe("windows", () => {
     await page.goto(`https://dexscreener.com/solana/${T.mint}`);
     await waitForWidget(page);
     await page.keyboard.press("Alt+P");
-    await inShadow(page, "#metagent-tg-token").fill("123456:ABC-test");
+    await inShadow(page, "#metagent-tg-token").fill("123456789:FAKE_test_token_not_a_real_bot_00");
     await inShadow(page, "#metagent-tg-chatid").fill("42");
     await inShadow(page, "#metagent-btn-test-telegram").click();
     await expect(inShadow(page, "#metagent-btn-test-telegram")).toContainText("Delivered");
@@ -280,7 +280,7 @@ test.describe("windows", () => {
 
     // No chat ID: named in the footer, the field gets focus
     // Pressed right after typing, before the token's auto-save (350ms after the last key) has run
-    await inShadow(page, "#metagent-tg-token").fill("123456:ABC-test");
+    await inShadow(page, "#metagent-tg-token").fill("123456789:FAKE_test_token_not_a_real_bot_00");
     await inShadow(page, "#metagent-btn-test-telegram").evaluate((b) => b.click());
     await expect(note).toHaveText("Enter the chat ID first.");
     await expect(note).toHaveClass(/is-error/);

@@ -1,6 +1,6 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadMetAgent } from "./load.js";
 
 const M = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/config.js", "src/ui/helpers.js"]);
 
@@ -118,4 +118,32 @@ test("the title blink gives back the page's title, also one the page changed mea
   r.document.title = "Token C | Site";
   r.click();
   assert.equal(r.document.title, "Token C | Site");
+});
+
+test("stopping a title blink cancels its 5s auto-stop timer so a second blink isn't killed early", () => {
+  const listeners = {};
+  const timeouts = new Map();
+  let nextTimeout = 1;
+  let interval = null;
+  const document = {
+    title: "Token A | Site", hidden: false,
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+    removeEventListener: (type) => { delete listeners[type]; },
+  };
+  const Mb = loadMetAgent(["src/widget/status.js"], { globals: {
+    document,
+    setInterval: (fn) => { interval = fn; return 1; },
+    clearInterval: () => { interval = null; },
+    setTimeout: (fn) => { const id = nextTimeout++; timeouts.set(id, fn); return id; },
+    clearTimeout: (id) => { timeouts.delete(id); },
+  } });
+
+  Mb.startTitleBlink();
+  const firstTimerId = [...timeouts.keys()][0];
+  listeners.click();
+  assert.equal(timeouts.has(firstTimerId), false, "click clears the pending auto-stop timer");
+
+  Mb.startTitleBlink();
+  assert.ok(interval != null, "second blink stays active");
+  assert.equal(timeouts.size, 1, "only the second blink's auto-stop timer is scheduled");
 });

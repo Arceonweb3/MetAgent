@@ -1,6 +1,6 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { loadMetAgent } = require("./load");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadMetAgent } from "./load.js";
 
 const { solana } = loadMetAgent(["src/shared/solana.js"]);
 

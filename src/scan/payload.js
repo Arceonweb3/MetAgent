@@ -5,25 +5,29 @@
    cards render (schema in CODEMAP.md).
    ────────────────────────────────────────────────────────────── */
 
-var MetAgent = window.MetAgent = window.MetAgent || {};
+import { ask, MSG, SCAN_REPLY_TIMEOUT_MS } from "../shared/protocol.js";
+import {
+  classifyPoolType, tokenUsdPrice, isTrustedQuotePool,
+  poolDisplayName, meteoraPoolUrl, isShownPool,
+} from "../shared/pools.js";
+import { evaluateTokenRugRisk } from "../shared/rugcheck.js";
+import { PRICE_GAP_WARN_PCT, priceGapLevel } from "../config.js";
 
-MetAgent.fetchPoolsViaBackground = async function(addr, opts = {}) {
-  const res = await MetAgent.ask({
-    type: MetAgent.MSG.FETCH_POOLS,
+export async function fetchPoolsViaBackground(addr, opts = {}) {
+  const res = await ask({
+    type: MSG.FETCH_POOLS,
     address: addr,
     addressKind: opts.addressKind || "unknown",
     fast: opts.fast !== false,
-  }, { timeoutMs: MetAgent.SCAN_REPLY_TIMEOUT_MS });
+  }, { timeoutMs: SCAN_REPLY_TIMEOUT_MS });
   if (!res) throw new Error("No response from extension background");
   if (!res.success) throw new Error(res.error || "Failed to fetch pools");
   return res.data;
-};
+}
 
-// MetAgent.isDammV1, MetAgent.classifyPoolType, and MetAgent.isTrustedQuotePool live in src/shared/pools.js
-
-MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
+export function normalizePair(p, tokenMint, benchmarkPrice) {
   // Only shown pools get here (normalizePoolsPayload filters with isShownPool), so the type is known
-  const poolType = MetAgent.classifyPoolType(p);
+  const poolType = classifyPoolType(p);
   const meteoraData = p._meteoraData || {};
   // An unknown fee tier shows "—"; fees are only estimated from volume when the tier is known
   const baseFeePct = meteoraData.baseFeePct ?? null;
@@ -48,7 +52,7 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
   // Annualized APR: (24h fee rate * 365)
   const aprAnnual = fee24hPct != null ? fee24hPct * 365 : null;
   const binStep = meteoraData.binStep ?? null;
-  const price = MetAgent.tokenUsdPrice(p, tokenMint);
+  const price = tokenUsdPrice(p, tokenMint);
 
   // Detect price gap / dislocation vs token's market benchmark price.
   // Reconciles Cloudflare cache lag during heavy influx when Meteora's live active-bin price
@@ -66,7 +70,7 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
     meteoraData.tokenOracleUsd > 0
   ) {
     const rawGap = ((price - benchmarkPrice) / benchmarkPrice) * 100;
-    if (Math.abs(rawGap) > MetAgent.PRICE_GAP_WARN_PCT) {
+    if (Math.abs(rawGap) > PRICE_GAP_WARN_PCT) {
       const oracleGap = ((meteoraData.poolUsdPrice - meteoraData.tokenOracleUsd) / meteoraData.tokenOracleUsd) * 100;
       const baseAddr = p?.baseToken?.address;
       // A pool built from the Meteora search has no DexScreener snapshot (its priceUsd is the pool's own price)
@@ -78,8 +82,8 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
       const dsGap = dsPrice != null ? ((dsPrice - benchmarkPrice) / benchmarkPrice) * 100 : null;
 
       if (
-        Math.abs(oracleGap) <= MetAgent.PRICE_GAP_WARN_PCT &&
-        (dsGap == null || Math.abs(dsGap) <= MetAgent.PRICE_GAP_WARN_PCT)
+        Math.abs(oracleGap) <= PRICE_GAP_WARN_PCT &&
+        (dsGap == null || Math.abs(dsGap) <= PRICE_GAP_WARN_PCT)
       ) {
         effectiveBenchmark = meteoraData.tokenOracleUsd;
       }
@@ -88,35 +92,35 @@ MetAgent.normalizePair = function(p, tokenMint, benchmarkPrice) {
 
   if (price != null && effectiveBenchmark != null && effectiveBenchmark > 0) {
     priceGapPct = ((price - effectiveBenchmark) / effectiveBenchmark) * 100;
-    priceWarning = MetAgent.priceGapLevel(priceGapPct);
+    priceWarning = priceGapLevel(priceGapPct);
   }
 
-  const isTrustedQuote = MetAgent.isTrustedQuotePool(p, tokenMint);
+  const isTrustedQuote = isTrustedQuotePool(p, tokenMint);
 
   return {
     address: p.pairAddress,
-    name: MetAgent.poolDisplayName(p),
+    name: poolDisplayName(p),
     type: poolType,
-    price: price,
-    priceGapPct: priceGapPct,
-    priceWarning: priceWarning,
-    binStep: binStep,
+    price,
+    priceGapPct,
+    priceWarning,
+    binStep,
     priceChange24h: p.priceChange?.h24 ?? null,
     volume24h: p.volume?.h24 || 0,
-    tvl: tvl,
+    tvl,
     fee24h: fee24hUsd,
-    fee24hPct: fee24hPct,
+    fee24hPct,
     feeTierPct: baseFeePct,
     apr: aprAnnual,
-    meteoraUrl: MetAgent.meteoraPoolUrl(poolType, p.pairAddress),
+    meteoraUrl: meteoraPoolUrl(poolType, p.pairAddress),
     baseToken: p.baseToken,
-    isTrustedQuote: isTrustedQuote,
+    isTrustedQuote,
     awaitingDexListing: !!p._fromMeteoraSearch,
     _tokenMint: tokenMint,
   };
-};
+}
 
-MetAgent.normalizePoolsPayload = function(res) {
+export function normalizePoolsPayload(res) {
   if (!res) return null;
   const { tokenMint, allPairs } = res;
   // Symbol and name are resolved from the pairs by the background (src/bg/pools.js)
@@ -138,26 +142,26 @@ MetAgent.normalizePoolsPayload = function(res) {
       marketCap != null
     );
     const rugCheck = hasTokenEvidence
-      ? MetAgent.evaluateTokenRugRisk({ ...(rawTelemetry || {}), mint: tokenMint, fdvUsd: resolvedMc })
+      ? evaluateTokenRugRisk({ ...(rawTelemetry || {}), mint: tokenMint, fdvUsd: resolvedMc })
       : null;
     return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, partial, stale, seq };
   }
 
   // The background sends only shown pools. Kept as the guard normalizePair relies on: every pool here has a
   // type (DLMM or DAMM v2), and a pool MetAgent doesn't show (DAMM v1, rejected) never renders
-  const meteoraPairs = allPairs.filter(MetAgent.isShownPool);
+  const meteoraPairs = allPairs.filter(isShownPool);
 
-  // Benchmark price and market cap are computed by the background (MetAgent.bg.benchmark, src/bg/parse.js)
-  const pools = meteoraPairs.map((p) => MetAgent.normalizePair(p, tokenMint, benchmarkPrice));
-  const rugCheck = MetAgent.evaluateTokenRugRisk({
+  // Benchmark price and market cap are computed by the background (benchmark, src/bg/parse.js)
+  const pools = meteoraPairs.map((p) => normalizePair(p, tokenMint, benchmarkPrice));
+  const rugCheck = evaluateTokenRugRisk({
     ...(rawTelemetry || {}),
     mint: tokenMint,
     fdvUsd: rawTelemetry?.fdvUsd ?? marketCap,
   });
   return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, partial, stale, seq };
-};
+}
 
-MetAgent.fetchAllMeteoraPools = async function(addr, opts = {}) {
-  const res = await MetAgent.fetchPoolsViaBackground(addr, opts);
-  return MetAgent.normalizePoolsPayload(res);
-};
+export async function fetchAllMeteoraPools(addr, opts = {}) {
+  const res = await fetchPoolsViaBackground(addr, opts);
+  return normalizePoolsPayload(res);
+}

@@ -1,62 +1,9 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Alerts window: frame, navigation, footer
-   The window uses Settings' layout parts (styles/settings/shell.css,
-   loaded earlier: .metagent-sw-layout, -nav, -tabs, -tab, -seg,
-   -pane; narrow.css stacks them on phones) at Settings' size. The
-   rules Settings scopes to its own overlay are repeated here for
-   this one, so Settings' stylesheets stay untouched.
+   MetAgent — Alerts window: pane visibility, count badge, footer
+   Shared two-pane window shell, header, card sizing, focus rings,
+   field variables, and narrow layout come from styles/settings/
+   (shell.css, forms.css, narrow.css, loaded earlier).
    ────────────────────────────────────────────────────────────── */
-
-#metagent-notifications-overlay {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  color: var(--metagent-ui-text);
-  -webkit-font-smoothing: antialiased;
-  /* Settings' field look (styles/settings/forms.css) */
-  --metagent-sw-field-bg: rgba(255, 255, 255, 0.04);
-  --metagent-sw-field-border: rgba(255, 255, 255, 0.1);
-  --metagent-sw-field-hover: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent);
-}
-
-#metagent-notifications-overlay button,
-#metagent-notifications-overlay input {
-  margin: 0;
-  font-family: inherit;
-}
-
-#metagent-notifications-overlay button:focus-visible,
-#metagent-notifications-overlay input:focus-visible,
-#metagent-notifications-overlay a:focus-visible,
-#metagent-notifications-overlay [tabindex]:focus-visible {
-  outline: 2px solid var(--metagent-ui-focus);
-  outline-offset: 1px;
-}
-
-#metagent-notifications-overlay .metagent-switch-input:focus-visible + .metagent-switch-track {
-  outline: 2px solid var(--metagent-ui-focus);
-  outline-offset: 2px;
-}
-
-/* ── Frame: Settings' size, so the two windows feel like one family; panes scroll inside ── */
-#metagent-notifications-overlay .metagent-notifications-card {
-  width: min(630px, calc(100vw - 32px));
-  max-width: min(630px, calc(100vw - 32px));
-  height: min(400px, calc(100vh - 32px));
-  min-height: 0;
-  max-height: none;
-}
-
-#metagent-notifications-overlay .metagent-modal-header {
-  min-height: 48px;
-  padding: 0 12px 0 18px;
-  border-bottom: 1px solid var(--metagent-ui-line);
-}
-
-#metagent-notifications-overlay .metagent-modal-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0;
-}
 
 .metagent-notif-pane.is-hidden,
 .metagent-notif-view.is-hidden {
@@ -97,13 +44,6 @@
   background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 30%, transparent);
   border-color: var(--metagent-tertiary, #FF5A1F);
   color: #FFFFFF;
-}
-
-/* ── Footer (the footer itself is shared: styles/base.css) ── */
-#metagent-notifications-overlay .metagent-notif-footer {
-  gap: 12px;
-  height: 50px;
-  padding: 0 18px;
 }
 
 .metagent-autosave-tag {
@@ -164,24 +104,7 @@
   transform: scale(0.97);
 }
 
-/* ── Narrow (phones, small windows): Settings' phone layout (narrow.css stacks nav and pane) ── */
 @media (max-width: 680px) {
-  #metagent-notifications-overlay {
-    padding: 8px;
-  }
-
-  #metagent-notifications-overlay .metagent-notifications-card {
-    width: calc(100vw - 16px);
-    max-width: calc(100vw - 16px);
-    height: calc(100vh - 16px);
-    max-height: calc(100vh - 16px);
-  }
-
-  #metagent-notifications-overlay .metagent-modal-header {
-    min-height: 52px;
-    padding: 0 12px 0 16px;
-  }
-
   #metagent-notifications-overlay .metagent-notif-footer {
     padding: 0 12px 0 16px;
   }
