@@ -1,117 +1,5 @@
 /* MetAgent — Settings: hotkey rows, recorder button, key chips, the Hotkeys pane */
 
-/* ── Hotkey rows, recorder button and key chips (only in Settings) ── */
-.metagent-hotkeys-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6.5px;
-  padding: 2px 0;
-}
-
-.metagent-hotkey-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 7px 10px;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  transition: all 0.15s ease;
-}
-
-
-.metagent-hotkey-row.has-conflict {
-  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent);
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 6%, transparent);
-}
-
-.metagent-hotkey-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 auto;
-  padding-right: 8px;
-}
-
-.metagent-hotkey-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10px;
-  font-weight: 700;
-  color: #FFFFFF;
-}
-
-.metagent-hotkey-desc {
-  font-size: 8px;
-  color: var(--metagent-ui-icon);
-  line-height: 1.2;
-}
-
-.metagent-hotkey-action {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.metagent-hotkey-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 5px 9px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent);
-  border-radius: 6px;
-  font-family: inherit;
-  font-size: 10.5px;
-  color: #E2E8F0;
-  cursor: pointer;
-  min-width: 104px;
-  transition: all 0.15s ease;
-  user-select: none;
-}
-
-.metagent-hotkey-btn:hover {
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 16%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent);
-  color: #FFFFFF;
-}
-
-.metagent-hotkey-btn.is-recording {
-  background: color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 16%, transparent);
-  border-color: var(--metagent-secondary-light, #38BDF8);
-  color: var(--metagent-secondary-light, #38BDF8);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 35%, transparent);
-  animation: metagent-pulse 1s infinite alternate;
-}
-
-.metagent-kbd {
-  display: inline-block;
-  padding: 1.5px 5px;
-  font-family: "SF Mono", "Fira Code", monospace;
-  font-size: 10px;
-  white-space: nowrap;
-  font-weight: 700;
-  color: var(--metagent-secondary-soft, #C4B5FD);
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent);
-  border-radius: 3.5px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-}
-
-.metagent-hotkey-conflict-msg {
-  font-size: 7px;
-  font-weight: 600;
-  color: var(--metagent-danger-text, #FDA4AF);
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 15%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 30%, transparent);
-  padding: 1px 4px;
-  border-radius: 3px;
-}
-
 /* ── Hotkeys pane ── */
 /* The groups stack: the pane is too narrow for two columns next to the fixed-width recorder buttons */
 .metagent-sw-columns {
@@ -123,11 +11,16 @@
 
 /* Rows instead of boxes: a hairline between them */
 #metagent-settings-overlay .metagent-hotkeys-list {
+  display: flex;
+  flex-direction: column;
   gap: 0;
   padding: 0;
 }
 
 #metagent-settings-overlay .metagent-sw-hotkey-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
   min-height: 40px;
   padding: 6px 4px;
@@ -135,6 +28,7 @@
   border: none;
   border-bottom: 1px solid var(--metagent-ui-line);
   border-radius: 0;
+  transition: all 0.15s ease;
 }
 
 #metagent-settings-overlay .metagent-sw-hotkey-row:last-child {
@@ -148,10 +42,23 @@
   border-radius: 8px;
 }
 
+.metagent-hotkey-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding-right: 8px;
+}
+
 #metagent-settings-overlay .metagent-hotkey-title {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
+  gap: 6px;
   font-size: 12px;
   font-weight: 600;
+  color: #FFFFFF;
 }
 
 #metagent-settings-overlay .metagent-hotkey-desc {
@@ -162,6 +69,19 @@
 
 #metagent-settings-overlay .metagent-hotkey-conflict-msg {
   font-size: 10px;
+  font-weight: 600;
+  color: var(--metagent-danger-text, #FDA4AF);
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 30%, transparent);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.metagent-hotkey-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 /* A strategy hotkey without Alt or Ctrl/Cmd: a warning inside the recorder button,
@@ -173,22 +93,50 @@
   color: var(--metagent-ui-warn);
 }
 
-/* Key chips: neutral pills, small caps */
 /* Recorder button: one fixed size for every combination and for "Press keys…";
    only the keys inside change. Fits "Ctrl + Alt + Shift + <key>"; longer is clipped. */
 #metagent-settings-overlay .metagent-hotkey-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 3px;
   width: 184px;
   height: 26px;
   min-width: 0;
   padding: 0 6px;
   overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 10.5px;
+  color: #E2E8F0;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
 }
 
+#metagent-settings-overlay .metagent-hotkey-btn:hover {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 16%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent);
+  color: #FFFFFF;
+}
+
+#metagent-settings-overlay .metagent-hotkey-btn.is-recording {
+  background: color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 16%, transparent);
+  border-color: var(--metagent-secondary-light, #38BDF8);
+  color: var(--metagent-secondary-light, #38BDF8);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 35%, transparent);
+  animation: metagent-pulse 1s infinite alternate;
+}
+
+/* Key chips: neutral pills, small caps */
 #metagent-settings-overlay .metagent-kbd {
+  display: inline-block;
   padding: 2px 6px;
   font-family: inherit;
   font-size: 9.5px;
+  white-space: nowrap;
   font-weight: 600;
   letter-spacing: 0.5px;
   text-transform: uppercase;

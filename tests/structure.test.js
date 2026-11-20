@@ -311,7 +311,6 @@ test("only the known !important declarations are in the stylesheets", () => {
     }
   }
   assert.deepEqual(found.sort(), [
-    "styles/filter.css .metagent-binstep-chip.is-disabled .metagent-checkbox-box { border-color }",
     "styles/quickfill.css .metagent-qf-icon-btn { color }",
     "styles/quickfill.css .metagent-qf-icon-btn:hover { color }",
     "styles/settings/forms.css .metagent-sw-input-mono { font-family }",

@@ -152,44 +152,59 @@
   width: 100%;
 }
 
-.metagent-binstep-chip {
+.metagent-binstep-chip,
+.metagent-fee-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  height: 23px;
   padding: 0 3px;
-  font-size: 9.5px;
   font-weight: 600;
   color: hsl(var(--metagent-bg-h, 247.2) 15.2% 67.6%);
   background: rgba(255, 255, 255, 0.035);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease;
   user-select: none;
   position: relative;
 }
 
-.metagent-binstep-chip:hover {
+.metagent-binstep-chip {
+  gap: 4px;
+  height: 23px;
+  font-size: 9.5px;
+  border-radius: 6px;
+}
+
+.metagent-fee-chip {
+  gap: 3.5px;
+  height: 22px;
+  font-size: 8.5px;
+  border-radius: 5px;
+}
+
+.metagent-binstep-chip:hover,
+.metagent-fee-chip:hover {
   color: #FFFFFF;
   background: rgba(255, 255, 255, 0.08);
   border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
   transform: translateY(-1px);
 }
 
-.metagent-binstep-chip.active {
+.metagent-binstep-chip.active,
+.metagent-fee-chip.active {
   color: var(--metagent-tertiary-soft, #FFA066);
   background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 14%, transparent);
   border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 50%, transparent);
   box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 22%, transparent);
 }
 
-.metagent-binstep-chip.has-pools {
+.metagent-binstep-chip.has-pools,
+.metagent-fee-chip.has-pools {
   border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
 }
 
-.metagent-binstep-chip.is-disabled {
+.metagent-binstep-chip.is-disabled,
+.metagent-fee-chip.is-disabled {
   opacity: 0.22;
   pointer-events: none;
   cursor: not-allowed;
@@ -200,12 +215,8 @@
   box-shadow: none;
 }
 
-.metagent-binstep-chip.is-disabled .metagent-checkbox-box {
-  opacity: 0.25;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-}
-
-.metagent-binstep-chip:disabled {
+.metagent-binstep-chip:disabled,
+.metagent-fee-chip:disabled {
   pointer-events: none;
   cursor: not-allowed;
 }
@@ -223,7 +234,8 @@
   transition: all 0.15s ease;
 }
 
-.metagent-binstep-chip:hover .metagent-checkbox-box {
+.metagent-binstep-chip:hover .metagent-checkbox-box,
+.metagent-fee-chip:hover .metagent-checkbox-box {
   border-color: rgba(255, 255, 255, 0.45);
 }
 
@@ -231,6 +243,12 @@
   border-color: var(--metagent-tertiary, #FF5A1F);
   background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 25%, transparent);
   box-shadow: 0 0 5px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 45%, transparent);
+}
+
+.metagent-binstep-chip.is-disabled .metagent-checkbox-box,
+.metagent-fee-chip.is-disabled .metagent-checkbox-box {
+  opacity: 0.25;
+  border-color: rgba(255, 255, 255, 0.08);
 }
 
 .metagent-checkbox-box svg {
@@ -243,16 +261,20 @@
   font-size: 9.5px;
 }
 
-.metagent-binstep-pool-dot {
+.metagent-binstep-pool-dot,
+.metagent-fee-pool-dot {
   position: absolute;
-  top: 2.5px;
-  right: 2.5px;
   width: 3.5px;
   height: 3.5px;
   border-radius: 50%;
   background: var(--metagent-secondary-light, #06B6D4);
   box-shadow: 0 0 4px color-mix(in srgb, var(--metagent-secondary-light, #06B6D4) 90%, transparent);
   pointer-events: none;
+}
+
+.metagent-binstep-pool-dot {
+  top: 2.5px;
+  right: 2.5px;
 }
 
 /* ── Base Fee Multi-Select Grid ───────────────────────────────── */
@@ -265,64 +287,6 @@
   width: 100%;
 }
 
-.metagent-fee-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3.5px;
-  height: 22px;
-  padding: 0 3px;
-  font-size: 8.5px;
-  font-weight: 600;
-  color: hsl(var(--metagent-bg-h, 247.2) 15.2% 67.6%);
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 5px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  user-select: none;
-  position: relative;
-}
-
-.metagent-fee-chip:hover {
-  color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.08);
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
-  transform: translateY(-1px);
-}
-
-.metagent-fee-chip.active {
-  color: var(--metagent-tertiary-soft, #FFA066);
-  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 14%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 50%, transparent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 22%, transparent);
-}
-
-.metagent-fee-chip.has-pools {
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
-}
-
-.metagent-fee-chip.is-disabled {
-  opacity: 0.22;
-  pointer-events: none;
-  cursor: not-allowed;
-  border-color: rgba(255, 255, 255, 0.03);
-  background: rgba(255, 255, 255, 0.015);
-  color: hsl(var(--metagent-bg-h, 248.2) 11.8% 36.5%);
-  transform: none;
-  box-shadow: none;
-}
-
-.metagent-fee-chip.is-disabled .metagent-checkbox-box {
-  opacity: 0.25;
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
-.metagent-fee-chip:disabled {
-  pointer-events: none;
-  cursor: not-allowed;
-}
-
 .metagent-fee-val {
   line-height: normal;
   font-size: 8.5px;
@@ -330,15 +294,8 @@
 }
 
 .metagent-fee-pool-dot {
-  position: absolute;
   top: 2px;
   right: 2px;
-  width: 3.5px;
-  height: 3.5px;
-  border-radius: 50%;
-  background: var(--metagent-secondary-light, #06B6D4);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--metagent-secondary-light, #06B6D4) 90%, transparent);
-  pointer-events: none;
 }
 
 /* ── Min 24h Fees / TVL Slider & Visualization ───────────────── */

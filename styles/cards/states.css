@@ -71,11 +71,16 @@
    Dots mark the pool type: DLMM blue, DAMM v2 orange, Both half/half. */
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
   padding: 0;
   background: transparent;
   border: none;
   border-radius: 0;
   gap: 0;
+  box-sizing: border-box;
 }
 
 /* Pool view, one pool type missing: [Notify me] [Create] pinned to the bottom of the scroll area.
@@ -103,6 +108,7 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
+  align-items: center;
   gap: 0;
   width: 100%;
   padding: 0;
@@ -133,6 +139,7 @@
   white-space: nowrap;
   box-sizing: border-box;
   cursor: pointer;
+  user-select: none;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
@@ -158,6 +165,7 @@
 }
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn {
+  width: 100%;
   margin-top: -1px;
   border-radius: 0 0 6px 6px;
 }
@@ -272,91 +280,5 @@
   background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
   border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 50%, transparent);
   color: #FFFFFF;
-}
-
-#metagent-widget .metagent-notify-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  padding: 8px 10px;
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 7%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent);
-  border-radius: 8px;
-  box-sizing: border-box;
-}
-
-#metagent-widget .metagent-notify-pills {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: rgba(0, 0, 0, 0.42);
-  padding: 2px;
-  border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-#metagent-widget .metagent-type-pill {
-  border: none;
-  background: transparent;
-  color: #94A3B8;
-  font-size: 8.5px;
-  font-weight: 600;
-  padding: 3px 6.5px;
-  border-radius: 3.5px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  line-height: 1;
-  white-space: nowrap;
-  user-select: none;
-}
-
-#metagent-widget .metagent-type-pill:hover {
-  color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-#metagent-widget .metagent-type-pill[data-type="dlmm"]:hover:not(.active) {
-  color: var(--metagent-dlmm-text, #C4B5FD);
-}
-
-#metagent-widget .metagent-type-pill[data-type="damm"]:hover:not(.active) {
-  color: var(--metagent-damm-text, #7DD3FC);
-}
-
-#metagent-widget .metagent-type-pill.active {
-  background: var(--metagent-secondary, #8B5CF6);
-  color: var(--metagent-on-secondary, #FFFFFF);
-  box-shadow: 0 1px 5px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 45%, transparent);
-}
-
-#metagent-widget .metagent-type-pill.active[data-type="dlmm"] {
-  background: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 30%, transparent);
-  color: var(--metagent-dlmm-text, #C4B5FD);
-  box-shadow: inset 0 0 0 1px var(--metagent-dlmm, #8B5CF6), 0 1px 5px color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 45%, transparent);
-}
-
-#metagent-widget .metagent-type-pill.active[data-type="damm"] {
-  background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 30%, transparent);
-  color: var(--metagent-damm-text, #7DD3FC);
-  box-shadow: inset 0 0 0 1px var(--metagent-damm, #38BDF8), 0 1px 5px color-mix(in srgb, var(--metagent-damm, #38BDF8) 45%, transparent);
-}
-
-#metagent-widget .metagent-notify-btn {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-#metagent-widget .metagent-notify-btn.is-scheduled {
-  background: color-mix(in srgb, var(--metagent-ok, #10B981) 14%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-ok, #10B981) 42%, transparent);
-  color: var(--metagent-ok-text, #34D399);
-}
-
-#metagent-widget .metagent-notify-btn.is-scheduled:hover {
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 16%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent);
-  color: var(--metagent-danger-text, #FDA4AF);
 }
 
