@@ -485,6 +485,26 @@ test.describe("wallet view", () => {
     expect((await focused())?.cls).toContain("metagent-wallet-page");
   });
 
+  test("keyboard: wallet filter buttons let global MetAgent hotkeys work while inputs shield page shortcuts", async ({ context, page }) => {
+    await mockApis(context, [], { wallets: [LP] });
+    await openWallet(page, LP);
+    await closedTab(page); // focus sits on the Closed filter button inside #metagent-wallet-filters
+    await page.keyboard.press("Alt+M");
+    await expect(inShadow(page, "#metagent-widget")).toHaveClass(/metagent-is-collapsed/);
+    await page.keyboard.press("Alt+M");
+    await expect(inShadow(page, "#metagent-widget")).not.toHaveClass(/metagent-is-collapsed/);
+
+    // Typing inside the token filter input must still shield the host page from "/" shortcuts
+    await page.evaluate(() => {
+      window.__pageKeys = [];
+      window.addEventListener("keydown", (e) => window.__pageKeys.push(e.key));
+    });
+    const input = inShadow(page, "#metagent-wallet-token");
+    await input.focus();
+    await page.keyboard.type("/");
+    expect(await page.evaluate(() => window.__pageKeys)).toEqual([]);
+  });
+
   test("accessibility: axe on the wallet view (serious + critical)", async ({ context, page }) => {
     await mockApis(context, [], { wallets: [LP] });
     await openWallet(page, LP);

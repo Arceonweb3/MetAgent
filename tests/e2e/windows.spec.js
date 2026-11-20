@@ -128,6 +128,26 @@ test.describe("windows", () => {
     await expect.poll(stored).toBe("37");
   });
 
+  test("settings: a DAMM % change from another tab isn't overwritten when Settings closes", async ({ context, page, serviceWorker }) => {
+    await open(page, context);
+    await page.keyboard.press("Alt+S");
+    await settingsTab(page, "damm");
+    const field = inShadow(page, "#metagent-sw-damm-percent");
+    const stored = async () => (await storageGet(serviceWorker, ["metagent_quickfill"])).metagent_quickfill?.dammPercent;
+    await field.fill("37");
+    await field.blur();
+    await expect.poll(stored).toBe("37");
+    // Simulate another tab saving a newer DAMM %
+    const current = (await storageGet(serviceWorker, ["metagent_quickfill"])).metagent_quickfill;
+    await storageSet(serviceWorker, { metagent_quickfill: { ...current, dammPercent: "55" } });
+    await expect(field).toHaveValue("55");
+    // Closing Settings must not write the old "37" draft back over "55"
+    await page.keyboard.press("Escape");
+    await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeHidden();
+    await page.waitForTimeout(250);
+    expect(await stored()).toBe("55");
+  });
+
   test("settings: an open dropdown closes on a click elsewhere, and Escape closes only the list", async ({ context, page }) => {
     await open(page, context);
     await page.keyboard.press("Alt+S");
@@ -252,6 +272,25 @@ test.describe("windows", () => {
     await page.waitForTimeout(500); // a close-save would have landed by now
     expect(await storageGet(serviceWorker, Object.keys(saved))).toEqual(saved);
     await page.keyboard.press("Alt+P");
+    await expect(inShadow(page, "#metagent-tg-token")).toHaveValue(saved.metagent_tg_token);
+  });
+
+  test("alerts: blurring an input before saved Telegram settings load keeps them", async ({ context, page, serviceWorker }) => {
+    const saved = { metagent_tg_token: "123456789:FAKE_saved_token_not_a_real_bot_00", metagent_tg_chat_id: "777" };
+    await storageSet(serviceWorker, saved);
+    await open(page, context);
+    // Open and blur both fields synchronously before async storage.local.get resolves
+    await page.evaluate(() => {
+      const root = document.querySelector("metagent-host").shadowRoot;
+      root.getElementById("metagent-btn-notifications").click();
+      for (const id of ["metagent-tg-token", "metagent-tg-chatid"]) {
+        const el = root.getElementById(id);
+        el?.focus();
+        el?.dispatchEvent(new FocusEvent("blur"));
+      }
+    });
+    await page.waitForTimeout(500);
+    expect(await storageGet(serviceWorker, Object.keys(saved))).toEqual(saved);
     await expect(inShadow(page, "#metagent-tg-token")).toHaveValue(saved.metagent_tg_token);
   });
 

@@ -1092,3 +1092,16 @@ test("DAMM-only closed positions without SOL PnL report winsSol: null instead of
   assert.equal(res.summary.winsSol, null);
   assert.equal(res.summary.winsUsd, 1);
 });
+
+test("cached closed pools cost 0 requests and do not burn the per-reply budget", async () => {
+  const { bg, page } = walletBackground();
+  // Warm closedPools cache with a broad range
+  let r = await page(1, { status: "closed", from: T - 120000 }, { countAll: true });
+  while (!r.summary.complete) r = await page(1, { status: "closed", from: T - 120000 }, { countAll: true });
+
+  // Tight budget (2 requests): a new narrower range must still finish reading all cached closed pools
+  // without stalling on 0-request cache hits (which `|| 1` used to charge as 1 request each)
+  bg.WALLET_LP_SUMMARY_REQUESTS = 4;
+  const narrowed = await page(1, { status: "closed", from: T - 30000 }, { countAll: true });
+  assert.equal(narrowed.summary.complete, true, "cached pools should not consume the request budget");
+});

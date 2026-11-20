@@ -175,6 +175,24 @@ test.describe("Quick Fill", () => {
     expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
   });
 
+  test("auto-start: fails closed when a saved wallet is configured but the connected wallet cannot be verified", async ({ context, page, serviceWorker }) => {
+    await serviceWorker.evaluate(() => chrome.storage.local.set({ metagent_quickfill: {
+      wallet: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr",
+      dlmm: [{ name: "Go", tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot", autoStart: true }],
+    } }));
+    await mockApis(context, [T]);
+    await stubMeteora(context, meteoraDlmmPage);
+    await page.goto(`https://app.meteora.ag/dlmm/${POOL}`);
+    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
+    await page.locator("body").click({ position: { x: 5, y: 300 } });
+    await page.keyboard.press("Alt+1");
+    await expect(inShadow(page, ".metagent-qf-dot")).toHaveClass(/metagent-qf-dot-(ok|error)/, { timeout: 20000 });
+    await inShadow(page, "#metagent-qf-pill").click();
+    const text = await inShadow(page, ".metagent-qf-status").textContent();
+    expect(text).toContain("Not started: couldn't verify the connected wallet; start it yourself.");
+    expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
+  });
+
   // Runs Create DLMM strategy 1 (with `offset`) on the stub and resolves the status line
   async function fillCreateDlmm(context, page, serviceWorker, { offset, ...pageOpts }) {
     await serviceWorker.evaluate((offset) => chrome.storage.local.set({ metagent_quickfill: {
