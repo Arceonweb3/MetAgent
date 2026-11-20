@@ -316,6 +316,35 @@
   list-style: none;
 }
 
+/* "Hide empty positions": open positions with nothing left in them (bots leave many) */
+#metagent-widget .metagent-wallet-empty-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--metagent-ui-line);
+  font-size: 10px;
+  color: var(--metagent-ui-text);
+  cursor: pointer;
+}
+
+#metagent-widget .metagent-wallet-empty-toggle input {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  accent-color: var(--metagent-glow, #8B5CF6);
+  cursor: pointer;
+}
+
+#metagent-widget .metagent-wallet-empty-toggle input:focus-visible {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: 1px;
+}
+
+#metagent-widget .metagent-wallet-empty-count {
+  color: var(--metagent-ui-muted);
+}
+
 #metagent-widget .metagent-wallet-hidden-empty {
   margin: 0;
   font-size: 9px;
@@ -480,6 +509,11 @@
   list-style: none;
 }
 
+/* The Open tab: every card (and placeholder) is taller, for the bin chart */
+#metagent-widget .metagent-wallet-list[data-status="open"] {
+  --metagent-wallet-row-h: 136px;
+}
+
 /* Focused only by script, while a reload replaces the card that had the focus */
 #metagent-widget .metagent-wallet-list:focus {
   outline: none;
@@ -597,7 +631,7 @@
   border-radius: 3px;
 }
 
-/* Range: ↓ below and ↑ above the entry price, and the bar from min to max */
+/* Range: ↓ below and ↑ above the entry price; the bar from min to max is the chart's fallback */
 #metagent-widget .metagent-wallet-range {
   font-size: 9.5px;
   font-variant-numeric: tabular-nums;
@@ -628,6 +662,90 @@
 #metagent-widget .metagent-wallet-range-from {
   flex-shrink: 0;
   font-size: 9px;
+}
+
+/* Bin chart (open cards): one bar per bin, its height the position's liquidity there; the quote
+   token's bins below the price, the token's above (the preset's tertiary and glow colours), the price
+   now as a dashed line and the entry as a short tick on the baseline */
+#metagent-widget .metagent-wallet-chart {
+  flex: 0 0 auto;
+  height: 30px;
+  align-items: stretch;
+}
+
+#metagent-widget .metagent-wallet-bins {
+  --metagent-wallet-bin-x: var(--metagent-glow, #8B5CF6);
+  --metagent-wallet-bin-y: var(--metagent-tertiary, #FF5A1F);
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: 1px solid var(--metagent-ui-line);
+}
+
+#metagent-widget .metagent-wallet-bins-bars {
+  position: absolute;
+  inset: 3px 0 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+#metagent-widget .metagent-wallet-bin {
+  --metagent-wallet-bin-y-share: 50%; /* a mixed bin's quote part, set per bar */
+  flex: 1 1 0;
+  min-width: 1px;
+  border-radius: 1px 1px 0 0;
+}
+
+#metagent-widget .metagent-wallet-bin.is-x { background: var(--metagent-wallet-bin-x); }
+#metagent-widget .metagent-wallet-bin.is-y { background: var(--metagent-wallet-bin-y); }
+#metagent-widget .metagent-wallet-bin.is-mixed {
+  background: linear-gradient(to top, var(--metagent-wallet-bin-y) 0 var(--metagent-wallet-bin-y-share), var(--metagent-wallet-bin-x) var(--metagent-wallet-bin-y-share) 100%);
+}
+
+/* Out of range: the bars step back, the price line sits on the edge it left by */
+#metagent-widget .metagent-wallet-bins.is-out .metagent-wallet-bins-bars { opacity: 0.55; }
+
+#metagent-widget .metagent-wallet-bins-now {
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  width: 0;
+  border-left: 1.5px dashed var(--metagent-ui-text);
+  transform: translateX(-50%);
+}
+
+#metagent-widget .metagent-wallet-bins-now.is-below,
+#metagent-widget .metagent-wallet-bins-now.is-above {
+  border-left-color: var(--metagent-ui-warn);
+}
+
+#metagent-widget .metagent-wallet-bins-now.is-below { transform: none; }
+#metagent-widget .metagent-wallet-bins-now.is-above { transform: translateX(-100%); }
+
+#metagent-widget .metagent-wallet-bins-entry {
+  position: absolute;
+  bottom: -4px;
+  width: 1px;
+  height: 4px;
+  background: var(--metagent-ui-muted);
+}
+
+#metagent-widget .metagent-wallet-bins-skel {
+  flex: 1 1 auto;
+  height: 100%;
+}
+
+#metagent-widget .metagent-wallet-bins-none {
+  align-self: center;
+  font-size: 9px;
+  color: var(--metagent-ui-muted);
+}
+
+/* The plain bar, when the bins couldn't be read, sits in the chart row */
+#metagent-widget .metagent-wallet-chart .metagent-wallet-range-bar {
+  align-self: center;
+  margin: 0 4px;
 }
 
 #metagent-widget .metagent-wallet-range-bar {

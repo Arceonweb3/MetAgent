@@ -138,7 +138,8 @@ test("walletRequestFilter turns presets and dates into unix seconds", () => {
   const now = Date.UTC(2026, 10, 15, 12, 0, 0);
   const sec = now / 1000;
   const plain = M.walletRequestFilter({ token: "", range: "all" }, now);
-  assert.deepEqual({ ...plain, exclude: [...plain.exclude] }, { token: "", exclude: [], status: "open", from: null, to: null }, "Open is the default tab");
+  assert.deepEqual({ ...plain, exclude: [...plain.exclude] }, { token: "", exclude: [], status: "open", from: null, to: null, showEmpty: false }, "Open is the default tab");
+  assert.equal(M.walletRequestFilter({ token: "", range: "all", showEmpty: true }, now).showEmpty, true);
   const hidden = M.walletRequestFilter({ token: "", hide: [{ term: "BONK", label: "BONK" }, { term: MINT, label: "x" }], range: "all" }, now);
   assert.deepEqual([...hidden.exclude], ["BONK", MINT], "hidden tokens go as their terms");
   assert.equal(M.walletRequestFilter({ token: "", status: "closed", range: "90d" }, now).from, sec - 90 * 86400);
@@ -333,7 +334,8 @@ function walletBackground(opts) {
 test("parseWalletLpRequest checks the wallet, the page and the filter", () => {
   const { bg } = walletBackground();
   const ok = bg.parseWalletLpRequest({ wallet: WALLET, page: 2, filter: { token: "$Bonk", from: T - 100, to: T } });
-  assert.deepEqual({ ...ok.filter, exclude: [...ok.filter.exclude] }, { token: "bonk", tokenIsAddress: false, exclude: [], status: "all", from: T - 100, to: T });
+  assert.deepEqual({ ...ok.filter, exclude: [...ok.filter.exclude] }, { token: "bonk", tokenIsAddress: false, exclude: [], status: "all", from: T - 100, to: T, showEmpty: false });
+  assert.equal(bg.parseWalletLpRequest({ wallet: WALLET, filter: { showEmpty: "yes" } }).filter.showEmpty, false, "only true shows them");
   assert.equal(bg.parseWalletLpRequest({ wallet: WALLET, filter: { token: MINT } }).filter.token, MINT, "a mint keeps its case");
   const hide = bg.parseWalletLpRequest({ wallet: WALLET, filter: { exclude: ["$Bonk", "BONK", MINT] } });
   assert.deepEqual([...hide.filter.exclude], [MINT, "bonk"].sort(), "tickers lowercased, duplicates dropped, mints keep their case");
@@ -870,4 +872,26 @@ test("lpBinOfPrice: the nearest bin to a price", () => {
   assert.equal(M.lpBinOfPrice(range, 0.001 * 1.01 ** 3), 13);
   assert.equal(M.lpBinOfPrice(range, 0.001 / 1.01), 9, "above the range's top or below its bottom is fine");
   assert.equal(M.lpBinOfPrice(range, 0), null);
+});
+
+test("empty open positions ($0 left) are left out and counted, unless the filter shows them", async () => {
+  const empty = (address, createdAt) => {
+    const row = dammRow(address, { createdAt });
+    row.current_position = { current_deposits: { amount_x_usd: 0, amount_y_usd: 0 }, unclaimed_fees: { amount_x_usd: 0, amount_y_usd: 0 } };
+    return row;
+  };
+  const { bg, page } = walletBackground({ extraDammOpen: [empty("damm-empty-1", T - 10), empty("damm-empty-2", T - 20)] });
+  assert.equal(bg.isEmptyLp({ status: "open", valueUsd: 0.004 }), true);
+  assert.equal(bg.isEmptyLp({ status: "open", valueUsd: null }), false, "an unknown value isn't empty");
+  assert.equal(bg.isEmptyLp({ status: "closed", valueUsd: 0 }), false);
+
+  const hidden = await page(1, { status: "open" });
+  assert.deepEqual(addrs(hidden), ["damm-open", "dlmm-open"]);
+  assert.equal(hidden.summary.emptyHidden, 2);
+  assert.equal(hidden.summary.count, 2);
+
+  const shown = await page(1, { status: "open", showEmpty: true });
+  assert.deepEqual(addrs(shown), ["damm-empty-1", "damm-empty-2", "damm-open", "dlmm-open"]);
+  assert.equal(shown.summary.emptyHidden, 0);
+  assert.equal(shown.summary.count, 4);
 });

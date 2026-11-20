@@ -5,7 +5,7 @@
    filter bar (search by ticker, token CA or pool address; Open or
    Closed; USD or SOL; hidden tokens in a dropdown; time range), 5
    positions per page as cards (status, range, strategy, PnL, size,
-   fees, time), and a pager. The frame (header and filter inputs) is
+   fees, time; open DLMM cards add a bin chart), and a pager. The frame (header and filter inputs) is
    built once per wallet, so typing keeps its focus; summary, list
    and pager are repainted from MetAgent.state.walletView. Loading
    pages is src/scan/wallet.js: it passes its actions in as handlers.
@@ -103,36 +103,105 @@ function strategyHtml(p, strategy) {
   return html`<span class="metagent-wallet-strategy${mixed ? " is-mixed" : ""}">${text}</span>`;
 }
 
-// The range line: how far below and above the entry price the range reaches, and a bar from min to
-// max with the entry (tick) and, while open, the price now (dot)
+// The entry bin: the first deposit's active bin (its transaction), else the price paid for what
+// was deposited (Meteora's deposit totals), else the pool's price at the opening (5m candles;
+// approx when the price moved during that candle). undefined while the strategy loads.
+function entryOf(p, strategy) {
+  if (strategy === "loading") return undefined;
+  const exactBin = strategy?.entryBin ?? p.depositEntryBin ?? null;
+  const candleBin = exactBin != null ? null : MetAgent.lpBinOfPrice(p, strategy?.entryPrice);
+  return { bin: exactBin ?? candleBin, approx: candleBin != null && strategy.entryExact !== true };
+}
+
+// The range line: how far below and above the entry price the range reaches
 function rangeHtml(p, strategy) {
   if (p.type !== "DLMM") return html`<span class="metagent-wallet-range-label">Range</span><span class="metagent-wallet-range-none">— (DAMM v2)</span>`;
-  // The entry: the first deposit's active bin (its transaction), else the price paid for what
-  // was deposited (Meteora's deposit totals), else the pool's price at the opening (5m candles;
-  // "≈" when the price moved during that candle)
-  const loading = strategy === "loading";
-  const exactBin = loading ? null : strategy?.entryBin ?? p.depositEntryBin ?? null;
-  const candleBin = loading || exactBin != null ? null : MetAgent.lpBinOfPrice(p, strategy?.entryPrice);
-  const approx = candleBin != null && strategy.entryExact !== true;
-  const r = loading ? null : MetAgent.lpRangeFromEntry(p, exactBin ?? candleBin);
-  const near = approx ? "≈" : "";
+  const entry = entryOf(p, strategy);
+  const r = entry ? MetAgent.lpRangeFromEntry(p, entry.bin) : null;
+  const near = entry?.approx ? "≈" : "";
   // Without any entry (only the quote token was deposited): the range's width, from its own min and max
-  const width = !r && !loading ? MetAgent.lpRangeFrom(p, p.minPrice) : null;
+  const width = !r && entry ? MetAgent.lpRangeFrom(p, p.minPrice) : null;
   const ends = r
     ? html`<span class="metagent-wallet-range-down">↓ ${near}${rangePct(r.downPct)}</span><span class="metagent-wallet-range-up">↑ ${near}${rangePct(r.upPct)}</span>`
     : width
       ? html`<span class="metagent-wallet-range-up">↕ ${rangePct(width.upPct)}</span><span class="metagent-wallet-range-from">wide</span>`
-      : html`<span class="metagent-wallet-range-none">${loading ? "…" : "↓ — ↑ —"}</span>`;
-  // The bar needs only the range and the price now; the entry tick needs the entry
+      : html`<span class="metagent-wallet-range-none">${entry === undefined ? "…" : "↓ — ↑ —"}</span>`;
+  return html`<span class="metagent-wallet-range-label">Range</span>${ends}`;
+}
+
+// At most this many bars: wider positions add up neighbouring bins, so a bar stays a few px wide
+const MAX_BARS = 70;
+
+/**
+ * The bars of a bin chart: LpBins.bins grouped into at most `maxBars`, each { x, y } (the X and Y
+ * parts, valued in Y) and `h`, its height in % of the tallest bar (0 for an empty one, else at least 4).
+ */
+MetAgent.walletBinBars = function(lpBins, maxBars = MAX_BARS) {
+  const bins = lpBins?.bins || [];
+  const size = Math.max(1, Math.ceil(bins.length / maxBars));
+  const bars = [];
+  for (let i = 0; i < bins.length; i += size) {
+    let x = 0, y = 0;
+    for (const [bx, by] of bins.slice(i, i + size)) {
+      x += Number.isFinite(bx) && bx > 0 ? bx : 0;
+      y += Number.isFinite(by) && by > 0 ? by : 0;
+    }
+    bars.push({ x, y });
+  }
+  const max = Math.max(0, ...bars.map((b) => b.x + b.y));
+  for (const b of bars) b.h = max > 0 && b.x + b.y > 0 ? Math.max(4, Math.round(((b.x + b.y) / max) * 100)) : 0;
+  return bars;
+};
+
+// Where a bin sits along the chart, 0–100 (the middle of its bar), clamped to the edges
+const binPct = (bins, id) => Math.min(100, Math.max(0, ((id - bins.lowerBinId + 0.5) / bins.bins.length) * 100));
+
+// An open position's chart row: the bins (Meteora's liquidity chart), a shimmer while they load, the
+// plain bar from min to max when they couldn't be read, or a note for DAMM v2 (one price curve, no bins)
+function chartHtml(p, strategy, bins) {
+  if (p.type !== "DLMM") return html`<span class="metagent-wallet-bins-none">No bins in DAMM v2</span>`;
+  if (bins === "loading") return html`<span class="metagent-skel metagent-wallet-bins-skel" aria-hidden="true"></span>`;
+  const entry = entryOf(p, strategy);
+  if (!bins?.bins?.length) return barHtml(p, entry);
+  const [xName, yName] = String(p.name || "").split(" / ");
+  const n = bins.bins.length;
+  const active = bins.activeBinId;
+  const below = active < bins.lowerBinId;
+  const above = active > bins.upperBinId;
+  const where = below ? "below the range" : above ? "above the range"
+    : `${Math.round(binPct(bins, active))}% of the way up the range`;
+  const label = `Liquidity in ${n} bin${n === 1 ? "" : "s"}: ${yName || "quote"} below the price, ${xName || "token"} above. Price now ${where}.`;
+  const bars = MetAgent.walletBinBars(bins);
+  // Everything withdrawn, the position account still open: nothing to draw
+  if (!bars.some((b) => b.h)) return html`<span class="metagent-wallet-bins-none">No liquidity left in the range</span>`;
+  const binBar = (b) => {
+    if (!b.h) return html`<span class="metagent-wallet-bin is-empty"></span>`;
+    const ySide = b.y / (b.x + b.y);
+    const cls = ySide >= 0.995 ? "is-y" : ySide <= 0.005 ? "is-x" : "is-mixed";
+    const style = cls === "is-mixed" ? `height: ${b.h}%; --metagent-wallet-bin-y-share: ${(ySide * 100).toFixed(0)}%` : `height: ${b.h}%`;
+    return html`<span class="metagent-wallet-bin ${cls}" style="${style}"></span>`;
+  };
+  const entryBin = entry?.bin;
+  const showEntry = Number.isInteger(entryBin) && entryBin >= bins.lowerBinId && entryBin <= bins.upperBinId;
+  return html`
+    <span class="metagent-wallet-bins${below || above ? " is-out" : ""}" role="img" aria-label="${label}">
+      <span class="metagent-wallet-bins-bars">${bars.map(binBar)}</span>
+      ${showEntry ? html`<span class="metagent-wallet-bins-entry" style="${`left: ${binPct(bins, entryBin).toFixed(1)}%`}"></span>` : ""}
+      <span class="metagent-wallet-bins-now${below ? " is-below" : above ? " is-above" : ""}" style="${`left: ${binPct(bins, active).toFixed(1)}%`}"></span>
+    </span>`;
+}
+
+// The plain bar from min to max with the entry (tick) and the price now (dot), when the bins are unknown
+function barHtml(p, entry) {
+  const r = entry ? MetAgent.lpRangeFromEntry(p, entry.bin) : null;
   const nowPct = r ? r.nowPct : MetAgent.lpRangeFromEntry(p, p.lowerBinId)?.nowPct ?? null;
-  const showBar = p.status === "open" && nowPct != null;
-  const where = !showBar ? "" : nowPct <= 0 ? "at or below the range's low end" : nowPct >= 100 ? "at or above the range's high end" : `${Math.round(nowPct)}% of the way up the range`;
-  const bar = showBar ? html`
+  if (nowPct == null) return "";
+  const where = nowPct <= 0 ? "at or below the range's low end" : nowPct >= 100 ? "at or above the range's high end" : `${Math.round(nowPct)}% of the way up the range`;
+  return html`
     <span class="metagent-wallet-range-bar${p.inRange === false ? " is-out" : ""}" role="img" aria-label="${`Price now: ${where}`}">
       ${r?.entryPct != null ? html`<span class="metagent-wallet-range-entry" style="${`left: ${r.entryPct.toFixed(1)}%`}"></span>` : ""}
       <span class="metagent-wallet-range-now" style="${`left: ${nowPct.toFixed(1)}%`}"></span>
-    </span>` : "";
-  return html`<span class="metagent-wallet-range-label">Range</span>${ends}${bar}`;
+    </span>`;
 }
 
 function factsText(p, unit) {
@@ -151,7 +220,7 @@ function timeText(p) {
   return `Opened ${ago(p.createdAt)}`;
 }
 
-function rowHtml(p, strategy, unit) {
+function rowHtml(p, strategy, unit, bins) {
   const status = statusOf(p);
   const pnl = inUnit(p, "pnl", unit);
   const cls = pnlClass(pnl, unit);
@@ -169,6 +238,7 @@ function rowHtml(p, strategy, unit) {
           <span class="metagent-wallet-pct ${cls}">${signedPct(pctInUnit(p, unit))}</span>
         </div>
         <div class="metagent-wallet-line metagent-wallet-range">${rangeHtml(p, strategy)}</div>
+        ${p.status === "open" ? html`<div class="metagent-wallet-line metagent-wallet-chart">${chartHtml(p, strategy, bins)}</div>` : ""}
         <div class="metagent-wallet-line metagent-wallet-facts">${factsText(p, unit)}</div>
         <div class="metagent-wallet-line metagent-wallet-foot">
           <span class="metagent-wallet-time-ago">${timeText(p)}</span>
@@ -314,7 +384,7 @@ function listHtml(v) {
   }
   const progress = () => html`<li class="metagent-wallet-progress" id="metagent-wallet-progress" role="status">${progressText(v)}</li>`;
   if (!reply) return html`${progress()}${skeletonRows()}`;
-  const rows = () => reply.positions.map((p) => rowHtml(p, v.strategies[p.address], unit));
+  const rows = () => reply.positions.map((p) => rowHtml(p, v.strategies[p.address], unit, v.bins[p.address]));
   // Cut short (settled: false): the rows found so far may still change, and none found isn't "none"
   if (!reply.settled) {
     if (v.loading) return reply.positions.length ? html`${rows()}${progress()}` : html`${progress()}${skeletonRows()}`;
@@ -380,7 +450,11 @@ function frameHtml(wallet) {
               aria-expanded="false" aria-controls="metagent-wallet-hide-panel">
               <span id="metagent-wallet-hide-count">Hidden · 0</span><span aria-hidden="true">▾</span>
             </button>
-            <div class="metagent-wallet-hide-panel" id="metagent-wallet-hide-panel" role="group" aria-label="Hidden tokens" hidden>
+            <div class="metagent-wallet-hide-panel" id="metagent-wallet-hide-panel" role="group" aria-label="Hidden positions" hidden>
+              <label class="metagent-wallet-empty-toggle">
+                <input type="checkbox" id="metagent-wallet-hide-empty" checked>
+                <span>Hide empty positions <span class="metagent-wallet-empty-count" id="metagent-wallet-empty-count"></span></span>
+              </label>
               <input class="metagent-wallet-input" id="metagent-wallet-hide" type="text" maxlength="45"
                 placeholder="Hide ticker or CA, then Enter" aria-label="Hide a token: ticker, token contract address or pool address, then Enter"
                 autocomplete="off" spellcheck="false">
@@ -460,12 +534,19 @@ function paintControls(v) {
     hidden.hidden = !hideList.length;
     if (hadFocus) (hidden.querySelector("button") || MetAgent.$("metagent-wallet-hide"))?.focus();
   }
+  const hideEmpty = MetAgent.$("metagent-wallet-hide-empty");
+  if (hideEmpty) hideEmpty.checked = !f.showEmpty;
+  const emptyCount = MetAgent.$("metagent-wallet-empty-count");
+  const emptyHidden = !f.showEmpty && f.status === "open" ? v.summary?.emptyHidden || 0 : 0;
+  if (emptyCount) emptyCount.textContent = emptyHidden ? `(${emptyHidden})` : "";
   const filtered = isFiltered(f);
   MetAgent.$("metagent-wallet-filter-state")?.classList.toggle("is-filtered", filtered);
   const clear = MetAgent.$("metagent-wallet-clear");
   if (clear) clear.disabled = !filtered;
   const caption = MetAgent.$("metagent-wallet-filter-caption");
-  if (caption) caption.textContent = filtered ? filterCaption(f) : `All ${f.status === "open" ? "open" : "closed"} positions`;
+  // Empty positions left out are named, so a wallet's "777 open" doesn't look like positions went missing
+  const base = filtered ? filterCaption(f) : `All ${f.status === "open" ? "open" : "closed"} positions`;
+  if (caption) caption.textContent = emptyHidden ? `${base} · ${emptyHidden} empty hidden` : base;
 }
 
 function bindFrame(section, wallet, handlers) {
@@ -606,10 +687,10 @@ function bindFrame(section, wallet, handlers) {
   MetAgent.$("metagent-wallet-apply")?.addEventListener("click", applyCustom);
   for (const el of [fromEl, toEl]) el?.addEventListener("keydown", (e) => { if (e.key === "Enter") applyCustom(); });
 
-  // Clear: the filters beyond the tab (the tab and the unit stay)
+  // Clear: the filters beyond the tab (the tab, the unit and "hide empty" stay)
   const clear = () => {
     clearTimeout(debounce);
-    const f = { ...MetAgent.newWalletView().filter, status: current().status };
+    const f = { ...MetAgent.newWalletView().filter, status: current().status, showEmpty: current().showEmpty };
     if (token) token.value = "";
     token?.removeAttribute("aria-invalid");
     if (hideInput) hideInput.value = "";
@@ -622,6 +703,7 @@ function bindFrame(section, wallet, handlers) {
     handlers.onFilter(f);
   };
   MetAgent.$("metagent-wallet-clear")?.addEventListener("click", clear);
+  MetAgent.$("metagent-wallet-hide-empty")?.addEventListener("change", (e) => apply({ showEmpty: !e.target.checked }));
 
   const copy = MetAgent.$("metagent-wallet-copy");
   copy?.addEventListener("click", () => MetAgent.copyText(wallet, { el: copy.querySelector(".metagent-wallet-addr-text"), show: "Copied" }));
@@ -712,6 +794,8 @@ MetAgent.paintWalletView = function() {
   const reply = v.pages[v.page];
   MetAgent.setHtml(MetAgent.$("metagent-wallet-summary"), summaryHtml(v.summary, v.filter, v.unit));
   list.setAttribute("aria-busy", v.loading ? "true" : "false");
+  // Open cards are taller (the bin chart): the list keeps room for 5 of the tab's height
+  list.dataset.status = v.filter.status === "open" ? "open" : "closed";
   MetAgent.setHtml(list, html`${listHtml(v)}`);
   // Another page: when the list's top is scrolled out of view, bring the new page's first row up
   if (list.dataset.page !== String(v.page)) {

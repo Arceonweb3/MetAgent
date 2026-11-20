@@ -1,11 +1,12 @@
 // @ts-check
 // The wallet view: a wallet or profile page shows the wallet's Meteora LP history (src/cards/wallet.js)
 const AxeBuilder = require("@axe-core/playwright").default;
-const { test, expect, token, wallet, mockApis, inShadow, waitForWidget } = require("./fixtures");
+const { test, expect, token, wallet, mockApis, inShadow, waitForWidget, storageSet } = require("./fixtures");
 
 // Open: 1 DLMM + 1 DAMM v2. Closed: 24 DLMM (6 pools) + 3 DAMM v2 = 27, 6 pages of 5
 const LP = wallet({ seed: "lp", symbols: ["TEST", "BONK"] });
 const EMPTY = wallet({ seed: "empty", closed: 0 });
+const BOT = wallet({ seed: "bot", closed: 4, empty: 3 }); // three open positions with nothing left in them
 const HOSTILE = wallet({ seed: "hostile", closed: 4, symbols: ["<img src=x onerror=alert(1)>"] });
 const TOKEN = token({ seed: "wallet-token", symbol: "TOK", pools: [{ type: "DLMM", quote: "SOL" }] });
 
@@ -39,7 +40,16 @@ test.describe("wallet view", () => {
     // Entry at bin -500 of -510 … -490: the range reaches 7.7% down and 8.3% up from it
     await expect(dlmm.locator(".metagent-wallet-range-down")).toHaveText("↓ −7.7%");
     await expect(dlmm.locator(".metagent-wallet-range-up")).toHaveText("↑ +8.3%");
-    await expect(dlmm.locator(".metagent-wallet-range-bar")).toBeVisible();
+    // The bin chart (on-chain accounts, mocked): 21 bins, SOL below the active bin -504, TEST above, both in it
+    const bins = dlmm.locator(".metagent-wallet-bin");
+    await expect(bins).toHaveCount(21);
+    await expect(bins.first()).toHaveClass(/is-y/);
+    await expect(bins.nth(6)).toHaveClass(/is-mixed/);
+    await expect(bins.last()).toHaveClass(/is-x/);
+    await expect(dlmm.locator(".metagent-wallet-bins")).toHaveAttribute("aria-label",
+      "Liquidity in 21 bins: SOL below the price, TEST above. Price now 31% of the way up the range.");
+    await expect(dlmm.locator(".metagent-wallet-bins-now")).toHaveAttribute("style", "left: 31.0%");
+    await expect(dlmm.locator(".metagent-wallet-range-bar")).toHaveCount(0);
     await expect(dlmm.locator(".metagent-wallet-facts")).toHaveText("In $250.00 → now $120.00 · Fees $3.60 · bin 80 · 0.8%");
     await expect(dlmm.locator(".metagent-wallet-time-ago")).toHaveText(/^Opened 10m ago$/);
     const link = dlmm.locator(".metagent-wallet-open");
@@ -48,6 +58,7 @@ test.describe("wallet view", () => {
     // DAMM v2: no strategy shapes and no bin range
     await expect(cards(page).nth(1).locator(".metagent-wallet-strategy")).toHaveCount(0);
     await expect(cards(page).nth(1).locator(".metagent-wallet-range")).toContainText("— (DAMM v2)");
+    await expect(cards(page).nth(1).locator(".metagent-wallet-chart")).toHaveText("No bins in DAMM v2");
     // No hover tooltips any more
     await expect(inShadow(page, ".metagent-wallet-list [title]")).toHaveCount(0);
     // Unrealized: DLMM 1.5 + DAMM v2 0.5; value $120 + $100; 1 of 1 DLMM in range
@@ -56,6 +67,57 @@ test.describe("wallet view", () => {
     await expect(inShadow(page, "#metagent-btn-filter")).toBeHidden();
     const box = await inShadow(page, "#metagent-widget").boundingBox();
     expect(Math.round(box?.width || 0)).toBe(320);
+    expect(page.metagentErrors).toEqual([]);
+  });
+
+  test("open cards are taller for the chart; when the RPC is down the plain range bar stands in", async ({ context, page }) => {
+    await mockApis(context, [], { wallets: [LP], fail: { rpc: true } });
+    await openWallet(page, LP);
+    const dlmm = cards(page).first();
+    await expect(dlmm.locator(".metagent-wallet-range-bar")).toBeVisible();
+    await expect(dlmm.locator(".metagent-wallet-bin")).toHaveCount(0);
+    const open = await dlmm.boundingBox();
+    expect(Math.round(open?.height || 0)).toBe(136);
+    await inShadow(page, ".metagent-wallet-seg-btn[data-status='closed']").click();
+    await expect(cards(page).first().locator(".metagent-wallet-chart")).toHaveCount(0);
+    const closed = await cards(page).first().boundingBox();
+    expect(Math.round(closed?.height || 0)).toBe(102);
+    expect(page.metagentErrors).toEqual([]);
+  });
+
+  test("screenshots of the open cards (bin chart) in every colour preset", async ({ context, page, serviceWorker }, testInfo) => {
+    await mockApis(context, [], { wallets: [LP] });
+    await openWallet(page, LP);
+    await expect(cards(page).first().locator(".metagent-wallet-bin")).toHaveCount(21);
+    for (const theme of ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"]) {
+      await storageSet(serviceWorker, { metagent_theme: theme });
+      await page.waitForTimeout(400);
+      await inShadow(page, "#metagent-widget").screenshot({ path: testInfo.outputPath(`wallet-open-${theme}.png`) });
+    }
+    expect(page.metagentErrors).toEqual([]);
+  });
+
+  test("empty open positions are hidden and named; the Hidden panel shows them again", async ({ context, page }) => {
+    await mockApis(context, [], { wallets: [BOT] });
+    await openWallet(page, BOT);
+    await expect(cards(page)).toHaveCount(2);
+    expect(await pairs(page)).toEqual(["TEST / SOL", "DAMMY / SOL"]);
+    const caption = inShadow(page, "#metagent-wallet-filter-caption");
+    await expect(caption).toHaveText("All open positions · 3 empty hidden");
+    await inShadow(page, "#metagent-wallet-hide-btn").click();
+    const toggle = inShadow(page, "#metagent-wallet-hide-empty");
+    await expect(toggle).toBeChecked();
+    await expect(inShadow(page, "#metagent-wallet-empty-count")).toHaveText("(3)");
+    await toggle.uncheck();
+    await expect(cards(page)).toHaveCount(5);
+    await expect(caption).toHaveText("All open positions");
+    await page.keyboard.press("Escape"); // the panel floats over the filter line
+    // The setting stays when the filters are cleared, like the tab and the unit
+    await inShadow(page, "#metagent-wallet-token").fill("TEST");
+    await expect(inShadow(page, "#metagent-wallet-clear")).toBeEnabled();
+    await inShadow(page, "#metagent-wallet-clear").click();
+    await expect(cards(page)).toHaveCount(5);
+    await expect(inShadow(page, "#metagent-wallet-hide-empty")).not.toBeChecked();
     expect(page.metagentErrors).toEqual([]);
   });
 

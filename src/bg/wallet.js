@@ -86,7 +86,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
    * Checks a FETCH_WALLET_LP message. Returns { wallet, page, fresh, readOn, countAll, filter } or null.
    * filter: { token: an address (token mint or pool), or a lowercased ticker, or "", tokenIsAddress,
    *           exclude: hidden tokens, each an address (token mint or pool) or a lowercased ticker,
-   *           status: "all" | "open" | "closed", from, to (unix seconds or null) }
+   *           status: "all" | "open" | "closed", from, to (unix seconds or null),
+   *           showEmpty: true keeps open positions with nothing left in them (bg.isEmptyLp) }
    */
   bg.parseWalletLpRequest = function(msg) {
     if (!msg || !M.solana.isPublicKey(msg.wallet)) return null;
@@ -120,7 +121,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       fresh: msg.fresh === true,
       readOn: msg.readOn === true,
       countAll: msg.countAll === true,
-      filter: { token: tokenIsAddress ? token : token.toLowerCase(), tokenIsAddress, exclude: [...exclude].sort(), status, from, to },
+      filter: { token: tokenIsAddress ? token : token.toLowerCase(), tokenIsAddress, exclude: [...exclude].sort(), status, from, to,
+        showEmpty: f.showEmpty === true },
     };
   };
 
@@ -225,6 +227,11 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     });
   };
 
+  // An open position whose liquidity is all withdrawn while its account stays open (bots leave many):
+  // the API's value is $0.00. Hidden unless the filter says showEmpty. Unknown value (null): not empty.
+  // Its on-chain bins agree: no liquidity in any of them (src/bg/bins.js, checked on 25 live positions).
+  bg.isEmptyLp = (p) => p.status === "open" && typeof p.valueUsd === "number" && p.valueUsd < 0.005;
+
   bg.lpSortKey = (p) => (p.status === "closed" ? p.closedAt ?? p.createdAt : p.createdAt) ?? 0;
 
   // A term matches the pool's base token (never the quote side) by ticker or mint, or the pool address
@@ -291,6 +298,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       started: false,
       onProgress: null,
       positions: [],          // matching positions, any order (sorted when a page is read)
+      emptyHidden: 0,         // matching open positions left out because they are empty (bg.isEmptyLp)
       seen: new Set(),        // position addresses already read
       failed: new Set(),      // "DLMM" | "DAMM v2"
       scanCapped: false,
@@ -311,7 +319,9 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   function add(q, p) {
     if (!p.address || q.seen.has(p.address)) return;
     q.seen.add(p.address);
-    if (bg.lpMatchesFilter(p, q.filter)) q.positions.push(p);
+    if (!bg.lpMatchesFilter(p, q.filter)) return;
+    if (!q.filter.showEmpty && bg.isEmptyLp(p)) q.emptyHidden++;
+    else q.positions.push(p);
   }
 
   // One pool's open or closed positions
@@ -630,6 +640,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       rangeKnown: list.filter((p) => p.inRange != null).length,
       winsUsd: list.filter((p) => p.pnlUsd > 0).length,
       winsSol: list.filter((p) => p.pnlSol > 0).length,
+      emptyHidden: q.emptyHidden,
     };
     // Closed, all time, nothing filtered: PnL and count come from the APIs' own totals, known before
     // every position is read (and reaching past the 365 days the list reads)
@@ -656,7 +667,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   bg.walletLpHistory = async function({ wallet, page, filter, fresh, readOn = false, countAll = false, onProgress = null }) {
     if (fresh) generations.set(wallet, (generations.get(wallet) || 0) + 1);
     const gen = generations.get(wallet) || 0;
-    const key = `${gen}|${wallet}|${filter.token}|${(filter.exclude || []).join(",")}|${filter.status}|${filter.from ?? ""}|${filter.to ?? ""}`;
+    const key = `${gen}|${wallet}|${filter.token}|${(filter.exclude || []).join(",")}|${filter.status}|${filter.from ?? ""}|${filter.to ?? ""}|${filter.showEmpty ? "empty" : ""}`;
     let q = queries.get(key);
     // Page 1 again after a failure (Retry, not reading on): start over, so the source that failed is asked again
     if (!q || (page === 1 && q.failed.size && !readOn)) {

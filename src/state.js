@@ -91,7 +91,7 @@ MetAgent.state = {
 MetAgent.newWalletView = function() {
   return {
     // hide: tokens hidden from the list, [{ term (address or ticker), label (what its chip shows) }]
-    filter: { token: "", hide: [], status: "open", range: "all", from: "", to: "" },
+    filter: { token: "", hide: [], status: "open", range: "all", from: "", to: "", showEmpty: false },
     unit: "usd",     // amounts in "usd" or "sol" (per view, not stored)
     pages: {},       // page number -> WalletLpReply (src/shared/protocol.js)
     summary: null,   // WalletLpSummary of the filter (the newest reply's)
@@ -104,6 +104,8 @@ MetAgent.newWalletView = function() {
     strategies: {},  // position address -> LpStrategy, null (unknown) or "loading"
     strategyTries: {}, // position address -> times its strategy was asked for
     strategyRetry: new Set(), // positions whose strategy is due another try
+    bins: {},        // open DLMM position address -> LpBins, null (couldn't be read) or "loading"
+    binTries: {},    // position address -> failed reads of its bins
   };
 };
 

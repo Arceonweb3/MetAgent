@@ -14,6 +14,7 @@
      quickfill.js  wallet balance and pool tokens for Quick Fill
      wallet.js     a wallet's LP history (the wallet view)
      strategy.js   a DLMM position's strategy (Spot / Curve / Bid-Ask)
+     bins.js       an open DLMM position's liquidity per bin (bin chart)
    ────────────────────────────────────────────────────────────── */
 
 // Chrome's service worker imports the scripts here; Firefox lists the same ones in manifest.json background.scripts
@@ -21,7 +22,8 @@ if (typeof importScripts === "function") {
   importScripts(
     "src/shared/protocol.js", "src/shared/pools.js", "src/shared/solana.js", "src/shared/rugcheck.js",
     "src/bg/http.js", "src/bg/cache.js", "src/bg/tabs.js", "src/bg/parse.js",
-    "src/bg/pools.js", "src/bg/alerts.js", "src/bg/quickfill.js", "src/bg/wallet.js", "src/bg/strategy.js"
+    "src/bg/pools.js", "src/bg/alerts.js", "src/bg/quickfill.js", "src/bg/wallet.js", "src/bg/strategy.js",
+    "src/bg/bins.js"
   );
 }
 
@@ -99,6 +101,17 @@ if (typeof importScripts === "function") {
         ? { pool: p.pool, createdAt: p.createdAt, binStep: p.binStep } : null);
       return bg.lpStrategies(list.map((p) => ({ address: p.address, closed: p.closed === true, price: priceOf(p) })))
         .then((strategies) => ({ success: true, strategies }));
+    }],
+
+    [MSG.FETCH_LP_BINS, (msg) => {
+      const list = Array.isArray(msg.positions) ? msg.positions : [];
+      const binId = (n) => Number.isInteger(n) && Math.abs(n) <= 500_000;
+      const valid = (p) => M.solana.isPublicKey(p?.address) && M.solana.isPublicKey(p?.pool) &&
+        binId(p.lowerBinId) && binId(p.upperBinId) && p.upperBinId >= p.lowerBinId &&
+        p.upperBinId - p.lowerBinId < bg.LP_BINS_MAX_WIDTH;
+      if (!list.length || list.length > 20 || !list.every(valid)) return { success: false, error: "Invalid positions" };
+      return bg.lpBins(list.map((p) => ({ address: p.address, pool: p.pool, lowerBinId: p.lowerBinId, upperBinId: p.upperBinId })))
+        .then((bins) => ({ success: true, bins }));
     }],
 
     [MSG.TEST_TELEGRAM, (msg, sender) => {

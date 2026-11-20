@@ -108,19 +108,20 @@ function dexPair(t, p) {
  * A wallet with LP history (the wallet view, src/bg/wallet.js): one open DLMM position, `closed`
  * closed DLMM positions (4 per pool, newest first), one open and three closed DAMM v2 positions.
  * symbols: the closed pools' base tokens in turn (default "TEST"); pool i's base is symbols[i % length].
+ * empty: open DLMM positions with nothing left in them ($0 value), newer than the open one.
  */
-function wallet({ seed, closed = 24, symbols = ["TEST"] }) {
+function wallet({ seed, closed = 24, symbols = ["TEST"], empty = 0 }) {
   const now = Math.floor(Date.now() / 1000);
   const addr = address(`wallet:${seed}`);
   // Bins -510 … -490 at bin step 80 (0.8% per bin): the strategy's rebalance names active bin -500
   // (rebalanceInstruction), so the entry is 1.008^10 and the range reaches -7.7% / +8.3% from it.
   // The open position gained in USD but lost in SOL (SOL fell while it was open).
-  const row = (id, { createdAt, closedAt = null, pnl = 1.5, pnlSol = pnl / 100 }) => ({
+  const row = (id, { createdAt, closedAt = null, pnl = 1.5, pnlSol = pnl / 100, value = 120 }) => ({
     positionAddress: address(`position:${seed}:${id}`), isClosed: closedAt != null, createdAt, closedAt,
     isOutOfRange: false, minPrice: "1", maxPrice: String(1.008 ** 20), lowerBinId: -510, upperBinId: -490, poolActivePrice: "1.05",
     pnlUsd: String(pnl), pnlPctChange: String(pnl / 2), pnlSol: String(pnlSol), pnlSolPctChange: String(pnlSol * 50),
     allTimeDeposits: { total: { usd: "250", sol: "1.7" } }, allTimeWithdrawals: { total: { usd: "240", sol: "1.65" } }, allTimeFees: { total: { usd: "3.2", sol: "0.022" } },
-    unrealizedPnl: closedAt == null ? { balances: 120, balancesSol: "0.8", unclaimedFeeTokenX: { usd: "0.4", amountSol: "0.003" } } : undefined,
+    unrealizedPnl: closedAt == null ? { balances: value, balancesSol: String(value / 150), unclaimedFeeTokenX: { usd: "0.4", amountSol: "0.003" } } : undefined,
   });
   const meta = (pool, symbol, mint, extra = {}) => ({ poolAddress: pool, tokenX: symbol, tokenXMint: mint, tokenY: "SOL", tokenYMint: WSOL, binStep: 80, baseFee: 0.8, ...extra });
   const openPool = address(`wallet-pool:${seed}:open`);
@@ -145,7 +146,8 @@ function wallet({ seed, closed = 24, symbols = ["TEST"] }) {
   });
   return {
     address: addr,
-    dlmmOpen: { meta: meta(openPool, "TEST", address("wallet-mint:TEST")), rows: [row("open", { createdAt: now - 600, pnlSol: -0.012 })] },
+    dlmmOpen: { meta: meta(openPool, "TEST", address("wallet-mint:TEST")), rows: [row("open", { createdAt: now - 600, pnlSol: -0.012 }),
+      ...Array.from({ length: empty }, (_, k) => row(`empty:${k}`, { createdAt: now - 60 * (k + 1), value: 0 }))] },
     dlmmClosed: closedPools,
     dammOpen: [damm("open", { createdAt: now - 900 })],
     dammClosed: [0, 1, 2].map((k) => damm(k, { createdAt: now - 7000 * (k + 1) - 900, closedAt: now - 7000 * (k + 1) })),
@@ -187,6 +189,53 @@ function strategyAnswers(wallets) {
       return { transaction: { message: { instructions: [{ programId: DLMM_PROGRAM, accounts: [position], data: rebalanceInstruction(shapes.get(position)) }] } }, meta: { innerInstructions: [] } };
     },
   };
+}
+
+// The on-chain accounts of each wallet's open DLMM position (src/bg/bins.js): the position, its pool
+// (active bin -504, the API's price 1.05 on bins -510 … -490 at bin step 80) and its two bin arrays.
+// Bid-Ask: each side's bins grow away from the active bin; the active bin holds both tokens.
+const ACTIVE_BIN = -504;
+let solanaHelpers = null;
+async function binAccounts(wallets) {
+  solanaHelpers ||= require("../load").loadBackground().solana;
+  const { findProgramAddress, base58Decode } = solanaHelpers;
+  const out = new Map();
+  const u128 = (buf, at, v) => { buf.writeBigUInt64LE(BigInt(v) & ((1n << 64n) - 1n), at); buf.writeBigUInt64LE(BigInt(v) >> 64n, at + 8); };
+  for (const w of wallets) {
+    const pool = w.dlmmOpen.meta.poolAddress;
+    const position = w.dlmmOpen.rows[0].positionAddress;
+    const lower = -510, upper = -490;
+    const pos = Buffer.alloc(8120);
+    Buffer.from([117, 176, 212, 199, 245, 180, 133, 182]).copy(pos, 0);
+    Buffer.from(base58Decode(pool)).copy(pos, 8);
+    for (let i = 0; i <= upper - lower; i++) u128(pos, 72 + i * 16, 1000);
+    pos.writeInt32LE(lower, 7912);
+    pos.writeInt32LE(upper, 7916);
+    out.set(position, pos);
+    const pair = Buffer.alloc(904);
+    Buffer.from([33, 11, 49, 98, 181, 101, 177, 13]).copy(pair, 0);
+    pair.writeInt32LE(ACTIVE_BIN, 76);
+    pair.writeUInt16LE(80, 80);
+    out.set(pool, pair);
+    for (const index of [-8, -7]) {
+      const arr = Buffer.alloc(56 + 70 * 144);
+      Buffer.from([92, 142, 92, 220, 5, 148, 70, 181]).copy(arr, 0);
+      arr.writeBigInt64LE(BigInt(index), 8);
+      Buffer.from(base58Decode(pool)).copy(arr, 24);
+      for (let id = Math.max(lower, index * 70); id <= Math.min(upper, index * 70 + 69); id++) {
+        const at = 56 + (id - index * 70) * 144;
+        const value = 1000 * (1 + Math.abs(id - ACTIVE_BIN) * 0.15); // in Y lamports
+        const x = id >= ACTIVE_BIN ? Math.round((id === ACTIVE_BIN ? value / 2 : value) / 1.008 ** id) : 0;
+        const y = id <= ACTIVE_BIN ? Math.round(id === ACTIVE_BIN ? value / 2 : value) : 0;
+        arr.writeBigUInt64LE(BigInt(x), at);
+        arr.writeBigUInt64LE(BigInt(y), at + 8);
+        u128(arr, at + 32, 1000);
+      }
+      const seed = [new TextEncoder().encode("bin_array"), base58Decode(pool), new Uint8Array(new BigInt64Array([BigInt(index)]).buffer)];
+      out.set(await findProgramAddress(seed, base58Decode(DLMM_PROGRAM)), arr);
+    }
+  }
+  return out;
 }
 
 // Answers the wallet endpoints of the Meteora data APIs, or returns null for another path
@@ -296,7 +345,12 @@ async function mockApis(context, tokens, opts = {}) {
         return json(route, { jsonrpc: "2.0", id: body.id, result: tx });
       }
       if (body?.method === "getMultipleAccounts") {
-        return json(route, { jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value: body.params[0].map(() => null) } });
+        // base64: the bin chart's accounts (src/bg/bins.js); jsonParsed: Quick Fill's token accounts (none)
+        const accounts = body.params[1]?.encoding === "base64" ? await binAccounts(opts.wallets || []) : new Map();
+        const value = body.params[0].map((a) => (accounts.has(a)
+          ? { data: [accounts.get(a).toString("base64"), "base64"], owner: DLMM_PROGRAM, lamports: 1, executable: false }
+          : null));
+        return json(route, { jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value } });
       }
       return json(route, { jsonrpc: "2.0", id: body?.id, error: { code: -32601, message: "not mocked" } });
     });

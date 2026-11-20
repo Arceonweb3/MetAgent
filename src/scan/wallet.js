@@ -9,7 +9,8 @@
    Asking for a page past the end shows the last page. A
    filter change starts again at page 1. Once a page is on
    screen, its DLMM positions' strategies (Spot / Curve / Bid-Ask,
-   FETCH_LP_STRATEGIES, src/bg/strategy.js) fill in, and a summary
+   FETCH_LP_STRATEGIES, src/bg/strategy.js) and its open DLMM
+   positions' bins (FETCH_LP_BINS, src/bg/bins.js) fill in, and a summary
    that isn't complete yet (a time range on a long history) is
    counted on in rounds (countAll) while the page stays usable.
    The view is src/cards/wallet.js; src/scan/controller.js calls
@@ -25,7 +26,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // The view's filter as the background takes it: { token, exclude, status, from, to } in unix seconds (local dates)
   MetAgent.walletRequestFilter = function(f, now = Date.now()) {
     const exclude = (f.hide || []).map((h) => h.term);
-    const out = { token: f.token || "", exclude, status: f.status || "open", from: null, to: null };
+    const out = { token: f.token || "", exclude, status: f.status || "open", from: null, to: null, showEmpty: f.showEmpty === true };
     const seconds = MetAgent.WALLET_RANGE_SECONDS[f.range];
     if (seconds) {
       out.from = Math.floor(now / 1000) - seconds;
@@ -66,6 +67,49 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
   // A strategy that failed to load (or loaded only in part) is asked again after these waits. The
   // second outlasts the 30s an RPC that answered 429 is left alone (src/bg/http.js).
   const STRATEGY_RETRY_MS = [4000, 35000];
+
+  // The bins of the open DLMM positions on the page on screen (the bin chart), read on-chain in one
+  // call (src/bg/bins.js). Unknown → "loading" (shimmer) → LpBins, or null: the plain range bar. A null
+  // is asked again after the strategy waits (an RPC that was down or rate limited).
+  async function loadBins() {
+    const s = MetAgent.state;
+    const v = s.walletView;
+    const reply = v?.pages[v.page];
+    if (!reply) return;
+    const wanted = reply.positions.filter((p) => p.type === "DLMM" && p.status === "open" &&
+      Number.isInteger(p.lowerBinId) && Number.isInteger(p.upperBinId) && v.bins[p.address] === undefined);
+    if (!wanted.length) return;
+    wanted.forEach((p) => { v.bins[p.address] = "loading"; });
+    MetAgent.paintWalletView();
+    let answer;
+    try {
+      answer = await MetAgent.ask({
+        type: MetAgent.MSG.FETCH_LP_BINS,
+        positions: wanted.map((p) => ({ address: p.address, pool: p.pool, lowerBinId: p.lowerBinId, upperBinId: p.upperBinId })),
+      }, { timeoutMs: MetAgent.WALLET_LP_REPLY_TIMEOUT_MS });
+    } catch {
+      answer = null;
+    }
+    if (s.walletView !== v) return;
+    let again = 0;
+    for (const p of wanted) {
+      const got = answer?.success ? answer.bins?.[p.address] ?? null : null;
+      v.bins[p.address] = got;
+      if (got) continue;
+      const tries = (v.binTries[p.address] || 0) + 1;
+      v.binTries[p.address] = tries;
+      if (tries <= STRATEGY_RETRY_MS.length) again = Math.max(again, tries);
+    }
+    MetAgent.paintWalletView();
+    if (again) {
+      setTimeout(() => {
+        if (s.walletView !== v) return;
+        // Only the ones still missing (and not given up on) are asked again
+        for (const p of wanted) if (v.bins[p.address] === null && v.binTries[p.address] <= STRATEGY_RETRY_MS.length) delete v.bins[p.address];
+        loadBins();
+      }, STRATEGY_RETRY_MS[again - 1]);
+    }
+  }
 
   // The strategies of the DLMM positions on the page on screen that aren't known yet, or are due
   // another try
@@ -168,6 +212,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       v.error = null;
       paint();
       loadStrategies();
+      loadBins();
       return;
     }
     const seq = ++v.seq;
@@ -212,7 +257,10 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       MetAgent.setStatus(v.error, "error");
     }
     paint();
-    if (reply?.success) loadStrategies();
+    if (reply?.success) {
+      loadStrategies();
+      loadBins();
+    }
     if (again) loadPage(page, { round: round + 1 });
     else if (reply?.success && !reply.summary?.complete) countSummary(seq);
   }
@@ -247,6 +295,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     v.strategies = {};
     v.strategyTries = {};
     v.strategyRetry.clear();
+    v.bins = {};
+    v.binTries = {};
     loadPage(1, { fresh: true });
   }
 

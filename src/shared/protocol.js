@@ -48,8 +48,9 @@ MetAgent.MSG = Object.freeze({
   TEST_TELEGRAM: "test_telegram_notification", // { tgToken, tgChat } → answered with TG_SUCCESS / TG_ERROR
   WALLET_BALANCE: "METAGENT_WALLET_BALANCE", // Quick Fill: { wallet, mint } → { success, ...balance }
   POOL_INFO: "METAGENT_POOL_INFO",           // Quick Fill: { kind, pool } → { success, data }
-  FETCH_WALLET_LP: "METAGENT_FETCH_WALLET_LP", // { wallet, page, filter: { token, exclude, status, from, to }, fresh, readOn, countAll } → WalletLpReply
+  FETCH_WALLET_LP: "METAGENT_FETCH_WALLET_LP", // { wallet, page, filter: { token, exclude, status, from, to, showEmpty }, fresh, readOn, countAll } → WalletLpReply
   FETCH_LP_STRATEGIES: "METAGENT_FETCH_LP_STRATEGIES", // { positions: [{ address, closed }] } → { success, strategies: { [address]: LpStrategy|null } }
+  FETCH_LP_BINS: "METAGENT_FETCH_LP_BINS",   // { positions: [{ address, pool, lowerBinId, upperBinId }] } → { success, bins: { [address]: LpBins|null } }
   // background → tab
   WALLET_LP_PROGRESS: "metagent_wallet_lp_progress", // { wallet, done, total }: open pools read so far for a page in flight
   POOLS_ENRICHED: "metagent_pools_enriched", // { requestedAddr, data: PoolsPayload }: the fresh result after a cached (stale) reply
@@ -205,4 +206,13 @@ MetAgent.readTelegramSettings = function(localData) {
  * @property {number} rangeKnown         positions whose range state is known
  * @property {number} winsUsd            positions with a gain in USD
  * @property {number} winsSol            ... in SOL
+ * @property {number} emptyHidden        open positions left out because their liquidity is all withdrawn
+ *                                       (value $0.00; filter.showEmpty brings them back)
+ *
+ * @typedef {Object} LpBins             an open DLMM position's liquidity per bin (src/bg/bins.js)
+ * @property {number} lowerBinId
+ * @property {number} upperBinId
+ * @property {number} activeBinId         the pool's active bin now (may be outside the range)
+ * @property {Array<[number, number]>} bins  per bin from lower to upper: [X part, Y part], both valued
+ *                                       in the pool's Y token (raw units): only the proportions mean anything
  */
