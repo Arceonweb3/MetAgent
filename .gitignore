@@ -10,6 +10,7 @@ yarn-error.log*
 
 # Build artifacts & temporary archives
 *.zip
+*.zip.sha256
 *.xpi
 *.crx
 dist/
