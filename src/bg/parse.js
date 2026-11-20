@@ -19,7 +19,7 @@ export function num(v) {
 }
 
 // The side of a Meteora Data API pool that holds `mint`: { token, other, isX }, or null
-export function mintSide(mPool, mint) {
+function mintSide(mPool, mint) {
   const m = String(mint || "").toLowerCase();
   if (!m || !mPool) return null;
   if (mPool.token_x?.address?.toLowerCase() === m) return { token: mPool.token_x, other: mPool.token_y, isX: true };
@@ -241,9 +241,9 @@ const median = (values) => {
 };
 
 // DexScreener USD prices more than this factor away from the quote token's known price get repaired
-export const QUOTE_PRICE_REPAIR_FACTOR = 1.5;
+const QUOTE_PRICE_REPAIR_FACTOR = 1.5;
 // A benchmark this many times away from the token's oracle price is checked against the live pools
-export const BENCHMARK_ORACLE_FACTOR = 10;
+const BENCHMARK_ORACLE_FACTOR = 10;
 
 /**
  * Repairs DexScreener pairs whose USD numbers rest on a wrong USD price for the other token.

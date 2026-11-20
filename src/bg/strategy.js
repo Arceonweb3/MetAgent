@@ -26,7 +26,7 @@ const SHAPES = ["Spot", "Curve", "Bid-Ask"];
 // A side whose farthest bin holds this many times the value of its nearest bin (or less than
 // 1 / this) counts as Bid-Ask (Curve); in between it is Spot
 const SHAPE_RATIO = 1.25;
-export const LP_STRATEGY_MAX_ADDS = 12; // the newest add transactions read per position
+const LP_STRATEGY_MAX_ADDS = 12; // the newest add transactions read per position
 const MIN_SHARE = 10;                   // a shape below this share (%) of the deposits isn't named
 const RPC_CONCURRENCY = 6;              // transactions read at once (all positions together)
 
@@ -71,13 +71,13 @@ const ratioShape = (near, far) => {
 };
 
 // One side of a rebalance add: value at distance d = base + delta · d, over distances [near, far]
-export function linearShape(base, delta, near, far) {
+function linearShape(base, delta, near, far) {
   if (!(far > near)) return null; // a single bin has no shape
   return ratioShape(base + delta * near, base + delta * far);
 }
 
 // Values by distance from the active bin [{ d, v }]: the nearest third against the farthest third
-export function pointsShape(points) {
+function pointsShape(points) {
   if (points.length < 3) return null;
   const sorted = [...points].sort((a, b) => a.d - b.d);
   const k = Math.max(1, Math.floor(sorted.length / 3));

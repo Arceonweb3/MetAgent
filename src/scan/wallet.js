@@ -23,7 +23,7 @@ import { setStatus } from "../widget/status.js";
 import { renderWalletView, paintWalletProgress, paintWalletView, clearWalletFrameTimers } from "../cards/wallet.js";
 
 const DAY = 86400;
-export const WALLET_RANGE_SECONDS = Object.freeze({ "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "90d": 90 * DAY });
+const WALLET_RANGE_SECONDS = Object.freeze({ "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "90d": 90 * DAY });
 
 // Pending strategy / bin / page retry timers so refresh, filter change or leaving cancels them all
 const retryTimers = new Set();

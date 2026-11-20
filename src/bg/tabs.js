@@ -7,7 +7,7 @@
 
 import { extApi } from "../shared/protocol.js";
 
-export function broadcast(msg) {
+function broadcast(msg) {
   extApi.tabs.query({}).then((tabs) => {
     for (const t of tabs) extApi.tabs.sendMessage(t.id, msg).catch(() => {});
   }).catch(() => {});

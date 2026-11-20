@@ -257,12 +257,12 @@ function buildNotificationsWindow(overlayEl) {
   return overlayEl.querySelector("#metagent-notifications-card");
 }
 
-export function switchNotifTab(name) {
+function switchNotifTab(name) {
   activeSwitchTab?.(name);
 }
 
 // Loads both channels' saved settings and the watchlist into an open window
-export function loadNotificationsData() {
+function loadNotificationsData() {
   fieldsDirty = { tg: false, dc: false };
   for (const [prefix, ch] of Object.entries(CHANNELS)) {
     ch.get().then((res) => {

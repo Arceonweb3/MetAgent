@@ -77,12 +77,12 @@ export async function dropSyncedTelegramSettings() {
 // ── Telegram ──
 
 // Escapes the characters Telegram's legacy Markdown treats as formatting
-export function escapeTgMarkdown(text) {
+function escapeTgMarkdown(text) {
   return String(text ?? "").replace(/([_*`\[])/g, "\\$1");
 }
 
 // Sends a legacy-Markdown message. Resolves Telegram's answer ({ ok, description, parameters }) or null.
-export function sendTelegram(token, chatId, text, replyMarkup = null) {
+function sendTelegram(token, chatId, text, replyMarkup = null) {
   if (!isTelegramBotToken(token)) return Promise.resolve({ ok: false, description: "Invalid Telegram bot token" });
   if (!isTelegramChatId(chatId)) return Promise.resolve({ ok: false, description: "Invalid Telegram chat ID" });
   const payload = { chat_id: chatId, text, parse_mode: "Markdown", disable_web_page_preview: true };

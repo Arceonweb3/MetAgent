@@ -16,16 +16,16 @@ export const SETTINGS_VERSION = 1;
 export const EXPORT_FORMAT = "metagent-quickfill";
 
 export const SHAPES = ["Spot", "Curve", "Bid Ask"];
-export const QUOTES = ["SOL", "USDC"];
-export const DLMM_FEE_MODES = ["Quote", "Base + Quote"];
-export const DAMM_COLLECTION_MODES = ["Base + Quote", "Quote", "Quote + Compounding"];
-export const DAMM_FEE_MODES = ["Fixed", "Time Scheduler", "Market Cap Scheduler"];
-export const SCHEDULER_TYPES = ["Linear", "Exponential"];
-export const INITIAL_FEES = ["50", "99"];
-export const COMPOUND_PERCENTS = ["10", "20", "30", "40", "50", "60", "70", "80", "90", "100"];
+const QUOTES = ["SOL", "USDC"];
+const DLMM_FEE_MODES = ["Quote", "Base + Quote"];
+const DAMM_COLLECTION_MODES = ["Base + Quote", "Quote", "Quote + Compounding"];
+const DAMM_FEE_MODES = ["Fixed", "Time Scheduler", "Market Cap Scheduler"];
+const SCHEDULER_TYPES = ["Linear", "Exponential"];
+const INITIAL_FEES = ["50", "99"];
+const COMPOUND_PERCENTS = ["10", "20", "30", "40", "50", "60", "70", "80", "90", "100"];
 
 // Read from Meteora's live create form. Re-checked against the real dropdown at fill time.
-export const DLMM_FEE_BIN_STEPS = {
+const DLMM_FEE_BIN_STEPS = {
   "0.01": ["1", "5", "8", "10", "16", "80", "100"],
   "0.02": ["2", "5", "10", "80"],
   "0.03": ["2", "5", "10", "16", "80"],
@@ -107,7 +107,7 @@ export function checkSolAmount(v) {
   return null;
 }
 
-export function checkPriceOffset(v) {
+function checkPriceOffset(v) {
   const text = asText(v);
   if (!/^[+-]?\d+(\.\d{1,2})?$/.test(text)) return "Enter a percentage, like -5 or 2.5";
   const n = Number(text);
@@ -126,7 +126,7 @@ export function checkWallet(v) {
   return isPublicKey(text) ? null : "Not a valid Solana wallet address";
 }
 
-export function checkName(v) {
+function checkName(v) {
   const text = asText(v);
   if (!text) return "Enter a name";
   return text.length > 24 ? "Use at most 24 characters" : null;
@@ -335,7 +335,7 @@ export function sameAmount(shown, wanted) {
 // price ratio (1000 became 991.84 on a pool with bin step 80: 0.94 bins). A 0.01 difference is the
 // page's rounding. Unknown bin step: 1% bins, so a fill stops with an error rather than keep a
 // range that is wrong (with fixed points, −3% counted as set while the field still showed 0%).
-export const RANGE_SNAP_BINS = 1.5;
+const RANGE_SNAP_BINS = 1.5;
 
 export function rangeWithinSnap(shown, wanted, binStep) {
   const n = parseFloat(String(shown).replace(/[%,]/g, ""));

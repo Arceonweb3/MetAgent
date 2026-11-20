@@ -276,7 +276,7 @@ const settingsWindow = overlayWindow({
 
 export const createSettingsModal = () => settingsWindow.element();
 
-export async function openSettingsModal(tabId) {
+async function openSettingsModal(tabId) {
   const alreadyLoaded = !!sw.qf;
   if (alreadyLoaded) sw.enterPending = true;
   settingsWindow.open(tabId);

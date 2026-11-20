@@ -26,7 +26,7 @@ export function toggleMultiSelectValue(list, val) {
   return next.length > 0 ? next : ["all"];
 }
 
-export function pruneMultiSelect(list, isValidFn) {
+function pruneMultiSelect(list, isValidFn) {
   if (!Array.isArray(list) || list.includes("all")) return list;
   const valid = list.filter(isValidFn);
   return valid.length > 0 ? valid : ["all"];

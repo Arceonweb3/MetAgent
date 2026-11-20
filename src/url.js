@@ -39,7 +39,7 @@ export function detectOtherChain(href = window.location.href) {
 }
 
 // Path segments of wallet, account and profile pages (the address there is a wallet, not a token)
-export const NOT_TOKEN_SEGMENT = /^(address|addresses|account|accounts|portfolio|profile|profiles|wallet|wallets|tracker|user|users|holder|holders|trader|traders|maker|makers)$/i;
+const NOT_TOKEN_SEGMENT = /^(address|addresses|account|accounts|portfolio|profile|profiles|wallet|wallets|tracker|user|users|holder|holders|trader|traders|maker|makers)$/i;
 
 /**
  * The wallet a supported site's wallet or profile page shows, or null. Only URL shapes checked on
@@ -91,7 +91,7 @@ export function walletFromPumpProfile(doc, name) {
 
 // GMGN's token page: /sol/token/<mint>, also with a referral prefix: /sol/token/solscan_<mint>.
 // One pattern for finding the mint and for telling the scan it is one.
-export const GMGN_TOKEN_PATH = /\/sol\/token\/(?:[A-Za-z0-9]+_)?([A-Za-z0-9]{32,44})(?:[/?#]|$)/;
+const GMGN_TOKEN_PATH = /\/sol\/token\/(?:[A-Za-z0-9]+_)?([A-Za-z0-9]{32,44})(?:[/?#]|$)/;
 
 const BIRDEYE_TOKEN_PATH = /^\/(?:solana\/)?token\/([A-Za-z0-9]{32,44})(?:\/|$)/;
 
@@ -113,7 +113,7 @@ const SOLANA_CHAIN = /^(sol|solana|1399811149)$/i;
  * to other letters or digits, so the "x…" part of an EVM address (0x…) never counts, while a referral
  * prefix like "code_<mint>" still does.
  */
-export function addressInURLFallback(loc) {
+function addressInURLFallback(loc) {
   const decode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
   const segments = loc.pathname.split("/").filter(Boolean).map(decode);
   if (segments.some((s) => NOT_TOKEN_SEGMENT.test(s))) return null;

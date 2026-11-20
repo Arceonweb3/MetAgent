@@ -119,7 +119,7 @@ const identifying = new Map(); // botId -> in-flight Gateway identify promise
 
 // The Gateway login, once per bot. A failure that isn't a refused token still lets the send try:
 // a bot that logged in elsewhere before can send anyway.
-export async function discordIdentifyOnce(token) {
+async function discordIdentifyOnce(token) {
   const key = KEYS.dcIdentified;
   const id = botIdOf(token);
   if (identifying.has(id)) return identifying.get(id);

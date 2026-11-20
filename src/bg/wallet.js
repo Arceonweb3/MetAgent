@@ -168,7 +168,7 @@ function finish(p) {
 }
 
 // A DLMM pool from /portfolio or /portfolio/open
-export function dlmmPoolMeta(item) {
+function dlmmPoolMeta(item) {
   return {
     pool: str(item?.poolAddress),
     x: tokenOf(item?.tokenXMint, item?.tokenX),
@@ -180,7 +180,7 @@ export function dlmmPoolMeta(item) {
 }
 
 // One row of DLMM /positions/<pool>/pnl, with its pool from dlmmPoolMeta
-export function dlmmLpPosition(row, meta) {
+function dlmmLpPosition(row, meta) {
   const closed = row?.isClosed === true;
   const range = { minPrice: num(row?.minPrice), lowerBinId: int(row?.lowerBinId), binStep: meta.binStep };
   const live = row?.unrealizedPnl || {};
@@ -223,7 +223,7 @@ export function dlmmLpPosition(row, meta) {
 }
 
 // One row of DAMM v2 open_positions (closed = false) or closed_positions (closed = true)
-export function dammLpPosition(row, closed) {
+function dammLpPosition(row, closed) {
   const x = tokenOf(row?.token_x?.address, row?.token_x?.symbol);
   const y = tokenOf(row?.token_y?.address, row?.token_y?.symbol);
   const unclaimed = closed ? null : usdOf(row?.current_position?.unclaimed_fees);
@@ -265,7 +265,7 @@ export function dammLpPosition(row, closed) {
 // Its on-chain bins agree: no liquidity in any of them (src/bg/bins.js, checked on 25 live positions).
 export const isEmptyLp = (p) => p.status === "open" && typeof p.valueUsd === "number" && p.valueUsd < 0.005;
 
-export const lpSortKey = (p) => (p.status === "closed" ? p.closedAt ?? p.createdAt : p.createdAt) ?? 0;
+const lpSortKey = (p) => (p.status === "closed" ? p.closedAt ?? p.createdAt : p.createdAt) ?? 0;
 
 // A term matches the pool's base token (never the quote side) by ticker or mint, or the pool address
 const termMatches = (base, pool, term) => (isPublicKey(term)
@@ -279,7 +279,7 @@ const poolMatches = (base, pool, f) => (!f.token || termMatches(base, pool, f.to
 // A position matches when its pool matches, its status is the one asked for, and its sort key is in
 // [from, to]: an open position opened in the range, a closed one closed in it. The summary adds up
 // the same positions, so its numbers are those of the range.
-export function lpMatchesFilter(p, f) {
+function lpMatchesFilter(p, f) {
   if (!poolMatches(p.base, p.pool, f)) return false;
   if (f.status && f.status !== "all" && p.status !== f.status) return false;
   const at = lpSortKey(p);

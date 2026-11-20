@@ -123,7 +123,7 @@ function logScanTiming(result) {
 /* ── Live refresh & 1.5-second auto-poll ────────────────────── */
 
 // Silent background refresh of the active token (driven by the auto-poll below)
-export async function refreshLive() {
+async function refreshLive() {
   const s = state;
   if (s.isScanning || s.isRefreshing || !s.currentMint) return;
 

@@ -20,7 +20,7 @@ export const RUG_THRESHOLDS = {
 };
 
 // Regulated institutional mints that legitimately retain compliance freeze authorities
-export const INSTITUTIONAL_FREEZE_MINTS = new Set([
+const INSTITUTIONAL_FREEZE_MINTS = new Set([
   MINTS.USDC,
   MINTS.USDT,
   MINTS.PYUSD,
@@ -31,7 +31,7 @@ export const INSTITUTIONAL_FREEZE_MINTS = new Set([
 ]);
 
 // Regulated issuer freeze authority pubkeys (stablecoins, cbBTC, tokenized equities)
-export const INSTITUTIONAL_FREEZE_AUTHORITIES = new Set([
+const INSTITUTIONAL_FREEZE_AUTHORITIES = new Set([
   "7dGbd2QZcCKcTndnHcTL8q7SMVXAkp688NTQYwrRCrar", // Circle (USDC)
   "6FF2CPcL6fat16QVJH6W27DeBcX7TSqbwY3a5wtyVJLC", // Circle (EURC)
   "Q6XprfkF8RQQKoQVG33xT88H7wi8Uk1B1CC7YAs69Gi",  // Tether (USDT)

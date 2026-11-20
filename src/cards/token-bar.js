@@ -12,14 +12,14 @@ import { iconHtml } from "../ui/icons.js";
 import { copyText } from "../ui/helpers.js";
 import { state } from "../state.js";
 
-export function formatPoolAge(hours) {
+function formatPoolAge(hours) {
   if (hours == null || !Number.isFinite(hours) || hours < 0) return "—";
   if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`;
   if (hours < 48) return `${hours.toFixed(1)}h`;
   return `${Math.round(hours / 24)}d`;
 }
 
-export function renderRugPillHtml(rugCheck, isOpen) {
+function renderRugPillHtml(rugCheck, isOpen) {
   if (!rugCheck) return "";
   const expanded = isOpen ? "true" : "false";
   if (rugCheck.status === "danger") {
@@ -35,7 +35,7 @@ export function renderRugPillHtml(rugCheck, isOpen) {
   return html`<button type="button" class="metagent-rug-pill metagent-rug-safe ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Safe ✓</button>`;
 }
 
-export function renderRugDrawerHtml(rugCheck) {
+function renderRugDrawerHtml(rugCheck) {
   if (!rugCheck) return "";
   const m = rugCheck.metrics || {};
   const T = RUG_THRESHOLDS;

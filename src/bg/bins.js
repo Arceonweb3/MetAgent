@@ -120,7 +120,7 @@ export function decodeBinArray(bytes, poolKey) {
 }
 
 // { activeId, binStep } of an LbPair account
-export function decodeLbPair(bytes) {
+function decodeLbPair(bytes) {
   if (!bytes || bytes.length < LB_PAIR.minSize || !hasDisc(bytes, LB_PAIR.disc)) return null;
   const dv = view(bytes);
   const binStep = dv.getUint16(LB_PAIR.binStep, true);

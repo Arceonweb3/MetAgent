@@ -77,7 +77,7 @@ export function notifyTargetsFor(pools) {
 
 // Markup for the "Notify me" block: type buttons joined on top of the Notify button.
 // targets: subset of ["all", "dlmm", "damm"]. showTypes: false leaves only the Notify button.
-export function notifyCardHtml(tokenMint, tokenSymbol, tokenName, targets, { showTypes = true } = {}) {
+function notifyCardHtml(tokenMint, tokenSymbol, tokenName, targets, { showTypes = true } = {}) {
   const draft = state.notifyDraft;
   const selected = draft && isSameMint(draft.mint, tokenMint) && targets.includes(draft.type) ? draft.type : targets[0];
   return html`
