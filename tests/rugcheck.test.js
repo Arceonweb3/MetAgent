@@ -265,6 +265,15 @@ test("xStocks (MSFTx) freeze authority held by Backed is whitelisted", () => {
   assert.equal(rug.infoFlags.some((f) => f.code === "freeze_whitelisted"), true);
 });
 
+test("PreStocks (ANTHROPIC) freeze authority is whitelisted", () => {
+  const rug = M.evaluateTokenRugRisk({
+    mint: "Pren1FvFX6J3E4kXhJuCiAD5aDmGEb7qJRncwA8Lkhw",
+    mintMeta: { exists: true, freezeAuthority: "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc", transferFeePct: 1, isToken2022: true },
+  });
+  assert.equal(rug.hardFlags.some((f) => f.code === "freeze_authority"), false);
+  assert.equal(rug.infoFlags.some((f) => f.code === "freeze_whitelisted"), true);
+});
+
 test("evaluateTokenRugRisk never says safe when the mint account wasn't read", () => {
   const market = { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", holders: 850, fdvUsd: 120000, poolAgeHours: 3.5 };
 

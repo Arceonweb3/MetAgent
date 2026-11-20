@@ -41,6 +41,7 @@ MetAgent.INSTITUTIONAL_FREEZE_AUTHORITIES = new Set([
   "DSFAkPhfrSR95J9oq9Sh8rUetbj5vgFmwiSuHw6rAVnz", // Coinbase (cbBTC)
   "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a", // Backed / xStocks tokenized equities
   "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs", // Backed / xStocks (MSFTx, AAPLx, TSLAx, NVDAx, GOOGLx)
+  "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",  // PreStocks tokenized pre-IPO shares (e.g. ANTHROPIC); user-trusted issuer
 ]);
 
 // What a mint check reports when there is no mint account to read (also used by src/bg/pools.js)
