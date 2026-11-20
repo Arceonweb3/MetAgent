@@ -485,6 +485,10 @@ test("fetchJson tells 'not there' from 'we don't know'", async () => {
   const { bg } = setup({ routes: {
     "x.test/found": { json: { a: 1 } },
     "x.test/missing": { status: 404, json: {} },
+    "x.test/badreq": { status: 400, json: {} },
+    "x.test/unauth": { status: 401, json: {} },
+    "x.test/waf": { status: 403, json: {} },
+    "x.test/timeout": { status: 408, json: {} },
     "x.test/broken": { status: 500, json: {} },
     "x.test/garbled": { json: undefined },
     "x.test/offline": new TypeError("network down"),
@@ -496,9 +500,40 @@ test("fetchJson tells 'not there' from 'we don't know'", async () => {
   };
   assert.deepEqual(await ask("found"), [{ a: 1 }, false]);
   assert.deepEqual(await ask("missing"), [null, false]);
+  assert.deepEqual(await ask("badreq"), [null, true]);
+  assert.deepEqual(await ask("unauth"), [null, true]);
+  assert.deepEqual(await ask("waf"), [null, true]);
+  assert.deepEqual(await ask("timeout"), [null, true]);
   assert.deepEqual(await ask("broken"), [null, true]);
   assert.deepEqual(await ask("garbled"), [null, true]);
   assert.deepEqual(await ask("offline"), [null, true]);
+});
+
+test("a 403 from DexScreener or Meteora marks the scan partial instead of caching 0 pools", async () => {
+  const { bg, net } = setup({ routes: {
+    "api.dexscreener.com/latest/dex/tokens/": { status: 403, json: {} },
+    "dlmm.datapi.meteora.ag/pools?query=": { status: 403, json: {} },
+    "damm-v2.datapi.meteora.ag/pools?query=": { status: 403, json: {} },
+  } });
+  const first = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(first.partial, true);
+  assert.equal(first.allPairs.length, 0);
+  const callsAfterFirst = net.calls.length;
+  // Not cached: a follow-up scan tries the APIs again instead of serving stale 0 pools
+  await bg.getPools(MINT, { addressKind: "mint" });
+  assert.ok(net.calls.length > callsAfterFirst, "partial 403 result must not be cached");
+});
+
+test("Retry-After pause is capped at 120s", async () => {
+  const { bg, net, tick } = setup({ routes: {
+    "capped.test/a": { status: 429, json: {}, headers: { "Retry-After": "86400" } },
+    "capped.test/b": { json: { ok: 1 } },
+  } });
+  await bg.fetchJson("https://capped.test/a", { timeout: 1000 });
+  assert.equal(await bg.fetchJson("https://capped.test/b", { timeout: 1000 }), null);
+  tick(121_000);
+  assert.deepEqual(await bg.fetchJson("https://capped.test/b", { timeout: 1000 }), { ok: 1 });
+  assert.equal(urls(net, "capped.test"), 2);
 });
 
 test("an RPC request error is final; a node's own error goes to the backup RPC", async () => {

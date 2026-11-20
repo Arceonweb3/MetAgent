@@ -131,10 +131,10 @@ async function request(url, { method = "GET", body = null, headers = null, timeo
     });
     noteRateLimit(url, res.headers);
     if (res.status === 429 && pauseOn429) {
-      const retryAfter = parseInt(res.headers.get("Retry-After"), 10);
+      const retryAfter = parseInt(res.headers?.get?.("Retry-After"), 10);
       const resetAt = resetAtOf(res.headers);
-      // Retry-After, else the window's reset (1–60s from now), else 30s
-      const ms = retryAfter > 0 ? retryAfter * 1000
+      // Retry-After (capped at 120s), else the window's reset (1–60s from now), else 30s
+      const ms = retryAfter > 0 ? Math.min(120_000, retryAfter * 1000)
         : resetAt != null ? Math.min(60000, Math.max(1000, resetAt - Date.now())) : 30000;
       pausedUntil.set(hostOf(url), Date.now() + ms);
       console.warn(`[MetAgent Background] Rate limited by ${hostOf(url)}, pausing requests`);
@@ -155,8 +155,8 @@ async function request(url, { method = "GET", body = null, headers = null, timeo
 /**
  * GETs a JSON API. Resolves the parsed answer, or null when there is none.
  * `meta.failed` (optional) is set when the request failed for a reason other than "not found"
- * (timeout, network error, paused host, 429, 5xx, unreadable answer), so a caller can tell
- * "this doesn't exist" from "we don't know".
+ * (timeout, network error, paused host, any non-404 error status, unreadable answer), so a
+ * caller can tell "this doesn't exist" from "we don't know".
  */
 export async function fetchJson(url, { timeout = 8000, meta = null } = {}) {
   let res = null;
@@ -166,7 +166,7 @@ export async function fetchJson(url, { timeout = 8000, meta = null } = {}) {
     // timeout or network error
   }
   if (res?.ok && res.json !== undefined) return res.json;
-  if (meta && (!res || res.paused || res.ok || res.status === 429 || res.status >= 500)) meta.failed = true;
+  if (meta && (!res || res.paused || res.ok || res.status !== 404)) meta.failed = true;
   return null;
 }
 
