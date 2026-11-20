@@ -9,7 +9,7 @@ import { NOTIFY_TYPE_LABELS, normalizeAlertTarget } from "../shared/pools.js";
 import { h, html, setHtml } from "../config.js";
 import { truncateAddr } from "../formatters.js";
 import { $ } from "../ui/shadow.js";
-import { icon } from "../ui/icons.js";
+import { icon, iconHtml } from "../ui/icons.js";
 import { copyText } from "../ui/helpers.js";
 import { watchlist } from "./storage.js";
 
@@ -34,10 +34,7 @@ export function renderWatchlist(pending) {
     setHtml(listEl, html`
       <div class="metagent-watchlist-empty">
         <div class="metagent-watchlist-empty-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-          </svg>
+          ${iconHtml("bellOutline", { size: 22 })}
         </div>
         <div class="metagent-watchlist-empty-title">No Tokens Watched</div>
         <div class="metagent-watchlist-empty-desc">

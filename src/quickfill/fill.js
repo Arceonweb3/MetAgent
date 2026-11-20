@@ -24,7 +24,7 @@
    with the unpacked extension: the page can't be mocked meaningfully.
    ────────────────────────────────────────────────────────────── */
 
-import { ask as askBg, MSG } from "../shared/protocol.js";
+import { ask as askBg, MSG, sleep } from "../shared/protocol.js";
 import { MINTS, TRUSTED_QUOTE_MINTS } from "../shared/pools.js";
 import { percentOfRaw, rawToDecimal } from "../shared/solana.js";
 import {
@@ -55,8 +55,6 @@ function startRun() {
   currentRun = { cancelled: false };
   return currentRun;
 }
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function pause(run, ms) {
   await sleep(ms);

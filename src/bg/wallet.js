@@ -42,7 +42,7 @@
 
 import {
   DLMM_API, DAMM_API, WALLET_LP_PER_PAGE, WALLET_LP_MAX_PAGE,
-  WALLET_LP_MAX_HIDDEN, SYMBOL_RE, walletPagerReach,
+  WALLET_LP_MAX_HIDDEN, SYMBOL_RE, walletPagerReach, toFiniteNumber as num,
 } from "../shared/protocol.js";
 import { meteoraPoolUrl, baseTokenOf, lpEntryBinFromDeposits } from "../shared/pools.js";
 import { isPublicKey } from "../shared/solana.js";
@@ -86,11 +86,6 @@ export const walletConfig = {
 };
 
 const nowSec = () => Math.floor(Date.now() / 1000);
-const num = (v) => {
-  if (v == null || v === "") return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-};
 const int = (v) => {
   const n = num(v);
   return n == null ? null : Math.floor(n);

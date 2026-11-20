@@ -4,6 +4,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { html, rawHtml } from "../config.js";
+import { iconHtml } from "../ui/icons.js";
 import { formatFeeRate, formatUSD, formatPctChange } from "../formatters.js";
 import { poolWaitsForDexListing } from "../state.js";
 
@@ -22,11 +23,7 @@ export function rugGateHtml(rugCheck, totalCount) {
     <div class="metagent-rug-gate" role="alert">
       <div class="metagent-rug-gate-head">
         <div class="metagent-rug-gate-icon" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
-            <path d="M10 2L2.5 5.4V9.8C2.5 14.35 5.7 18.45 10 19.5C14.3 18.45 17.5 14.35 17.5 9.8V5.4L10 2Z" class="metagent-rug-gate-shield" stroke-width="1.5"/>
-            <path d="M10 6.5V10.8" class="metagent-rug-gate-mark" stroke-width="1.6" stroke-linecap="round"/>
-            <circle cx="10" cy="13.8" r="0.95" class="metagent-rug-gate-dot"/>
-          </svg>
+          ${iconHtml("rugShield", { size: 18 })}
         </div>
         <div class="metagent-rug-gate-titles">
           <p class="metagent-rug-gate-title">High Rug Risk Detected</p>
@@ -85,9 +82,7 @@ export function poolCardHtml(pool, isTop) {
         <div class="metagent-head-right">
           <a class="metagent-quick-trade" href="${pool.meteoraUrl}" target="_blank" rel="noopener noreferrer">
             <span>Trade</span>
-            <svg width="7.5" height="7.5" viewBox="0 0 10 10" fill="none">
-              <path d="M2 8L8 2M8 2H3.5M8 2V6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+            ${iconHtml("arrowUpRight", { size: 7.5 })}
           </a>
         </div>
       </div>
@@ -128,7 +123,7 @@ export function poolCardHtml(pool, isTop) {
         <div class="metagent-tile ${priceDiffTileClass}">
           <span class="metagent-tile-lbl metagent-tile-lbl-row">
             <span>PRICE DIFF</span>
-            ${pool.priceWarning !== "none" ? html`<svg class="metagent-tile-warn-icon" width="7.5" height="7.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1L1 14h14L8 1zm0 3.5l4.5 8.5H3.5L8 4.5zM7.25 7h1.5v3h-1.5V7zm0 4h1.5v1.5h-1.5V11z"/></svg>` : ""}
+            ${pool.priceWarning !== "none" ? iconHtml("warnTriangle", { size: 7.5, className: "metagent-tile-warn-icon" }) : ""}
           </span>
           <span class="metagent-tile-val ${priceDiffColorClass}">${orSkeleton(gapStr, waitingForDex)}</span>
         </div>

@@ -37,9 +37,7 @@ export function createWidget() {
         <span class="metagent-status" id="metagent-status"></span>
         <!-- Separate Filter Menu Button with active dot -->
         <button class="metagent-btn-icon" id="metagent-btn-filter" aria-label="Filter &amp; Sort Pools">
-          <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
-            <path d="M2 3.5h10M3.5 7h7M5.5 10.5h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-          </svg>
+          ${iconHtml("filter", { size: 12 })}
           <span class="metagent-filter-dot" id="metagent-filter-dot"></span>
         </button>
         <!-- Notifications Button -->

@@ -6,7 +6,7 @@
    isAddressLike is only for URL input.
    ────────────────────────────────────────────────────────────── */
 
-import { URL_PARAMS } from "./protocol.js";
+import { URL_PARAMS, toFiniteNumber } from "./protocol.js";
 
 // Looser check for DexScreener URLs, which lowercase pair addresses (not valid base58 anymore).
 // Safe to interpolate into API URLs; the real-cased address comes back from DexScreener.
@@ -218,7 +218,7 @@ export function tokenUsdPrice(pair, tokenMint, solPriceUsd = null) {
 
 // The entry bin of a DLMM position from what was deposited (Meteora's allTimeDeposits).
 export function lpEntryBinFromDeposits(p, deposits, yMint) {
-  const n = (v) => (v == null || v === "" ? NaN : Number(v));
+  const n = (v) => toFiniteNumber(v) ?? NaN;
   const pos = (v) => Number.isFinite(v) && v > 0;
   const xa = n(deposits?.tokenX?.amount);
   const ya = n(deposits?.tokenY?.amount);

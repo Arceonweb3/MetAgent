@@ -34,25 +34,16 @@ const MAX_ACCOUNTS = 100;                   // getMultipleAccounts' limit per ca
 const cache = createCache({ ttl: 60_000, max: 200 }); // open positions change: one minute
 
 // ── Bytes ──
-const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const B64_INDEX = new Map([...B64].map((c, i) => [c, i]));
-
 export function base64Bytes(text) {
-  if (typeof text !== "string") return null;
-  const clean = text.replace(/=+$/, "");
-  const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
-  let bits = 0, value = 0, o = 0;
-  for (const c of clean) {
-    const n = B64_INDEX.get(c);
-    if (n === undefined) return null;
-    value = (value << 6) | n;
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      out[o++] = (value >> bits) & 0xff;
-    }
+  if (typeof text !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) return null;
+  try {
+    const bin = atob(text);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
   }
-  return out;
 }
 
 const view = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

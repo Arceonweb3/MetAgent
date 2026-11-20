@@ -3,10 +3,11 @@
    Numeric, price, percentage, and address formatters
    ────────────────────────────────────────────────────────────── */
 
+import { toFiniteNumber } from "./shared/protocol.js";
+
 export function formatUSD(val) {
-  if (val == null || val === "") return "—";
-  const num = Number(val);
-  if (!Number.isFinite(num)) return "—";
+  const num = toFiniteNumber(val);
+  if (num == null) return "—";
   // A loss keeps its sign; an amount that rounds to $0.00 shows none
   if (num <= -0.001) return `-${formatUSD(-num)}`;
   if (num < 0.001) return "$0.00";
@@ -19,17 +20,15 @@ export function formatUSD(val) {
 }
 
 export function formatFeeRate(pct) {
-  if (pct == null || pct === "") return "—";
-  const num = Number(pct);
-  if (!Number.isFinite(num) || num <= 0) return "—";
+  const num = toFiniteNumber(pct);
+  if (num == null || num <= 0) return "—";
   if (num >= 1000) return `${Math.round(num).toLocaleString("en-US")}%`;
   return `${num.toFixed(2)}%`;
 }
 
 export function formatPctChange(val) {
-  if (val == null || val === "") return "";
-  const raw = Number(val); // API values may arrive as strings
-  if (!Number.isFinite(raw)) return "";
+  const raw = toFiniteNumber(val); // API values may arrive as strings
+  if (raw == null) return "";
   const pct = Math.abs(raw) < 0.05 ? 0 : raw; // avoid "-0.0%"
   const sign = pct >= 0 ? "+" : "";
   const cls = pct >= 0 ? "metagent-green" : "metagent-red";

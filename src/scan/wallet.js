@@ -17,7 +17,7 @@
    walletScan when the URL is a wallet page.
    ────────────────────────────────────────────────────────────── */
 
-import { ask, MSG, WALLET_LP_REPLY_TIMEOUT_MS, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID } from "../shared/protocol.js";
+import { ask, MSG, WALLET_LP_REPLY_TIMEOUT_MS, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID, sleep } from "../shared/protocol.js";
 import { state, newWalletView } from "../state.js";
 import { setStatus } from "../widget/status.js";
 import { renderWalletView, paintWalletProgress, paintWalletView, clearWalletFrameTimers } from "../cards/wallet.js";
@@ -212,7 +212,6 @@ const COUNT_RETRIES = 3;
 const COUNT_RETRY_MS = 5000;
 // The longest wait the background can ask for (Meteora's rate-limit window is 10s; a Retry-After may be longer)
 const MAX_WAIT_MS = 65000;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The summary of the filter isn't complete: ask the background to read on, a round at a time, and
 // repaint as the numbers grow. Waits when the background says the API needs a rest (waitMs), tries

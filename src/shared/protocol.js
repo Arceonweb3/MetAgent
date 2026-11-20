@@ -103,6 +103,15 @@ export const LP_BINS_MAX_ID = 500_000;
 export const SYMBOL_RE = /^[\p{L}\p{N}._-]{1,20}$/u;
 export const walletPagerReach = (page) => Math.min(WALLET_LP_MAX_PAGE, Math.max(5, page + 2));
 
+// Strict finite number parser: returns null on null, undefined, "", booleans, objects, NaN, ±Infinity
+export function toFiniteNumber(v) {
+  if (v == null || v === "" || typeof v === "boolean" || typeof v === "object") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 // Case-insensitive Solana mint equality helper
 export function isSameMint(a, b) {
   return typeof a === "string" && typeof b === "string" && !!a && (a === b || a.toLowerCase() === b.toLowerCase());

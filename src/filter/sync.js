@@ -6,7 +6,6 @@
 import { html, setHtml } from "../config.js";
 import { $, $$, activeElement } from "../ui/shadow.js";
 import { state } from "../state.js";
-import { syncFilterDot } from "../widget/status.js";
 import { poolsForFilterType, paintRatioSliderBg, renderChipGrid } from "./chips.js";
 
 export function updateFilterModalUI() {
@@ -190,6 +189,4 @@ export function updateFilterModalUI() {
 
   const chkQuotes = $("metagent-chk-quotes");
   if (chkQuotes) chkQuotes.checked = !!draftFilterState.onlyTrustedQuotes;
-
-  syncFilterDot();
 }

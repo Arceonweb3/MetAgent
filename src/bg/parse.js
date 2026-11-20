@@ -8,15 +8,13 @@
    tests/background.test.js.
    ────────────────────────────────────────────────────────────── */
 
+import { toFiniteNumber } from "../shared/protocol.js";
 import { STABLE_USD_MINTS_LOWER, TRUSTED_QUOTE_MINTS_LOWER, SOL_MINTS_LOWER, tokenUsdPrice } from "../shared/pools.js";
 import { isPublicKey } from "../shared/solana.js";
 import { normalizeEpochMs } from "../shared/rugcheck.js";
 
 // A finite number from a number or numeric string, else null
-export function num(v) {
-  const n = v == null ? NaN : parseFloat(v);
-  return Number.isFinite(n) ? n : null;
-}
+export const num = toFiniteNumber;
 
 // The side of a Meteora Data API pool that holds `mint`: { token, other, isX }, or null
 function mintSide(mPool, mint) {

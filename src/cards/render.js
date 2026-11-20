@@ -6,6 +6,7 @@
 
 import { html, setHtml } from "../config.js";
 import { $ } from "../ui/shadow.js";
+import { iconHtml } from "../ui/icons.js";
 import { state, resetFilterState, isRugGateBlocking } from "../state.js";
 import { showLoading, syncFilterDot } from "../widget/status.js";
 import { visiblePools, getFilteredAndSortedPools } from "../filter/apply.js";
@@ -61,10 +62,7 @@ export function renderNoPools(mint, symbol, name, otherChain) {
     view = html`
       <div class="metagent-empty">
         <div class="metagent-empty-icon">
-          <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
-            <circle cx="16" cy="16" r="12" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3"/>
-            <path d="M12 20L20 12M12 12L20 20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
+          ${iconHtml("emptyCircle", { size: 26 })}
         </div>
         <p class="metagent-empty-title">${otherChain ? `${otherChain.toUpperCase()} Token Detected` : "No Token Detected"}</p>
         <p class="metagent-empty-sub">${emptySub}</p>
