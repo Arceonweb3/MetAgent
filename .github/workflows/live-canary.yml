@@ -1,0 +1,42 @@
+name: Live Selector Canary
+
+on:
+  schedule:
+    # Nightly check against live DexScreener, Meteora APIs, Solana RPC and app.meteora.ag forms
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-canary
+  cancel-in-progress: true
+
+jobs:
+  live-e2e:
+    name: Live APIs & Quick Fill Selectors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run live E2E & Meteora selector checks
+        run: npm run test:e2e:live
+
+      - name: Upload failure snapshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-canary-failure
+          path: test-results/
+          retention-days: 14

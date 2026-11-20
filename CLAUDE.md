@@ -6,10 +6,11 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox 121+). It reads 
 
 ## Develop and test
 
-- **ES modules + esbuild** (`"type": "module"`, zero runtime dependencies). `scripts/build.js` bundles the 3 entrypoints (`src/background.js`, `src/content.js`, `src/content-quickfill.js`) into unminified IIFE files in `dist/` and copies `src/manifest.json` (as `dist/manifest.json`), `styles/`, `icons/` and docs. `package.json` holds `esbuild` and Playwright (with axe) as dev dependencies. End users install the pre-built release `.zip` with zero Node/build requirement.
-- `npm run build` builds `dist/` (~20ms); `npm run watch` rebuilds on edits.
+- **ES modules + esbuild** (`"type": "module"`, zero runtime dependencies). `scripts/build.js` bundles the 3 entrypoints (`src/background.js`, `src/content.js`, `src/content-quickfill.js`) into unminified IIFE files in `dist/` and copies `src/manifest.json` (as `dist/manifest.json`), `styles/`, `icons/` and docs. `package.json` holds `esbuild`, Playwright (with axe) and `typescript` (`checkJs` on `src/shared/` and `src/bg/`) as dev dependencies. End users install the pre-built release `.zip` with zero Node/build requirement.
+- `npm run build` builds `dist/` (~20ms); `npm run watch` rebuilds on edits; `npm run typecheck` runs `tsc --noEmit` (`tsconfig.json`, capped at `src/shared/` and `src/bg/`).
 - `npm test` (Node 22+, `node:test`; `tests/load.js` bundles requested ESM modules with `esbuild.buildSync` into isolated `vm` sandboxes). One file: `node --test tests/api.test.js`. One test: `node --test --test-name-pattern="normalizePair" tests/`.
-- E2E (`tests/e2e/`, Playwright loads the built `dist/` extension into Chromium): `npm run test:e2e` (builds `dist/`, runs mocked APIs on desktop + 375px), `npm run test:e2e:live` (real APIs, Telegram mocked), `npm run test:e2e:perf` (numbers in `test-results/perf.json`). First run: `npx playwright install chromium`. Known bugs are `test.fail(...)` with a reason: remove it with the fix.
+- E2E (`tests/e2e/`, Playwright loads the built `dist/` extension into Chromium): `npm run test:e2e` (builds `dist/`, runs mocked APIs on desktop + 375px + per-preset computed-style baseline assertions in `tests/e2e/preset-styles.baseline.json`), `npm run test:e2e:live` (real APIs + live `app.meteora.ag` Quick Fill selector checks across DLMM/DAMM v2 pool and create pages, Telegram/Discord mocked), `npm run test:e2e:perf` (numbers in `test-results/perf.json`). First run: `npx playwright install chromium`. Known bugs are `test.fail(...)` with a reason: remove it with the fix.
+- CI: `.github/workflows/ci.yml` runs typecheck, unit tests, build, `web-ext lint`, deterministic packaging, and mocked E2E on push/PR; `.github/workflows/live-canary.yml` runs `test:e2e:live` nightly.
 - The E2E tests cover the main window, windows, keyboard, accessibility (axe) and a Quick Fill run on a stub of Meteora's form. Still verify UI changes in the browser, and Quick Fill on the live site.
 - Chromium: run `npm run build`, then `chrome://extensions` → Developer mode → Load unpacked → `dist/`. After a change, rebuild, reload the extension card and refresh the tab.
 - Firefox: run `npm run build`, then `about:debugging#/runtime/this-firefox` → Load Temporary Add-on → `dist/manifest.json`.
@@ -49,10 +50,10 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox 121+). It reads 
 **UI**
 - All DOM ids, CSS classes and custom elements start with `metagent-`.
 - Centred windows over the page use `overlayWindow` (`src/ui/window.js`).
-- CSS changes that aren't meant to change the look (refactors, cleanups, theming) must leave the Default preset pixel-identical: compare computed styles before and after on every preset. A deliberate visual change may change Default: name it in the commit message and check it in the browser on every preset.
+- CSS changes that aren't meant to change the look (refactors, cleanups, theming) must leave the Default preset pixel-identical: compare computed styles before and after on every preset (`tests/e2e/windows.spec.js` enforces `tests/e2e/preset-styles.baseline.json` automatically). A deliberate visual change may change Default: name it in the commit message, check it in the browser on every preset, and refresh the baseline with `UPDATE_PRESET_BASELINE=1`.
 
 **Release, privacy, licensing**
-- Release: bump `version` and `version_name` in `src/manifest.json`, the version in `README.md`, and add a `RELEASE_NOTES.md` entry. `npm run package` verifies a clean git tree, runs `scripts/build.js` into a clean staging directory, and builds `MetAgent-v<version>.zip` ready for end users to unzip and Load Unpacked (`*.zip`/`*.xpi`/`*.crx`/`dist/` are gitignored).
+- Release: bump `version` and `version_name` in `src/manifest.json`, the version in `README.md`, and add a `RELEASE_NOTES.md` entry. `npm run package` verifies a clean git tree, runs `scripts/build.js` into a clean staging directory, and writes a deterministic `MetAgent-v<version>.zip` + `MetAgent-v<version>.zip.sha256` ready for end users to verify, unzip, and Load Unpacked (`*.zip`/`*.zip.sha256`/`*.xpi`/`*.crx`/`dist/` are gitignored).
 - Strip metadata (EXIF/XMP/C2PA) from images before committing them.
 - Never put a personal real name in LICENSE, copyright headers, metadata or docs: use `MetAgent Contributors` (or `Arceonweb3`). See `.agents/rules/licensing.md`.
 - Keep the "not affiliated with Meteora" disclaimer and the Meteora DLMM referral code disclosure in user-facing docs.
