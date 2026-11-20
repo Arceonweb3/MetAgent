@@ -1,6 +1,8 @@
 // @ts-check
 // The centred windows (filter, Settings, alerts): keyboard, focus, backup, accessibility, layout
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, token, address, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet } from "./fixtures.js";
 
@@ -504,11 +506,105 @@ test.describe("layout @mobile", () => {
   });
 });
 
-test("desktop screenshots in every colour preset", async ({ context, page, serviceWorker }, testInfo) => {
+const PRESET_BASELINE = path.join(path.dirname(fileURLToPath(import.meta.url)), "preset-styles.baseline.json");
+const PRESET_SELECTORS = [
+  "#metagent-widget",
+  "#metagent-header",
+  ".metagent-title",
+  "#metagent-btn-filter",
+  ".metagent-token-bar",
+  ".metagent-rug-pill",
+  ".metagent-pool-card.metagent-pool-top",
+  ".metagent-pool-card:not(.metagent-pool-top)",
+  ".metagent-top-badge",
+  ".metagent-badge-dlmm",
+  ".metagent-badge-damm-v2",
+  ".metagent-tile",
+  ".metagent-quick-trade",
+];
+const PRESET_PROPS = [
+  "backgroundColor",
+  "backgroundImage",
+  "color",
+  "borderTopColor",
+  "borderTopWidth",
+  "borderRadius",
+  "boxShadow",
+  "outlineStyle",
+  "filter",
+];
+
+// Automates CLAUDE.md's per-preset computed-style parity rule across all 7 colour presets.
+// Computed styles are OS-independent (no cross-platform font rasterization flake in CI).
+// For an intentional visual change, regenerate the baseline with:
+//   UPDATE_PRESET_BASELINE=1 npx playwright test tests/e2e/windows.spec.js -g "colour preset"
+test("computed styles and logos match baseline in every colour preset", async ({ context, page, serviceWorker }, testInfo) => {
   await open(page, context);
-  for (const theme of ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"]) {
+  const themes = ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"];
+  const outlined = new Set(["amethyst", "blaze", "candy", "midnight"]);
+  const snapshot = {};
+
+  for (const theme of themes) {
     await storageSet(serviceWorker, { metagent_theme: theme });
-    await page.waitForTimeout(400);
+    await page.waitForFunction((expectedTheme) => {
+      const root = document.querySelector("metagent-host")?.shadowRoot;
+      const widget = root?.getElementById("metagent-widget");
+      const logo = root?.querySelector(".metagent-logo");
+      if (!widget || !logo) return false;
+      const srcOk = logo.getAttribute("src")?.endsWith(`/icons/logos/${expectedTheme}.png`);
+      const loaded = logo.complete && logo.naturalWidth > 0;
+      const hasInlineVars = [...widget.style].some((p) => p.startsWith("--metagent-"));
+      const varsReady = expectedTheme === "default" ? !hasInlineVars : hasInlineVars;
+      const settled = widget.getAnimations({ subtree: true }).every((a) => a.playState !== "running");
+      return Boolean(srcOk && loaded && varsReady && settled);
+    }, theme, { timeout: 10000 });
+    // Let any chained transitions settle for one extra paint before reading computed values
+    await page.waitForTimeout(200);
+    await page.waitForFunction(() => {
+      const widget = document.querySelector("metagent-host")?.shadowRoot?.getElementById("metagent-widget");
+      return Boolean(widget && widget.getAnimations({ subtree: true }).every((a) => a.playState !== "running"));
+    }, null, { timeout: 5000 });
+
+    const data = await page.evaluate(({ selectors, props }) => {
+      const root = document.querySelector("metagent-host").shadowRoot;
+      const widget = root.getElementById("metagent-widget");
+      const logo = root.querySelector(".metagent-logo");
+      const inlineVars = [...widget.style].filter((p) => p.startsWith("--metagent-"));
+      const ring = getComputedStyle(widget).getPropertyValue("--metagent-ring").trim();
+      const styles = {};
+      for (const sel of selectors) {
+        const el = root.querySelector(sel);
+        if (!el) { styles[sel] = null; continue; }
+        const cs = getComputedStyle(el);
+        const entry = {};
+        for (const p of props) entry[p] = cs[p];
+        styles[sel] = entry;
+      }
+      return {
+        inlineVarCount: inlineVars.length,
+        hasRing: Boolean(ring && ring !== "none"),
+        logoLoaded: Boolean(logo?.complete && logo.naturalWidth > 0),
+        logoPath: logo?.getAttribute("src")?.match(/icons\/logos\/[^/]+$/)?.[0] || null,
+        styles,
+      };
+    }, { selectors: PRESET_SELECTORS, props: PRESET_PROPS });
+
+    expect(data.logoLoaded, `${theme} logo loaded`).toBe(true);
+    expect(data.logoPath, `${theme} logo filename`).toBe(`icons/logos/${theme}.png`);
+    expect(data.inlineVarCount === 0, `${theme} inline var count`).toBe(theme === "default");
+    expect(data.hasRing, `${theme} emphasis ring`).toBe(outlined.has(theme));
+    for (const sel of PRESET_SELECTORS) {
+      expect(data.styles[sel], `${theme}: missing element ${sel}`).not.toBeNull();
+    }
+    snapshot[theme] = data.styles;
     await page.screenshot({ path: testInfo.outputPath(`widget-${theme}-1280.png`) });
   }
+
+  if (process.env.UPDATE_PRESET_BASELINE === "1") {
+    fs.writeFileSync(PRESET_BASELINE, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
+  } else {
+    const expected = JSON.parse(fs.readFileSync(PRESET_BASELINE, "utf8"));
+    expect(snapshot).toEqual(expected);
+  }
+  expect(page.metagentErrors).toEqual([]);
 });
