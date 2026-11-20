@@ -27,10 +27,11 @@ function loadMetAgent(files, { url = "https://example.com/", extApi = null, glob
 
 // Loads the background's scripts (src/shared + src/bg) like the service worker does: `self` is the
 // global, there is no window. `fetch` and `extApi` (the chrome.* API) are fakes from the test;
-// `now` replaces Date.now, so a test can move past cache lifetimes without waiting.
+// `now` replaces Date.now, so a test can move past cache lifetimes without waiting. `globals` adds
+// sandbox globals (e.g. a fake WebSocket).
 // `router` also runs background.js, which registers its listeners on extApi.
-function loadBackground({ fetch = null, extApi = null, now = null, router = false } = {}) {
-  const sandbox = { console, setTimeout, clearTimeout, URL, URLSearchParams, AbortController, Promise, TextEncoder, crypto: globalThis.crypto, fetch };
+function loadBackground({ fetch = null, extApi = null, now = null, router = false, globals = {} } = {}) {
+  const sandbox = { console, setTimeout, clearTimeout, URL, URLSearchParams, AbortController, Promise, TextEncoder, crypto: globalThis.crypto, fetch, ...globals };
   sandbox.self = sandbox;
   if (extApi) sandbox.chrome = extApi;
   vm.createContext(sandbox);

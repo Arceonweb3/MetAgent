@@ -70,7 +70,7 @@ MetAgent.state = {
   isFilterMenuOpen: false,
   isSettingsOpen: false,
   isNotificationsOpen: false,
-  notificationsActiveTab: null, // last tab of the alerts window ("channels" | "watchlist" | "guide")
+  notificationsActiveTab: null, // last section of the alerts window ("telegram" | "discord" | "watchlist")
   isRecordingHotkey: null,
   isScanning: false,
   isRefreshing: false,

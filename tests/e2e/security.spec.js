@@ -22,7 +22,7 @@ test.describe("untrusted token data", () => {
     // A watchlist entry with the hostile name, rendered in the alerts window
     await storageSet(serviceWorker, { metagent_pending_notifs: [{ mint: EVIL_EMPTY.mint, symbol: XSS, name: XSS, poolType: "all", addedAt: Date.now() }] });
     await inShadow(page, "#metagent-btn-notifications").click();
-    await inShadow(page, "#metagent-tab-btn-watchlist").click();
+    await inShadow(page, "#metagent-notif-tab-watchlist").click();
     await expect(inShadow(page, "#metagent-pending-notifs-list")).toContainText("<img", { timeout: 5000 });
 
     // The token-free page too
@@ -56,6 +56,27 @@ test.describe("untrusted token data", () => {
     expect(sent.parse_mode).toBe("Markdown");
     expect(sent.text).toContain("$A\\_\\*B\\`\\[X]");
     // Delivered: the entry left the watchlist
+    await expect.poll(async () => (await serviceWorker.evaluate(() => chrome.storage.local.get("metagent_pending_notifs"))).metagent_pending_notifs.length).toBe(0);
+  });
+
+  test("the Discord alert escapes Markdown in token names and mentions nobody", async ({ context, page, serviceWorker }) => {
+    const md = token({ seed: "dcmd", symbol: "@everyone*_", name: "n", pools: [{ type: "DLMM", quote: "SOL" }] });
+    const apis = await mockApis(context, [md]);
+    const dcToken = "MTIzNDU2Nzg5MDEyMzQ1Njc4.GfakeX.fake_discord_token_not_a_real_bot_00";
+    await storageSet(serviceWorker, {
+      metagent_dc_token: dcToken,
+      metagent_dc_user_id: "123456789012345678",
+      metagent_dc_enabled: true,
+      metagent_dc_identified: [dcToken.split(".")[0]], // logged in before: no Gateway connection
+      metagent_pending_notifs: [{ mint: md.mint, symbol: md.symbol, name: "n", poolType: "all", addedAt: Date.now() }],
+    });
+    await page.goto(`https://dexscreener.com/solana/${md.mint}`);
+    await waitForWidget(page);
+    const messages = () => apis.calls.filter((c) => c.api === "discord" && c.path.endsWith("/messages"));
+    await expect.poll(() => messages().length, { timeout: 15000 }).toBe(1);
+    const sent = messages()[0].body;
+    expect(sent.content).toContain("$\\@EVERYONE\\*\\_");
+    expect(sent.allowed_mentions).toEqual({ parse: [] });
     await expect.poll(async () => (await serviceWorker.evaluate(() => chrome.storage.local.get("metagent_pending_notifs"))).metagent_pending_notifs.length).toBe(0);
   });
 });

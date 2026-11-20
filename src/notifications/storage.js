@@ -1,7 +1,8 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Telegram settings and the watchlist in storage
-   Telegram settings live in storage.local only (MetAgent.readTelegramSettings);
-   they move to another browser through the backup file, never browser sync.
+   MetAgent — Alert channel settings and the watchlist in storage
+   Telegram and Discord settings live in storage.local only
+   (MetAgent.readTelegramSettings / readDiscordSettings); they move to
+   another browser through the backup file, never browser sync.
    The watchlist is storage.local only, through MetAgent.createStore.
    ────────────────────────────────────────────────────────────── */
 
@@ -9,55 +10,74 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
 
 (function() {
   const K = MetAgent.KEYS;
-  // What storage holds for the Telegram keys, as far as this tab knows: filled by a read, by our own
-  // saves, and by changes from any tab or the background (onChanged). Autosave, blur and close skip
-  // the write when every field already matches it. Null until the first read: then every save writes.
-  let stored = null;
 
-  // { token, chatId, enabled } → storage fields (only the given ones)
-  function toStorage(settings) {
-    const out = {};
-    if (settings.token !== undefined) out[K.tgToken] = settings.token;
-    if (settings.chatId !== undefined) out[K.tgChatId] = settings.chatId;
-    if (settings.enabled !== undefined) out[K.tgEnabled] = settings.enabled;
-    return out;
+  // One alert channel's settings (local storage). `fields` maps a settings field to its storage key.
+  // `stored` is what storage holds for those keys, as far as this tab knows: filled by a read, by our
+  // own saves, and by changes from any tab or the background (onChanged). Autosave, blur and close
+  // skip the write when every field already matches it. Null until the first read: then every save writes.
+  function channelStorage({ name, fields, keys, read }) {
+    let stored = null;
+
+    MetAgent.extApi?.storage?.onChanged?.addListener((changes, area) => {
+      if (area !== "local" || !stored) return;
+      for (const key of keys) {
+        if (changes[key]) stored = { ...stored, [key]: changes[key].newValue };
+      }
+    });
+
+    // { field: value } → storage fields (only the given ones)
+    const toStorage = (settings) => Object.fromEntries(
+      Object.entries(fields).filter(([field]) => settings[field] !== undefined).map(([field, key]) => [key, settings[field]]));
+
+    return {
+      // Resolves true once stored (or nothing changed), false when storage failed. Never rejects.
+      async save(settings) {
+        const toSave = toStorage(settings);
+        if (stored && Object.entries(toSave).every(([key, value]) => stored[key] === value)) return true;
+        if (stored) stored = { ...stored, ...toSave };
+        try {
+          await MetAgent.extStorage.set(toSave);
+          return true;
+        } catch (e) {
+          stored = null; // unknown now: the next save writes
+          console.warn(`[MetAgent] Could not save the ${name} settings:`, e?.message || e);
+          return false;
+        }
+      },
+      // Resolves the settings plus fromStorage; the defaults with fromStorage false when storage
+      // can't be read. Never rejects.
+      async get() {
+        let localData;
+        try {
+          localData = await MetAgent.extStorage.get([...keys]);
+          stored = Object.fromEntries(keys.map((key) => [key, localData?.[key]]));
+        } catch (e) {
+          console.warn(`[MetAgent] Could not read the ${name} settings:`, e?.message || e);
+        }
+        return { ...read(localData), fromStorage: localData !== undefined };
+      },
+    };
   }
 
-  MetAgent.extApi?.storage?.onChanged?.addListener((changes, area) => {
-    if (area !== "local" || !stored) return;
-    for (const key of MetAgent.TELEGRAM_KEYS) {
-      if (changes[key]) stored = { ...stored, [key]: changes[key].newValue };
-    }
+  // Telegram: { token, chatId, enabled }
+  const telegram = channelStorage({
+    name: "Telegram",
+    fields: { token: K.tgToken, chatId: K.tgChatId, enabled: K.tgEnabled },
+    keys: MetAgent.TELEGRAM_KEYS,
+    read: MetAgent.readTelegramSettings,
   });
+  MetAgent.saveNotificationSettings = telegram.save;
+  MetAgent.getNotificationSettings = telegram.get;
 
-  // Saves Telegram settings ({ token, chatId, enabled }) to local storage. Resolves true once stored
-  // (or nothing changed), false when storage failed. Never rejects.
-  MetAgent.saveNotificationSettings = async function(settings) {
-    const toSave = toStorage(settings);
-    if (stored && Object.entries(toSave).every(([key, value]) => stored[key] === value)) return true;
-    if (stored) stored = { ...stored, ...toSave };
-    try {
-      await MetAgent.extStorage.set(toSave);
-      return true;
-    } catch (e) {
-      stored = null; // unknown now: the next save writes
-      console.warn("[MetAgent] Could not save the Telegram settings:", e?.message || e);
-      return false;
-    }
-  };
-
-  // Resolves { token, chatId, enabled, fromStorage }; the defaults with fromStorage false when storage
-  // can't be read. Never rejects.
-  MetAgent.getNotificationSettings = async function() {
-    let localData;
-    try {
-      localData = await MetAgent.extStorage.get([...MetAgent.TELEGRAM_KEYS]);
-      stored = Object.fromEntries(MetAgent.TELEGRAM_KEYS.map((key) => [key, localData?.[key]]));
-    } catch (e) {
-      console.warn("[MetAgent] Could not read the Telegram settings:", e?.message || e);
-    }
-    return { ...MetAgent.readTelegramSettings(localData), fromStorage: localData !== undefined };
-  };
+  // Discord: { token, userId, enabled }
+  const discord = channelStorage({
+    name: "Discord",
+    fields: { token: K.dcToken, userId: K.dcUserId, enabled: K.dcEnabled },
+    keys: MetAgent.DISCORD_KEYS,
+    read: MetAgent.readDiscordSettings,
+  });
+  MetAgent.saveDiscordSettings = discord.save;
+  MetAgent.getDiscordSettings = discord.get;
 })();
 
 // ── Watchlist (pending pool alerts) ──

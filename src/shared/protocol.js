@@ -46,6 +46,7 @@ MetAgent.MSG = Object.freeze({
   GET_TAB_ID: "get_tab_id",                  // → { tabId }
   CHECK_NOW: "check_now",                    // runs the watchlist check right away
   TEST_TELEGRAM: "test_telegram_notification", // { tgToken, tgChat } → answered with TG_SUCCESS / TG_ERROR
+  TEST_DISCORD: "metagent_test_discord",     // { dcToken, dcUserId } → answered with DC_SUCCESS / DC_ERROR
   WALLET_BALANCE: "METAGENT_WALLET_BALANCE", // Quick Fill: { wallet, mint } → { success, ...balance }
   POOL_INFO: "METAGENT_POOL_INFO",           // Quick Fill: { kind, pool } → { success, data }
   FETCH_WALLET_LP: "METAGENT_FETCH_WALLET_LP", // { wallet, page, filter: { token, exclude, status, from, to, showEmpty }, fresh, readOn, countAll } → WalletLpReply
@@ -57,6 +58,8 @@ MetAgent.MSG = Object.freeze({
   POOL_CREATED: "metagent_pool_created",     // { mint, poolType, poolUrl }: a watched token got a pool → { shown: true }
   TG_SUCCESS: "metagent_tg_success",
   TG_ERROR: "metagent_tg_error",             // { error, source?: "alert" } → { shown: true }
+  DC_SUCCESS: "metagent_dc_success",
+  DC_ERROR: "metagent_dc_error",             // { error, source?: "alert" } → { shown: true }
 });
 
 // Extension storage keys (storage.local unless noted)
@@ -65,6 +68,10 @@ MetAgent.KEYS = Object.freeze({
   tgToken: "metagent_tg_token",              // Telegram: local only (moves between browsers via the backup file)
   tgChatId: "metagent_tg_chat_id",
   tgEnabled: "metagent_tg_enabled",
+  dcToken: "metagent_dc_token",              // Discord: local only, like Telegram
+  dcUserId: "metagent_dc_user_id",
+  dcEnabled: "metagent_dc_enabled",
+  dcIdentified: "metagent_dc_identified",    // background: bot ids (the token's public first part) that logged in to the Gateway once
   hotkeys: "metagent_hotkeys",
   theme: "metagent_theme",
   quickfill: "metagent_quickfill",
@@ -112,6 +119,24 @@ MetAgent.readTelegramSettings = function(localData) {
     enabled: d[K.tgEnabled] !== false,
   };
 };
+
+MetAgent.DISCORD_KEYS = Object.freeze([MetAgent.KEYS.dcToken, MetAgent.KEYS.dcUserId, MetAgent.KEYS.dcEnabled]);
+
+// Discord settings from storage.local, as { token, userId, enabled } (same rules as Telegram)
+MetAgent.readDiscordSettings = function(localData) {
+  const K = MetAgent.KEYS;
+  const d = localData || {};
+  return {
+    token: typeof d[K.dcToken] === "string" ? d[K.dcToken] : "",
+    userId: typeof d[K.dcUserId] === "string" ? d[K.dcUserId] : "",
+    enabled: d[K.dcEnabled] !== false,
+  };
+};
+
+// Shapes of the Discord credentials, checked before any request and on backup import.
+// A bot token is three base64url parts; a user id is a snowflake.
+MetAgent.isDiscordBotToken = (s) => typeof s === "string" && /^[A-Za-z0-9_-]{20,100}\.[A-Za-z0-9_-]{4,20}\.[A-Za-z0-9_-]{20,100}$/.test(s);
+MetAgent.isDiscordSnowflake = (s) => typeof s === "string" && /^\d{17,20}$/.test(s);
 
 /**
  * The pools payload the background sends for a token (FETCH_POOLS reply and POOLS_ENRICHED pushes).

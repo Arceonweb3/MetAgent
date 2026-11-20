@@ -105,7 +105,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       MetAgent.$(buttonId)?.setAttribute("aria-label", `${text} (${hk[hotkeyId]?.label || fallback})`);
     name("metagent-btn-filter", "Filter & Sort Pools", "toggleFilter", "Alt + F");
     name("metagent-btn-settings", "Settings", "openSettings", "Alt + S");
-    name("metagent-btn-notifications", "Telegram Alerts & Watchlist", "toggleNotifications", "Alt + P");
+    name("metagent-btn-notifications", "Alerts & Watchlist", "toggleNotifications", "Alt + P");
   };
 
   // The collapsed (header only) or expanded look. The stylesheet anchors the widget to its corner's

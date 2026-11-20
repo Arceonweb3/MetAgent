@@ -17,7 +17,9 @@
     "https://damm-v2.datapi.meteora.ag/*",
     "https://solana-rpc.publicnode.com/*",
     "https://api.mainnet-beta.solana.com/*",
-    "https://api.telegram.org/*"
+    "https://api.telegram.org/*",
+    "https://discord.com/*",
+    "wss://gateway.discord.gg/*"
   ],
   "icons": {
     "16": "icons/icon16.png",
@@ -37,7 +39,7 @@
     "scripts": [
       "src/shared/protocol.js", "src/shared/pools.js", "src/shared/solana.js", "src/shared/rugcheck.js",
       "src/bg/http.js", "src/bg/cache.js", "src/bg/tabs.js", "src/bg/parse.js",
-      "src/bg/pools.js", "src/bg/alerts.js", "src/bg/quickfill.js", "src/bg/wallet.js", "src/bg/strategy.js", "src/bg/bins.js",
+      "src/bg/pools.js", "src/bg/discord.js", "src/bg/alerts.js", "src/bg/quickfill.js", "src/bg/wallet.js", "src/bg/strategy.js", "src/bg/bins.js",
       "background.js"
     ]
   },
@@ -49,7 +51,7 @@
         "styles/cards/rug.css", "styles/cards/emphasis.css", "styles/cards/wallet.css",
         "styles/filter.css",
         "styles/settings/shell.css", "styles/settings/forms.css", "styles/settings/hotkeys.css", "styles/settings/narrow.css",
-        "styles/notifications/frame.css", "styles/notifications/telegram.css", "styles/notifications/watchlist.css",
+        "styles/notifications/frame.css", "styles/notifications/channels.css", "styles/notifications/watchlist.css",
         "styles/quickfill.css",
         "icons/logos/*.png"
       ],

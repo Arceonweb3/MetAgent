@@ -105,3 +105,40 @@ test("an invalid token is rejected without echoing it", () => {
   assert.ok(result.error);
   assert.ok(!result.error.includes("secret"));
 });
+
+// Fake Discord credentials in the valid shapes (not a real bot)
+const DC_TOKEN = "MTIzNDU2Nzg5MDEyMzQ1Njc4.GfakeX.fake_discord_token_not_a_real_bot_00";
+const DC_USER = "123456789012345678";
+
+test("backup round-trips Discord; a file from before Discord leaves it as it is", () => {
+  const p = { ...parts(), discord: { token: DC_TOKEN, userId: DC_USER, enabled: false } };
+  const result = backup.parse(backup.build(p));
+  assert.equal(result.error, undefined);
+  assert.deepEqual({ ...result.discord }, p.discord);
+
+  const before = file();
+  delete before.discord;
+  const old = backup.parse(JSON.stringify(before));
+  assert.equal(old.error, undefined);
+  assert.equal("discord" in old, false, "missing = untouched");
+  assert.ok(old.telegram);
+
+  // Not set up: exported empty, still valid
+  assert.deepEqual({ ...backup.parse(backup.build(parts())).discord }, { token: "", userId: "", enabled: true });
+});
+
+test("invalid Discord settings are rejected as a whole, without echoing the value", () => {
+  const withDiscord = (dc) => { const f = file(); f.discord = dc; return JSON.stringify(f); };
+  const cases = [
+    ["not an object", withDiscord("x")],
+    ["bad token", withDiscord({ token: "secret-not-a-token", userId: DC_USER, enabled: true })],
+    ["bad user id", withDiscord({ token: DC_TOKEN, userId: "@someone", enabled: true })],
+    ["missing enabled", withDiscord({ token: DC_TOKEN, userId: DC_USER })],
+  ];
+  for (const [name, text] of cases) {
+    const result = backup.parse(text);
+    assert.ok(result.error, name);
+    assert.equal(result.quickfill, undefined, name);
+    assert.ok(!result.error.includes("secret"), name);
+  }
+});

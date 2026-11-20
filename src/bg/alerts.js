@@ -3,11 +3,12 @@
    One path: every fresh scan result (a widget's poll, or the
    1-min watchlist check that scans each watched token) goes
    through alertFromPools. A watched token that gets a DLMM /
-   DAMM v2 pool (matching its target) is alerted by Telegram (if
-   on) and in the browser, and leaves the watchlist only once the
-   alert was delivered. A failed Telegram send is retried ~55s
-   later (or after Telegram's retry_after). A lock per mint and a
-   watchlist re-read prevent duplicate alerts.
+   DAMM v2 pool (matching its target) is alerted by Telegram and
+   Discord (each if on; sending to Discord is in discord.js) and in
+   the browser, and leaves the watchlist only once every channel
+   delivered. A failed send is retried ~55s later (or after the
+   service's retry_after), only to the channel that failed. A lock
+   per mint and a watchlist re-read prevent duplicate alerts.
    ────────────────────────────────────────────────────────────── */
 
 var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
@@ -49,14 +50,6 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       console.warn("[MetAgent] Could not remove the old synced Telegram settings:", e?.message || e);
     }
   };
-
-  // Telegram settings live in storage.local only
-  async function getTelegramSettings() {
-    const localData = await M.extApi.storage.local.get([...M.TELEGRAM_KEYS]);
-    const tg = M.readTelegramSettings(localData);
-    // Alerts go out only with the switch on and both credentials set
-    return { ...tg, enabled: !!(tg.token && tg.chatId) && tg.enabled };
-  }
 
   // ── Telegram ──
 
@@ -138,9 +131,9 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     if (pool.baseFeePct == null) pool.baseFeePct = details.baseFeePct;
   }
 
-  // The Telegram message. rugInput: MetAgent.evaluateTokenRugRisk input without `mint`.
-  bg.buildPoolAlertMessage = function(notif, pool, rugInput) {
-    const esc = bg.escapeTgMarkdown;
+  // The alert's lines, with token-chosen text passed through `esc` (each channel's own Markdown).
+  // rugInput: MetAgent.evaluateTokenRugRisk input without `mint`.
+  function alertLines(notif, pool, rugInput, esc) {
     const rug = M.evaluateTokenRugRisk({ ...rugInput, mint: notif.mint });
     let rugLine = "🛡️ Rug Check: Safe";
     if (rug.status === "danger") {
@@ -157,21 +150,87 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     const lines = [`🚨 ${symbol}new ${pool.type} pool · ${esc(pool.name || "Meteora Pool")}`];
     if (params) lines.push(`⚙️ ${esc(params)}`);
     lines.push(rugLine);
-    lines.push(`\`${notif.mint}\``);
+    lines.push(`\`${notif.mint}\``); // a checked public key: safe inside code
+    return lines;
+  }
+
+  // The Telegram message (legacy Markdown)
+  bg.buildPoolAlertMessage = function(notif, pool, rugInput) {
     return {
-      text: lines.join("\n"),
+      text: alertLines(notif, pool, rugInput, bg.escapeTgMarkdown).join("\n"),
       replyMarkup: { inline_keyboard: [[{ text: "Trade on Meteora", url: pool.url }]] },
     };
   };
 
+  // The Discord message: { content, button }
+  bg.buildDiscordAlertMessage = function(notif, pool, rugInput) {
+    return {
+      content: alertLines(notif, pool, rugInput, bg.escapeDiscordMarkdown).join("\n"),
+      button: { label: "Trade on Meteora", url: pool.url },
+    };
+  };
+
+  // ── Channels ──
+
+  // The channels that can send right now: switch on and credentials set. Each `send` resolves
+  // { ok: true } or { ok: false, error, retryAfterMs } and never rejects.
+  async function getAlertChannels() {
+    const local = await M.extApi.storage.local.get([...M.TELEGRAM_KEYS, ...M.DISCORD_KEYS]);
+    const tg = M.readTelegramSettings(local);
+    const dc = M.readDiscordSettings(local);
+    const channels = [];
+    if (tg.enabled && tg.token && tg.chatId) {
+      channels.push({
+        id: "telegram",
+        errorType: M.MSG.TG_ERROR,
+        async send(notif, pool, rugInput) {
+          const { text, replyMarkup } = bg.buildPoolAlertMessage(notif, pool, rugInput);
+          let res;
+          try {
+            res = await bg.sendTelegram(tg.token, tg.chatId, text, replyMarkup);
+          } catch (e) {
+            res = { ok: false, description: e.message };
+          }
+          if (res?.ok) return { ok: true };
+          return {
+            ok: false,
+            error: res?.description || "Unknown Telegram Error",
+            retryAfterMs: (Number(res?.parameters?.retry_after) || 0) * 1000,
+          };
+        },
+      });
+    }
+    if (dc.enabled && M.isDiscordBotToken(dc.token) && M.isDiscordSnowflake(dc.userId)) {
+      channels.push({
+        id: "discord",
+        errorType: M.MSG.DC_ERROR,
+        send(notif, pool, rugInput) {
+          const { content, button } = bg.buildDiscordAlertMessage(notif, pool, rugInput);
+          return bg.sendDiscord(dc.token, dc.userId, content, button);
+        },
+      });
+    }
+    return channels;
+  }
+
   // ── Delivery ──
+
+  // Adds the channels that delivered to the entry's `sent` (re-read first: the user may have changed the list)
+  async function markSent(mint, channelIds) {
+    const list = await readWatchlist();
+    const entry = list.find((n) => sameMint(n?.mint, mint));
+    if (!entry) return;
+    entry.sent = [...new Set([...(Array.isArray(entry.sent) ? entry.sent : []), ...channelIds])];
+    await M.extApi.storage.local.set({ [M.KEYS.watchlist]: list });
+  }
 
   /**
    * Alerts one watchlist entry, and removes it from the watchlist only once the alert was delivered:
-   * Telegram confirmed it, or Telegram is off and the browser alert is all there is.
-   * Resolves true when it alerted.
+   * every active channel (Telegram, Discord) confirmed it, or none is on and the browser alert is all
+   * there is. A channel that delivered is kept in the entry's `sent`, so a retry only goes to the
+   * channels that failed. Resolves true when it alerted.
    */
-  async function alertWatchlistEntry(notif, pool, tg, rugInput) {
+  async function alertWatchlistEntry(notif, pool, channels, rugInput) {
     const key = notif.mint.toLowerCase();
     // Checked and set before any await, so a second call for the same mint stops here
     if (alertsInFlight.has(key) || waitingForRetry(key)) return false;
@@ -181,24 +240,24 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
       const current = (await readWatchlist()).find((n) => sameMint(n?.mint, notif.mint));
       if (!current || !wantsType(current, pool.type)) return false;
 
-      if (tg.enabled) {
+      const sent = Array.isArray(current.sent) ? current.sent : [];
+      const pending = channels.filter((c) => !sent.includes(c.id));
+      if (pending.length) {
         await fillPoolParams(pool);
-        const { text, replyMarkup } = bg.buildPoolAlertMessage(current, pool, rugInput);
-        let res;
-        try {
-          res = await bg.sendTelegram(tg.token, tg.chatId, text, replyMarkup);
-        } catch (e) {
-          res = { ok: false, description: e.message };
-        }
-        if (!res?.ok) {
-          const retryAfterMs = (Number(res?.parameters?.retry_after) || 0) * 1000;
-          alertRetryAt.set(key, Date.now() + Math.max(ALERT_RETRY_MS, retryAfterMs));
+        const results = await Promise.all(pending.map(async (channel) => ({ channel, res: await channel.send(current, pool, rugInput) })));
+        const failed = results.filter((r) => !r.res.ok);
+        if (failed.length) {
+          const delivered = results.filter((r) => r.res.ok).map((r) => r.channel.id);
+          if (delivered.length) await markSent(notif.mint, delivered);
+          alertRetryAt.set(key, Date.now() + Math.max(ALERT_RETRY_MS, ...failed.map((r) => r.res.retryAfterMs || 0)));
           // One tab hears about it (retries run every ~55s): the one that set the entry, if still open
-          bg.sendToWatchTab(current.tabId, {
-            type: M.MSG.TG_ERROR,
-            source: "alert",
-            error: `${res?.description || "Unknown Telegram Error"} (alert kept, will retry)`,
-          });
+          for (const { channel, res } of failed) {
+            await bg.sendToWatchTab(current.tabId, {
+              type: channel.errorType,
+              source: "alert",
+              error: `${res.error} (alert kept, will retry)`,
+            });
+          }
           return false;
         }
       }
@@ -211,9 +270,9 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
         poolType: pool.type,
         poolUrl: pool.url,
       });
-      // With Telegram off that is the only alert: with no MetAgent tab open it wasn't delivered, so the
-      // entry stays and the next check (1-min alarm) tries again
-      if (!tg.enabled && shownIn == null) return false;
+      // With no channel on that is the only alert: with no MetAgent tab open it wasn't delivered, so
+      // the entry stays and the next check (1-min alarm) tries again
+      if (!channels.length && shownIn == null) return false;
 
       // Re-read before writing: the user may have changed the watchlist meanwhile. Only this entry goes.
       const remaining = (await readWatchlist()).filter((n) => !sameMint(n?.mint, notif.mint));
@@ -234,8 +293,8 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     if (!notif || !M.solana.isPublicKey(notif.mint)) return false;
     const pool = bg.findAlertPool(notif, data.allPairs);
     if (!pool) return false;
-    const tg = await getTelegramSettings();
-    return alertWatchlistEntry(notif, pool, tg, { ...(data.rugTelemetry || {}) });
+    const channels = await getAlertChannels();
+    return alertWatchlistEntry(notif, pool, channels, { ...(data.rugTelemetry || {}) });
   };
 
   let checking = false;

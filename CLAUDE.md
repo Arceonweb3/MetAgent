@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-MetAgent is a Manifest V3 browser extension (Chromium + Firefox). It reads a Solana token mint from the URL of trading sites (DexScreener, GMGN, Birdeye, pump.fun, …) and shows that token's Meteora **DLMM** and **DAMM v2** pools in a floating widget, with Telegram/browser alerts for watched tokens. DAMM v1 is excluded on purpose (`MetAgent.isDammV1`, `MetAgent.classifyPoolType`).
+MetAgent is a Manifest V3 browser extension (Chromium + Firefox). It reads a Solana token mint from the URL of trading sites (DexScreener, GMGN, Birdeye, pump.fun, …) and shows that token's Meteora **DLMM** and **DAMM v2** pools in a floating widget, with Telegram/Discord/browser alerts for watched tokens. DAMM v1 is excluded on purpose (`MetAgent.isDammV1`, `MetAgent.classifyPoolType`).
 
 [CODEMAP.md](CODEMAP.md) is the index: feature → file → function, per-area gotchas, the pool object schema. Read it before searching; update it when you add a file, filter or layer.
 
@@ -16,7 +16,7 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox). It reads a Sol
 
 ## Architecture
 
-- **Background** (`background.js` + `src/bg/`) makes every cross-origin request (DexScreener, Meteora data APIs, Solana RPC, Telegram), so page CSPs never block it. Content scripts never `fetch` external APIs; they send messages.
+- **Background** (`background.js` + `src/bg/`) makes every cross-origin request (DexScreener, Meteora data APIs, Solana RPC, Telegram, Discord), so page CSPs never block it. Content scripts never `fetch` external APIs; they send messages.
 - **Content scripts** render the UI. Entry `content_scripts[0]` is the scanner widget on trading sites; `content_scripts[1]` is Quick Fill on `meteora.ag` (`app.`, `www.` and bare).
 - **Shadow root:** every MetAgent element mounts inside one shadow root per page (`MetAgent.shadowHost`, `src/ui/shadow.js`). Stylesheets are linked inside it from `MetAgent.UI_STYLES`; nothing is injected into the host page, so no `content_scripts[].css`. Look up MetAgent's own elements with `MetAgent.$(id)` / `MetAgent.$$(sel)`, the focused one with `MetAgent.activeElement()`, and on a `window`/`document` listener read the real target with `MetAgent.eventTarget(e)` (`e.target` is only the host there). Look up the host page's DOM (Quick Fill reading Meteora's forms) on `document`.
 - **No modules.** Every content file starts with `var MetAgent = window.MetAgent = window.MetAgent || {};`. Top-level `const`/`let` share one scope across files, so put shared values on `MetAgent`.
@@ -27,7 +27,7 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox). It reads a Sol
 
 **Data and markup**
 - Token creators control symbols, names and URLs. Never let page or stored data become markup: build markup with ``MetAgent.html`…` `` (escapes every value) and windows with `MetAgent.h` (DOM calls + `textContent`). Only `MetAgent.rawHtml()`, `MetAgent.iconHtml()` and nested `html` results go in as markup. Markup is written only with `MetAgent.setHtml(el, html`…`)`, which throws on a plain string; `tests/structure.test.js` fails on any other `innerHTML` write. Fixed styling goes in the window's stylesheet as classes (`var(--metagent-<token>, <Default literal>)`, `:hover` in CSS); inline styles only for values computed at runtime.
-- Telegram messages use legacy Markdown: pass names through `bg.escapeTgMarkdown()`.
+- Telegram messages use legacy Markdown: pass names through `bg.escapeTgMarkdown()`. Discord messages: `bg.escapeDiscordMarkdown()`, and every message keeps `allowed_mentions: { parse: [] }` (`bg.discordMessagePayload`).
 - Check every address before any request: `MetAgent.solana.isPublicKey` for real addresses, `MetAgent.isAddressLike` only for URL input.
 - Show an unknown fee tier or bin step as "—", never a guessed value. Estimate fees from volume only when the fee tier is known.
 
@@ -36,7 +36,7 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox). It reads a Sol
 - Use `MetAgent.extApi`, never `chrome.*` directly. Content scripts reach `storage.local` only through `MetAgent.extStorage` (promise form) or `MetAgent.createStore`, never with callbacks.
 - A new host to fetch from needs an entry in `manifest.json` `host_permissions`.
 - Storage keys start with `metagent_`.
-- Stored values the pages read and write go through `MetAgent.createStore(key, { sanitize })` (`src/shared/store.js`). Never `get`/`set` a store's key directly. Exceptions: Telegram settings (plain `storage.local` keys, `src/notifications/storage.js`; never `storage.sync`, they move between browsers only through the backup file), widget position and collapsed state (plain keys).
+- Stored values the pages read and write go through `MetAgent.createStore(key, { sanitize })` (`src/shared/store.js`). Never `get`/`set` a store's key directly. Exceptions: Telegram and Discord settings (plain `storage.local` keys, `src/notifications/storage.js`; never `storage.sync`, they move between browsers only through the backup file), widget position and collapsed state (plain keys).
 - Every watchlist change in the pages goes through `MetAgent.watchlist`.
 
 **Quick Fill**

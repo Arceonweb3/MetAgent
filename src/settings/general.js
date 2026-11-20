@@ -211,8 +211,8 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     ];
     if (local.importCandidate) {
       const question = local.importCandidate.hotkeys
-        ? "Replace all current strategies, the wallet, all hotkeys and your Telegram settings with this backup?"
-        : "This is an older Quick Fill backup. Replace all current strategies, strategy hotkeys and the wallet with it? Main window hotkeys and Telegram stay as they are.";
+        ? `Replace all current strategies, the wallet, all hotkeys and your ${local.importCandidate.discord ? "Telegram and Discord" : "Telegram"} settings with this backup?`
+        : "This is an older Quick Fill backup. Replace all current strategies, strategy hotkeys and the wallet with it? Main window hotkeys, Telegram and Discord stay as they are.";
       parts.push(h("div", { class: "metagent-sw-confirm", role: "alert" },
         h("p", { text: question }),
         h("div", { class: "metagent-sw-row" },
@@ -228,16 +228,17 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       ));
     }
     if (local.importError) parts.push(h("p", { class: "metagent-sw-error", role: "alert", text: local.importError }));
-    parts.push(h("p", { class: "metagent-sw-hint", text: "The file contains your Telegram bot token. Don't share it or upload it anywhere." }));
-    return card("Backup", "Strategies, wallet, hotkeys, Telegram, colours and window position. Stored only in this browser. Filters and watchlist not included.", ...parts);
+    parts.push(h("p", { class: "metagent-sw-hint", text: "The file contains your Telegram and Discord bot tokens. Don't share it or upload it anywhere." }));
+    return card("Backup", "Strategies, wallet, hotkeys, Telegram, Discord, colours and window position. Stored only in this browser. Filters and watchlist not included.", ...parts);
   }
 
   function exportBackup() {
-    MetAgent.getNotificationSettings().then((tg) => {
+    Promise.all([MetAgent.getNotificationSettings(), MetAgent.getDiscordSettings()]).then(([tg, dc]) => {
       const text = MetAgent.backup.build({
         quickfill: sw.qf,
         hotkeys: MetAgent.state.hotkeys,
         telegram: { token: tg.token, chatId: tg.chatId, enabled: tg.enabled },
+        discord: { token: dc.token, userId: dc.userId, enabled: dc.enabled },
         theme: MetAgent.getThemeId(),
         corner: MetAgent.getWidgetCorner(),
       });
@@ -297,6 +298,14 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
           enabled: candidate.telegram.enabled,
         });
       }
+      let discordStored = true;
+      if (candidate.discord) {
+        discordStored = await MetAgent.saveDiscordSettings({
+          token: candidate.discord.token,
+          userId: candidate.discord.userId,
+          enabled: candidate.discord.enabled,
+        });
+      }
       if (candidate.theme) MetAgent.saveTheme(candidate.theme);
       if (candidate.corner) MetAgent.saveWidgetCorner(candidate.corner);
       sw.panes.hotkeys?.discardAll?.();
@@ -304,9 +313,9 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       sw.panes.createDlmm?.discardAll?.();
       sw.panes.createDamm?.discardAll?.();
       sw.panes.damm?.discardAll?.();
-      const failed = [!hotkeysStored && "the main window hotkeys", !telegramStored && "the Telegram settings"].filter(Boolean);
+      const failed = [!hotkeysStored && "the main window hotkeys", !telegramStored && "the Telegram settings", !discordStored && "the Discord settings"].filter(Boolean);
       if (!failed.length) sw.setMessage("Backup restored.", "ok");
-      else sw.setMessage(`Backup restored, but ${failed.join(" and ")} couldn't be saved.`, "error");
+      else sw.setMessage(`Backup restored, but ${failed.join(", ").replace(/, ([^,]*)$/, " and $1")} couldn't be saved.`, "error");
     }
     sw.render();
     MetAgent.$("metagent-sw-import")?.focus();

@@ -1,25 +1,25 @@
-/* MetAgent — Alerts: watchlist, footer, narrow layout, preset emphasis */
+/* MetAgent — Alerts: the watchlist pane */
 
 /* Watchlist UI */
 .metagent-watchlist-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 2px;
-  padding: 0 2px;
+  gap: 8px;
 }
 
+/* Settings' section title */
 .metagent-watchlist-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: #E4E4E7;
+  font-size: 13px;
+  font-weight: 600;
+  color: #FFFFFF;
 }
 
 .metagent-watchlist-clear-btn {
   background: transparent;
   border: none;
-  color: #71717A;
-  font-size: 9.5px;
+  color: var(--metagent-ui-muted);
+  font-size: 11px;
   cursor: pointer;
   padding: 2px 6px;
   border-radius: 4px;
@@ -235,119 +235,4 @@
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-/* Later than telegram.css and as specific, so these win over the field's and the eye button's base and :focus / :hover rules */
-.metagent-input-eye-btn.is-revealed {
-  color: var(--metagent-secondary-light, #38BDF8);
-}
-
-.metagent-input-field.is-invalid {
-  border-color: var(--metagent-ui-field-error, #EF4444);
-}
-
-/* Footer (the footer itself is shared: styles/base.css) */
-.metagent-autosave-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--metagent-ok-text, #34D399);
-}
-
-.metagent-autosave-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--metagent-ok, #10B981);
-  box-shadow: 0 0 6px var(--metagent-ok, #10B981);
-  display: inline-block;
-}
-
-/* A Telegram problem (failed test, missing credentials) shown in the same place for a few seconds */
-.metagent-autosave-tag.is-error {
-  color: var(--metagent-ui-error);
-}
-
-.metagent-autosave-tag.is-error .metagent-autosave-dot {
-  background: var(--metagent-ui-error);
-  box-shadow: 0 0 6px var(--metagent-ui-error);
-}
-
-.metagent-btn-done {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 28px;
-  padding: 0 18px;
-  font-size: 10.5px;
-  font-weight: 700;
-  background: linear-gradient(135deg, var(--metagent-secondary, #8B5CF6) 0%, var(--metagent-secondary-deep, #7C3AED) 100%);
-  border: 1px solid color-mix(in srgb, var(--metagent-secondary-light, #A78BFA) 45%, transparent);
-  border-radius: 7px;
-  color: var(--metagent-on-secondary, #FFFFFF);
-  cursor: pointer;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
-  transition: all 0.18s ease;
-}
-
-.metagent-btn-done:hover {
-  background: linear-gradient(135deg, var(--metagent-secondary-deep, #9333EA) 0%, var(--metagent-secondary-deeper, #6D28D9) 100%);
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent);
-  transform: translateY(-1px);
-}
-
-.metagent-btn-done:active {
-  transform: scale(0.97);
-}
-
-/* Narrow viewports: content wraps more, so let panes scroll and keep all three tabs visible */
-@media (max-width: 440px) {
-  /* Wrapped text makes Telegram Setup ~10px taller than 388px allows (the Test button was cut):
-     a taller card where the screen has room */
-  .metagent-notifications-card {
-    height: min(440px, calc(100vh - 32px));
-    max-height: min(440px, calc(100vh - 32px));
-  }
-
-  #metagent-notif-pane-channels,
-  #metagent-notif-pane-guide,
-  #metagent-notif-pane-watchlist {
-    overflow-y: auto;
-  }
-
-  .metagent-notif-nav {
-    margin: 6px 12px;
-  }
-
-  .metagent-notif-tab {
-    min-width: 0;
-    padding: 5px 4px;
-    font-size: 10px;
-    white-space: nowrap;
-  }
-
-  .metagent-notif-tab > svg {
-    display: none;
-  }
-
-  .metagent-notif-body {
-    padding: 0 12px;
-  }
-}
-
-/* ── Preset emphasis (see the matching block in cards/emphasis.css) ── */
-.metagent-notif-tab.active:not(:focus-visible) {
-  outline: var(--metagent-ring, none);
-  outline-offset: -1px;
-}
-
-.metagent-btn-done {
-  filter: var(--metagent-lift, none);
-}
-
-.metagent-btn-done:not(:focus-visible) {
-  outline: var(--metagent-btn-ring, none);
-  outline-offset: -1px;
 }

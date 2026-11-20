@@ -357,6 +357,7 @@ async function mockApis(context, tokens, opts = {}) {
   }
 
   await mockTelegram(context, calls, opts);
+  await mockDiscord(context, calls, opts);
   return { calls };
 }
 
@@ -370,6 +371,29 @@ async function mockTelegram(context, calls = [], opts = {}) {
       ? { ok: false, error_code: 400, description: opts.telegramError }
       : { ok: true, result: { message_id: 1 } };
     await route.fulfill({ status: opts.telegramError ? 400 : 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  return calls;
+}
+
+// Discord's REST API is always mocked too (DM channel, message). Playwright can't route the service
+// worker's WebSockets, so a Discord test marks its bot as logged in (metagent_dc_identified) and the
+// Gateway is never contacted.
+// opts.discordError (read per request): { status, code, message } for a refused message, e.g. DMs closed (50007)
+const DISCORD_DM_CHANNEL = "111111111111111111";
+async function mockDiscord(context, calls = [], opts = {}) {
+  await context.route("https://discord.com/api/**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace(/^\/api\/v\d+/, "");
+    calls.push({ api: "discord", path, auth: req.headers().authorization || "", body: req.postDataJSON(), at: Date.now() });
+    let status = 200;
+    let body;
+    if (path === "/users/@me/channels") body = { id: DISCORD_DM_CHANNEL, type: 1 };
+    else if (path === `/channels/${DISCORD_DM_CHANNEL}/messages` && opts.discordError) {
+      status = opts.discordError.status;
+      body = { code: opts.discordError.code, message: opts.discordError.message };
+    } else if (path === `/channels/${DISCORD_DM_CHANNEL}/messages`) body = { id: "222222222222222222" };
+    else [status, body] = [404, { code: 0, message: "404: Not Found" }];
+    await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   });
   return calls;
 }
@@ -465,6 +489,6 @@ async function storageSet(serviceWorker, values) {
 }
 
 module.exports = {
-  test, expect, token, wallet, mockApis, mockTelegram, address, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet,
+  test, expect, token, wallet, mockApis, mockTelegram, mockDiscord, address, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet,
   datapiPool, dexPair, WSOL, USDC,
 };

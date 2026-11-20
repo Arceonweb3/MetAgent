@@ -2,7 +2,7 @@
    MetAgent — Messages and storage changes from the extension
    MetAgent.listenToExtension() (called once by content.js) hooks
    the main window up to everything that arrives from outside the
-   page: background pushes (pool updates, alerts, Telegram results),
+   page: background pushes (pool updates, alerts, Telegram and Discord results),
    storage changes made in any tab (collapsed state, hotkeys,
    watchlist), and the tab id. It also keeps the background awake
    while the user is active, so the next token click is fast.
@@ -34,13 +34,22 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       case MSG.TG_ERROR:
         // The pill shows "Error" with the reason as its tooltip; the alerts window shows it in its footer
         MetAgent.flashStatusError(`Telegram error: ${msg.error}`, 5000);
-        MetAgent.showTelegramNote(`Telegram: ${msg.error}`, { error: true, ms: 8000 });
+        MetAgent.showAlertsNote(`Telegram: ${msg.error}`, { error: true, ms: 8000 });
         // A failed background alert isn't a result of the Test button
-        if (msg.source !== "alert") MetAgent.flashTestTelegramButton("Failed ✕");
+        if (msg.source !== "alert") MetAgent.flashTestButton("telegram", "Failed ✕");
         sendResponse?.({ shown: true });
         return false;
       case MSG.TG_SUCCESS:
-        MetAgent.flashTestTelegramButton("Delivered ✓");
+        MetAgent.flashTestButton("telegram", "Delivered ✓");
+        return false;
+      case MSG.DC_ERROR:
+        MetAgent.flashStatusError(`Discord error: ${msg.error}`, 5000);
+        MetAgent.showAlertsNote(`Discord: ${msg.error}`, { error: true, ms: 8000 });
+        if (msg.source !== "alert") MetAgent.flashTestButton("discord", "Failed ✕");
+        sendResponse?.({ shown: true });
+        return false;
+      case MSG.DC_SUCCESS:
+        MetAgent.flashTestButton("discord", "Delivered ✓");
         return false;
       default:
         return false;

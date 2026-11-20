@@ -10,7 +10,8 @@
      tabs.js       messages to tabs
      parse.js      reading API answers (pure, tested)
      pools.js      scanning a token's pools, serving results
-     alerts.js     watchlist alerts and Telegram
+     discord.js    Discord direct messages (bot token + user id)
+     alerts.js     watchlist alerts, Telegram
      quickfill.js  wallet balance and pool tokens for Quick Fill
      wallet.js     a wallet's LP history (the wallet view)
      strategy.js   a DLMM position's strategy (Spot / Curve / Bid-Ask)
@@ -22,7 +23,7 @@ if (typeof importScripts === "function") {
   importScripts(
     "src/shared/protocol.js", "src/shared/pools.js", "src/shared/solana.js", "src/shared/rugcheck.js",
     "src/bg/http.js", "src/bg/cache.js", "src/bg/tabs.js", "src/bg/parse.js",
-    "src/bg/pools.js", "src/bg/alerts.js", "src/bg/quickfill.js", "src/bg/wallet.js", "src/bg/strategy.js",
+    "src/bg/pools.js", "src/bg/discord.js", "src/bg/alerts.js", "src/bg/quickfill.js", "src/bg/wallet.js", "src/bg/strategy.js",
     "src/bg/bins.js"
   );
 }
@@ -124,6 +125,18 @@ if (typeof importScripts === "function") {
       bg.sendTestAlert(token, chatId).then((res) => {
         bg.sendToTab(tabId, res.ok ? { type: MSG.TG_SUCCESS } : { type: MSG.TG_ERROR, error: res.error });
       });
+    }],
+
+    [MSG.TEST_DISCORD, (msg, sender) => {
+      const token = typeof msg.dcToken === "string" ? msg.dcToken.trim() : "";
+      const userId = typeof msg.dcUserId === "string" ? msg.dcUserId.trim() : "";
+      // Like the Telegram test: the result goes back only to the tab whose Test button was pressed
+      const tabId = sender.tab?.id;
+      const reply = (res) => bg.sendToTab(tabId, res.ok ? { type: MSG.DC_SUCCESS } : { type: MSG.DC_ERROR, error: res.error });
+      // The page checks the shapes too; nothing malformed reaches Discord
+      if (!M.isDiscordBotToken(token)) return void reply({ ok: false, error: "That isn't a Discord bot token" });
+      if (!M.isDiscordSnowflake(userId)) return void reply({ ok: false, error: "The user ID is 17–20 digits" });
+      bg.sendDiscordTest(token, userId).then(reply);
     }],
   ]);
 

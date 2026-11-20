@@ -1,164 +1,198 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Telegram Notifications & Watchlist Modal Stylesheet
-   Glassmorphic double-bezel cards, machined input containers,
-   status chips, stable non-jumping layout, and watchlist items.
+   MetAgent — Alerts window: frame, navigation, footer
+   The window uses Settings' layout parts (styles/settings/shell.css,
+   loaded earlier: .metagent-sw-layout, -nav, -tabs, -tab, -seg,
+   -pane; narrow.css stacks them on phones) at Settings' size. The
+   rules Settings scopes to its own overlay are repeated here for
+   this one, so Settings' stylesheets stay untouched.
    ────────────────────────────────────────────────────────────── */
 
-.metagent-notifications-card {
-  width: 408px;
-  max-width: min(408px, calc(100vw - 24px));
-  height: min(388px, calc(100vh - 32px));
+#metagent-notifications-overlay {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--metagent-ui-text);
+  -webkit-font-smoothing: antialiased;
+  /* Settings' field look (styles/settings/forms.css) */
+  --metagent-sw-field-bg: rgba(255, 255, 255, 0.04);
+  --metagent-sw-field-border: rgba(255, 255, 255, 0.1);
+  --metagent-sw-field-hover: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent);
+}
+
+#metagent-notifications-overlay button,
+#metagent-notifications-overlay input {
+  margin: 0;
+  font-family: inherit;
+}
+
+#metagent-notifications-overlay button:focus-visible,
+#metagent-notifications-overlay input:focus-visible,
+#metagent-notifications-overlay a:focus-visible,
+#metagent-notifications-overlay [tabindex]:focus-visible {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: 1px;
+}
+
+#metagent-notifications-overlay .metagent-switch-input:focus-visible + .metagent-switch-track {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: 2px;
+}
+
+/* ── Frame: Settings' size, so the two windows feel like one family; panes scroll inside ── */
+#metagent-notifications-overlay .metagent-notifications-card {
+  width: min(630px, calc(100vw - 32px));
+  max-width: min(630px, calc(100vw - 32px));
+  height: min(400px, calc(100vh - 32px));
   min-height: 0;
-  max-height: min(388px, calc(100vh - 32px));
+  max-height: none;
+}
+
+#metagent-notifications-overlay .metagent-modal-header {
+  min-height: 48px;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--metagent-ui-line);
+}
+
+#metagent-notifications-overlay .metagent-modal-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.metagent-notif-pane.is-hidden,
+.metagent-notif-view.is-hidden {
+  display: none;
+}
+
+/* A channel's Setup | How to switch: Settings' group switch, across the whole pane */
+.metagent-notif-seg {
+  flex: none;
+  width: 100%;
+}
+
+.metagent-notif-view {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  background: hsl(var(--metagent-bg-h, 254.1) 54.8% 6.1%);
-  background-image: radial-gradient(ellipse at 50% -15%, hsl(var(--metagent-bg-h, 257) 55.6% var(--metagent-bg-glow, 21.2%)) 0%, hsl(var(--metagent-bg-h, 254.5) 56.9% 10%) 55%, hsl(var(--metagent-bg-h, 252.9) 63.6% 4.3%) 100%);
-  border: 1px solid var(--metagent-ui-border);
-  border-radius: 16px;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent),
-    0 24px 64px -8px rgba(0, 0, 0, 0.95),
-    0 0 35px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 16%, transparent);
+  gap: 14px;
 }
 
-/* Header Badge Specific to Telegram Hub */
-.metagent-notifications-card .metagent-modal-icon-badge {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #0088CC) 22%, transparent) 0%, color-mix(in srgb, var(--metagent-glow, #8B5CF6) 28%, transparent) 100%);
-  border: 1px solid color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 40%, transparent);
-  color: var(--metagent-secondary-light, #38BDF8);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 20%, transparent);
-}
-
-/* Segmented Pill Navigation */
-.metagent-notif-nav {
-  display: flex;
-  padding: 2.5px;
-  margin: 7px 16px 7px 16px;
-  background: rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 9px;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.metagent-notif-tab {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 5px 8px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #94A3B8;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.16s ease;
-  outline: none;
-  user-select: none;
-  white-space: nowrap;
-}
-
-/* Keyboard focus (the rule above removes the outline): the same ring as Settings */
-.metagent-notif-tab:focus-visible {
-  outline: 2px solid var(--metagent-ui-focus);
-  outline-offset: -1px;
-}
-
-.metagent-notif-tab:hover {
-  color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.metagent-notif-tab.active {
-  color: #FFFFFF;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent) 0%, color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 18%, transparent) 100%);
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-}
-
+/* Watched-token count in the nav */
 .metagent-notif-count-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 26px;
+  min-width: 22px;
   height: 18px;
-  padding: 0 4px;
-  font-size: 9px;
+  margin-left: auto;
+  padding: 0 5px;
+  font-size: 10px;
   font-weight: 700;
+  line-height: 1;
   border-radius: 10px;
   background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 20%, transparent);
   border: 1px solid color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 40%, transparent);
   color: var(--metagent-tertiary-soft, #FF8F6B);
-  line-height: 1;
 }
 
-.metagent-notif-tab.active .metagent-notif-count-badge {
+.metagent-sw-tab.active .metagent-notif-count-badge {
   background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 30%, transparent);
   border-color: var(--metagent-tertiary, #FF5A1F);
   color: #FFFFFF;
 }
 
-/* Modal Content Container (Locked Stable Height, Zero Outer Scroll) */
-.metagent-notif-body {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 0;
-  max-height: none;
-  overflow: hidden;
-  padding: 0 16px;
-  margin-bottom: 8px;
-  display: flex;
-  flex-direction: column;
+/* ── Footer (the footer itself is shared: styles/base.css) ── */
+#metagent-notifications-overlay .metagent-notif-footer {
+  gap: 12px;
+  height: 50px;
+  padding: 0 18px;
 }
 
-.metagent-notif-pane {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
+.metagent-autosave-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--metagent-ok-text, #34D399);
 }
 
-.metagent-notif-pane.is-hidden {
-  display: none;
+.metagent-autosave-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--metagent-ok, #10B981);
+  box-shadow: 0 0 6px var(--metagent-ok, #10B981);
+  display: inline-block;
 }
 
-/* Telegram Setup & Guide Panes — Zero Scrolling, 100% Dimension Match */
-#metagent-notif-pane-channels,
-#metagent-notif-pane-guide {
-  overflow: hidden;
-  height: 100%;
-  width: 100%;
+/* A channel problem (failed test, missing credentials) shown in the same place for a few seconds */
+.metagent-autosave-tag.is-error {
+  color: var(--metagent-ui-error);
 }
 
-/* Watchlist Pane — Scrollable When Content Overflows */
-#metagent-notif-pane-watchlist {
-  overflow-y: auto;
-  overflow-x: hidden;
-  height: 100%;
-  width: 100%;
-  padding-right: 2px;
-  gap: 8px;
+.metagent-autosave-tag.is-error .metagent-autosave-dot {
+  background: var(--metagent-ui-error);
+  box-shadow: 0 0 6px var(--metagent-ui-error);
 }
 
-#metagent-notif-pane-watchlist::-webkit-scrollbar {
-  width: 4px;
+.metagent-btn-done {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 18px;
+  font-size: 12px;
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--metagent-secondary, #8B5CF6) 0%, var(--metagent-secondary-deep, #7C3AED) 100%);
+  border: 1px solid color-mix(in srgb, var(--metagent-secondary-light, #A78BFA) 45%, transparent);
+  border-radius: 8px;
+  color: var(--metagent-on-secondary, #FFFFFF);
+  cursor: pointer;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
+  transition: all 0.18s ease;
 }
 
-#metagent-notif-pane-watchlist::-webkit-scrollbar-track {
-  background: transparent;
+.metagent-btn-done:hover {
+  background: linear-gradient(135deg, var(--metagent-secondary-deep, #9333EA) 0%, var(--metagent-secondary-deeper, #6D28D9) 100%);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent);
+  transform: translateY(-1px);
 }
 
-#metagent-notif-pane-watchlist::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 28%, transparent);
-  border-radius: 4px;
+.metagent-btn-done:active {
+  transform: scale(0.97);
 }
 
-#metagent-notif-pane-watchlist::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent);
+/* ── Narrow (phones, small windows): Settings' phone layout (narrow.css stacks nav and pane) ── */
+@media (max-width: 680px) {
+  #metagent-notifications-overlay {
+    padding: 8px;
+  }
+
+  #metagent-notifications-overlay .metagent-notifications-card {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    height: calc(100vh - 16px);
+    max-height: calc(100vh - 16px);
+  }
+
+  #metagent-notifications-overlay .metagent-modal-header {
+    min-height: 52px;
+    padding: 0 12px 0 16px;
+  }
+
+  #metagent-notifications-overlay .metagent-notif-footer {
+    padding: 0 12px 0 16px;
+  }
 }
 
+/* ── Preset emphasis (see the matching block in cards/emphasis.css) ── */
+.metagent-btn-done {
+  filter: var(--metagent-lift, none);
+}
+
+.metagent-btn-done:not(:focus-visible) {
+  outline: var(--metagent-btn-ring, none);
+  outline-offset: -1px;
+}

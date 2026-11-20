@@ -312,6 +312,108 @@ test.describe("windows", () => {
     expect(page.metagentErrors).toEqual([]);
   });
 
+  // Fake Discord credentials in the valid shapes (not a real bot); the bot id is the token's first part
+  const DC_TOKEN = "MTIzNDU2Nzg5MDEyMzQ1Njc4.GfakeX.fake_discord_token_not_a_real_bot_00";
+  const DC_USER = "123456789012345678";
+
+  test("alerts: Settings-style sections, keyboard nav and the Setup | How to switch", async ({ context, page }) => {
+    await open(page, context);
+    await page.keyboard.press("Alt+P");
+    const title = inShadow(page, "#metagent-notif-title");
+    await expect(title).toHaveText("Telegram alerts");
+    await expect(inShadow(page, "#metagent-notif-tab-telegram")).toBeFocused();
+    await expect(inShadow(page, "#metagent-notif-pane-telegram")).toBeVisible();
+
+    // Arrow keys move through the sections, Home and End jump
+    await page.keyboard.press("ArrowDown");
+    await expect(title).toHaveText("Discord alerts");
+    await expect(inShadow(page, "#metagent-notif-pane-discord")).toBeVisible();
+    await expect(inShadow(page, "#metagent-notif-pane-telegram")).toBeHidden();
+    await expect(inShadow(page, "#metagent-notif-tab-discord")).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("End");
+    await expect(title).toHaveText("Watchlist");
+    await expect(inShadow(page, "#metagent-pending-notifs-list")).toBeVisible();
+    await page.keyboard.press("Home");
+    await expect(title).toHaveText("Telegram alerts");
+
+    // How to, and back; "From @BotFather" opens it too
+    await inShadow(page, "#metagent-tg-view-guide").click();
+    await expect(inShadow(page, "#metagent-tg-guide")).toBeVisible();
+    await expect(inShadow(page, "#metagent-tg-setup")).toBeHidden();
+    await expect(inShadow(page, "#metagent-tg-view-guide")).toHaveAttribute("aria-pressed", "true");
+    await inShadow(page, "#metagent-tg-view-setup").click();
+    await expect(inShadow(page, "#metagent-tg-token")).toBeVisible();
+    await inShadow(page, "#metagent-notif-pane-telegram [data-open-guide='tg']").click();
+    await expect(inShadow(page, "#metagent-tg-guide")).toBeVisible();
+
+    // Discord has its own switch: its pane still opens on Setup
+    await inShadow(page, "#metagent-notif-tab-discord").click();
+    await expect(inShadow(page, "#metagent-dc-token")).toBeVisible();
+    await inShadow(page, "#metagent-dc-view-guide").click();
+    await expect(inShadow(page, "#metagent-dc-guide")).toContainText("Copy User ID");
+    expect(page.metagentErrors).toEqual([]);
+  });
+
+  // Playwright can't route the service worker's WebSockets: a test marks the bot as logged in, so the
+  // Gateway is never contacted (the login itself is covered by tests/discord.test.js)
+  const loggedIn = (serviceWorker) => storageSet(serviceWorker, { metagent_dc_identified: [DC_TOKEN.split(".")[0]] });
+
+  test("alerts: Discord test DMs through the mocked API and reports Delivered", async ({ context, page, serviceWorker }) => {
+    const apis = await mockApis(context, [T]);
+    await loggedIn(serviceWorker);
+    await page.goto(`https://dexscreener.com/solana/${T.mint}`);
+    await waitForWidget(page);
+    await page.keyboard.press("Alt+P");
+    await inShadow(page, "#metagent-notif-tab-discord").click();
+    await expect(inShadow(page, "#metagent-dc-status-chip")).toContainText("Setup Required");
+    await inShadow(page, "#metagent-dc-token").fill(DC_TOKEN);
+    await inShadow(page, "#metagent-dc-userid").fill(DC_USER);
+    await expect(inShadow(page, "#metagent-dc-status-chip")).toContainText("Active");
+    await inShadow(page, "#metagent-btn-test-discord").click();
+    await expect(inShadow(page, "#metagent-btn-test-discord")).toContainText("Delivered", { timeout: 15000 });
+
+    const rest = apis.calls.filter((c) => c.api === "discord");
+    expect(rest.map((c) => c.path)).toEqual(["/users/@me/channels", "/channels/111111111111111111/messages"]);
+    expect(rest.every((c) => c.auth === `Bot ${DC_TOKEN}`)).toBe(true);
+    expect(rest[0].body).toEqual({ recipient_id: DC_USER });
+    expect(rest[1].body.allowed_mentions).toEqual({ parse: [] });
+    expect(rest[1].body.components[0].components[0].url).toBe("https://app.meteora.ag");
+    // Only the bot's public id is stored for the login, never the token
+    expect(await storageGet(serviceWorker, ["metagent_dc_identified", "metagent_dc_token", "metagent_dc_user_id"])).toEqual({
+      metagent_dc_identified: [DC_TOKEN.split(".")[0]],
+      metagent_dc_token: DC_TOKEN,
+      metagent_dc_user_id: DC_USER,
+    });
+    // The token is masked like Telegram's
+    await expect(inShadow(page, "#metagent-dc-token")).toHaveClass(/metagent-is-masked/);
+    expect(page.metagentErrors).toEqual([]);
+  });
+
+  test("alerts: Discord names a malformed ID before sending, and says why Discord refused", async ({ context, page, serviceWorker }) => {
+    const apis = await mockApis(context, [T], { discordError: { status: 403, code: 50007, message: "Cannot send messages to this user" } });
+    await loggedIn(serviceWorker);
+    await page.goto(`https://dexscreener.com/solana/${T.mint}`);
+    await waitForWidget(page);
+    await page.keyboard.press("Alt+P");
+    await inShadow(page, "#metagent-notif-tab-discord").click();
+    const note = inShadow(page, "#metagent-autosave-indicator");
+
+    await inShadow(page, "#metagent-dc-token").fill(DC_TOKEN);
+    await inShadow(page, "#metagent-dc-userid").fill("@me");
+    await inShadow(page, "#metagent-btn-test-discord").click();
+    await expect(note).toHaveText("Your user ID is 17–20 digits.");
+    await expect(inShadow(page, "#metagent-dc-userid")).toBeFocused();
+    await expect(inShadow(page, "#metagent-dc-userid")).toHaveClass(/is-invalid/);
+    expect(apis.calls.filter((c) => c.api === "discord")).toHaveLength(0);
+
+    await inShadow(page, "#metagent-dc-userid").fill(DC_USER);
+    await inShadow(page, "#metagent-btn-test-discord").click();
+    await expect(inShadow(page, "#metagent-btn-test-discord")).toContainText("Failed", { timeout: 15000 });
+    await expect(note).toContainText("Discord: Discord won't deliver a DM");
+    await expect(inShadow(page, "#metagent-status")).toHaveAttribute("title", /^Discord error: /);
+    expect(page.metagentErrors).toEqual([]);
+  });
+
   test("accessibility: axe on the widget and each window (serious + critical)", async ({ context, page }) => {
     await open(page, context);
     const scan = async (label) => {

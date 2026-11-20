@@ -28,6 +28,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     walletLp: 8000,        // one wallet-history request (src/bg/wallet.js)
     rpc: 3200,             // one Solana RPC endpoint
     telegram: 10000,
+    discord: 10000,       // each Discord REST call; the one-time Gateway login has its own (src/bg/discord.js)
   });
 
   // Public Solana RPCs: PublicNode allows extension origins directly but keeps only a few days of
@@ -72,9 +73,10 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
   /**
    * fetch() with a timeout; `signal` (optional) aborts it from outside. Resolves
    * { ok, status, json } (json is undefined when the answer wasn't JSON). Rejects on
-   * timeout, network error, or a paused host. Never logs the URL: a Telegram URL holds the bot token.
+   * timeout, network error, or a paused host. Never logs the URL or the headers: a Telegram URL and a
+   * Discord Authorization header hold a bot token.
    */
-  async function request(url, { method = "GET", body = null, timeout, signal = null, pauseOn429 = true }) {
+  async function request(url, { method = "GET", body = null, headers = null, timeout, signal = null, pauseOn429 = true }) {
     if (pauseOn429 && isPaused(url)) throw new Error("Rate limited, try again shortly");
     const controller = new AbortController();
     const abort = () => controller.abort();
@@ -83,7 +85,7 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
     try {
       const res = await fetch(url, {
         method,
-        headers: body != null ? { "Content-Type": "application/json" } : undefined,
+        headers: body != null || headers ? { ...(body != null && { "Content-Type": "application/json" }), ...headers } : undefined,
         body,
         signal: controller.signal,
       });
@@ -128,9 +130,14 @@ var MetAgent = (typeof window !== "undefined" ? window : self).MetAgent =
    * in it), or null when it wasn't JSON. Rejects on timeout or network error. Doesn't pause the
    * host on 429: the caller reads the answer's own retry time.
    */
-  bg.postJson = async function(url, payload, { timeout = 8000 } = {}) {
-    const res = await request(url, { method: "POST", body: JSON.stringify(payload), timeout, pauseOn429: false });
+  bg.postJson = async function(url, payload, { timeout = 8000, headers = null } = {}) {
+    const res = await request(url, { method: "POST", body: JSON.stringify(payload), headers, timeout, pauseOn429: false });
     return res.json ?? null;
+  };
+
+  // Like postJson, but resolves { ok, status, json } (Discord answers some errors without a flag in the JSON)
+  bg.postJsonResponse = function(url, payload, { timeout = 8000, headers = null } = {}) {
+    return request(url, { method: "POST", body: JSON.stringify(payload), headers, timeout, pauseOn429: false });
   };
 
   /**

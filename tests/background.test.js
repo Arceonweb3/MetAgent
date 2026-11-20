@@ -48,7 +48,7 @@ function fakeFetch(overrides = {}) {
   };
   const calls = [];
   const fetch = async (url, init = {}) => {
-    calls.push({ url, body: init.body ? JSON.parse(init.body) : null });
+    calls.push({ url, body: init.body ? JSON.parse(init.body) : null, headers: init.headers || null });
     const key = Object.keys(routes).find((part) => url.includes(part));
     const route = key ? (typeof routes[key] === "function" ? routes[key](url, init) : routes[key]) : { status: 404, json: {} };
     if (route instanceof Error) throw route;
@@ -763,4 +763,72 @@ test("FETCH_LP_BINS refuses positions it can't check, before any request", async
     assert.deepEqual(structuredClone((await send({ type, positions })).reply), { success: false, error: "Invalid positions" });
   }
   assert.equal(net.calls.length, 0);
+});
+
+// ── Alerts to Telegram and Discord ──
+
+const DC_TOKEN = "MTIzNDU2Nzg5MDEyMzQ1Njc4.GfakeX.fake_discord_token_not_a_real_bot_00";
+const discordOn = {
+  metagent_dc_token: DC_TOKEN,
+  metagent_dc_user_id: "123456789012345678",
+  metagent_dc_enabled: true,
+  metagent_dc_identified: [DC_TOKEN.split(".")[0]], // logged in before: no Gateway in the test
+};
+const DC_CHANNEL = "111111111111111111";
+
+test("Telegram and Discord: one fails, the entry stays, and the retry goes only to the channel that failed", async () => {
+  let discordAnswer = { status: 500, json: { message: "Internal Server Error", code: 0 } };
+  const { bg, net, browser, tick } = setup({
+    local: { [WATCHLIST]: [watchEntry("dlmm")], ...telegramOn, ...discordOn },
+    routes: {
+      "api.telegram.org": { json: { ok: true } },
+      "discord.com/api/v10/users/@me/channels": { json: { id: DC_CHANNEL, type: 1 } },
+      [`discord.com/api/v10/channels/${DC_CHANNEL}/messages`]: () => discordAnswer,
+    },
+  });
+  const data = await bg.getPools(MINT, { addressKind: "mint" });
+  await until(() => browser.sent.some((s) => s.msg.type === "metagent_dc_error"), "the Discord error");
+
+  const error = browser.sent.find((s) => s.msg.type === "metagent_dc_error");
+  assert.equal(error.tabId, 7);
+  assert.equal(error.msg.source, "alert");
+  assert.match(error.msg.error, /Internal Server Error \(alert kept, will retry\)/);
+  assert.equal(browser.sent.some((s) => s.msg.type === "metagent_pool_created"), false, "no browser alert yet");
+  await until(() => browser.data.local[WATCHLIST][0]?.sent, "the delivered channel recorded");
+  assert.deepEqual(browser.data.local[WATCHLIST][0].sent, ["telegram"]);
+  assert.equal(urls(net, "api.telegram.org"), 1);
+  const discordMessage = net.calls.find((c) => c.url.endsWith("/messages"));
+  assert.equal(discordMessage.headers.Authorization, `Bot ${DC_TOKEN}`);
+  assert.match(discordMessage.body.content, /^🚨 \$TKN · new DLMM pool · /);
+  assert.deepEqual(discordMessage.body.allowed_mentions, { parse: [] });
+
+  // After the retry wait: only Discord is sent again, then the entry goes and the browser alert shows
+  discordAnswer = { json: { id: "222222222222222222" } };
+  tick(60 * 1000);
+  assert.equal(await bg.alertFromPools(data), true);
+  assert.equal(urls(net, "api.telegram.org"), 1, "Telegram isn't sent twice");
+  assert.equal(net.calls.filter((c) => c.url.endsWith("/messages")).length, 2);
+  assert.equal(browser.data.local[WATCHLIST].length, 0);
+  assert.ok(browser.sent.some((s) => s.msg.type === "metagent_pool_created"));
+});
+
+test("Discord with a malformed user ID isn't a channel: nothing is sent to Discord", async () => {
+  const { bg, net, browser } = setup({
+    local: { [WATCHLIST]: [watchEntry("dlmm")], ...discordOn, metagent_dc_user_id: "@me" },
+  });
+  await bg.getPools(MINT, { addressKind: "mint" });
+  await until(() => browser.data.local[WATCHLIST].length === 0, "the browser-only alert");
+  assert.equal(urls(net, "discord.com"), 0);
+});
+
+test("TEST_DISCORD refuses malformed credentials before any request and answers the tab that asked", async () => {
+  const { send, net, browser } = setup({ router: true });
+  await send({ type: "metagent_test_discord", dcToken: "not a token", dcUserId: "123456789012345678" });
+  await send({ type: "metagent_test_discord", dcToken: DC_TOKEN, dcUserId: "12" });
+  await until(() => browser.sent.filter((s) => s.msg.type === "metagent_dc_error").length === 2, "two answers");
+  assert.deepEqual(browser.sent.map((s) => [s.tabId, s.msg.error]), [
+    [7, "That isn't a Discord bot token"],
+    [7, "The user ID is 17–20 digits"],
+  ]);
+  assert.equal(urls(net, "discord.com"), 0);
 });

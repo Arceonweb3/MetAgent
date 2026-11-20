@@ -1,9 +1,9 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Settings backup file
    One JSON file with the Quick Fill settings (strategies, wallet,
-   strategy hotkeys), the main window hotkeys, the Telegram
-   settings, the colour preset and the window corner. Filters and the watchlist are
-   not part of it.
+   strategy hotkeys), the main window hotkeys, the Telegram and
+   Discord settings, the colour preset and the window corner. Filters and the watchlist are
+   not part of it. Discord is optional on import (files from before it leave Discord as it is).
    Pure functions (no DOM, no storage), so the tests can load them.
    Older Quick Fill-only files ("metagent-quickfill", version 1)
    still import and leave hotkeys and Telegram untouched.
@@ -32,7 +32,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     return typeof input === "string" && MetAgent.WIDGET_CORNERS.includes(input) ? input : null;
   };
 
-  backup.build = function({ quickfill, hotkeys, telegram, theme, corner }) {
+  backup.build = function({ quickfill, hotkeys, telegram, discord, theme, corner }) {
     const main = {};
     for (const id of Object.keys(MetAgent.defaultHotkeys)) {
       const hk = hotkeys?.[id] || MetAgent.defaultHotkeys[id];
@@ -47,6 +47,11 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
         token: String(telegram?.token || "").trim(),
         chatId: String(telegram?.chatId || "").trim(),
         enabled: telegram?.enabled !== false,
+      },
+      discord: {
+        token: String(discord?.token || "").trim(),
+        userId: String(discord?.userId || "").trim(),
+        enabled: discord?.enabled !== false,
       },
       theme: backup.checkTheme(theme) || "default",
       corner: backup.checkCorner(corner) || MetAgent.DEFAULT_WIDGET_CORNER,
@@ -77,9 +82,23 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     return { telegram: { token, chatId, enabled: input.enabled } };
   };
 
-  // All-or-nothing: returns { quickfill, hotkeys?, telegram?, theme?, corner? } or { error }.
-  // hotkeys/telegram are missing for an old Quick Fill-only file; theme and corner are
-  // missing when the file has none or one this version doesn't know.
+  // Discord in a backup: missing in files from before Discord alerts (returns {}, nothing changes);
+  // present, it must be valid like Telegram. Empty token or user id is fine (not set up).
+  backup.checkDiscord = function(input) {
+    if (input === undefined) return {};
+    const invalid = { error: "This backup has invalid Discord settings." };
+    if (!input || typeof input !== "object") return invalid;
+    const token = typeof input.token === "string" ? input.token.trim() : null;
+    const userId = typeof input.userId === "string" ? input.userId.trim() : null;
+    if (token === null || (token && !MetAgent.isDiscordBotToken(token))) return { error: "The Discord bot token in this backup is invalid." };
+    if (userId === null || (userId && !MetAgent.isDiscordSnowflake(userId))) return { error: "The Discord user ID in this backup is invalid." };
+    if (typeof input.enabled !== "boolean") return invalid;
+    return { discord: { token, userId, enabled: input.enabled } };
+  };
+
+  // All-or-nothing: returns { quickfill, hotkeys?, telegram?, discord?, theme?, corner? } or { error }.
+  // hotkeys/telegram are missing for an old Quick Fill-only file; discord for a file from before
+  // Discord alerts; theme and corner when the file has none or one this version doesn't know.
   backup.parse = function(text) {
     const qf = MetAgent.qf;
     let data;
@@ -102,12 +121,15 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
     if (hotkeys.error) return hotkeys;
     const telegram = backup.checkTelegram(data.telegram);
     if (telegram.error) return telegram;
+    const discord = backup.checkDiscord(data.discord);
+    if (discord.error) return discord;
     const theme = backup.checkTheme(data.theme);
     const corner = backup.checkCorner(data.corner);
     return {
       quickfill: quickfill.settings,
       hotkeys: hotkeys.hotkeys,
       telegram: telegram.telegram,
+      ...(discord.discord && { discord: discord.discord }),
       ...(theme && { theme }),
       ...(corner && { corner }),
     };

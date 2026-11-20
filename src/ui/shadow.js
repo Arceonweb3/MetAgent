@@ -41,7 +41,7 @@ var MetAgent = window.MetAgent = window.MetAgent || {};
       "styles/cards/rug.css", "styles/cards/emphasis.css", "styles/cards/wallet.css",
       "styles/filter.css",
       "styles/settings/shell.css", "styles/settings/forms.css", "styles/settings/hotkeys.css", "styles/settings/narrow.css",
-      "styles/notifications/frame.css", "styles/notifications/telegram.css", "styles/notifications/watchlist.css",
+      "styles/notifications/frame.css", "styles/notifications/channels.css", "styles/notifications/watchlist.css",
     ],
     quickfill: ["styles/base.css", "styles/quickfill.css"],
   };

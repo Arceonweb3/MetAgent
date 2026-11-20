@@ -1,0 +1,338 @@
+/* MetAgent — Alerts: the Telegram and Discord panes (setup form, status chip, test button, how-to steps).
+   Fields, labels and hints are Settings' (styles/settings/forms.css, shell.css). */
+
+/* ── Heading row: logo, name and intro, status chip, on/off switch ── */
+.metagent-channel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.metagent-channel-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.metagent-channel-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.metagent-channel-icon.is-telegram {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #0088CC) 22%, transparent) 0%, color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 16%, transparent) 100%);
+  border: 1px solid color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 42%, transparent);
+  color: var(--metagent-secondary-light, #38BDF8);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 25%, transparent);
+}
+
+.metagent-channel-icon.is-discord {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent);
+  color: var(--metagent-secondary-pale, #DDD6FE);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+}
+
+/* ── Status chip ── */
+.metagent-permission-chip {
+  flex: none;
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 10.5px;
+  font-weight: 600;
+  user-select: none;
+  transition: all 0.2s ease;
+}
+
+/* Invisible copy of the longest status, stacked with the real one: it sets the chip's
+   width, so changing status never moves the heading. Left padding = dot (5px) + gap (5px). */
+.metagent-permission-chip::before {
+  content: "Setup Required";
+  grid-area: 1 / 1;
+  height: 0;
+  padding-left: 10px;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.metagent-chip-content {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.metagent-chip-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.metagent-permission-chip.is-active {
+  background: color-mix(in srgb, var(--metagent-ok, #10B981) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-ok, #10B981) 38%, transparent);
+  color: var(--metagent-ok-text, #34D399);
+}
+
+.metagent-permission-chip.is-active .metagent-chip-dot {
+  background: var(--metagent-ok, #10B981);
+  box-shadow: 0 0 6px var(--metagent-ok, #10B981);
+}
+
+.metagent-permission-chip.is-setup {
+  background: color-mix(in srgb, var(--metagent-warn, #F59E0B) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-warn, #F59E0B) 30%, transparent);
+  color: var(--metagent-warn-text, #FBBF24);
+}
+
+.metagent-permission-chip.is-setup .metagent-chip-dot {
+  background: var(--metagent-warn, #F59E0B);
+}
+
+.metagent-permission-chip.is-disabled {
+  background: color-mix(in srgb, var(--metagent-danger, #EF4444) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #EF4444) 30%, transparent);
+  color: var(--metagent-danger-text, #F87171);
+}
+
+.metagent-permission-chip.is-disabled .metagent-chip-dot {
+  background: var(--metagent-danger, #EF4444);
+}
+
+/* ── Credential fields ── */
+.metagent-notif-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.metagent-notif-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.metagent-guide-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--metagent-secondary-light, #38BDF8);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.metagent-guide-link-btn:hover {
+  color: var(--metagent-secondary-soft, #7DD3FC);
+  text-decoration: underline;
+}
+
+.metagent-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+/* Room for the eye button */
+.metagent-notif-input.metagent-has-eye {
+  padding-right: 34px;
+}
+
+/* A token: masked text field, so the browser doesn't offer to save it as a password */
+.metagent-notif-input.metagent-is-masked {
+  -webkit-text-security: disc;
+}
+
+.metagent-notif-input.metagent-is-masked::placeholder {
+  -webkit-text-security: none;
+}
+
+/* Test pressed with this field empty or wrong. Beats the field's :hover and :focus borders. */
+.metagent-notif-input.metagent-sw-input.is-invalid {
+  border-color: var(--metagent-ui-field-error, #EF4444);
+}
+
+.metagent-input-eye-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  color: var(--metagent-ui-muted);
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.metagent-input-eye-btn:hover {
+  color: var(--metagent-ui-text);
+}
+
+.metagent-input-eye-btn.is-revealed {
+  color: var(--metagent-secondary-light, #38BDF8);
+}
+
+/* ── Footer row of the form: where it is stored, Test button ── */
+.metagent-channel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--metagent-ui-line);
+}
+
+.metagent-channel-test-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.metagent-channel-test-btn:active {
+  transform: scale(0.97);
+}
+
+.metagent-channel-test-btn.is-telegram {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #0088CC) 25%, transparent) 0%, color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 20%, transparent) 100%);
+  border: 1px solid color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 45%, transparent);
+  color: var(--metagent-secondary-light, #38BDF8);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--metagent-glow, #0088CC) 25%, transparent);
+}
+
+.metagent-channel-test-btn.is-telegram:hover {
+  background: linear-gradient(135deg, var(--metagent-secondary-deep, #0284C7) 0%, var(--metagent-secondary-deeper, #2563EB) 100%);
+  border-color: var(--metagent-secondary-light, #38BDF8);
+  color: var(--metagent-on-secondary, #FFFFFF);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 45%, transparent);
+  transform: translateY(-1px);
+}
+
+.metagent-channel-test-btn.is-discord {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent);
+  color: var(--metagent-secondary-pale, #DDD6FE);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+}
+
+.metagent-channel-test-btn.is-discord:hover {
+  background: linear-gradient(135deg, var(--metagent-secondary, #8B5CF6) 0%, var(--metagent-secondary-deep, #7C3AED) 100%);
+  border-color: var(--metagent-secondary-light, #A78BFA);
+  color: var(--metagent-on-secondary, #FFFFFF);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 45%, transparent);
+  transform: translateY(-1px);
+}
+
+/* ── How to ── */
+.metagent-guide-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.metagent-guide-step-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--metagent-ui-text);
+}
+
+.metagent-guide-step-row b {
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.metagent-guide-num {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 45%, transparent);
+  color: var(--metagent-secondary-pale, #DDD6FE);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.metagent-guide-step-row a {
+  color: var(--metagent-secondary-light, #38BDF8);
+  text-decoration: none;
+}
+
+.metagent-guide-step-row a:hover {
+  color: var(--metagent-secondary-soft, #7DD3FC);
+  text-decoration: underline;
+}
+
+.metagent-guide-step-row a b {
+  color: inherit;
+}
+
+.metagent-guide-step-row code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
+  color: var(--metagent-secondary-pale, #DDD6FE);
+}
+
+/* Phones: the chip moves under the intro so the name keeps its width */
+@media (max-width: 440px) {
+  .metagent-channel-head {
+    flex-wrap: wrap;
+  }
+
+  .metagent-channel-text {
+    flex-basis: calc(100% - 42px);
+  }
+
+  .metagent-channel-head .metagent-permission-chip {
+    margin-left: 42px;
+  }
+
+  .metagent-channel-head .metagent-switch {
+    margin-left: auto;
+  }
+}
