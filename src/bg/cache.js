@@ -18,10 +18,12 @@ import { extApi } from "../shared/protocol.js";
  *   max       entries kept; the oldest goes first
  *   onChange  called after an entry is added or removed (e.g. to schedule a save)
  * `undefined` can't be stored (it means "not cached"); null can (e.g. "this pool doesn't exist").
+ * @param {{ ttl?: number | ((value: any) => number), max?: number, onChange?: (() => void) | null }} [options]
  */
 export function createCache({ ttl = Infinity, max = Infinity, onChange = null } = {}) {
   const entries = new Map(); // key -> { value, expiresAt }
   const loading = new Map(); // key -> promise of a load() in progress
+  /** @type {(value: any) => number} */
   const ttlFor = typeof ttl === "function" ? ttl : () => ttl;
 
   const dropExpired = () => {
@@ -143,6 +145,7 @@ export function createCache({ ttl = Infinity, max = Infinity, onChange = null } 
 export function sessionMirror(storageKey, parts) {
   const store = extApi?.storage?.session || null;
   let restored = !store;
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let saveTimer = null;
   const ready = store
     ? store.get(storageKey)

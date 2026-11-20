@@ -40,7 +40,8 @@ const SOLANA_RPC_URLS = [
 // extension's own requests to it (tabIds -1: not made by a page, so websites' requests keep theirs).
 // Without it, add transactions older than PublicNode's history can't be read (src/bg/strategy.js).
 const RPC_ORIGIN_RULE_ID = 1;
-let rpcOriginReady = Promise.resolve();
+/** @type {Promise<boolean>} */
+let rpcOriginReady = Promise.resolve(false);
 
 export function dropRpcOrigin() {
   const run = async () => {
@@ -115,6 +116,8 @@ export async function mapLimit(items, limit, fn) {
  * { ok, status, json, paused? } (json is undefined when the answer wasn't JSON). Rejects on
  * timeout or network error. Never logs the URL or the headers: a Telegram URL and a
  * Discord Authorization header hold a bot token.
+ * @param {string} url
+ * @param {{ method?: string, body?: string | null, headers?: Record<string, string> | null, timeout: number, signal?: AbortSignal | null, pauseOn429?: boolean }} options
  */
 async function request(url, { method = "GET", body = null, headers = null, timeout, signal = null, pauseOn429 = true }) {
   if (pauseOn429 && isPaused(url)) return { ok: false, status: 0, json: undefined, paused: true };
@@ -125,13 +128,13 @@ async function request(url, { method = "GET", body = null, headers = null, timeo
   try {
     const res = await fetch(url, {
       method,
-      headers: body != null || headers ? { ...(body != null && { "Content-Type": "application/json" }), ...headers } : undefined,
+      headers: body != null || headers ? { ...(body != null ? { "Content-Type": "application/json" } : {}), ...(headers || {}) } : undefined,
       body,
       signal: controller.signal,
     });
     noteRateLimit(url, res.headers);
     if (res.status === 429 && pauseOn429) {
-      const retryAfter = parseInt(res.headers?.get?.("Retry-After"), 10);
+      const retryAfter = parseInt(res.headers?.get?.("Retry-After") || "", 10);
       const resetAt = resetAtOf(res.headers);
       // Retry-After (capped at 120s), else the window's reset (1–60s from now), else 30s
       const ms = retryAfter > 0 ? Math.min(120_000, retryAfter * 1000)
@@ -157,8 +160,11 @@ async function request(url, { method = "GET", body = null, headers = null, timeo
  * `meta.failed` (optional) is set when the request failed for a reason other than "not found"
  * (timeout, network error, paused host, any non-404 error status, unreadable answer), so a
  * caller can tell "this doesn't exist" from "we don't know".
+ * @param {string} url
+ * @param {{ timeout?: number, meta?: { failed?: boolean } | null }} [options]
  */
 export async function fetchJson(url, { timeout = 8000, meta = null } = {}) {
+  /** @type {{ ok: boolean, status: number, json: any, paused?: boolean } | null} */
   let res = null;
   try {
     res = await request(url, { timeout });
@@ -174,13 +180,21 @@ export async function fetchJson(url, { timeout = 8000, meta = null } = {}) {
  * POSTs JSON and resolves the JSON answer, also for an error status (Telegram explains errors
  * in it), or null when it wasn't JSON. Rejects on timeout or network error. Doesn't pause the
  * host on 429: the caller reads the answer's own retry time.
+ * @param {string} url
+ * @param {any} payload
+ * @param {{ timeout?: number, headers?: Record<string, string> | null }} [options]
  */
 export async function postJson(url, payload, { timeout = 8000, headers = null } = {}) {
   const res = await request(url, { method: "POST", body: JSON.stringify(payload), headers, timeout, pauseOn429: false });
   return res.json ?? null;
 }
 
-// Like postJson, but resolves { ok, status, json } (Discord answers some errors without a flag in the JSON)
+/**
+ * Like postJson, but resolves { ok, status, json } (Discord answers some errors without a flag in the JSON)
+ * @param {string} url
+ * @param {any} payload
+ * @param {{ timeout?: number, headers?: Record<string, string> | null }} [options]
+ */
 export function postJsonResponse(url, payload, { timeout = 8000, headers = null } = {}) {
   return request(url, { method: "POST", body: JSON.stringify(payload), headers, timeout, pauseOn429: false });
 }
@@ -196,18 +210,19 @@ export function hedgedFirst(starters, hedgeMs) {
     let next = 0;
     let running = 0;
     let done = false;
+    /** @type {ReturnType<typeof setTimeout> | null} */
     let hedgeTimer = null;
 
     const finish = (value) => {
       if (done) return;
       done = true;
-      clearTimeout(hedgeTimer);
+      if (hedgeTimer != null) clearTimeout(hedgeTimer);
       for (const c of controllers) c.abort();
       resolve(value);
     };
 
     const startNext = () => {
-      clearTimeout(hedgeTimer);
+      if (hedgeTimer != null) clearTimeout(hedgeTimer);
       if (done || next >= starters.length) {
         if (!done && running === 0) finish(null);
         return;

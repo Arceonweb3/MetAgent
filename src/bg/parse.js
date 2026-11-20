@@ -35,14 +35,14 @@ export function meteoraPoolUsdPrice(mPool, tokenMint) {
   const side = mintSide(mPool, tokenMint);
   if (!side) return { poolUsdPrice: null, tokenOracleUsd: null, quoteMint: null, quoteUsd: null };
   const oracle = num(side.token?.price);
-  const tokenOracleUsd = oracle > 0 ? oracle : null;
+  const tokenOracleUsd = oracle != null && oracle > 0 ? oracle : null;
   const quoteMint = isPublicKey(side.other?.address) ? side.other.address : null;
   let quoteUsd = num(side.other?.price);
-  if (!(quoteUsd > 0) && STABLE_USD_MINTS_LOWER.has(String(quoteMint || "").toLowerCase())) quoteUsd = 1;
-  if (!(quoteUsd > 0)) quoteUsd = null;
+  if ((quoteUsd == null || quoteUsd <= 0) && STABLE_USD_MINTS_LOWER.has(String(quoteMint || "").toLowerCase())) quoteUsd = 1;
+  if (quoteUsd == null || quoteUsd <= 0) quoteUsd = null;
 
   const current = num(mPool.current_price);
-  if (!(current > 0) || quoteUsd == null) return { poolUsdPrice: null, tokenOracleUsd, quoteMint, quoteUsd };
+  if (current == null || current <= 0 || quoteUsd == null) return { poolUsdPrice: null, tokenOracleUsd, quoteMint, quoteUsd };
 
   const price = side.isX ? current * quoteUsd : quoteUsd / current;
   return { poolUsdPrice: Number.isFinite(price) && price > 0 ? price : null, tokenOracleUsd, quoteMint, quoteUsd };
@@ -116,7 +116,7 @@ export function searchPairs(answer, type, mint) {
     const exact = meteoraData(mPool, type, mint);
     const tvl = num(mPool.tvl) ?? 0;
     const oracle = num(side.token?.price);
-    const price = exact.poolUsdPrice ?? (oracle > 0 ? oracle : null);
+    const price = exact.poolUsdPrice ?? (oracle != null && oracle > 0 ? oracle : null);
     const token = (t) => ({ address: t?.address, name: t?.name, symbol: t?.symbol });
     out.push({
       exact,
@@ -147,9 +147,13 @@ export function searchPairs(answer, type, mint) {
  * blacklist) and the earliest pool creation time from those plus DexScreener's pairs.
  */
 export function rugSignals(mint, dlmmList, dammList, pairs) {
+  /** @type {number | null} */
   let holders = null;
+  /** @type {number | null} */
   let fdvUsd = null;
+  /** @type {boolean | null} */
   let freezeAuthorityDisabledHint = null;
+  /** @type {number | null} */
   let earliestCreatedMs = null;
   let matched = 0;
   let blacklisted = 0;
@@ -292,9 +296,12 @@ export function repairQuotePrices(pairs, mint) {
 
     const scale = otherUsd / implied;
     p.priceUsd = String(priceUsd * scale);
-    if (p.liquidity && num(p.liquidity.usd) != null) p.liquidity = { ...p.liquidity, usd: num(p.liquidity.usd) * scale };
-    if (num(p.marketCap) != null) p.marketCap = num(p.marketCap) * scale;
-    if (num(p.fdv) != null) p.fdv = num(p.fdv) * scale;
+    const liqUsd = p.liquidity ? num(p.liquidity.usd) : null;
+    if (p.liquidity && liqUsd != null) p.liquidity = { ...p.liquidity, usd: liqUsd * scale };
+    const mc = num(p.marketCap);
+    if (mc != null) p.marketCap = mc * scale;
+    const fdv = num(p.fdv);
+    if (fdv != null) p.fdv = fdv * scale;
     p._priceRepaired = true;
   }
 }
@@ -310,6 +317,7 @@ export function benchmark(pairs, mint) {
   let marketCap = null;
 
   // SOL's USD price from any SOL pair, for pairs that only quote a price in SOL
+  /** @type {number | null} */
   let solPrice = null;
   for (const p of pairs) {
     if (!SOL_MINTS_LOWER.has((p?.quoteToken?.address || "").toLowerCase())) continue;

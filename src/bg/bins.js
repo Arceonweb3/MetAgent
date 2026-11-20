@@ -119,11 +119,15 @@ function decodeLbPair(bytes) {
 }
 
 /**
+ * @typedef {{ lowerBinId: number, upperBinId: number, activeBinId: number, bins: Array<[number, number]> }} LpBins
+ */
+
+/**
  * The position's part of every bin in its range, valued in the pool's Y token: per bin [x, y]
  * where x is its X amount at the bin's own price (raw units, so Y lamports per X lamport) and y its
  * Y amount. Only the proportions matter (bar heights), so token decimals aren't needed.
  * `arrays`: bin-array index -> decoded BinArray. null when a bin array is missing or overflows.
- * @returns {?LpBins}
+ * @returns {LpBins | null}
  */
 export function positionBins(position, pair, arrays) {
   const step = 1 + pair.binStep / 10000;
@@ -198,7 +202,14 @@ export async function lpBins(positions) {
   // Ranges that moved: their missing bin arrays, in one more call
   const decoded = plan.map((p) => {
     const poolKey = base58Decode(p.pool);
-    return { p, poolKey, position: decodePosition(accounts.get(p.address), poolKey), pair: decodeLbPair(accounts.get(p.pool)) };
+    return {
+      p,
+      poolKey,
+      position: decodePosition(accounts.get(p.address), poolKey),
+      pair: decodeLbPair(accounts.get(p.pool)),
+      /** @type {Array<{ index: number, address: string }>} */
+      arrays: [],
+    };
   });
   const more = [];
   for (const d of decoded) {
@@ -212,6 +223,7 @@ export async function lpBins(positions) {
   }
 
   for (const d of decoded) {
+    /** @type {LpBins | null} */
     let bins = null;
     if (d.position && d.pair && d.arrays.every((a) => accounts.has(a.address))) {
       const arrays = new Map();

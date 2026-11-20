@@ -179,7 +179,12 @@ export function getMissingPoolTypes(pools) {
   return missing;
 }
 
-// USD price of the watched token as quoted by a pair, or null when the pair can't tell us.
+/**
+ * USD price of the watched token as quoted by a pair, or null when the pair can't tell us.
+ * @param {any} pair
+ * @param {string | null | undefined} tokenMint
+ * @param {number | null} [solPriceUsd]
+ */
 export function tokenUsdPrice(pair, tokenMint, solPriceUsd = null) {
   const liveMeteoraPrice = parseFloat(pair?._meteoraData?.poolUsdPrice);
   if (Number.isFinite(liveMeteoraPrice) && liveMeteoraPrice > 0) {
@@ -200,7 +205,7 @@ export function tokenUsdPrice(pair, tokenMint, solPriceUsd = null) {
       if (STABLE_USD_MINTS_LOWER.has(quoteAddr)) {
         return priceNative;
       }
-      if (SOL_MINTS_LOWER.has(quoteAddr) && Number.isFinite(solPriceUsd) && solPriceUsd > 0) {
+      if (SOL_MINTS_LOWER.has(quoteAddr) && solPriceUsd != null && Number.isFinite(solPriceUsd) && solPriceUsd > 0) {
         return priceNative * solPriceUsd;
       }
     }

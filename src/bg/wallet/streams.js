@@ -262,6 +262,7 @@ async function fetchDlmmOpenPools(q) {
 // A search for an address: is it a pool this wallet used? Then only that pool is read.
 async function checkPoolAddress(q) {
   const pool = q.filter.token;
+  /** @type {{ pool: string, x: any, y: any, binStep: number | null, baseFeePct: number | null, lastClosedAt: number | null }} */
   const meta = { pool, x: tokenOf("", "?"), y: tokenOf("", "?"), binStep: null, baseFeePct: null, lastClosedAt: null };
   // DAMM v2 has no "any status" list: a pool where every position is closed shows only in the closed one
   const [dlmm, dammOpen, dammClosed] = await Promise.all([

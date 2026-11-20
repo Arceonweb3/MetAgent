@@ -98,6 +98,7 @@ export function decodeDlmmAdd(bytes) {
   const r = reader(bytes);
   r.skip(8);
   const out = [];
+  /** @type {number | null} */
   let activeId = null;
   const push = (shape, side) => { if (shape) out.push({ shape, side, activeId }); };
 

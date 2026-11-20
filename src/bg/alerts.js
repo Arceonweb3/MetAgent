@@ -81,10 +81,17 @@ function escapeTgMarkdown(text) {
   return String(text ?? "").replace(/([_*`\[])/g, "\\$1");
 }
 
-// Sends a legacy-Markdown message. Resolves Telegram's answer ({ ok, description, parameters }) or null.
+/**
+ * Sends a legacy-Markdown message. Resolves Telegram's answer ({ ok, description, parameters }) or null.
+ * @param {string} token
+ * @param {string} chatId
+ * @param {string} text
+ * @param {Record<string, any> | null} [replyMarkup]
+ */
 function sendTelegram(token, chatId, text, replyMarkup = null) {
   if (!isTelegramBotToken(token)) return Promise.resolve({ ok: false, description: "Invalid Telegram bot token" });
   if (!isTelegramChatId(chatId)) return Promise.resolve({ ok: false, description: "Invalid Telegram chat ID" });
+  /** @type {Record<string, any>} */
   const payload = { chat_id: chatId, text, parse_mode: "Markdown", disable_web_page_preview: true };
   if (replyMarkup) payload.reply_markup = replyMarkup;
   return postJson(`https://api.telegram.org/bot${token}/sendMessage`, payload, { timeout: TIMEOUTS.telegram });
@@ -135,11 +142,13 @@ export function findAlertPool(notif, pairs) {
 export function formatAlertPoolParams(pool) {
   if (!pool) return "";
   const parts = [];
-  if (pool.type === "DLMM" && Number.isFinite(num(pool.binStep))) {
-    parts.push(`Bin Step: ${Math.round(num(pool.binStep))}`);
+  const binStep = num(pool.binStep);
+  if (pool.type === "DLMM" && binStep != null) {
+    parts.push(`Bin Step: ${Math.round(binStep)}`);
   }
-  if (Number.isFinite(num(pool.baseFeePct))) {
-    parts.push(`Base Fee: ${Number(num(pool.baseFeePct).toFixed(4))}%`);
+  const baseFee = num(pool.baseFeePct);
+  if (baseFee != null) {
+    parts.push(`Base Fee: ${Number(baseFee.toFixed(4))}%`);
   }
   return parts.join(" · ");
 }

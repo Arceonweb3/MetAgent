@@ -71,6 +71,7 @@ const failure = (res) => ({
 function discordGatewayLoginImpl(token) {
   return new Promise((resolve) => {
     if (typeof WebSocket !== "function") return resolve({ ok: false, error: "No WebSocket here" });
+    /** @type {WebSocket | null} */
     let ws = null;
     let done = false;
     const finish = (res) => {
@@ -86,19 +87,20 @@ function discordGatewayLoginImpl(token) {
     } catch {
       return finish({ ok: false, error: "Couldn't reach Discord's Gateway" });
     }
-    ws.onmessage = (event) => {
+    const socket = ws;
+    socket.onmessage = (event) => {
       let msg;
       try { msg = JSON.parse(event.data); } catch { return; }
       if (msg?.op === 10) {
         // HELLO → IDENTIFY with no intents: the bot only needs to have logged in once
-        ws.send(JSON.stringify({ op: 2, d: { token, intents: 0, properties: { os: "browser", browser: "MetAgent", device: "MetAgent" } } }));
+        socket.send(JSON.stringify({ op: 2, d: { token, intents: 0, properties: { os: "browser", browser: "MetAgent", device: "MetAgent" } } }));
       } else if (msg?.op === 0 && msg.t === "READY") {
         finish({ ok: true });
       } else if (msg?.op === 9) {
         finish({ ok: false, error: "Discord refused the bot's login" });
       }
     };
-    ws.onclose = (event) => finish(event.code === 4004
+    socket.onclose = (event) => finish(event.code === 4004
       ? { ok: false, error: "Invalid bot token", fatal: true }
       : { ok: false, error: `Discord closed the Gateway connection (${event.code})` });
   });
@@ -158,8 +160,13 @@ async function dmChannel(token, userId) {
   return { ok: true, id };
 }
 
-// The message body: text (cut to Discord's limit), no mentions, no previews, an optional link button
+/**
+ * The message body: text (cut to Discord's limit), no mentions, no previews, an optional link button
+ * @param {string} content
+ * @param {{ label: string, url: string } | null} [button]
+ */
 export function discordMessagePayload(content, button = null) {
+  /** @type {Record<string, any>} */
   const payload = {
     content: String(content).slice(0, MAX_CONTENT),
     allowed_mentions: { parse: [] },
@@ -174,6 +181,10 @@ export function discordMessagePayload(content, button = null) {
 /**
  * Sends a DM. Resolves { ok: true } or { ok: false, error, retryAfterMs }. Never rejects.
  * The caller checked the token and user id (isDiscordBotToken / isDiscordSnowflake).
+ * @param {string} token
+ * @param {string} userId
+ * @param {string} content
+ * @param {{ label: string, url: string } | null} [button]
  */
 export async function sendDiscord(token, userId, content, button = null) {
   const login = await discordIdentifyOnce(token);

@@ -31,8 +31,15 @@ export function label(hk) {
 // A hotkey read from storage or a backup file, on top of `base`, or null when `raw` has no valid key code.
 export function fromStored(raw, base = {}) {
   if (!raw || typeof raw !== "object" || typeof raw.code !== "string" || !KEY_CODE.test(raw.code)) return null;
-  const hk = { ...base, code: raw.code, alt: raw.alt === true, ctrl: raw.ctrl === true, shift: raw.shift === true };
-  hk.keyChar = keyChar(raw.code, raw.keyChar);
+  const hk = {
+    ...base,
+    code: raw.code,
+    alt: raw.alt === true,
+    ctrl: raw.ctrl === true,
+    shift: raw.shift === true,
+    keyChar: keyChar(raw.code, raw.keyChar),
+    label: "",
+  };
   hk.label = label(hk);
   return hk;
 }

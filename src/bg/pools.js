@@ -82,6 +82,9 @@ const rememberPair = (pairAddr, mint) => {
  * One pool's Meteora Data API details, or null when the API doesn't know it. Rejects when the
  * request failed (timeout, 429, 5xx), so a caller can tell "unknown" from "not there".
  * `retryMiss` asks again even if the pool was missing a moment ago (Quick Fill: users open brand-new pools).
+ * @param {string} type
+ * @param {string} address
+ * @param {{ timeout?: number, retryMiss?: boolean }} [options]
  */
 export function datapiPool(type, address, { timeout = TIMEOUTS.poolDetail, retryMiss = false } = {}) {
   const key = `${type}:${address}`;
@@ -206,6 +209,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
   const meta = { failed: false };
   let tokenMint = addr;
   let allPairs = [];
+  /** @type {any[]} */
   let searches = [null, null]; // Meteora search answers, in POOL_TYPES order
 
   // ── Round 1 requests ──
@@ -228,11 +232,12 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
     ));
 
   // The RPC safety check is started here but not awaited: pools are shown before it answers
-  let mintCheck = null; // { mint, promise }
+  /** @type {{ current: { mint: string, promise: Promise<any> } | null }} */
+  const mintCheck = { current: null };
   const startMintCheck = (mint) => {
-    mintCheck = isPublicKey(mint) ? { mint, promise: fetchMintSecurity(mint) } : null;
+    mintCheck.current = isPublicKey(mint) ? { mint, promise: fetchMintSecurity(mint) } : null;
   };
-  const mintExists = async () => !!(await mintCheck?.promise)?.exists;
+  const mintExists = async () => !!(await mintCheck.current?.promise)?.exists;
   const fetchByMint = async (mint, fallbackPair = null) => {
     startMintCheck(mint);
     const [tokens, answers] = await Promise.all([fetchDexTokens(mint), searchMeteora(mint)]);
@@ -307,8 +312,8 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
 
   // Only a resolved mint gets a safety check: an unresolved pair address has no mint account to read
   let mintMeta = null;
-  const mintMetaReady = mintCheck
-    ? mintCheck.promise.then((data) => { mintMeta = data; }, () => {})
+  const mintMetaReady = mintCheck.current
+    ? mintCheck.current.promise.then((data) => { mintMeta = data; }, () => {})
     : Promise.resolve();
 
   // Phase 2 is only needed when some Meteora pools still lack exact details
@@ -362,6 +367,7 @@ export function getPools(addr, { addressKind = "unknown" } = {}) {
   const running = scans.get(addr);
   if (running) return running;
 
+  /** @type {Promise<any> | null} */
   let scan = null;
   const end = () => {
     if (scans.get(addr) === scan) scans.delete(addr);

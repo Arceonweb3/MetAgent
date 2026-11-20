@@ -114,7 +114,9 @@ export function parseMintAccountRpc(rpcValue, currentEpoch = null) {
   const mintAuthority = info.mintAuthority || null;
 
   let transferFeeBps = 0;
+  /** @type {number | null} */
   let pendingTransferFeeBps = null;
+  /** @type {number | null} */
   let pendingTransferFeeEpoch = null;
   const feeState = transferFeeConfigOf(rpcValue);
   if (feeState) {
@@ -178,6 +180,7 @@ export function evaluateTokenRugRisk(input = {}) {
     ? Number(input.fdvUsd)
     : null;
 
+  /** @type {number | null} */
   let ageHours = null;
   if (input.poolAgeHours != null && Number.isFinite(Number(input.poolAgeHours))) {
     ageHours = Math.max(0, Number(input.poolAgeHours));
@@ -202,6 +205,7 @@ export function evaluateTokenRugRisk(input = {}) {
 
   // 1. Freeze Authority check (RPC primary, Meteora datapi `freeze_authority_disabled` fallback)
   let freezeActive = false;
+  /** @type {string | null} */
   let freezeAddr = null;
   if (mintMeta && mintMeta.exists) {
     freezeAddr = mintMeta.freezeAuthority || null;
