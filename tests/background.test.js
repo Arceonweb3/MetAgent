@@ -977,3 +977,40 @@ test("Token-2022 transferFeeConfig fetches getEpochInfo lazily, caches it, and d
   assert.equal(r3.rugTelemetry.mintMeta.transferFeePct, 0);
   assert.equal(r3.rugTelemetry.mintMeta.pendingTransferFeePct, null);
 });
+
+test("concurrent watchlist alert deliveries serialize storage writes without resurrecting removed mints", async () => {
+  const MINT_A = MINT;
+  const MINT_B = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+  const { bg, browser } = setup({
+    local: {
+      [WATCHLIST]: [
+        { mint: MINT_A, symbol: "AAA", poolType: "dlmm", tabId: 7 },
+        { mint: MINT_B, symbol: "BBB", poolType: "dlmm", tabId: 7 },
+      ],
+    },
+  });
+  // Make storage.local.get yield a macrotask so unserialized concurrent reads overlap deterministically
+  const origGet = browser.api.storage.local.get;
+  browser.api.storage.local.get = (keys) => new Promise((r) => setTimeout(() => r(origGet(keys)), 10));
+
+  const payloadFor = (mint, poolAddr) => ({
+    tokenMint: mint,
+    allPairs: [{
+      chainId: "solana",
+      dexId: "meteora",
+      pairAddress: poolAddr,
+      labels: ["DLMM"],
+      baseToken: { address: mint, symbol: "TKN" },
+      quoteToken: { address: SOL, symbol: "SOL" },
+      _meteoraData: { isExact: true, binStep: 80, baseFeePct: 1 },
+    }],
+  });
+
+  const [a, b] = await Promise.all([
+    bg.alertFromPools(payloadFor(MINT_A, DLMM_LISTED)),
+    bg.alertFromPools(payloadFor(MINT_B, DLMM_SEARCH_ONLY)),
+  ]);
+  assert.equal(a, true);
+  assert.equal(b, true);
+  assert.deepEqual(browser.data.local[WATCHLIST], []);
+});

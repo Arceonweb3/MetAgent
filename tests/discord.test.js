@@ -146,3 +146,16 @@ test("the Discord alert escapes token-chosen text and links the pool", () => {
   assert.equal(lines.at(-1), `\`${mint}\``);
   assert.deepEqual(plain(button), { label: "Trade on Meteora", url: pool.url });
 });
+
+test("concurrent sendDiscord calls for a new bot deduplicate the Gateway identify", async () => {
+  const { bg, gateway } = setup({ routes: OK_ROUTES });
+  const [r1, r2, r3] = await Promise.all([
+    bg.sendDiscord(TOKEN, USER, "one"),
+    bg.sendDiscord(TOKEN, USER, "two"),
+    bg.sendDiscord(TOKEN, USER, "three"),
+  ]);
+  assert.equal(r1.ok, true);
+  assert.equal(r2.ok, true);
+  assert.equal(r3.ok, true);
+  assert.equal(gateway.log.opened, 1);
+});

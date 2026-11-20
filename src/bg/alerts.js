@@ -43,6 +43,20 @@ async function readWatchlist() {
   return Array.isArray(list) ? list : [];
 }
 
+// Serializes background watchlist read-modify-write mutations so concurrent alert deliveries
+// (WATCH_SCANS_AT_ONCE = 3) never overwrite each other's removals or `sent` updates.
+let watchlistQueue = Promise.resolve();
+function updateWatchlist(mutate) {
+  const run = watchlistQueue.then(async () => {
+    const list = await readWatchlist();
+    const next = mutate(list);
+    if (next === false) return;
+    await extApi.storage.local.set({ [KEYS.watchlist]: next ?? list });
+  });
+  watchlistQueue = run.catch(() => {});
+  return run;
+}
+
 // Older versions also wrote the Telegram settings to storage.sync (browser account sync).
 // Delete that copy; keep its values locally first where this browser has none of its own.
 // background.js runs it at start-up.
@@ -226,13 +240,14 @@ async function getAlertChannels() {
 
 // ── Delivery ──
 
-// Adds the channels that delivered to the entry's `sent` (re-read first: the user may have changed the list)
-async function markSent(mint, channelIds) {
-  const list = await readWatchlist();
-  const entry = list.find((n) => isSameMint(n?.mint, mint));
-  if (!entry) return;
-  entry.sent = [...new Set([...(Array.isArray(entry.sent) ? entry.sent : []), ...channelIds])];
-  await extApi.storage.local.set({ [KEYS.watchlist]: list });
+// Adds the channels that delivered to the entry's `sent` (serialized + re-read first)
+function markSent(mint, channelIds) {
+  return updateWatchlist((list) => {
+    const entry = list.find((n) => isSameMint(n?.mint, mint));
+    if (!entry) return false;
+    entry.sent = [...new Set([...(Array.isArray(entry.sent) ? entry.sent : []), ...channelIds])];
+    return list;
+  });
 }
 
 /**
@@ -285,9 +300,9 @@ async function alertWatchlistEntry(notif, pool, channels, rugInput) {
     // the entry stays and the next check (1-min alarm) tries again
     if (!channels.length && shownIn == null) return false;
 
-    // Re-read before writing: the user may have changed the watchlist meanwhile. Only this entry goes.
-    const remaining = (await readWatchlist()).filter((n) => !isSameMint(n?.mint, notif.mint));
-    await extApi.storage.local.set({ [KEYS.watchlist]: remaining });
+    // Re-read and serialize before writing: another mint may be alerting concurrently, or the user
+    // may have edited the watchlist meanwhile. Only this entry goes.
+    await updateWatchlist((list) => list.filter((n) => !isSameMint(n?.mint, notif.mint)));
     return true;
   } finally {
     alertsInFlight.delete(key);

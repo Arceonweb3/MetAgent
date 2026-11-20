@@ -43,7 +43,7 @@ export function createWidget() {
           <span class="metagent-filter-dot" id="metagent-filter-dot"></span>
         </button>
         <!-- Notifications Button -->
-        <button class="metagent-btn-icon" id="metagent-btn-notifications" aria-label="Telegram Alerts &amp; Watchlist">
+        <button class="metagent-btn-icon" id="metagent-btn-notifications" aria-label="Alerts &amp; Watchlist">
           ${iconHtml("bell", { size: 12, strokeWidth: 1.3 })}
         </button>
         <!-- Settings: strategies, wallet, backup, hotkeys. Collapsing is by hotkey only. -->
@@ -94,7 +94,7 @@ export function createWidget() {
   else setTimeout(buildModals, 300);
 
   // Attach header action listeners
-  $("metagent-btn-notifications")?.addEventListener("click", toggleNotificationsModal);
+  $("metagent-btn-notifications")?.addEventListener("click", () => toggleNotificationsModal());
   $("metagent-btn-filter")?.addEventListener("click", toggleFilterModal);
   $("metagent-btn-settings")?.addEventListener("click", toggleSettingsModal);
 

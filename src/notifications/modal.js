@@ -166,7 +166,7 @@ function wireChannel(overlayEl, prefix) {
   for (const input of Object.values(inputs)) {
     input?.addEventListener("input", debouncedSave);
     input?.addEventListener("change", () => { fieldsDirty[prefix] = true; save(true); });
-    input?.addEventListener("blur", () => save(false));
+    input?.addEventListener("blur", () => { if (fieldsLoaded[prefix]) save(false); });
   }
   enabledEl?.addEventListener("change", () => { fieldsDirty[prefix] = true; save(true); });
 

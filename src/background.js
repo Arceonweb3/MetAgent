@@ -196,7 +196,7 @@ extApi.action.onClicked.addListener(async (tab) => {
 // Only created if missing: re-creating it on every service worker start would reset its timer.
 extApi.alarms.get(ALARM).then((alarm) => {
   if (!alarm) extApi.alarms.create(ALARM, { periodInMinutes: 1 });
-});
+}).catch((e) => console.warn("[MetAgent] Watchlist alarm setup failed:", e?.message));
 extApi.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM) bg.checkWatchlist();
 });

@@ -115,24 +115,33 @@ export function discordGatewayLogin(token) {
   return discordHooks.gatewayLogin(token);
 }
 
+const identifying = new Map(); // botId -> in-flight Gateway identify promise
+
 // The Gateway login, once per bot. A failure that isn't a refused token still lets the send try:
 // a bot that logged in elsewhere before can send anyway.
 export async function discordIdentifyOnce(token) {
   const key = KEYS.dcIdentified;
   const id = botIdOf(token);
-  let list = [];
-  try {
-    const stored = (await extApi.storage.local.get([key]))?.[key];
-    if (Array.isArray(stored)) list = stored.filter((v) => typeof v === "string");
-  } catch {}
-  if (list.includes(id)) return { ok: true };
-  const res = await discordGatewayLogin(token);
-  if (res.ok) {
-    await extApi.storage.local.set({ [key]: [id, ...list].slice(0, MAX_IDENTIFIED) }).catch(() => {});
-  } else {
-    console.warn("[MetAgent Background] Discord Gateway login:", res.error);
-  }
-  return res;
+  if (identifying.has(id)) return identifying.get(id);
+  const run = (async () => {
+    let list = [];
+    try {
+      const stored = (await extApi.storage.local.get([key]))?.[key];
+      if (Array.isArray(stored)) list = stored.filter((v) => typeof v === "string");
+    } catch {}
+    if (list.includes(id)) return { ok: true };
+    const res = await discordGatewayLogin(token);
+    if (res.ok) {
+      await extApi.storage.local.set({ [key]: [id, ...list].slice(0, MAX_IDENTIFIED) }).catch(() => {});
+    } else {
+      console.warn("[MetAgent Background] Discord Gateway login:", res.error);
+    }
+    return res;
+  })().finally(() => {
+    if (identifying.get(id) === run) identifying.delete(id);
+  });
+  identifying.set(id, run);
+  return run;
 }
 
 // The DM channel with the user: { id } or a failure
