@@ -70,6 +70,42 @@ test.describe("wallet view", () => {
     expect(page.metagentErrors).toEqual([]);
   });
 
+  // pump.fun's profile header, shaped like the live page (checked 21 Nov 2026): the wallet is only in
+  // the markup, in the alt text of the picture inside the avatar button, and the <h1> holds the username.
+  const pumpProfileHeader = (username, address) => `
+    <div data-testid="profile-identity-column">
+      <div data-testid="profile-banner"></div>
+      <div><div><div data-testid="profile-avatar-decorated">
+        <button type="button" data-testid="profile-avatar-lightbox-trigger">
+          <img alt="Profilbild von ${address}" width="96" height="96">
+        </button>
+      </div></div>
+      <div><h1>${username}</h1></div></div>
+    </div>`;
+
+  // The header renders after the page load, so this also covers the watch that waits for it
+  const renderProfileHeader = (page, username, address) =>
+    page.evaluate((html) => document.body.insertAdjacentHTML("afterbegin", html), pumpProfileHeader(username, address));
+
+  test("a pump.fun profile addressed by name reads its wallet from the profile header", async ({ context, page }) => {
+    await mockApis(context, [], { wallets: [LP] });
+    await page.goto("https://pump.fun/profile/someuser");
+    await expect(inShadow(page, ".metagent-wallet")).toHaveCount(0); // no wallet view until the header renders
+    await renderProfileHeader(page, "someuser", LP.address);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-wallet")).toBeVisible();
+    await expect(inShadow(page, ".metagent-wallet-addr-text")).toHaveText(`${LP.address.slice(0, 4)}...${LP.address.slice(-4)}`);
+    await expect(cards(page)).toHaveCount(2);
+  });
+
+  test("another profile's header is never read as this profile's wallet", async ({ context, page }) => {
+    await mockApis(context, [], { wallets: [LP] });
+    await page.goto("https://pump.fun/profile/someuser");
+    await renderProfileHeader(page, "otheruser", LP.address);
+    await page.waitForTimeout(1500);
+    await expect(inShadow(page, ".metagent-wallet")).toHaveCount(0);
+  });
+
   test("open cards are taller for the chart; when the RPC is down the plain range bar stands in", async ({ context, page }) => {
     await mockApis(context, [], { wallets: [LP], fail: { rpc: true } });
     await openWallet(page, LP);

@@ -73,15 +73,27 @@ export function pumpProfileName(href = window.location.href) {
   return isPublicKey(name) ? null : name;
 }
 
+// The profile header, newest layout first: pump.fun renames it, and the old name may still be served
+// during a rollout. Both hold the same avatar button and <h1>.
+const PUMP_PROFILE_HEADERS = [
+  '[data-testid="profile-identity-column"]', // three-column layout (checked live, 21 Nov 2026)
+  '[data-testid="profile-identity-band"]', // layout before 21 Nov 2026
+];
+
 /**
- * The wallet of the pump.fun profile `name` as its page shows it (checked live, 16 Nov 2026), or null.
- * The profile header (data-testid="profile-identity-band") holds the owner's picture, whose alt text
- * names the wallet in the page's language ("Profilbild von <wallet>"), next to follower avatars
- * that also link wallets: only the picture inside the avatar button counts. The header's <h1> must
- * be `name`, so the previous profile's header, still on screen after an in-page navigation, is never read.
+ * The wallet of the pump.fun profile `name` as its page shows it (checked live, 21 Nov 2026), or null.
+ * The profile header (PUMP_PROFILE_HEADERS) holds the owner's picture, whose alt text names the
+ * wallet in the page's language ("Profilbild von <wallet>"), next to follower avatars that also
+ * link wallets: only the picture inside the avatar button counts. The header's <h1> must be `name`
+ * (pump.fun redirects to the username's exact spelling), so the previous profile's header, still on
+ * screen after an in-page navigation, is never read.
  */
 export function walletFromPumpProfile(doc, name) {
-  const band = doc.querySelector('[data-testid="profile-identity-band"]');
+  let band = null;
+  for (const sel of PUMP_PROFILE_HEADERS) {
+    band = doc.querySelector(sel);
+    if (band) break;
+  }
   if (!band || band.querySelector("h1")?.textContent.trim() !== name) return null;
   const alt = band.querySelector('[data-testid="profile-avatar-lightbox-trigger"] img[alt]')?.getAttribute("alt") || "";
   const matches = alt.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/g) || [];

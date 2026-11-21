@@ -78,8 +78,9 @@ test("pumpProfileName reads the username of a pump.fun profile addressed by name
   assert.deepEqual([...M.extractAddressesFromURL("https://pump.fun/profile/someuser")], []);
 });
 
-// The parts of pump.fun's profile page walletFromPumpProfile reads (shape checked on the live site)
-function profilePage({ h1 = "someuser", alt, band = true } = {}) {
+// The parts of pump.fun's profile page walletFromPumpProfile reads (shape checked on the live site).
+// `testid` is the header's container: the current three-column layout, or the band it replaced.
+function profilePage({ h1 = "someuser", alt, band = true, testid = "profile-identity-column" } = {}) {
   const img = alt === undefined ? null : { getAttribute: (name) => (name === "alt" ? alt : null) };
   const header = {
     querySelector(sel) {
@@ -88,13 +89,21 @@ function profilePage({ h1 = "someuser", alt, band = true } = {}) {
       return null;
     },
   };
-  return { querySelector: (sel) => (band && sel === '[data-testid="profile-identity-band"]' ? header : null) };
+  return { querySelector: (sel) => (band && sel === `[data-testid="${testid}"]` ? header : null) };
 }
 
 test("walletFromPumpProfile reads the owner's wallet from the profile picture, in any page language", () => {
   assert.equal(M.walletFromPumpProfile(profilePage({ alt: `Profilbild von ${WALLET}` }), "someuser"), WALLET);
   assert.equal(M.walletFromPumpProfile(profilePage({ alt: `Profile picture of ${WALLET}` }), "someuser"), WALLET);
   assert.equal(M.walletFromPumpProfile(profilePage({ alt: WALLET }), "someuser"), WALLET);
+});
+
+test("walletFromPumpProfile reads both the current profile layout and the band it replaced", () => {
+  for (const testid of ["profile-identity-column", "profile-identity-band"]) {
+    assert.equal(M.walletFromPumpProfile(profilePage({ testid, alt: `Profilbild von ${WALLET}` }), "someuser"), WALLET, testid);
+  }
+  // Any other container: the header is not one MetAgent knows
+  assert.equal(M.walletFromPumpProfile(profilePage({ testid: "profile-identity-slab", alt: `Profilbild von ${WALLET}` }), "someuser"), null);
 });
 
 test("walletFromPumpProfile reads nothing from another profile's header or an unclear picture", () => {
