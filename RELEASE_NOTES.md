@@ -1,6 +1,8 @@
 # Release Notes
 
-## [v1.5.0-dev] - In Development
+## [v1.5.0] - 2026-11-21
+
+**Download**: `MetAgent-v1.5.0.zip` from the GitHub release (install steps in the README).
 
 ### 📊 Wallet LP History
 - **LP history on wallet & profile pages**: Automatically switches to LP history on GMGN, pump.fun, Solscan, and Jupiter wallet pages (DLMM + DAMM v2, Open & Closed, 5 cards per page, USD/SOL toggle, search, token hiding, and time ranges including typed custom dates).
@@ -18,6 +20,7 @@
 - **Exact price offset math**: Fixed integer/fractional truncation in `applyOffset` (e.g., `1,000.5` + `10%` → `1100.55`).
 
 ### 🏗️ Architecture & Fixes
+- **pump.fun profile layout**: Follows pump.fun's rebuilt three-column profile page, so `/profile/<username>` opens the wallet LP history again; the previous header is still read during a partial rollout.
 - **ES Modules + `esbuild` build pipeline**: Migrated all 66 modules under `src/` to standard ES modules bundled into unminified IIFE files in `dist/` (`src/manifest.json` → `dist/manifest.json`). End-user release `.zip` installation remains zero-dependency.
 - **Firefox minimum version**: Bumped Gecko `strict_min_version` to `121.0` for CSS `:has()` support.
 - **Stability & math fixes**: Fixed phantom `$1` dilution in single-sided `combineShapes`, `0 * Infinity` `NaN` guard in `positionBins`, `formatUSD` rounding boundaries, negative zero in `formatPctChange`, bounded background caches, modal/hotkey save races, stale wallet retry cancellation, and deduplicated two-pane modal CSS.
