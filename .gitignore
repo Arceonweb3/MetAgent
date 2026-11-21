@@ -43,3 +43,6 @@ target_window.json
 # Playwright E2E output
 test-results/
 playwright-report/
+
+# Local scratch folder (notes, briefs, drafts — not part of the extension)
+Claude outputs/
