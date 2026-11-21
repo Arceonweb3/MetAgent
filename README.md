@@ -1,8 +1,18 @@
-# MetAgent — Meteora Pool Scanner
+<div align="center">
 
+<img src="docs/media/banner.png" alt="MetAgent — the Meteora pool scanner for your browser" width="820">
+
+### Every Meteora pool. Right where you trade.
+
+[![Version](https://img.shields.io/badge/version-1.5.0-FF7A45?style=flat)](RELEASE_NOTES.md)
+[![Browsers](https://img.shields.io/badge/Chrome%20%C2%B7%20Brave%20%C2%B7%20Edge%20%C2%B7%20Firefox-supported-A855F7?style=flat)](#-installation)
+[![License](https://img.shields.io/badge/license-MIT%20%2B%20Commons%20Clause-3FB950?style=flat)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Support-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/FH5gyR6m7)
 
-> **Version**: `v1.5.0`  
+<img src="docs/media/hero.gif" alt="A token chart with the MetAgent widget sliding in and listing its live Meteora DLMM and DAMM v2 pools" width="760">
+
+</div>
+
 > ⚠️ **Disclaimer**: MetAgent is an independent community project. It is **in no way an official product of Meteora and is not affiliated with, endorsed by, or connected to the Meteora team**.
 
 A browser extension (Chromium + Firefox) that reads the Solana token on the page you are viewing and shows its best Meteora liquidity pools in a small floating widget.
@@ -20,6 +30,49 @@ A browser extension (Chromium + Firefox) that reads the Solana token on the page
 - **Hotkeys, layout & colour presets**: `Alt + M` collapse/expand, `Alt + S` settings, `Alt + F` filters, `Alt + P` alerts, `Alt + C` copy top pool address, `Alt + 1/2/3` open top pools. All hotkeys, widget corner position, 7 colour presets, and JSON backup export/import live in Settings.
 
 > DAMM v1 pools are excluded on purpose.
+
+---
+
+## 🎬 A Look Inside
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/pools.png" alt="The MetAgent widget listing three Meteora pools with fees, volume and TVL">
+      <br><b>Every pool, in the corner of the page</b>
+      <br>DLMM and DAMM v2 side by side — fees/TVL, 24h fees, volume, TVL, bin step and base fee — refreshed while you watch the chart.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/rug-check.png" alt="On-chain safety tiles: freeze authority, transfer tax, holders, pool age and mint authority">
+      <br><b>Rug check, built in</b>
+      <br>Freeze and mint authority, transfer tax, holders and pool age are checked on-chain before you LP, and risky pools are flagged.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/alerts.png" alt="Telegram, Discord and browser notifications announcing a new DLMM pool">
+      <br><b>Pinged when a pool goes live</b>
+      <br>Watch a token that has no pool yet and get a Telegram message, a Discord DM or a browser alert the moment one opens.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/quick-fill.png" alt="A Meteora add-liquidity form filled from a saved Quick Fill strategy with one hotkey">
+      <br><b>LP forms filled by hotkey</b>
+      <br>Saved strategies fill Meteora's own forms on <code>meteora.ag</code>. By default MetAgent only fills — you click, and your wallet confirms.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/wallet-history.png" alt="Wallet LP history with PnL, fees earned, range bars and decoded strategies">
+      <br><b>Any wallet's LP history</b>
+      <br>Open and closed positions with PnL, fees earned, range and the decoded strategy — in USD or SOL, over the last 12 months.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/presets.png" alt="The widget in seven colour presets">
+      <br><b>Seven colour presets</b>
+      <br>Pick a preset, a corner and your own hotkeys in Settings, and carry them to another browser with a JSON backup.
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -111,11 +164,19 @@ Questions or bug reports: [Discord](https://discord.gg/FH5gyR6m7)
 
 ---
 
+<div align="center">
+
+<img src="docs/media/end-card.png" alt="MetAgent — every Meteora pool, right where you trade. Free, for Chrome, Brave, Edge and Firefox." width="760">
+
+</div>
+
 ## ⚠️ Disclaimer
 
 MetAgent is an independent, source-available tool and is **not affiliated with, endorsed by, or connected to Meteora**. Official site: [meteora.ag](https://meteora.ag).
 
 Trading and providing liquidity carry financial risk. Do your own research and verify pool addresses and prices before transacting.
+
+Every number, token, mint and wallet in the images above is fictional sample data, rendered for the project's promotional film.
 
 ## 📜 License
 
