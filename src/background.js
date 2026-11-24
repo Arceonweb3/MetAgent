@@ -67,7 +67,7 @@ const handlers = new Map([
   }],
 
   [MSG.FETCH_POOLS, (msg, sender) => {
-    if (!isAddressLike(msg.address)) {
+    if (!isAddressLike(msg.address, "solana")) {
       console.warn("[MetAgent Background] Rejected address:", JSON.stringify(msg.address), "from", sender.tab?.url || sender.url);
       return { success: false, error: "Invalid token address" };
     }

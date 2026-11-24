@@ -8,7 +8,7 @@
 
 import {
   extApi, KEYS, TELEGRAM_KEYS, DISCORD_KEYS,
-  readTelegramSettings, readDiscordSettings, isSameMint,
+  readTelegramSettings, readDiscordSettings, isSameAddress,
 } from "../shared/protocol.js";
 import { normalizeAlertTarget } from "../shared/pools.js";
 import { extStorage, createStore } from "../shared/store.js";
@@ -111,7 +111,7 @@ export const getDiscordSettings = discord.get;
 // Open views refresh from watchlist.watch (src/runtime/listeners.js).
 
 export function findWatchlistItem(list, mint) {
-  return (list || []).find((p) => isSameMint(p.mint, mint));
+  return (list || []).find((p) => isSameAddress(p.mint, mint));
 }
 
 // Entries are objects with a mint; anything else in storage is dropped
@@ -137,7 +137,7 @@ export const watchlist = {
     if (!mint) return Promise.resolve(null);
     let added = false;
     return change((list) => {
-      const idx = list.findIndex((item) => isSameMint(item.mint, mint));
+      const idx = list.findIndex((item) => isSameAddress(item.mint, mint));
       if (idx !== -1) {
         list.splice(idx, 1);
         return;
@@ -174,7 +174,7 @@ export const watchlist = {
   },
 
   remove(mint) {
-    return change((list) => list.filter((item) => !isSameMint(item.mint, mint)));
+    return change((list) => list.filter((item) => !isSameAddress(item.mint, mint)));
   },
 
   clear() {

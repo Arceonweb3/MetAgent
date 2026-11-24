@@ -14,7 +14,7 @@
 import {
   extApi, KEYS, MSG, TELEGRAM_KEYS, DISCORD_KEYS,
   readTelegramSettings, readDiscordSettings,
-  isSameMint, isTelegramBotToken, isTelegramChatId, isDiscordBotToken, isDiscordSnowflake,
+  isSameAddress, isTelegramBotToken, isTelegramChatId, isDiscordBotToken, isDiscordSnowflake,
 } from "../shared/protocol.js";
 import {
   isShownPool, isTrustedQuotePool, classifyPoolType, normalizeAlertTarget,
@@ -252,7 +252,7 @@ async function getAlertChannels() {
 // Adds the channels that delivered to the entry's `sent` (serialized + re-read first)
 function markSent(mint, channelIds) {
   return updateWatchlist((list) => {
-    const entry = list.find((n) => isSameMint(n?.mint, mint));
+    const entry = list.find((n) => isSameAddress(n?.mint, mint));
     if (!entry) return false;
     entry.sent = [...new Set([...(Array.isArray(entry.sent) ? entry.sent : []), ...channelIds])];
     return list;
@@ -272,7 +272,7 @@ async function alertWatchlistEntry(notif, pool, channels, rugInput) {
   alertsInFlight.add(key);
   try {
     // Another scan may have alerted it meanwhile, or the user removed it or changed its target
-    const current = (await readWatchlist()).find((n) => isSameMint(n?.mint, notif.mint));
+    const current = (await readWatchlist()).find((n) => isSameAddress(n?.mint, notif.mint));
     if (!current || !wantsType(current, pool.type)) return false;
 
     const sent = Array.isArray(current.sent) ? current.sent : [];
@@ -311,7 +311,7 @@ async function alertWatchlistEntry(notif, pool, channels, rugInput) {
 
     // Re-read and serialize before writing: another mint may be alerting concurrently, or the user
     // may have edited the watchlist meanwhile. Only this entry goes.
-    await updateWatchlist((list) => list.filter((n) => !isSameMint(n?.mint, notif.mint)));
+    await updateWatchlist((list) => list.filter((n) => !isSameAddress(n?.mint, notif.mint)));
     return true;
   } finally {
     alertsInFlight.delete(key);
@@ -324,7 +324,7 @@ async function alertWatchlistEntry(notif, pool, channels, rugInput) {
  */
 export async function alertFromPools(data) {
   if (!data?.tokenMint || !Array.isArray(data.allPairs) || data.allPairs.length === 0) return false;
-  const notif = (await readWatchlist()).find((n) => isSameMint(n?.mint, data.tokenMint));
+  const notif = (await readWatchlist()).find((n) => isSameAddress(n?.mint, data.tokenMint));
   if (!notif || !isPublicKey(notif.mint)) return false;
   const pool = findAlertPool(notif, data.allPairs);
   if (!pool) return false;

@@ -1,0 +1,738 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Pure EVM Address, BigInt Math & ABI Helpers
+   Zero external dependencies. Runs in both background and content
+   scripts (no DOM or window globals).
+   Handles 20-byte EVM addresses, 32-byte Uniswap V4 PoolIds,
+   exact BigInt decimal math, and Multicall3 / Uniswap V3 & V4
+   calldata encoding & decoding.
+   ────────────────────────────────────────────────────────────── */
+
+export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+
+const EVM_ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
+const V4_POOL_ID_RE = /^0x[0-9a-fA-F]{64}$/;
+const HEX_RE = /^0x[0-9a-fA-F]*$/;
+
+// 20-byte EVM address (excluding 0x000...000 by default)
+export function isEvmAddress(addr, { allowZero = false } = {}) {
+  if (typeof addr !== "string" || !EVM_ADDR_RE.test(addr)) return false;
+  if (!allowZero && addr.toLowerCase() === ZERO_ADDRESS) return false;
+  return true;
+}
+
+// 32-byte Uniswap V4 PoolId (keccak256 of PoolKey)
+export function isV4PoolId(id) {
+  return typeof id === "string" && V4_POOL_ID_RE.test(id);
+}
+
+// Either a 20-byte address (token or Uniswap V3 pool) or a 32-byte Uniswap V4 PoolId
+export function isPoolIdentifier(id) {
+  return isEvmAddress(id) || isV4PoolId(id);
+}
+
+export function normalizeAddr(addr) {
+  return typeof addr === "string" ? addr.trim().toLowerCase() : "";
+}
+
+// ── Exact BigInt decimal math ──
+
+// Percentage of an integer base-unit string (e.g. wei) as a raw integer string, rounded down.
+// `percentText` accepts up to 2 decimals ("0" .. "100", e.g. "12.5").
+export function percentOfRaw(rawAmount, percentText) {
+  const raw = BigInt(String(rawAmount || "0"));
+  if (raw <= 0n) return "0";
+  const clean = String(percentText ?? "").trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return "0";
+  const [whole, frac = ""] = clean.split(".");
+  const bps = BigInt(whole) * 100n + BigInt(frac.padEnd(2, "0"));
+  if (bps <= 0n) return "0";
+  if (bps >= 10000n) return raw.toString();
+  return ((raw * bps) / 10000n).toString();
+}
+
+// Converts raw base units (e.g. wei) to a clean decimal string without trailing zeros
+export function rawToDecimal(rawAmount, decimals = 18) {
+  const raw = BigInt(String(rawAmount || "0"));
+  if (raw <= 0n) return "0";
+  const d = Math.max(0, Math.min(36, Number(decimals) || 0));
+  if (d === 0) return raw.toString();
+  const s = raw.toString().padStart(d + 1, "0");
+  const whole = s.slice(0, s.length - d);
+  const frac = s.slice(s.length - d).replace(/0+$/, "");
+  return frac ? `${whole}.${frac}` : whole;
+}
+
+// ── Minimal ABI Encoding / Decoding ──
+
+const MASK256 = (1n << 256n) - 1n;
+const padWord = (hexNoPrefix) => hexNoPrefix.toLowerCase().padStart(64, "0");
+const padUint = (n) => BigInt(n).toString(16).padStart(64, "0");
+const padInt24 = (n) => (BigInt(n) & MASK256).toString(16).padStart(64, "0");
+const padAddr = (addr) => addr.replace(/^0x/i, "").toLowerCase().padStart(64, "0");
+const strip0x = (hex) => (typeof hex === "string" && hex.startsWith("0x") ? hex.slice(2) : String(hex || ""));
+
+export const SELECTORS = Object.freeze({
+  ERC20_NAME: "0x06fdde03",            // name()
+  ERC20_TOTAL_SUPPLY: "0x18160ddd",    // totalSupply()
+  ERC20_BALANCE_OF: "0x70a08231",      // balanceOf(address)
+  ERC20_DECIMALS: "0x313ce567",        // decimals()
+  ERC20_SYMBOL: "0x95d89b41",          // symbol()
+  OWNABLE_OWNER: "0x8da5cb5b",         // owner()
+  OWNABLE_GET_OWNER: "0x893d20e8",     // getOwner()
+  PAUSABLE_PAUSED: "0x5c975abb",       // paused()
+  ERC721_TOKEN_OF_OWNER_BY_INDEX: "0x2f745c59", // tokenOfOwnerByIndex(address,uint256)
+  ERC721_OWNER_OF: "0x6352211e",       // ownerOf(uint256)
+  V3_FEE: "0xddca3f43",                // fee()
+  V3_TICK_SPACING: "0xd0c93a7c",       // tickSpacing()
+  V3_SLOT0: "0x3850c7bd",              // slot0()
+  V3_LIQUIDITY: "0x1a686502",          // liquidity()
+  V3_FEE_GROWTH_GLOBAL_0: "0xf3058399", // feeGrowthGlobal0X128()
+  V3_FEE_GROWTH_GLOBAL_1: "0x46141319", // feeGrowthGlobal1X128()
+  V3_TICKS: "0xf30dba93",              // ticks(int24)
+  V3_POSITIONS: "0x99fbab88",          // positions(uint256)
+  V3_FACTORY_GET_POOL: "0x1698ee82",   // getPool(address,address,uint24)
+  V4_GET_SLOT0: "0xc815641c",          // StateView.getSlot0(bytes32)
+  V4_GET_LIQUIDITY: "0xfa6793d5",      // StateView.getLiquidity(bytes32)
+  V4_GET_FEE_GROWTH_INSIDE: "0x53e9c1fb", // StateView.getFeeGrowthInside(bytes32,int24,int24)
+  V4_GET_POSITION_INFO: "0xdacf1d2f",  // StateView.getPositionInfo(bytes32,address,int24,int24,bytes32)
+  V4_GET_POOL_AND_POS_INFO: "0x7ba03aad", // PosM.getPoolAndPositionInfo(uint256)
+  V4_GET_POS_LIQUIDITY: "0x1efeed33",  // PosM.getPositionLiquidity(uint256)
+  LM_OWNER_OF_V3: "0xdda1e651",        // LadderManager.ownerOfV3(uint256)
+  LM_OWNER_OF_V4: "0x48ae3a5c",        // LadderManager.ownerOfV4(uint256)
+  MULTICALL3_AGGREGATE3: "0x82ad56cb", // aggregate3((address,bool,bytes)[])
+});
+
+// EIP-1967 & EIP-1822 standard proxy implementation/beacon storage slots
+export const PROXY_SLOTS = Object.freeze({
+  EIP1967_IMPL: "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  EIP1967_BEACON: "0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50",
+  EIP1822_PROXIABLE: "0xc5f16f0fcc639fa48a6947836d9850f504798523bf8c9a3a87d5876cf622bcf7",
+});
+
+// Event topic0 hashes verified against Uniswap V3/V4 & Delta LadderManager ABIs
+export const TOPICS = Object.freeze({
+  TRANSFER: "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+  ZERO_WORD: "0x" + "0".repeat(64),
+  MANAGED_OPEN_V3: "0xcdfd1eb89ba0f17ec8a4aeafdc960bc80bdd1e3414138ab0c2c200ea33b31889",
+  MANAGED_OPEN_V4: "0x7d9003b0fdfd3f07da59f826e63af5ba028daf72e1a95af0a6a11be0c5a6a2be",
+  MANAGED_DEPOSIT: "0x85bcc75e3aa378e803bb0e4ac31c223a10d3ffb370996b835252702962750d70",
+  MANAGED_TOPPED_UP_V4: "0x92b30b319f2d92d56bda1afdbeea8f31c009c562158cd85a6986b339ec2553b2",
+  FEES_COLLECTED: "0x94e667cc738a2e235c8623689e31c6ec143bfb215a9bcb61c7c3fdcf2e04dc53",
+  POSITION_CLOSED: "0x03b7143ea7b9d40101bb593a9ca9f8a153fd4c8be11de5b012dc7a7da527ed7f",
+  POSITION_DECREASED: "0x91855c22bd93f48f55b80442dc662a99367168fe3265cdc87d6781cb0b50fb9a",
+  POSITION_ACTIVITY: "0x03b7143ea7b9d40101bb593a9ca9f8a153fd4c8be11de5b012dc7a7da527ed7f",
+});
+
+// ── Minimal zero-dependency Keccak-256 (for Uniswap V4 PoolId computation) ──
+const KECCAK_RC = [
+  0x0000000000000001n, 0x0000000000008082n, 0x800000000000808an, 0x8000000080008000n,
+  0x000000000000808bn, 0x0000000080000001n, 0x8000000080008081n, 0x8000000000008009n,
+  0x000000000000008an, 0x0000000000000088n, 0x0000000080008009n, 0x000000008000000an,
+  0x000000008000808bn, 0x800000000000008bn, 0x8000000000008089n, 0x8000000000008003n,
+  0x8000000000008002n, 0x8000000000000080n, 0x000000000000800an, 0x800000008000000an,
+  0x8000000080008081n, 0x8000000000008080n, 0x0000000080000001n, 0x8000000080008008n,
+];
+const KECCAK_ROT = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14];
+const MASK64 = (1n << 64n) - 1n;
+const rotl64 = (x, n) => ((x << BigInt(n)) | (x >> BigInt(64 - n))) & MASK64;
+
+/** @param {Uint8Array} bytes */
+export function keccak256Bytes(bytes) {
+  const rate = 136;
+  /** @type {bigint[]} */
+  const st = new Array(25).fill(0n);
+  const padLen = rate - (bytes.length % rate);
+  const padded = new Uint8Array(bytes.length + padLen);
+  padded.set(bytes);
+  padded[bytes.length] = 0x01;
+  padded[padded.length - 1] |= 0x80;
+
+  for (let off = 0; off < padded.length; off += rate) {
+    for (let i = 0; i < 17; i++) {
+      let lane = 0n;
+      for (let b = 0; b < 8; b++) lane |= BigInt(padded[off + i * 8 + b]) << BigInt(8 * b);
+      st[i] ^= lane;
+    }
+    for (let r = 0; r < 24; r++) {
+      /** @type {bigint[]} */
+      const C = new Array(5).fill(0n);
+      for (let x = 0; x < 5; x++) C[x] = st[x] ^ st[x + 5] ^ st[x + 10] ^ st[x + 15] ^ st[x + 20];
+      for (let x = 0; x < 5; x++) {
+        const D = C[(x + 4) % 5] ^ rotl64(C[(x + 1) % 5], 1);
+        for (let y = 0; y < 25; y += 5) st[x + y] ^= D;
+      }
+      /** @type {bigint[]} */
+      const B = new Array(25).fill(0n);
+      for (let x = 0; x < 5; x++) {
+        for (let y = 0; y < 5; y++) {
+          B[y + ((2 * x + 3 * y) % 5) * 5] = rotl64(st[x + y * 5], KECCAK_ROT[x + y * 5]);
+        }
+      }
+      for (let x = 0; x < 5; x++) {
+        for (let y = 0; y < 5; y++) {
+          st[x + y * 5] = B[x + y * 5] ^ ((~B[((x + 1) % 5) + y * 5] & MASK64) & B[((x + 2) % 5) + y * 5]);
+        }
+      }
+      st[0] ^= KECCAK_RC[r];
+    }
+  }
+  let out = "0x";
+  for (let i = 0; i < 4; i++) {
+    const lane = st[i];
+    for (let b = 0; b < 8; b++) out += Number((lane >> BigInt(8 * b)) & 0xffn).toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+export function keccak256Hex(hex) {
+  const clean = strip0x(hex);
+  const bytes = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  return keccak256Bytes(bytes);
+}
+
+export function padTopicAddress(addr) {
+  return "0x" + padAddr(addr);
+}
+
+export function encodeBalanceOf(wallet) {
+  return SELECTORS.ERC20_BALANCE_OF + padAddr(wallet);
+}
+
+export function encodeTokenOfOwnerByIndex(owner, index) {
+  return SELECTORS.ERC721_TOKEN_OF_OWNER_BY_INDEX + padAddr(owner) + padUint(index);
+}
+
+export function encodeUint256Arg(selector, value) {
+  return selector + padUint(value);
+}
+
+export function encodeGetPool(tokenA, tokenB, fee) {
+  return SELECTORS.V3_FACTORY_GET_POOL + padAddr(tokenA) + padAddr(tokenB) + padUint(fee);
+}
+
+export function encodeV3Ticks(tick) {
+  return SELECTORS.V3_TICKS + padInt24(tick);
+}
+
+export function encodeV4GetSlot0(poolId) {
+  return SELECTORS.V4_GET_SLOT0 + padWord(strip0x(poolId));
+}
+
+export function encodeV4GetLiquidity(poolId) {
+  return SELECTORS.V4_GET_LIQUIDITY + padWord(strip0x(poolId));
+}
+
+export function encodeV4GetFeeGrowthInside(poolId, tickLower, tickUpper) {
+  return SELECTORS.V4_GET_FEE_GROWTH_INSIDE + padWord(strip0x(poolId)) + padInt24(tickLower) + padInt24(tickUpper);
+}
+
+export function encodeV4GetPositionInfo(poolId, owner, tickLower, tickUpper, saltTokenId) {
+  return SELECTORS.V4_GET_POSITION_INFO + padWord(strip0x(poolId)) + padAddr(owner) + padInt24(tickLower) + padInt24(tickUpper) + padUint(saltTokenId);
+}
+
+/**
+ * Computes the deterministic Uniswap V4 PoolId = keccak256(abi.encode(currency0, currency1, fee, tickSpacing, hooks)),
+ * automatically sorting currency0 < currency1.
+ */
+export function computeV4PoolId(tokenA, tokenB, fee, tickSpacing, hooks = ZERO_ADDRESS) {
+  const a = normalizeAddr(tokenA);
+  const b = normalizeAddr(tokenB);
+  const h = normalizeAddr(hooks || ZERO_ADDRESS);
+  const [currency0, currency1] = a < b ? [a, b] : [b, a];
+  const encoded = "0x" + padAddr(currency0) + padAddr(currency1) + padUint(fee) + padInt24(tickSpacing) + padAddr(h);
+  return {
+    poolId: keccak256Hex(encoded),
+    currency0,
+    currency1,
+    fee: Number(fee),
+    tickSpacing: Number(tickSpacing),
+    hooks: h,
+  };
+}
+
+/**
+ * Encodes Multicall3 `aggregate3((address target, bool allowFailure, bytes callData)[])`.
+ * @param {Array<{ target: string, allowFailure?: boolean, callData: string }>} calls
+ */
+export function encodeAggregate3(calls) {
+  const n = calls.length;
+  const head = [padUint(32), padUint(n)];
+  const tupleOffsets = [];
+  const tupleBodies = [];
+  let tailByteOffset = n * 32;
+
+  for (const c of calls) {
+    tupleOffsets.push(padUint(tailByteOffset));
+    const rawData = strip0x(c.callData || "").toLowerCase();
+    const byteLen = Math.floor(rawData.length / 2);
+    const paddedData = rawData.padEnd(Math.ceil(rawData.length / 64) * 64, "0");
+    const tupleHex =
+      padAddr(c.target) +
+      padUint(c.allowFailure !== false ? 1 : 0) +
+      padUint(96) +
+      padUint(byteLen) +
+      paddedData;
+    tupleBodies.push(tupleHex);
+    tailByteOffset += tupleHex.length / 2;
+  }
+
+  return SELECTORS.MULTICALL3_AGGREGATE3 + head.join("") + tupleOffsets.join("") + tupleBodies.join("");
+}
+
+/**
+ * Decodes Multicall3 `aggregate3` return data: `(bool success, bytes returnData)[]`.
+ * Returns null on malformed hex.
+ * @param {string} hex
+ * @returns {Array<{ success: boolean, returnData: string }> | null}
+ */
+export function decodeAggregate3(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 128) return null;
+
+  const readUint = (bytePos) => {
+    const start = bytePos * 2;
+    if (start < 0 || start + 64 > raw.length) return null;
+    return Number(BigInt("0x" + raw.slice(start, start + 64)));
+  };
+
+  const arrOffset = readUint(0);
+  if (arrOffset == null) return null;
+  const count = readUint(arrOffset);
+  if (count == null || count < 0 || count > 500) return null;
+
+  const elementsBase = arrOffset + 32;
+  const results = [];
+  for (let i = 0; i < count; i++) {
+    const relOffset = readUint(elementsBase + i * 32);
+    if (relOffset == null) return null;
+    const tupleStart = elementsBase + relOffset;
+    const successWord = readUint(tupleStart);
+    const dataRelOffset = readUint(tupleStart + 32);
+    if (successWord == null || dataRelOffset == null) return null;
+    const dataLenPos = tupleStart + dataRelOffset;
+    const dataByteLen = readUint(dataLenPos);
+    if (dataByteLen == null || dataByteLen < 0) return null;
+    const dataStartHex = (dataLenPos + 32) * 2;
+    const dataEndHex = dataStartHex + dataByteLen * 2;
+    if (dataEndHex > raw.length) return null;
+    results.push({
+      success: successWord !== 0,
+      returnData: "0x" + raw.slice(dataStartHex, dataEndHex),
+    });
+  }
+  return results;
+}
+
+export function decodeUint256(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 64) return null;
+  return BigInt("0x" + raw.slice(0, 64));
+}
+
+export function decodeInt24Word(wordHex) {
+  if (!wordHex || wordHex.length !== 64) return null;
+  const v = BigInt("0x" + wordHex);
+  const signed = v >= (1n << 255n) ? v - (1n << 256n) : v;
+  const n = Number(signed);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+// Decodes Uniswap V4 StateView.getSlot0(bytes32) → { sqrtPriceX96, tick, protocolFee, lpFeePpm, feeTierPct }
+export function decodeV4Slot0(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 256) return null;
+  const sqrtPriceX96 = BigInt("0x" + raw.slice(0, 64));
+  if (sqrtPriceX96 === 0n) return null;
+  const tick = decodeInt24Word(raw.slice(64, 128));
+  const protocolFee = Number(BigInt("0x" + raw.slice(128, 192)));
+  const lpFeePpm = Number(BigInt("0x" + raw.slice(192, 256)));
+  const feeTierPct = Number.isFinite(lpFeePpm) && lpFeePpm >= 0 && lpFeePpm <= 1_000_000
+    ? Number((lpFeePpm / 10000).toFixed(4))
+    : null;
+  return { sqrtPriceX96: sqrtPriceX96.toString(), tick, protocolFee, lpFeePpm, feeTierPct };
+}
+
+// Decodes ABI-encoded string (e.g. ERC-20 symbol()) or bytes32 symbol fallback
+export function decodeErc20String(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 64) return null;
+  const bytesToAscii = (h) => {
+    let out = "";
+    for (let i = 0; i < h.length; i += 2) {
+      const code = parseInt(h.slice(i, i + 2), 16);
+      if (code === 0) break;
+      if (code >= 32 && code <= 126) out += String.fromCharCode(code);
+    }
+    return out.trim();
+  };
+  if (raw.length >= 128 && BigInt("0x" + raw.slice(0, 64)) === 32n) {
+    const len = Number(BigInt("0x" + raw.slice(64, 128)));
+    if (len > 0 && len <= 64 && 128 + len * 2 <= raw.length) {
+      return bytesToAscii(raw.slice(128, 128 + len * 2)) || null;
+    }
+  }
+  if (raw.length === 64) {
+    return bytesToAscii(raw) || null;
+  }
+  return null;
+}
+
+export function decodeAddress(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 64) return null;
+  return "0x" + raw.slice(24, 64).toLowerCase();
+}
+
+// Decodes Uniswap V3 NonfungiblePositionManager.positions(uint256) (12 static words)
+export function decodeV3Position(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 12 * 64) return null;
+  const word = (i) => raw.slice(i * 64, (i + 1) * 64);
+  const addr = (i) => "0x" + word(i).slice(24, 64).toLowerCase();
+  const uint = (i) => BigInt("0x" + word(i));
+  return {
+    token0: addr(2),
+    token1: addr(3),
+    fee: Number(uint(4)),
+    tickLower: decodeInt24Word(word(5)),
+    tickUpper: decodeInt24Word(word(6)),
+    liquidity: uint(7),
+    feeGrowthInside0LastX128: uint(8),
+    feeGrowthInside1LastX128: uint(9),
+    tokensOwed0: uint(10),
+    tokensOwed1: uint(11),
+  };
+}
+
+// Decodes Uniswap V3 Pool.ticks(int24) feeGrowthOutside0X128 (word 2) & feeGrowthOutside1X128 (word 3)
+export function decodeV3TickFeeGrowth(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 4 * 64) return null;
+  return {
+    feeGrowthOutside0X128: BigInt("0x" + raw.slice(2 * 64, 3 * 64)),
+    feeGrowthOutside1X128: BigInt("0x" + raw.slice(3 * 64, 4 * 64)),
+  };
+}
+
+// Decodes 2 static uint256 words (e.g. StateView.getFeeGrowthInside)
+export function decodeTwoUint256(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 128) return null;
+  return {
+    a: BigInt("0x" + raw.slice(0, 64)),
+    b: BigInt("0x" + raw.slice(64, 128)),
+  };
+}
+
+// Decodes StateView.getPositionInfo(poolId, owner, tickLower, tickUpper, salt)
+export function decodeV4StatePositionInfo(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 3 * 64) return null;
+  return {
+    liquidity: BigInt("0x" + raw.slice(0, 64)),
+    feeGrowthInside0LastX128: BigInt("0x" + raw.slice(64, 128)),
+    feeGrowthInside1LastX128: BigInt("0x" + raw.slice(128, 192)),
+  };
+}
+
+// Decodes DeltaLadderManager PositionClosed / PositionDecreased event data
+export function decodePositionClosedData(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 4 * 64) return null;
+  const ver = Number(BigInt("0x" + raw.slice(0, 64)));
+  const tokenId = BigInt("0x" + raw.slice(64, 128)).toString();
+  if (tokenId === "0") return null;
+  return {
+    version: /** @type {"v3"|"v4"} */ (ver === 2 || ver === 4 ? "v4" : "v3"),
+    tokenId,
+    amount0: BigInt("0x" + raw.slice(128, 192)),
+    amount1: BigInt("0x" + raw.slice(192, 256)),
+  };
+}
+
+// Decodes DeltaLadderManager FeesCollected event data
+export function decodeFeesCollectedData(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 6 * 64) return null;
+  const ver = Number(BigInt("0x" + raw.slice(0, 64)));
+  const tokenId = BigInt("0x" + raw.slice(64, 128)).toString();
+  if (tokenId === "0") return null;
+  return {
+    version: /** @type {"v3"|"v4"} */ (ver === 2 || ver === 4 ? "v4" : "v3"),
+    tokenId,
+    userAmt0: BigInt("0x" + raw.slice(128, 192)),
+    userAmt1: BigInt("0x" + raw.slice(192, 256)),
+    fee0: BigInt("0x" + raw.slice(256, 320)),
+    fee1: BigInt("0x" + raw.slice(320, 384)),
+  };
+}
+
+// Decodes Uniswap V3 Pool.slot0() → { sqrtPriceX96: string, tick: number }
+export function decodeV3Slot0(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 128) return null;
+  const sqrtPriceX96 = BigInt("0x" + raw.slice(0, 64));
+  if (sqrtPriceX96 === 0n) return null;
+  const tick = decodeInt24Word(raw.slice(64, 128));
+  return tick != null ? { sqrtPriceX96: sqrtPriceX96.toString(), tick } : null;
+}
+
+// Unpacks Uniswap V4 PositionInfo uint256 bitfield → { tickLower, tickUpper }
+export function unpackV4PositionInfo(infoBigInt) {
+  const toInt24 = (x) => {
+    const n = Number(0xffffffn & x);
+    return n >= 0x800000 ? n - 0x1000000 : n;
+  };
+  return {
+    tickLower: toInt24((infoBigInt >> 8n) & 0xffffffn),
+    tickUpper: toInt24((infoBigInt >> 32n) & 0xffffffn),
+  };
+}
+
+// Decodes Uniswap V4 PosM.getPoolAndPositionInfo(uint256)
+export function decodeV4PoolAndPositionInfo(hex) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
+  const raw = strip0x(hex);
+  if (raw.length < 6 * 64) return null;
+  const word = (i) => raw.slice(i * 64, (i + 1) * 64);
+  const currency0 = "0x" + word(0).slice(24, 64).toLowerCase();
+  const currency1 = "0x" + word(1).slice(24, 64).toLowerCase();
+  const fee = Number(BigInt("0x" + word(2)));
+  const tickSpacing = decodeInt24Word(word(3));
+  const hooks = "0x" + word(4).slice(24, 64).toLowerCase();
+  const info = BigInt("0x" + word(5));
+  const { tickLower, tickUpper } = unpackV4PositionInfo(info);
+  const poolId = keccak256Hex("0x" + raw.slice(0, 5 * 64));
+  return { currency0, currency1, fee, tickSpacing, hooks, tickLower, tickUpper, poolId };
+}
+
+// Decodes a dynamic `uint256[]` argument from an event's `data` hex at head word index `offsetWordIdx`
+export function decodeLogUint256Array(hex, offsetWordIdx = 0) {
+  if (typeof hex !== "string" || !HEX_RE.test(hex)) return [];
+  const raw = strip0x(hex);
+  const pos = offsetWordIdx * 64;
+  if (pos + 64 > raw.length) return [];
+  const byteOff = Number(BigInt("0x" + raw.slice(pos, pos + 64)));
+  const lenHexPos = byteOff * 2;
+  if (lenHexPos + 64 > raw.length) return [];
+  const count = Number(BigInt("0x" + raw.slice(lenHexPos, lenHexPos + 64)));
+  if (!Number.isInteger(count) || count <= 0 || count > 200) return [];
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const start = lenHexPos + 64 + i * 64;
+    if (start + 64 > raw.length) break;
+    out.push(BigInt("0x" + raw.slice(start, start + 64)).toString());
+  }
+  return out;
+}
+
+// ── Uniswap V3 / V4 Concentrated Liquidity Math ──
+const Q96_FLOAT = 2 ** 96;
+
+/**
+ * Computes human-readable token0 & token1 amounts held by a concentrated liquidity rung.
+ * @param {string | bigint} liquidity
+ * @param {string | bigint} sqrtPriceX96
+ * @param {number} tickLower
+ * @param {number} tickUpper
+ * @param {number} [decimals0]
+ * @param {number} [decimals1]
+ */
+export function amountsForLiquidity(liquidity, sqrtPriceX96, tickLower, tickUpper, decimals0 = 18, decimals1 = 18) {
+  const L = Number(liquidity);
+  const sqrtP = Number(sqrtPriceX96) / Q96_FLOAT;
+  if (!Number.isFinite(L) || L <= 0 || !Number.isFinite(sqrtP) || sqrtP <= 0) return { amount0: 0, amount1: 0 };
+  const sqrtA = Math.pow(1.0001, tickLower / 2);
+  const sqrtB = Math.pow(1.0001, tickUpper / 2);
+  if (!(sqrtB > sqrtA) || !Number.isFinite(sqrtA) || !Number.isFinite(sqrtB)) return { amount0: 0, amount1: 0 };
+
+  let raw0 = 0;
+  let raw1 = 0;
+  if (sqrtP <= sqrtA) {
+    raw0 = L * (1 / sqrtA - 1 / sqrtB);
+  } else if (sqrtP >= sqrtB) {
+    raw1 = L * (sqrtB - sqrtA);
+  } else {
+    raw0 = L * (1 / sqrtP - 1 / sqrtB);
+    raw1 = L * (sqrtP - sqrtA);
+  }
+  return {
+    amount0: Math.max(0, raw0 / Math.pow(10, decimals0)),
+    amount1: Math.max(0, raw1 / Math.pow(10, decimals1)),
+  };
+}
+
+/**
+ * Exact Uniswap V3 feeGrowthInsideX128 calculation in modular uint256 arithmetic.
+ * @param {number} tickCurrent
+ * @param {number} tickLower
+ * @param {number} tickUpper
+ * @param {bigint} feeGrowthGlobal
+ * @param {bigint} feeGrowthOutsideLower
+ * @param {bigint} feeGrowthOutsideUpper
+ */
+export function computeV3FeeGrowthInside(tickCurrent, tickLower, tickUpper, feeGrowthGlobal, feeGrowthOutsideLower, feeGrowthOutsideUpper) {
+  const below = tickCurrent >= tickLower
+    ? feeGrowthOutsideLower
+    : (feeGrowthGlobal - feeGrowthOutsideLower) & MASK256;
+  const above = tickCurrent < tickUpper
+    ? feeGrowthOutsideUpper
+    : (feeGrowthGlobal - feeGrowthOutsideUpper) & MASK256;
+  return (feeGrowthGlobal - below - above) & MASK256;
+}
+
+/**
+ * Computes raw uncollected fee tokens accrued since the last position checkpoint.
+ * @param {bigint} liquidity
+ * @param {bigint} fgInside
+ * @param {bigint} fgInsideLast
+ */
+export function unclaimedFeesFromGrowth(liquidity, fgInside, fgInsideLast) {
+  if (liquidity <= 0n) return 0n;
+  const delta = (fgInside - fgInsideLast) & MASK256;
+  return (liquidity * delta) >> 128n;
+}
+
+/**
+ * Converts Uniswap V3/V4 sqrtPriceX96 to human price of token0 denominated in token1.
+ * @param {string | bigint} sqrtPriceX96
+ * @param {number} [decimals0]
+ * @param {number} [decimals1]
+ */
+export function priceFromSqrtPriceX96(sqrtPriceX96, decimals0 = 18, decimals1 = 18) {
+  const sp = Number(sqrtPriceX96) / Q96_FLOAT;
+  if (!Number.isFinite(sp) || sp <= 0) return null;
+  const p = sp * sp * Math.pow(10, decimals0 - decimals1);
+  return Number.isFinite(p) && p > 0 ? p : null;
+}
+
+// ── Safe EVM Bytecode Static Analyzer (Arc / Elysium / GoPlus-outage fallback) ──
+const MINT_SELECTORS = new Set(["40c10f19"]); // mint(address,uint256)
+const PAUSE_SELECTORS = new Set(["8456cb59"]); // pause()
+const BLACKLIST_SELECTORS = new Set(["f9f92be4", "417c73a7", "153b0d1e", "68092bd9"]);
+const TAX_MOD_SELECTORS = new Set(["69fe0e2d", "0b78f9c0", "2e5bb6ff", "0cc835a3", "8b4cee08", "061c82d0"]);
+
+/**
+ * Walks deployed EVM bytecode skipping PUSH1..PUSH32 immediate operands (and trailing Solidity CBOR metadata)
+ * to extract basic heuristic safety flags when GoPlus doesn't index the chain yet.
+ * @param {string} codeHex
+ */
+export function analyzeEvmBytecode(codeHex) {
+  const empty = {
+    hasCode: false,
+    isMinimalProxy: false,
+    selfdestruct: false,
+    isMintable: false,
+    transferPausable: false,
+    isBlacklisted: false,
+    taxModifiable: false,
+  };
+  if (typeof codeHex !== "string" || !HEX_RE.test(codeHex)) return empty;
+  let raw = strip0x(codeHex).toLowerCase();
+  if (raw.length < 2) return empty;
+
+  const isMinimalProxy = raw.startsWith("363d3d373d3d3d363d73");
+
+  if (raw.length > 8) {
+    const metaLen = parseInt(raw.slice(-4), 16);
+    const metaStart = raw.length - 4 - metaLen * 2;
+    if (metaLen > 10 && metaLen < 200 && metaStart > 0) {
+      const prefix = raw.slice(metaStart, metaStart + 4);
+      if (prefix === "a264" || prefix === "a165" || prefix === "a265") {
+        raw = raw.slice(0, metaStart);
+      }
+    }
+  }
+
+  let selfdestruct = false;
+  let isMintable = false;
+  let transferPausable = false;
+  let isBlacklisted = false;
+  let taxModifiable = false;
+
+  const byteCount = Math.floor(raw.length / 2);
+  for (let i = 0; i < byteCount; i++) {
+    const op = parseInt(raw.slice(i * 2, i * 2 + 2), 16);
+    if (op === 0xff) {
+      selfdestruct = true;
+    } else if (op === 0x63 && i + 4 < byteCount) {
+      const sel = raw.slice((i + 1) * 2, (i + 5) * 2);
+      if (MINT_SELECTORS.has(sel)) isMintable = true;
+      else if (PAUSE_SELECTORS.has(sel)) transferPausable = true;
+      else if (BLACKLIST_SELECTORS.has(sel)) isBlacklisted = true;
+      else if (TAX_MOD_SELECTORS.has(sel)) taxModifiable = true;
+      i += 4;
+    } else if (op >= 0x60 && op <= 0x7f) {
+      i += op - 0x5f;
+    }
+  }
+
+  return {
+    hasCode: true,
+    isMinimalProxy,
+    selfdestruct,
+    isMintable,
+    transferPausable,
+    isBlacklisted,
+    taxModifiable,
+  };
+}
+
+export const evm = Object.freeze({
+  ZERO_ADDRESS,
+  isEvmAddress,
+  isV4PoolId,
+  isPoolIdentifier,
+  normalizeAddr,
+  percentOfRaw,
+  rawToDecimal,
+  SELECTORS,
+  PROXY_SLOTS,
+  TOPICS,
+  keccak256Bytes,
+  keccak256Hex,
+  padTopicAddress,
+  encodeBalanceOf,
+  encodeTokenOfOwnerByIndex,
+  encodeUint256Arg,
+  encodeGetPool,
+  encodeV3Ticks,
+  encodeV4GetSlot0,
+  encodeV4GetLiquidity,
+  encodeV4GetFeeGrowthInside,
+  encodeV4GetPositionInfo,
+  computeV4PoolId,
+  encodeAggregate3,
+  decodeAggregate3,
+  decodeUint256,
+  decodeTwoUint256,
+  decodeAddress,
+  decodeV3Position,
+  decodeV3TickFeeGrowth,
+  decodeV3Slot0,
+  decodeV4Slot0,
+  decodeV4PoolAndPositionInfo,
+  decodeV4StatePositionInfo,
+  decodePositionClosedData,
+  decodeFeesCollectedData,
+  decodeLogUint256Array,
+  decodeErc20String,
+  amountsForLiquidity,
+  computeV3FeeGrowthInside,
+  unclaimedFeesFromGrowth,
+  priceFromSqrtPriceX96,
+  analyzeEvmBytecode,
+});

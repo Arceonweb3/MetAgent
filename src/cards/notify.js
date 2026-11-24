@@ -4,7 +4,7 @@
    no-pools card and the slim missing-pool bar
    ────────────────────────────────────────────────────────────── */
 
-import { MSG, tell, isSameMint } from "../shared/protocol.js";
+import { MSG, tell, isSameAddress } from "../shared/protocol.js";
 import { NOTIFY_TYPE_LABELS, normalizeAlertTarget, getMissingPoolTypes, meteoraCreatePoolUrl } from "../shared/pools.js";
 import { html, setHtml } from "../config.js";
 import { $$ } from "../ui/shadow.js";
@@ -25,9 +25,9 @@ export function syncNotifyButtonState(pendingList) {
     const list = pending || [];
     const scheduledItem = list.find((p) =>
       p?.mint && (
-        isSameMint(p.mint, targetMint) ||
-        isSameMint(p.mint, state.currentTokenMint) ||
-        isSameMint(p.mint, state.currentMint)
+        isSameAddress(p.mint, targetMint) ||
+        isSameAddress(p.mint, state.currentTokenMint) ||
+        isSameAddress(p.mint, state.currentMint)
       )
     );
 
@@ -79,7 +79,7 @@ export function notifyTargetsFor(pools) {
 // targets: subset of ["all", "dlmm", "damm"]. showTypes: false leaves only the Notify button.
 function notifyCardHtml(tokenMint, tokenSymbol, tokenName, targets, { showTypes = true } = {}) {
   const draft = state.notifyDraft;
-  const selected = draft && isSameMint(draft.mint, tokenMint) && targets.includes(draft.type) ? draft.type : targets[0];
+  const selected = draft && isSameAddress(draft.mint, tokenMint) && targets.includes(draft.type) ? draft.type : targets[0];
   return html`
     <div class="metagent-notify-card metagent-notify-card-embedded">
       ${showTypes ? html`<div class="metagent-notify-pills" role="radiogroup" aria-label="Notification pool type">
