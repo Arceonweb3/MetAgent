@@ -257,6 +257,7 @@ const VAR_NAMES = [...new Set(themePresets.flatMap((p) => Object.keys(themeVars(
 function createThemeSingleton() {
   let currentId = DEFAULT_ID;
   let started = false;
+  let stopWatch = null;
   // The stored preset id; anything unknown reads as Default
   const themeStore = createStore(KEYS.theme, { sanitize: (id) => findThemePreset(id).id });
 
@@ -307,15 +308,21 @@ function createThemeSingleton() {
     started = true;
     themeStore.load().then(applyTheme);
     try {
-      themeStore.watch(applyTheme);
+      stopWatch = themeStore.watch(applyTheme);
     } catch {
       // Extension context gone (reloaded extension): keep the current colours
     }
   }
 
-  return { getThemeId, paintTheme, themeLogo, applyTheme, saveTheme, startTheme };
+  function stopTheme() {
+    try { stopWatch?.(); } catch {}
+    stopWatch = null;
+    started = false;
+  }
+
+  return { getThemeId, paintTheme, themeLogo, applyTheme, saveTheme, startTheme, stopTheme };
 }
 
 const themeSingleton = globalThis.__METAGENT_THEME__ || (globalThis.__METAGENT_THEME__ = createThemeSingleton());
 
-export const { getThemeId, paintTheme, themeLogo, applyTheme, saveTheme, startTheme } = themeSingleton;
+export const { getThemeId, paintTheme, themeLogo, applyTheme, saveTheme, startTheme, stopTheme } = themeSingleton;

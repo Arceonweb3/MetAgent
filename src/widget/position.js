@@ -34,15 +34,23 @@ export function saveWidgetCorner(corner) {
     .catch((e) => console.warn("[MetAgent] Could not save the window position:", e.message));
 }
 
+let stopCornerWatch = null;
+
 // Reads the saved corner before the widget is built (so it never appears in the wrong corner
 // first) and follows later changes from any tab. Resolves even if storage fails.
 export function loadWidgetCorner() {
   try {
-    cornerStore.watch(applyWidgetCorner);
+    stopCornerWatch?.();
+    stopCornerWatch = cornerStore.watch(applyWidgetCorner);
   } catch {
     // Extension context gone (reloaded extension): keep the current corner
   }
   return cornerStore.load().then(applyWidgetCorner, () => applyWidgetCorner());
+}
+
+export function stopWidgetCornerWatch() {
+  try { stopCornerWatch?.(); } catch {}
+  stopCornerWatch = null;
 }
 
 // Spots saved while dragging still existed would mean nothing now: drop them

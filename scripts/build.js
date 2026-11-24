@@ -79,6 +79,15 @@ export function verifyManifestAssets(outDir) {
   if (missing.length) {
     throw new Error(`Manifest references missing built files: ${missing.join(", ")}`);
   }
+
+  for (const field of ["host_permissions", "optional_host_permissions"]) {
+    const badHostPerms = (manifest[field] || []).filter(
+      (p) => typeof p !== "string" || !(p === "<all_urls>" || /^(https?|file|ftp|urn|\*):\/\/[^/]+\//.test(p))
+    );
+    if (badHostPerms.length) {
+      throw new Error(`Manifest contains invalid Chromium ${field}: ${badHostPerms.join(", ")}`);
+    }
+  }
 }
 
 export async function buildExtension({ outDir = path.join(ROOT, "dist"), watch = false, silent = false } = {}) {

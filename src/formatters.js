@@ -19,9 +19,9 @@ export function formatUSD(val) {
   return "<$0.01";
 }
 
-export function formatFeeRate(pct) {
+export function formatFeeRate(pct, { allowZero = false } = {}) {
   const num = toFiniteNumber(pct);
-  if (num == null || num <= 0) return "—";
+  if (num == null || (allowZero ? num < 0 : num <= 0)) return "—";
   if (num >= 1000) return `${Math.round(num).toLocaleString("en-US")}%`;
   return `${num.toFixed(2)}%`;
 }
@@ -37,5 +37,8 @@ export function formatPctChange(val) {
 
 export function truncateAddr(addr) {
   if (!addr) return "";
+  if ((addr.startsWith("0x") || addr.startsWith("0X")) && addr.length >= 12) {
+    return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+  }
   return `${addr.slice(0, 4)}...${addr.slice(-4)}`;
 }

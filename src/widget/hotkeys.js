@@ -106,8 +106,9 @@ export function handleHotkey(e) {
         return true;
       }
       const pool = getFilteredAndSortedPools()[index];
-      if (pool && pool.meteoraUrl) {
-        window.open(pool.meteoraUrl, "_blank", "noopener,noreferrer");
+      const poolUrl = pool?.poolUrl || pool?.meteoraUrl;
+      if (poolUrl) {
+        window.open(poolUrl, "_blank", "noopener,noreferrer");
       } else {
         flashStatusError(`No pool #${index + 1}`);
       }

@@ -13,18 +13,33 @@ import {
 import { normalizeAlertTarget } from "../shared/pools.js";
 import { extStorage, createStore } from "../shared/store.js";
 
+const channelStoppers = [];
+
 // One alert channel's settings (local storage). `fields` maps a settings field to its storage key.
 // `stored` is what storage holds for those keys, as far as this tab knows: filled by a read, by our
 // own saves, and by changes from any tab or the background (onChanged). Autosave, blur and close
 // skip the write when every field already matches it. Null until the first read: then every save writes.
 function channelStorage({ name, fields, keys, read }) {
   let stored = null;
+  let listener = null;
 
-  extApi?.storage?.onChanged?.addListener((changes, area) => {
-    if (area !== "local" || !stored) return;
-    for (const key of keys) {
-      if (changes[key]) stored = { ...stored, [key]: changes[key].newValue };
+  function ensureListener() {
+    if (listener || !extApi?.storage?.onChanged?.addListener) return;
+    listener = (changes, area) => {
+      if (area !== "local" || !stored) return;
+      for (const key of keys) {
+        if (changes[key]) stored = { ...stored, [key]: changes[key].newValue };
+      }
+    };
+    extApi.storage.onChanged.addListener(listener);
+  }
+
+  channelStoppers.push(() => {
+    if (listener) {
+      extApi?.storage?.onChanged?.removeListener?.(listener);
+      listener = null;
     }
+    stored = null;
   });
 
   // { field: value } → storage fields (only the given ones)
@@ -34,6 +49,7 @@ function channelStorage({ name, fields, keys, read }) {
   return {
     // Resolves true once stored (or nothing changed), false when storage failed. Never rejects.
     async save(settings) {
+      ensureListener();
       const toSave = toStorage(settings);
       if (stored && Object.entries(toSave).every(([key, value]) => stored[key] === value)) return true;
       if (stored) stored = { ...stored, ...toSave };
@@ -49,6 +65,7 @@ function channelStorage({ name, fields, keys, read }) {
     // Resolves the settings plus fromStorage; the defaults with fromStorage false when storage
     // can't be read. Never rejects.
     async get() {
+      ensureListener();
       let localData;
       try {
         localData = await extStorage.get([...keys]);
@@ -59,6 +76,12 @@ function channelStorage({ name, fields, keys, read }) {
       return { ...read(localData), fromStorage: localData !== undefined };
     },
   };
+}
+
+export function stopChannelWatchers() {
+  for (const stop of channelStoppers) {
+    try { stop(); } catch {}
+  }
 }
 
 // Telegram: { token, chatId, enabled }

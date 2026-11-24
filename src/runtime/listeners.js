@@ -98,16 +98,19 @@ export function listenToExtension() {
 
   api.runtime.onMessage.addListener(onMessage);
   api.storage.onChanged.addListener(onStorageChanged);
-  hotkeyStore.watch(onHotkeysChanged);
-  watchlist.watch(onWatchlistChanged);
+  const stopHotkeys = hotkeyStore.watch(onHotkeysChanged);
+  const stopWatchlist = watchlist.watch(onWatchlistChanged);
 
   // Keep the background awake while the user is active here; detach if orphaned by reload
   let lastPing = 0;
+  const detachActivity = () => {
+    for (const ev of ACTIVITY_EVENTS) {
+      window.removeEventListener(ev, warmBackground, { capture: true });
+    }
+  };
   const warmBackground = () => {
     if (!isContextAlive()) {
-      for (const ev of ACTIVITY_EVENTS) {
-        window.removeEventListener(ev, warmBackground, { capture: true });
-      }
+      detachActivity();
       return;
     }
     const now = Date.now();
@@ -119,4 +122,12 @@ export function listenToExtension() {
   for (const ev of ACTIVITY_EVENTS) {
     window.addEventListener(ev, warmBackground, { passive: true, capture: true });
   }
+
+  return () => {
+    try { api.runtime.onMessage.removeListener(onMessage); } catch {}
+    try { api.storage.onChanged.removeListener(onStorageChanged); } catch {}
+    try { stopHotkeys?.(); } catch {}
+    try { stopWatchlist?.(); } catch {}
+    detachActivity();
+  };
 }

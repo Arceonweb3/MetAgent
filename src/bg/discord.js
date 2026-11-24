@@ -200,7 +200,7 @@ export async function sendDiscord(token, userId, content, button = null) {
 
 // The Test button in the alerts window. Resolves { ok: true } or { ok: false, error }.
 export async function sendDiscordTest(token, userId) {
-  const text = "✅ **MetAgent test alert**\nDiscord alerts are working. You'll get a message here when a watched token gets a Meteora pool.";
+  const text = "✅ **MetAgent test alert**\nDiscord alerts are working. You'll get a message here when a watched token gets a Meteora or Delta pool.";
   const res = await sendDiscord(token, userId, text, { label: "Trade on Meteora", url: "https://app.meteora.ag" });
   return res.ok ? { ok: true } : { ok: false, error: res.error };
 }

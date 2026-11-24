@@ -24,14 +24,23 @@ export function setWindowHotkeyHandler(fn) {
 }
 
 // Escape while focus is outside the window (e.g. still on the page) closes the open one too
-if (typeof window !== "undefined") {
-  window.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || e.defaultPrevented) return;
-    const open = windows.find((w) => w.isOpen());
-    if (!open) return;
-    e.preventDefault();
-    open.escape();
-  });
+let escapeBound = false;
+function onWindowEscape(e) {
+  if (e.key !== "Escape" || e.defaultPrevented) return;
+  const open = windows.find((w) => w.isOpen());
+  if (!open) return;
+  e.preventDefault();
+  open.escape();
+}
+function ensureEscapeListener() {
+  if (escapeBound || typeof window === "undefined") return;
+  escapeBound = true;
+  window.addEventListener("keydown", onWindowEscape);
+}
+export function stopOverlayWindows() {
+  if (!escapeBound || typeof window === "undefined") return;
+  window.removeEventListener("keydown", onWindowEscape);
+  escapeBound = false;
 }
 
 function isVisibleFocusable(el) {
@@ -74,7 +83,7 @@ export function overlayWindow(opts) {
     const run = ++exitRun;
     overlay.classList.add("metagent-modal-closing");
     // Only these two elements: a child can run forever (the pulsing hotkey recorder)
-    const exits = [overlay, card].flatMap((el) => el.getAnimations());
+    const exits = [overlay, card].flatMap((el) => el.getAnimations?.() || []);
     Promise.allSettled(exits.map((a) => a.finished)).then(() => {
       if (run === exitRun) hide();
     });
@@ -114,6 +123,7 @@ export function overlayWindow(opts) {
     },
 
     open(...args) {
+      ensureEscapeListener();
       for (const other of windows) {
         if (other !== win && other.isOpen()) other.close({ restoreFocus: false, instant: true });
       }

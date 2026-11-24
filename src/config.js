@@ -17,6 +17,13 @@ export const IGNORE_ADDRESSES = new Set([
 
 export const IGNORE_ADDRESSES_LOWER = new Set([...IGNORE_ADDRESSES].map((a) => a.toLowerCase()));
 
+export const IGNORE_EVM_ADDRESSES_LOWER = new Set([
+  "0x0000000000000000000000000000000000000000", // Zero address
+  "0x000000000000000000000000000000000000dead", // Burn address
+  "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", // Sentinel native ETH in aggregators
+  "0xca11bde05977b3631167028862be2a173976ca11", // Multicall3
+]);
+
 // Main window corners (Settings → General, src/widget/position.js). Order = reading order of the 2×2 picker.
 export const WIDGET_CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
 export const DEFAULT_WIDGET_CORNER = "bottom-right";

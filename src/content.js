@@ -8,13 +8,15 @@
 import { KEYS, isContextAlive } from "./shared/protocol.js";
 import { extStorage } from "./shared/store.js";
 import { removeStaleHosts, shadowHost } from "./ui/shadow.js";
-import { startTheme } from "./theme.js";
+import { stopOverlayWindows } from "./ui/window.js";
+import { startTheme, stopTheme } from "./theme.js";
 import { state } from "./state.js";
-import { loadWidgetCorner } from "./widget/position.js";
+import { loadWidgetCorner, stopWidgetCornerWatch } from "./widget/position.js";
 import { loadSavedHotkeys } from "./widget/hotkey-store.js";
 import { createWidget, updateHeaderTooltips } from "./widget/shell.js";
 import { handleHotkey } from "./widget/hotkeys.js";
 import { filterWindow } from "./filter/events.js";
+import { stopChannelWatchers } from "./notifications/storage.js";
 import { applyDeferredResult, onWindowFocus, startAutoPoll, stopAutoPoll, scan } from "./scan/controller.js";
 import { listenToExtension } from "./runtime/listeners.js";
 
@@ -22,7 +24,7 @@ import { listenToExtension } from "./runtime/listeners.js";
 import "./settings/general.js";
 import "./settings/strategies.js";
 import "./settings/damm-pane.js";
-import "./settings/hotkeys.js";
+import { stopHotkeyRecorder } from "./settings/hotkeys.js";
 
 // Prevent double-injection within the same JS execution realm.
 // This must run before the DOM cleanup below, or a second injection would remove the live widget.
@@ -40,6 +42,11 @@ if (!window.__METAGENT_INJECTED__) {
 
   function teardown() {
     stopAutoPoll();
+    stopTheme();
+    stopWidgetCornerWatch();
+    stopChannelWatchers();
+    stopOverlayWindows();
+    stopHotkeyRecorder();
     for (const fn of teardownFns) {
       try { fn(); } catch {}
     }
@@ -61,7 +68,7 @@ if (!window.__METAGENT_INJECTED__) {
     filterWindow.addCloseListener(applyDeferredResult);
 
     watchUrl();
-    listenToExtension();
+    teardownFns.push(listenToExtension());
 
     // Pause polling while the tab is in the background
     const onVisibilityChange = () => {

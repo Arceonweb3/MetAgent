@@ -53,50 +53,61 @@ function isDirty() {
   return JSON.stringify(local.main) !== JSON.stringify(savedMain()) || JSON.stringify(local.slots) !== JSON.stringify(sw.qf.hotkeys);
 }
 
+// Capture phase on window, so the key never reaches the page or the global dispatcher while recording
+function onRecordKeyDown(e) {
+  const rec = local.recording;
+  if (!rec || !state.isSettingsOpen) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === "Escape") {
+    const back = rec;
+    setRecording(null);
+    sw.render();
+    focusRecorder(back);
+    return;
+  }
+  if (MODIFIER.test(e.code) || ["Alt", "Control", "Shift", "Meta"].includes(e.key)) return; // wait for the actual key
+  const pressed = fromEvent(e);
+
+  if (rec.group === "main") {
+    const error = checkKey(pressed);
+    if (error) local.mainErrors[rec.id] = error;
+    else {
+      delete local.mainErrors[rec.id];
+      local.main[rec.id] = { ...local.main[rec.id], ...pressed };
+    }
+  } else {
+    // Slots match by code only (Meteora's layout may differ), so they store no key character
+    const hk = { ...pressed, keyChar: "", label: hotkeyLabel({ ...pressed, keyChar: "" }) };
+    const others = local.slots.filter((_, i) => i !== rec.id);
+    const error = checkHotkey(hk, others);
+    if (error) local.slotErrors[rec.id] = error;
+    else {
+      delete local.slotErrors[rec.id];
+      local.slots[rec.id] = hk;
+    }
+  }
+  setRecording(null);
+  sw.render();
+  focusRecorder(rec);
+}
+
+let recordKeyBound = false;
 function setRecording(next) {
   local.recording = next;
   state.isRecordingHotkey = next ? `${next.group}:${next.id}` : null;
+  if (typeof window === "undefined") return;
+  if (next && !recordKeyBound) {
+    window.addEventListener("keydown", onRecordKeyDown, true);
+    recordKeyBound = true;
+  } else if (!next && recordKeyBound) {
+    window.removeEventListener("keydown", onRecordKeyDown, true);
+    recordKeyBound = false;
+  }
 }
 
-// Capture phase on window, so the key never reaches the page or the global dispatcher while recording
-if (typeof window !== "undefined") {
-  window.addEventListener("keydown", (e) => {
-    const rec = local.recording;
-    if (!rec || !state.isSettingsOpen) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.key === "Escape") {
-      const back = rec;
-      setRecording(null);
-      sw.render();
-      focusRecorder(back);
-      return;
-    }
-    if (MODIFIER.test(e.code) || ["Alt", "Control", "Shift", "Meta"].includes(e.key)) return; // wait for the actual key
-    const pressed = fromEvent(e);
-
-    if (rec.group === "main") {
-      const error = checkKey(pressed);
-      if (error) local.mainErrors[rec.id] = error;
-      else {
-        delete local.mainErrors[rec.id];
-        local.main[rec.id] = { ...local.main[rec.id], ...pressed };
-      }
-    } else {
-      // Slots match by code only (Meteora's layout may differ), so they store no key character
-      const hk = { ...pressed, keyChar: "", label: hotkeyLabel({ ...pressed, keyChar: "" }) };
-      const others = local.slots.filter((_, i) => i !== rec.id);
-      const error = checkHotkey(hk, others);
-      if (error) local.slotErrors[rec.id] = error;
-      else {
-        delete local.slotErrors[rec.id];
-        local.slots[rec.id] = hk;
-      }
-    }
-    setRecording(null);
-    sw.render();
-    focusRecorder(rec);
-  }, true);
+export function stopHotkeyRecorder() {
+  setRecording(null);
 }
 
 function recorderId(rec) {

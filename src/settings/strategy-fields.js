@@ -112,7 +112,7 @@ export function strategyFieldRenderers({ kind, local, edit }) {
   // Custom dropdown in the extension's look. Fixed options only, so there's no free text to validate.
   function renderSelect(field, draft, error) {
     const id = fieldId(field.name);
-    const show = field.percent ? percentLabel : (v) => v;
+    const show = field.percent ? percentLabel : (field.labelOf || ((v) => v));
     const isOpen = local.openSelect === field.name;
     const current = draft[field.name];
 

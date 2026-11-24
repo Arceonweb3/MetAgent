@@ -33,8 +33,22 @@ test("formatUSD keeps the sign of a negative amount", () => {
   assert.equal(M.formatUSD("-3"), "-$3.00");
 });
 
-test("truncateAddr keeps first and last 4 characters", () => {
+test("truncateAddr keeps first and last 4 characters on Solana and 6+4 with ellipsis on EVM", () => {
   assert.equal(M.truncateAddr("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"), "EPjF...Dt1v");
+  assert.equal(M.truncateAddr("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"), "0x8335…2913");
+});
+
+test("formatFeeRate supports optional allowZero", () => {
+  assert.equal(M.formatFeeRate(0), "—");
+  assert.equal(M.formatFeeRate(0, { allowZero: true }), "0.00%");
+  assert.equal(M.formatFeeRate(-1, { allowZero: true }), "—");
+});
+
+test("IGNORE_EVM_ADDRESSES_LOWER contains sentinel EVM addresses", () => {
+  assert.equal(M.IGNORE_EVM_ADDRESSES_LOWER.has("0x0000000000000000000000000000000000000000"), true);
+  assert.equal(M.IGNORE_EVM_ADDRESSES_LOWER.has("0x000000000000000000000000000000000000dead"), true);
+  assert.equal(M.IGNORE_EVM_ADDRESSES_LOWER.has("0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"), true);
+  assert.equal(M.IGNORE_EVM_ADDRESSES_LOWER.has("0xca11bde05977b3631167028862be2a173976ca11"), true);
 });
 
 test("html`` escapes every value but keeps nested html``, arrays of it and rawHtml", () => {

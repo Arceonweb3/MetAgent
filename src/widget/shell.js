@@ -53,7 +53,7 @@ export function createWidget() {
 
     <!-- Main Widget Body -->
     <div class="metagent-body" id="metagent-body">
-      <div class="metagent-loading" id="metagent-loading" role="status" aria-label="Scanning for Meteora pools">
+      <div class="metagent-loading" id="metagent-loading" role="status" aria-label="Scanning for pools">
         <div class="metagent-skel-bar"><span class="metagent-skel metagent-skel-symbol"></span><span class="metagent-skel metagent-skel-chips"></span></div>
         <div class="metagent-skel-card">
           <div class="metagent-skel-head"><span class="metagent-skel metagent-skel-title"></span><span class="metagent-skel metagent-skel-btn"></span></div>
