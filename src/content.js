@@ -12,6 +12,7 @@ import { stopOverlayWindows } from "./ui/window.js";
 import { startTheme, stopTheme } from "./theme.js";
 import { state } from "./state.js";
 import { loadWidgetCorner, stopWidgetCornerWatch } from "./widget/position.js";
+import { loadEnabledChains, stopEnabledChainsWatch } from "./widget/chains-store.js";
 import { loadSavedHotkeys } from "./widget/hotkey-store.js";
 import { createWidget, updateHeaderTooltips } from "./widget/shell.js";
 import { handleHotkey } from "./widget/hotkeys.js";
@@ -44,6 +45,7 @@ if (!window.__METAGENT_INJECTED__) {
     stopAutoPoll();
     stopTheme();
     stopWidgetCornerWatch();
+    stopEnabledChainsWatch();
     stopChannelWatchers();
     stopOverlayWindows();
     stopHotkeyRecorder();
@@ -132,5 +134,8 @@ if (!window.__METAGENT_INJECTED__) {
   Promise.all([
     extStorage.get([key]).then((res) => res?.[key] === true, () => false),
     loadWidgetCorner(),
+    loadEnabledChains(() => {
+      if (state.widgetEl) scan();
+    }),
   ]).then(([collapsed]) => init(collapsed));
 }

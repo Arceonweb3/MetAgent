@@ -20,6 +20,18 @@
     "https://api.telegram.org/*",
     "https://discord.com/*"
   ],
+  "optional_host_permissions": [
+    "https://api.gopluslabs.io/*",
+    "https://rpc.mainnet.chain.robinhood.com/*",
+    "https://base-rpc.publicnode.com/*",
+    "https://mainnet.base.org/*",
+    "https://bsc-rpc.publicnode.com/*",
+    "https://bsc-dataseed.bnbchain.org/*",
+    "https://rpc.mainnet.arc.io/*",
+    "https://rpc.drpc.mainnet.arc.io/*",
+    "https://rpc.blockdaemon.mainnet.arc.io/*",
+    "https://rpc.elysium.kinetiq.xyz/*"
+  ],
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -70,6 +82,12 @@
         "*://*.bullx.io/*",
         "*://photon-sol.tinyastro.io/*",
         "*://*.photon-sol.tinyastro.io/*",
+        "*://photon-base.tinyastro.io/*",
+        "*://photon-bnb.tinyastro.io/*",
+        "*://photon-bsc.tinyastro.io/*",
+        "*://photon.tinyastro.io/*",
+        "*://photon.trade/*",
+        "*://*.photon.trade/*",
         "*://defined.fi/*",
         "*://*.defined.fi/*",
         "*://solscan.io/*",
@@ -85,7 +103,20 @@
         "*://titan.exchange/*",
         "*://*.titan.exchange/*",
         "*://dextools.io/*",
-        "*://*.dextools.io/*"
+        "*://*.dextools.io/*",
+        "*://robinhoodchain.blockscout.com/*",
+        "*://basescan.org/*",
+        "*://*.basescan.org/*",
+        "*://base.blockscout.com/*",
+        "*://bscscan.com/*",
+        "*://*.bscscan.com/*",
+        "*://explorer.arc.io/*",
+        "*://elysium.kinetiq.xyz/*",
+        "*://geckoterminal.com/*",
+        "*://*.geckoterminal.com/*",
+        "*://app.uniswap.org/*",
+        "*://debank.com/*",
+        "*://*.debank.com/*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle"

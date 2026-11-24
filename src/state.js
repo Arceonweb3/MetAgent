@@ -6,6 +6,8 @@
    updates the view.
    ────────────────────────────────────────────────────────────── */
 
+import { DEFAULT_ENABLED_CHAINS } from "./shared/chains.js";
+
 // Default filter parameters
 export const defaultFilterState = {
   poolType: "all",      // "all" | "dlmm" | "damm" (DAMM v2; the watchlist and alerts use the same names)
@@ -76,6 +78,7 @@ export const state = {
   filterState: cloneFilterState(defaultFilterState),
   draftFilterState: cloneFilterState(defaultFilterState),
   hotkeys: JSON.parse(JSON.stringify(defaultHotkeys)),
+  enabledChains: { ...DEFAULT_ENABLED_CHAINS },
 };
 
 // Shared across bundles so Quick Fill on meteora.ag pauses its own hotkeys while Settings or hotkey recording is open

@@ -7,11 +7,13 @@
    ────────────────────────────────────────────────────────────── */
 
 import { h, WIDGET_CORNERS } from "../config.js";
+import { CHAINS, SUPPORTED_CHAIN_SLUGS, isEvmChain } from "../shared/chains.js";
 import { $, shadowHost } from "../ui/shadow.js";
 import { themePresets, getThemeId, saveTheme } from "../theme.js";
 import { state } from "../state.js";
 import { saveHotkeys } from "../widget/hotkey-store.js";
 import { getWidgetCorner, saveWidgetCorner } from "../widget/position.js";
+import { getEnabledChains, setChainEnabled, requestEvmHostPermissions } from "../widget/chains-store.js";
 import {
   getNotificationSettings, saveNotificationSettings,
   getDiscordSettings, saveDiscordSettings,
@@ -157,6 +159,40 @@ function onCornerKey(e) {
   else return;
   e.preventDefault();
   selectCorner(`${edge}-${side}`, { focus: true });
+}
+
+function renderChains() {
+  const enabled = getEnabledChains();
+  const rows = SUPPORTED_CHAIN_SLUGS.map((slug) => {
+    const chain = CHAINS[slug];
+    const id = `metagent-sw-chain-${slug}`;
+    const checked = enabled[slug] !== false;
+    return h("label", { class: "metagent-sw-chain-row", for: id },
+      h("span", { class: "metagent-sw-chain-info" },
+        h("span", { class: `metagent-chain-badge is-${slug}`, "aria-hidden": "true", text: chain.badge }),
+        h("span", { class: "metagent-sw-chain-name", text: chain.label }),
+      ),
+      h("span", { class: "metagent-switch" },
+        h("input", {
+          id,
+          type: "checkbox",
+          class: "metagent-switch-input",
+          role: "switch",
+          "aria-label": `${chain.label} (${chain.badge})`,
+          checked,
+          onchange: async (e) => {
+            const on = e.target.checked;
+            if (on && isEvmChain(slug)) requestEvmHostPermissions();
+            await setChainEnabled(slug, on);
+          },
+        }),
+        h("span", { class: "metagent-switch-track", "aria-hidden": "true" }, h("span", { class: "metagent-switch-thumb" })),
+      ),
+    );
+  });
+  return card("Chains", "Toggle which chains MetAgent scans and alerts on. Watchlist entries for disabled chains pause until re-enabled.",
+    h("div", { class: "metagent-sw-chains-grid" }, rows),
+  );
 }
 
 function renderWallet() {
@@ -332,6 +368,7 @@ sw.panes.general = {
     return [
       renderTheme(),
       renderCorner(),
+      renderChains(),
       renderWallet(),
       renderBackup(),
     ];

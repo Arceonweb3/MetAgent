@@ -294,14 +294,14 @@ test.describe("scanner widget", () => {
     expect(page.metagentErrors).toEqual([]);
   });
 
-  test("non-Solana and non-token pages fold the widget and say why", async ({ context, page }) => {
+  test("unsupported chains and non-token pages fold the widget and say why", async ({ context, page }) => {
     await mockApis(context, ALL);
-    await page.goto("https://dexscreener.com/bsc/0x1234567890abcdef1234567890abcdef12345678");
+    await page.goto("https://dexscreener.com/ethereum/0x1234567890abcdef1234567890abcdef12345678");
     await expect(inShadow(page, "#metagent-widget")).toBeAttached({ timeout: 15000 });
     // The pill only shows a state ("Idle"); the reason is in the (folded) body
     await expect(inShadow(page, "#metagent-status")).toHaveText("Idle");
     await expect(inShadow(page, "#metagent-body")).toBeHidden();
-    await expect(inShadow(page, ".metagent-empty-title")).toHaveText("BSC Token Detected");
+    await expect(inShadow(page, ".metagent-empty-title")).toHaveText("ETHEREUM Token Detected");
   });
 
   test("address extraction works on other supported sites", async ({ context, page }) => {

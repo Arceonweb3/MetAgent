@@ -61,16 +61,16 @@ test("extractAddressesFromURL accepts lowercased DexScreener pair addresses", ()
   assert.deepEqual([...Mx.extractAddressesFromURL()], [pair]);
 });
 
-test("extractAddressesFromURL ignores non-Solana DexScreener chains", () => {
-  for (const path of ["bsc/0x13b86fcf85c9c8f5c36593822d216b8893c25450", "ethereum/0x13b86fcf85c9c8f5c36593822d216b8893c25450", "base"]) {
+test("extractAddressesFromURL ignores unsupported DexScreener chains", () => {
+  for (const path of ["ethereum/0x13b86fcf85c9c8f5c36593822d216b8893c25450", "arbitrum/0x13b86fcf85c9c8f5c36593822d216b8893c25450", "base"]) {
     const Mx = loadMetAgent(CORE, { url: `https://dexscreener.com/${path}` });
     assert.deepEqual([...Mx.extractAddressesFromURL()], [], path);
   }
 });
 
-test("detectOtherChain names the non-Solana DexScreener chain", () => {
-  let Mx = loadMetAgent(CORE, { url: "https://dexscreener.com/bsc/0x13b86fcf85c9c8f5c36593822d216b8893c25450" });
-  assert.equal(Mx.detectOtherChain(), "bsc");
+test("detectOtherChain names unsupported DexScreener chains", () => {
+  let Mx = loadMetAgent(CORE, { url: "https://dexscreener.com/ethereum/0x13b86fcf85c9c8f5c36593822d216b8893c25450" });
+  assert.equal(Mx.detectOtherChain(), "ethereum");
   Mx = loadMetAgent(CORE, { url: `https://dexscreener.com/solana/${MINT}` });
   assert.equal(Mx.detectOtherChain(), null);
 });
@@ -139,7 +139,7 @@ test("extractAddressesFromURL finds nothing on a known site's wallet, profile or
   const EVM = "0x9d1E9d4a7Bf3eAc5c8F2e7dB8a6cF3e1B2a4c5D6";
   for (const url of [
     `https://gmgn.ai/sol/address/${WALLET}`,
-    `https://gmgn.ai/bsc/token/${EVM}`,
+    `https://gmgn.ai/eth/token/${EVM}`,
     `https://birdeye.so/token/${EVM}?chain=ethereum`,
     `https://birdeye.so/profile/${WALLET}`,
     `https://solscan.io/account/${WALLET}`,

@@ -8,14 +8,15 @@
    ────────────────────────────────────────────────────────────── */
 
 import { isContextAlive, KEYS } from "../shared/protocol.js";
+import { isChainEnabled } from "../shared/chains.js";
 import { extStorage } from "../shared/store.js";
 import { $ } from "../ui/shadow.js";
 import { state, resetFilterState } from "../state.js";
+import { getEnabledChains } from "../widget/chains-store.js";
 import {
   extractAddressesFromURL,
   detectAddressKindFromURL,
-  detectOtherChain,
-  extractWalletFromURL,
+  detectPageTarget,
   pumpProfileName,
   walletFromPumpProfile,
 } from "../url.js";
@@ -337,17 +338,20 @@ function watchPumpProfile(name, { navigated, url }) {
 export async function scan({ closeAllModals = false, navigated = false, url } = {}) {
   const s = state;
   const href = url || window.location.href;
+  const enabledChains = getEnabledChains();
   stopProfileWatch?.();
   const profileName = pumpProfileName(href);
-  const wallet = extractWalletFromURL(href) || (profileName && walletFromPumpProfile(document, profileName));
+  const target = detectPageTarget(href, { enabledChains, doc: document });
   // Not rendered yet: carry on as a page without a token until the header shows the wallet
-  if (profileName && !wallet) watchPumpProfile(profileName, { navigated, url: href });
-  if (wallet) {
-    showWallet(wallet, { closeAllModals, navigated });
+  if (profileName && target.type !== "wallet" && isChainEnabled("solana", enabledChains)) {
+    watchPumpProfile(profileName, { navigated, url: href });
+  }
+  if (target.type === "wallet" && target.chainKind === "sol") {
+    showWallet(target.wallet, { closeAllModals, navigated });
     return;
   }
   if (s.mode === "wallet") leaveWalletMode();
-  const mint = extractAddressesFromURL(href)[0] || null;
+  const mint = target.type === "token" && target.chainKind === "sol" ? target.address : null;
   let reopen = false;
 
   // Switching or leaving a token: reset filters and cached pool data. Clearing currentMint
@@ -369,7 +373,7 @@ export async function scan({ closeAllModals = false, navigated = false, url } = 
   if (!mint) {
     s.isScanning = false;
     if (s.widgetEl) {
-      const otherChain = detectOtherChain(href);
+      const otherChain = target.type === "unsupported" ? target.chain : null;
       scanHooks.setStatus(otherChain ? `${otherChain.toUpperCase()} token` : "No token", "idle");
       showLoading(false);
       scanHooks.renderNoPools(null, null, null, otherChain);
