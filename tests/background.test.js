@@ -1409,3 +1409,35 @@ test("discoverOnChainPools finds pre-DexScreener V4 pools, prices quote-only wra
   assert.notEqual(cached[0].priceUsd, "999999");
   assert.notEqual(cached[0]._deltaData.feeTierPct, 99);
 });
+
+test("dropRpcOrigin strips Origin on background requests for Solana mainnet-beta and all EVM RPC hosts", async () => {
+  const rules = [];
+  const M = loadBackground({
+    extApi: {
+      declarativeNetRequest: {
+        updateSessionRules: async (arg) => { rules.push(arg); },
+      },
+    },
+  });
+  const ok = await M.bg.dropRpcOrigin();
+  assert.equal(ok, true);
+  assert.equal(rules.length, 1);
+  const added = rules[0].addRules[0];
+  assert.deepEqual(plain(added.condition.tabIds), [-1]);
+  assert.deepEqual(plain(added.action.requestHeaders), [{ header: "origin", operation: "remove" }]);
+  const domains = new Set(added.condition.requestDomains);
+  for (const expected of [
+    "api.mainnet-beta.solana.com",
+    "rpc.mainnet.chain.robinhood.com",
+    "base-rpc.publicnode.com",
+    "mainnet.base.org",
+    "bsc-rpc.publicnode.com",
+    "bsc-dataseed.bnbchain.org",
+    "rpc.mainnet.arc.io",
+    "rpc.drpc.mainnet.arc.io",
+    "rpc.blockdaemon.mainnet.arc.io",
+    "rpc.elysium.kinetiq.xyz",
+  ]) {
+    assert.ok(domains.has(expected), `missing DNR domain: ${expected}`);
+  }
+});

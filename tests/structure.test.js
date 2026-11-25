@@ -103,6 +103,18 @@ test("manifest names the four bundled entrypoints (background, content, content-
   assert.deepEqual(manifest.content_scripts[2].matches, ["https://deltaliquidity.app/*"]);
 });
 
+test("manifest host_permissions includes every Solana and EVM RPC origin plus GoPlus", () => {
+  const chains = loadMetAgent(["src/shared/chains.js"]);
+  const perms = new Set(manifest.host_permissions || []);
+  assert.equal(manifest.optional_host_permissions, undefined);
+  for (const origin of chains.EVM_HOST_PERMISSIONS) {
+    assert.ok(perms.has(origin), `missing EVM host permission: ${origin}`);
+  }
+  for (const rpc of chains.CHAINS.solana.rpcs) {
+    assert.ok(perms.has(`${new URL(rpc).origin}/*`), `missing Solana RPC host permission: ${rpc}`);
+  }
+});
+
 test("the bundled background loads in a service-worker sandbox (no window)", () => {
   const code = bundleEntry("src/background.js");
   const context = browserContext("chrome-extension://test/background.js");

@@ -5,11 +5,10 @@
    Other tabs follow changes through watch().
    ────────────────────────────────────────────────────────────── */
 
-import { extApi, KEYS } from "../shared/protocol.js";
+import { KEYS } from "../shared/protocol.js";
 import { createStore } from "../shared/store.js";
 import {
   DEFAULT_ENABLED_CHAINS,
-  EVM_OPTIONAL_HOST_PERMISSIONS,
   normalizeChainSlug,
   sanitizeEnabledChains,
 } from "../shared/chains.js";
@@ -64,14 +63,4 @@ export function setChainEnabled(chainSlug, enabled) {
   if (!slug) return Promise.resolve(false);
   const current = { ...getEnabledChains(), [slug]: !!enabled };
   return saveEnabledChains(current);
-}
-
-// Requests optional host permissions for EVM RPCs + GoPlus when available (requires user gesture in extension contexts)
-export async function requestEvmHostPermissions() {
-  try {
-    if (!extApi?.permissions?.request) return false;
-    return !!(await extApi.permissions.request({ origins: [...EVM_OPTIONAL_HOST_PERMISSIONS] }));
-  } catch {
-    return false;
-  }
 }

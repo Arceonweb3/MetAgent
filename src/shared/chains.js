@@ -349,8 +349,8 @@ export const SUPPORTED_CHAIN_SLUGS = Object.freeze(Object.keys(CHAINS));
 export const SUPPORTED_CHAIN_SET = new Set(SUPPORTED_CHAIN_SLUGS);
 export const EVM_CHAIN_SLUGS = Object.freeze(SUPPORTED_CHAIN_SLUGS.filter((slug) => CHAINS[slug].kind === "evm"));
 
-// Optional host permissions requested when EVM chains are used (GoPlus + 9 EVM RPC origins)
-export const EVM_OPTIONAL_HOST_PERMISSIONS = Object.freeze([
+// Required EVM host permissions declared in src/manifest.json (GoPlus + 9 EVM RPC origins)
+export const EVM_HOST_PERMISSIONS = Object.freeze([
   "https://api.gopluslabs.io/*",
   ...new Set(EVM_CHAIN_SLUGS.flatMap((slug) => CHAINS[slug].rpcs.map((rpc) => `${new URL(rpc).origin}/*`))),
 ]);

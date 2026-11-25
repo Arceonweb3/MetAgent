@@ -192,7 +192,6 @@ test("enabledChainsStore loads defaults, persists toggles, and watches updates",
   await Ms.saveEnabledChains({ solana: false });
   assert.equal(Ms.getEnabledChains().solana, false);
   assert.equal(Ms.getEnabledChains().bsc, true);
-  assert.equal(await Ms.requestEvmHostPermissions(), false);
   Ms.stopEnabledChainsWatch();
   assert.ok(Ms.enabledChainsStore);
 });

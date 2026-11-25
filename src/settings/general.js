@@ -7,13 +7,13 @@
    ────────────────────────────────────────────────────────────── */
 
 import { h, WIDGET_CORNERS } from "../config.js";
-import { CHAINS, SUPPORTED_CHAIN_SLUGS, isEvmChain } from "../shared/chains.js";
+import { CHAINS, SUPPORTED_CHAIN_SLUGS } from "../shared/chains.js";
 import { $, shadowHost } from "../ui/shadow.js";
 import { themePresets, getThemeId, saveTheme } from "../theme.js";
 import { state } from "../state.js";
 import { saveHotkeys } from "../widget/hotkey-store.js";
 import { getWidgetCorner, saveWidgetCorner } from "../widget/position.js";
-import { getEnabledChains, saveEnabledChains, setChainEnabled, requestEvmHostPermissions } from "../widget/chains-store.js";
+import { getEnabledChains, saveEnabledChains, setChainEnabled } from "../widget/chains-store.js";
 import { saveAllFilters } from "../widget/filters-store.js";
 import {
   getNotificationSettings, saveNotificationSettings,
@@ -181,9 +181,7 @@ function renderChains() {
           "aria-label": `${chain.label} (${chain.badge})`,
           checked,
           onchange: async (e) => {
-            const on = e.target.checked;
-            if (on && isEvmChain(slug)) requestEvmHostPermissions();
-            await setChainEnabled(slug, on);
+            await setChainEnabled(slug, e.target.checked);
           },
         }),
         h("span", { class: "metagent-switch-track", "aria-hidden": "true" }, h("span", { class: "metagent-switch-thumb" })),

@@ -162,7 +162,7 @@ test("Unified chain registry covers Solana + all 5 Delta chains with clean URL b
   assert.equal(M.isEvmChain("base"), true);
   assert.equal(M.isSupportedChain("solana"), true);
   assert.equal(M.isSupportedChain("ethereum"), false);
-  assert.equal(M.EVM_OPTIONAL_HOST_PERMISSIONS.length, 10);
+  assert.equal(M.EVM_HOST_PERMISSIONS.length, 10);
   assert.equal(M.DEFAULT_ENABLED_CHAINS.solana, true);
   assert.equal(M.DEFAULT_ENABLED_CHAINS.base, true);
   assert.equal(M.isChainEnabled("base", M.sanitizeEnabledChains({ base: false })), false);

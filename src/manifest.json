@@ -17,10 +17,6 @@
     "https://damm-v2.datapi.meteora.ag/*",
     "https://solana-rpc.publicnode.com/*",
     "https://api.mainnet-beta.solana.com/*",
-    "https://api.telegram.org/*",
-    "https://discord.com/*"
-  ],
-  "optional_host_permissions": [
     "https://api.gopluslabs.io/*",
     "https://rpc.mainnet.chain.robinhood.com/*",
     "https://base-rpc.publicnode.com/*",
@@ -30,7 +26,9 @@
     "https://rpc.mainnet.arc.io/*",
     "https://rpc.drpc.mainnet.arc.io/*",
     "https://rpc.blockdaemon.mainnet.arc.io/*",
-    "https://rpc.elysium.kinetiq.xyz/*"
+    "https://rpc.elysium.kinetiq.xyz/*",
+    "https://api.telegram.org/*",
+    "https://discord.com/*"
   ],
   "icons": {
     "16": "icons/icon16.png",

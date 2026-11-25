@@ -11,7 +11,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { extApi } from "../shared/protocol.js";
-import { getChain } from "../shared/chains.js";
+import { CHAINS, EVM_CHAIN_SLUGS, getChain } from "../shared/chains.js";
 import { encodeAggregate3, decodeAggregate3 } from "../shared/evm.js";
 
 // Request timeouts in ms. The slowest scan they add up to must stay under the widget's
@@ -39,11 +39,14 @@ const SOLANA_RPC_URLS = [
   MAINNET_BETA_RPC,
 ];
 
-// mainnet-beta answers 403 to any request whose Origin header names an extension
-// (chrome-extension://, moz-extension://). This session rule removes that header from the
-// extension's own requests to it (tabIds -1: not made by a page, so websites' requests keep theirs).
-// Without it, add transactions older than PublicNode's history can't be read (src/bg/strategy.js).
+// Public RPCs (Solana mainnet-beta and several EVM RPCs) reject or 403 requests whose Origin
+// header names an extension (chrome-extension://, moz-extension://). This session rule removes
+// that header from the extension's own background requests (tabIds -1: never a website's requests).
 const RPC_ORIGIN_RULE_ID = 1;
+const RPC_ORIGIN_STRIP_DOMAINS = Object.freeze([
+  "api.mainnet-beta.solana.com",
+  ...new Set(EVM_CHAIN_SLUGS.flatMap((slug) => CHAINS[slug].rpcs.map((u) => new URL(u).hostname))),
+]);
 /** @type {Promise<boolean>} */
 let rpcOriginReady = Promise.resolve(false);
 
@@ -58,7 +61,7 @@ export function dropRpcOrigin() {
           id: RPC_ORIGIN_RULE_ID,
           priority: 1,
           action: { type: "modifyHeaders", requestHeaders: [{ header: "origin", operation: "remove" }] },
-          condition: { requestDomains: ["api.mainnet-beta.solana.com"], tabIds: [-1], resourceTypes: ["xmlhttprequest"] },
+          condition: { requestDomains: [...RPC_ORIGIN_STRIP_DOMAINS], tabIds: [-1], resourceTypes: ["xmlhttprequest"] },
         }],
       });
       return true;
@@ -291,6 +294,8 @@ function evmRpcImpl(chainSlug, method, params) {
   const starters = chain.rpcs
     .filter((url) => !isPaused(url))
     .map((url) => async (signal) => {
+      // Wait for the Origin-stripping session rule before calling public EVM RPCs so cold starts don't hit 403
+      await rpcOriginReady;
       const res = await request(url, { method: "POST", body, timeout: TIMEOUTS.evmRpc, signal });
       if (res.status === 403) pausedUntil.set(hostOf(url), Date.now() + RPC_403_PAUSE_MS);
       if (!res.ok) return null;
