@@ -1309,3 +1309,103 @@ test("router: EVM WALLET_BALANCE and TOKEN_META validate addresses, respect allo
   const meta = await send({ type: M.MSG.TOKEN_META, chain: "base", token: EVM_TOK });
   assert.deepEqual(plain(meta.reply), { success: true, data: { address: EVM_TOK, symbol: "TKN", decimals: 6 } });
 });
+
+test("evmWalletBalance decodes minimal-length eth_getBalance hex quantities for native gas tokens", async () => {
+  const WALLET_EVM = "0xcae9a05eb7d57a862bf408258e044a413267f53d";
+  const responses = ["0x5ce3a0808833294", "0x0"];
+  const { bg } = setup({
+    routes: {
+      "base-rpc.publicnode.com": () => ({ json: { jsonrpc: "2.0", id: 1, result: responses.shift() } }),
+    },
+  });
+  const bal = await bg.evmWalletBalance("base", WALLET_EVM, "0x0000000000000000000000000000000000000000");
+  assert.deepEqual(plain(bal), { raw: "418335621569000084", decimals: 18 });
+  const zero = await bg.evmWalletBalance("base", WALLET_EVM, null);
+  assert.deepEqual(plain(zero), { raw: "0", decimals: 18 });
+});
+
+test("discoverOnChainPools finds pre-DexScreener V4 pools, prices quote-only wrapped native, and clones cached results", async () => {
+  const NEW_TOK = "0x2222222222222222222222222222222222222222";
+  const WETH_RH = "0x0bd7d308f8e1639fab988df18a8011f41eacad73";
+  const USDG_RH = "0x5fc5360d0400a0fd4f2af552add042d716f1d168";
+  const evm = loadBackground().evm || (await import("../src/shared/evm.js"));
+  const targetV4 = evm.computeV4PoolId(NEW_TOK, evm.ZERO_ADDRESS, 10000, 200);
+  const v4Slot0Hex = "0x" + makeWord(1n << 96n) + makeWord(0) + makeWord(0) + makeWord(10000);
+  const symHex = "0x" + makeWord(32) + makeWord(4) + "4e455754".padEnd(64, "0"); // "NEWT"
+  const packMc = (items) => {
+    const encoded = items.map(({ ok, data }) => {
+      const hex = (data || "").replace(/^0x/, "");
+      const byteLen = hex.length / 2;
+      const padded = hex.padEnd(Math.ceil(hex.length / 64) * 64, "0");
+      return makeWord(ok ? 1 : 0) + makeWord(64) + makeWord(byteLen) + padded;
+    });
+    let off = items.length * 32;
+    const offsets = [];
+    for (const c of encoded) {
+      offsets.push(makeWord(off));
+      off += c.length / 2;
+    }
+    return "0x" + makeWord(32) + makeWord(items.length) + offsets.join("") + encoded.join("");
+  };
+
+  const { bg } = setup({
+    routes: {
+      "api.dexscreener.com/latest/dex/tokens/": {
+        json: {
+          pairs: [{
+            chainId: "robinhood",
+            baseToken: { address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", symbol: "ALT" },
+            quoteToken: { address: WETH_RH, symbol: "WETH" },
+            priceUsd: "2.50",
+            priceNative: "0.001", // implies WETH = $2500 via quote-only fallback
+            liquidity: { usd: 1_000_000 },
+          }],
+        },
+      },
+      "rpc.mainnet.chain.robinhood.com": (_url, init) => {
+        const data = JSON.parse(init.body).params[0].data.toLowerCase();
+        if (data.includes("c815641c")) {
+          const calls = [];
+          for (let i = 0; i < 8; i++) calls.push({ ok: true, data: "0x" + "0".repeat(64) });
+          const v4Quotes = [evm.ZERO_ADDRESS, USDG_RH];
+          const tiers = [[500, 10], [3000, 60], [10000, 200], [20000, 200], [30000, 200], [40000, 200], [50000, 200], [100000, 200]];
+          for (const q of v4Quotes) {
+            for (const [f, ts] of tiers) {
+              const k = evm.computeV4PoolId(NEW_TOK, q, f, ts);
+              calls.push({ ok: true, data: k.poolId === targetV4.poolId ? v4Slot0Hex : "0x" + "0".repeat(256) });
+            }
+          }
+          return { json: { jsonrpc: "2.0", id: 1, result: packMc(calls) } };
+        }
+        return {
+          json: {
+            jsonrpc: "2.0", id: 1,
+            result: packMc([
+              { ok: true, data: symHex },
+              { ok: true, data: symHex },
+              { ok: true, data: "0x" + makeWord(18) },
+              { ok: true, data: "0x" + makeWord(5_000_000n) },
+            ]),
+          },
+        };
+      },
+    },
+  });
+
+  const found = await bg.discoverOnChainPools(NEW_TOK, "robinhood", []);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].pairAddress, targetV4.poolId);
+  assert.equal(found[0].awaitingDexListing, true);
+  assert.equal(found[0]._deltaData.verifiedType, "Uniswap V4");
+  assert.equal(found[0]._deltaData.feeTierPct, 1);
+  assert.equal(found[0]._deltaData.tickSpacing, 200);
+  assert.equal(found[0]._deltaData.onChainLiquidity, true);
+  assert.equal(Number(found[0].priceUsd), 2500);
+
+  // Cache returns cloned entries so caller mutations never corrupt subsequent reads
+  found[0].priceUsd = "999999";
+  found[0]._deltaData.feeTierPct = 99;
+  const cached = await bg.discoverOnChainPools(NEW_TOK, "robinhood", []);
+  assert.notEqual(cached[0].priceUsd, "999999");
+  assert.notEqual(cached[0]._deltaData.feeTierPct, 99);
+});

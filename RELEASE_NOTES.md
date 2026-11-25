@@ -1,5 +1,30 @@
 # Release Notes
 
+## [v1.6.0] - 2026-11-25
+
+**Download**: `MetAgent-v1.6.0.zip` from the GitHub release (install steps in the README).
+
+### 🌐 Unified Multi-Chain Support (Solana + 5 EVM Chains)
+- **Meteora + Delta Liquidity in one extension**: Added full support for **Delta Liquidity** Uniswap **V4** and **V3** pools across **Robinhood** (`4663`), **Base** (`8453`), **BNB Chain** (`56`), **Arc** (`5042`), and **Elysium** (`99901`) alongside **Solana** Meteora **DLMM** and **DAMM v2**.
+- **Chain Allowlist & Optional EVM Permissions**: Added a **Chains** card in Settings → General so you can toggle each of the 6 chains individually. EVM RPC hosts and GoPlus Security live in `optional_host_permissions`; disabled chains are ignored by the scanner, router, wallet view, and alert runner (paused watchlist entries stay stored until re-enabled).
+- **Chain Badge & Expanded Site Support**: Every token view now displays its chain badge (`SOL`, `RH`, `BASE`, `BNB`, `ARC`, `ELY`), and URL detection spans EVM explorers (BaseScan, BscScan, Blockscout, Arc Explorer, Elysium Explorer), GeckoTerminal, Uniswap, DeBank, Photon Base/BNB, and merged multi-chain rules on DexScreener, GMGN, Axiom, BullX, Defined, Birdeye, pump.fun, FOMO, and DEXTools.
+- **100% Public EVM Pipeline & Anti-Rug**: EVM pool discovery, V3/V4 fee tiers, tick spacings, and pre-DexScreener pool lookups run via public DexScreener + EVM RPC + Multicall3 with zero calls to Delta private endpoints. EVM safety checks combine GoPlus Security with an automatic on-chain RPC bytecode & proxy audit fallback (for Arc/Elysium and unindexed tokens).
+
+### 📊 Shared Multi-Chain Wallet LP View
+- **One Wallet View for Solana & EVM**: Built a shared `WalletView` model and unified renderer serving both Solana Meteora LP history (1-year coverage) and on-chain EVM Uniswap V3/V4 + Delta Ladder positions (`last N blocks` coverage).
+- **On-Chain EVM Positions & Ladder Charts**: Inspect open V3/V4/Delta Ladder positions with live unclaimed fees, ladder rung histograms, shape classification (`Spot`, `Curve`, `Bid-Ask`), USD / Native (`ETH`, `BNB`, `HYPE`, `USDC`) switching, chain filter chips, dust/token hiding, and recent closed/fee-claim events with explorer transaction links. Missing on-chain metrics (such as EVM PnL) honestly show `—`.
+- **Session-Only Preferences**: Wallet view preferences (unit, dust/empty filter, hidden tokens) remain session-only and are never persisted.
+
+### ⚡ Unified Quick Fill & Backup v3
+- **Quick Fill on `deltaliquidity.app`**: Added a dedicated Delta Quick Fill bundle (`dist/content-quickfill-delta.js`) sharing the core safety guards (`safeClick` / opt-in `startPosition`), hotkeys (`Alt + 1`–`Alt + 5`), and Settings UI under **Meteora** and **Delta** sub-headers. Supports Delta Ladder builder and Create Pool forms across all 5 EVM chains.
+- **Dual Public Wallet Fields**: Settings → General now stores separate read-only public Solana and EVM wallet addresses, each with strict private-key and seed-phrase rejection without echoing.
+- **Per-Chain Persisted Filters**: Pool filters now adapt to the active venue (DLMM Bin Steps vs. Uniswap Tick Spacings) and persist independently per chain in `metagent_filters`.
+- **Backup v3**: Exports and imports both Meteora and Delta Quick Fill stores, both wallets, enabled chains, per-chain filters, hotkeys, Telegram, Discord, theme, and widget corner while remaining backward-compatible with MetAgent v2 and Quick Fill v1 backups.
+
+### 🎨 Delta Preset & Multi-Chain Alerts
+- **Delta Colour Preset**: Added the 8th colour preset (**Delta**: zinc dark + emerald green with outline + lift emphasis and recoloured logo) in a 4×2 preset grid.
+- **Multi-Chain Watchlist & Alerts**: Watchlist entries are keyed by `(chain, address)` (automatically normalizing legacy Solana entries on read), show chain badges, cycle venue-specific targets (`DLMM` / `DAMM v2` vs. `Uni V4` / `Uni V3`), and send chain-prefixed Telegram/Discord alerts with `Trade on Meteora` or zero-referral `Open on Delta` buttons.
+
 ## [v1.5.0] - 2026-11-21
 
 **Download**: `MetAgent-v1.5.0.zip` from the GitHub release (install steps in the README).

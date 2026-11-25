@@ -369,4 +369,33 @@ test.describe("Quick Fill", () => {
     expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
     expect(page.metagentErrors).toEqual([]);
   });
+
+  test("Delta Quick Fill: Create Pool route (?create=1) mounts Create Pool pill without forbidden clicks", async ({ context, page }) => {
+    const BASE_TOK = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
+    const createHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Delta Create Pool</title>
+    <style>body{font:14px system-ui;padding:20px;min-height:420px} button{margin:4px}</style></head><body>
+    <main class="create-panel">
+      <div><button role="tab">V4</button><button role="tab">V3</button></div>
+      <div><button>0.3%</button><button>1%</button></div>
+      <button class="forbidden">Create Pool</button>
+    </main>
+    <script>
+      window.__forbiddenClicks = 0;
+      for (const b of document.querySelectorAll(".forbidden")) b.addEventListener("click", () => window.__forbiddenClicks++);
+    </script></body></html>`;
+
+    await context.route(/^https:\/\/deltaliquidity\.app\//, (route) => {
+      if (route.request().resourceType() !== "document") return route.fulfill({ status: 204, body: "" });
+      return route.fulfill({ status: 200, contentType: "text/html", body: createHtml });
+    });
+    await context.route(/^https:\/\/(base-rpc\.publicnode\.com|mainnet\.base\.org)\//, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" }) })
+    );
+
+    await page.goto(`https://deltaliquidity.app/base/pools/${BASE_TOK}?create=1`);
+    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
+    await expect(inShadow(page, ".metagent-qf-pill-name")).toContainText("Create Pool · BASE");
+    expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
+    expect(page.metagentErrors).toEqual([]);
+  });
 });

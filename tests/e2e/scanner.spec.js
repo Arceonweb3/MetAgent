@@ -357,6 +357,71 @@ test.describe("scanner widget", () => {
     expect(page.metagentErrors).toEqual([]);
   });
 
+  test("Settings Chains allowlist disables scanning for toggled-off EVM chains", async ({ context, page, serviceWorker }) => {
+    const BASE_TOK = "0x1234567890abcdef1234567890abcdef12345678";
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    await page.keyboard.press("Alt+S");
+    const baseToggle = inShadow(page, "#metagent-sw-chain-base");
+    await expect(baseToggle).toBeChecked();
+    await inShadow(page, "label[for='metagent-sw-chain-base']").click();
+    await expect(baseToggle).not.toBeChecked();
+    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_enabled_chains"])).metagent_enabled_chains?.base).toBe(false);
+    await page.keyboard.press("Escape");
+
+    // Visiting a Base token while Base is disabled folds the widget as unsupported/disabled
+    await page.goto(`https://dexscreener.com/base/${BASE_TOK}`);
+    await expect(inShadow(page, "#metagent-widget")).toBeAttached({ timeout: 15000 });
+    await expect(inShadow(page, "#metagent-body")).toBeHidden();
+    await expect(inShadow(page, ".metagent-empty-title")).toHaveText("BASE Token Detected");
+    expect(page.metagentErrors).toEqual([]);
+  });
+
+  test("0-pool Base token offers V4/V3 alerts and cycles targets with BASE badge in Watchlist", async ({ context, page }) => {
+    const ZERO_BASE = "0x3333333333333333333333333333333333333333";
+    const BASE_WETH = "0x4200000000000000000000000000000000000006";
+    const word = (n) => BigInt(n).toString(16).padStart(64, "0");
+    const emptyMc = "0x" + word(32) + word(0);
+    await mockApis(context, ALL, {
+      evmTokens: [{
+        address: ZERO_BASE,
+        pairs: [{
+          // Aerodrome pair (not Uniswap V3/V4 -> 0 Delta pools, token metadata known)
+          chainId: "base", dexId: "aerodrome", labels: ["v2"], pairAddress: "0x4444444444444444444444444444444444444444",
+          baseToken: { address: ZERO_BASE, symbol: "ZBASE", name: "Zero Base" },
+          quoteToken: { address: BASE_WETH, symbol: "WETH" },
+          priceUsd: "0.50", volume: { h24: 10_000 }, liquidity: { usd: 20_000 },
+        }],
+        goplus: { is_honeypot: "0", buy_tax: "0", sell_tax: "0", is_open_source: "1", holder_count: "300" },
+      }],
+      evmRpc: () => emptyMc,
+    });
+
+    await page.goto(`https://dexscreener.com/base/${ZERO_BASE}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-chain-badge")).toHaveText("BASE");
+    await expect(inShadow(page, ".metagent-type-pill")).toHaveText(["Both", "V4", "V3"]);
+    const notifyBtn = inShadow(page, ".metagent-notify-btn");
+    await notifyBtn.click();
+    await expect(notifyBtn).toContainText("Scheduled (Both)");
+
+    // Open Alerts -> Watchlist: row shows BASE badge and cycles Both -> V4 -> V3 -> Both
+    await page.keyboard.press("Alt+P");
+    await inShadow(page, "#metagent-notif-tab-watchlist").click();
+    const row = inShadow(page, ".metagent-watchlist-item").first();
+    await expect(row.locator(".metagent-chain-badge")).toHaveText("BASE");
+    const chip = row.locator(".metagent-watchlist-type-chip");
+    await expect(chip).toHaveText("Both");
+    await chip.click();
+    await expect(chip).toHaveText("V4");
+    await chip.click();
+    await expect(chip).toHaveText("V3");
+    await chip.click();
+    await expect(chip).toHaveText("Both");
+    expect(page.metagentErrors).toEqual([]);
+  });
+
   test("unsupported chains and non-token pages fold the widget and say why", async ({ context, page }) => {
     await mockApis(context, ALL);
     await page.goto("https://dexscreener.com/ethereum/0x1234567890abcdef1234567890abcdef12345678");
