@@ -88,9 +88,10 @@ test("the Telegram alert escapes token-chosen text and links the pool", () => {
   const pool = bg.findAlertPool({ mint: MINT }, [dlmm({ binStep: 80, baseFeePct: 1, tokenXSymbol: "T_K*N", tokenYSymbol: "SOL" })]);
   const { text, replyMarkup } = bg.buildPoolAlertMessage({ mint: MINT, symbol: "t_kn" }, pool, {});
   const lines = text.split("\n");
-  assert.equal(lines[0], "🚨 $T\\_KN · new DLMM pool · T\\_K\\*N / SOL");
+  assert.equal(lines[0], "🚨 [Solana] $T\\_KN · new DLMM pool · T\\_K\\*N / SOL");
   assert.equal(lines[1], "⚙️ Bin Step: 80 · Base Fee: 1%");
   assert.equal(lines.at(-1), `\`${MINT}\``);
+  assert.equal(replyMarkup.inline_keyboard[0][0].text, "Trade on Meteora");
   assert.equal(replyMarkup.inline_keyboard[0][0].url, `https://app.meteora.ag/dlmm/${DLMM_POOL}?referral_code=9AY32DUVFD`);
 });
 
@@ -101,4 +102,65 @@ test("the Telegram alert's rug line says when the check didn't run", () => {
   assert.equal(line({ mintMeta: { exists: false, rpcFailed: true } }), "❔ Rug Check: not run (on-chain data unavailable)");
   const clean = { exists: true, freezeAuthority: null, mintAuthority: null, transferFeePct: 0, isToken2022: false };
   assert.equal(line({ mintMeta: clean, holders: 5000, fdvUsd: 1e6, createdAtMs: Date.now() - 48 * 3600e3 }), "🛡️ Rug Check: Safe");
+});
+
+// ── Delta EVM alerts ──
+const EVM_TOK = "0x1234567890abcdef1234567890abcdef12345678";
+const WETH_BASE = "0x4200000000000000000000000000000000000006";
+const UNTRUSTED_EVM = "0x9999999999999999999999999999999999999999";
+const V4_POOL_ID = "0x" + "bb".repeat(32);
+const V3_POOL_ADDR = "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd";
+
+const evmPair = (overrides = {}) => ({
+  chainId: "base",
+  dexId: "uniswap",
+  labels: ["v4"],
+  pairAddress: V4_POOL_ID,
+  baseToken: { address: EVM_TOK, symbol: "ALPHA" },
+  quoteToken: { address: WETH_BASE, symbol: "WETH" },
+  _deltaData: { verifiedType: "Uniswap V4", feeTierPct: 1, tickSpacing: 200 },
+  ...overrides,
+});
+
+test("Delta alerts match V4/V3 targets on trusted quotes, ignore other chains and untrusted quotes", () => {
+  const v4 = evmPair();
+  const v3 = evmPair({
+    labels: ["v3"],
+    pairAddress: V3_POOL_ADDR,
+    _deltaData: { verifiedType: "Uniswap V3", feeTierPct: 0.3, tickSpacing: 60 },
+  });
+  const untrusted = evmPair({ quoteToken: { address: UNTRUSTED_EVM, symbol: "USDC" } });
+
+  assert.equal(bg.findAlertPool({ chain: "base", address: EVM_TOK, poolType: "v3" }, [v4], "base"), null);
+  assert.equal(bg.findAlertPool({ chain: "base", address: EVM_TOK, poolType: "v4" }, [untrusted], "base"), null);
+  assert.equal(bg.findAlertPool({ chain: "bsc", address: EVM_TOK, poolType: "all" }, [v4], "bsc"), null, "chain mismatch");
+
+  const hitV4 = bg.findAlertPool({ chain: "base", address: EVM_TOK, poolType: "v4" }, [v3, v4], "base");
+  assert.equal(hitV4.type, "Uniswap V4");
+  assert.equal(hitV4.url, `https://deltaliquidity.app/base/pools/${EVM_TOK}?v4pool=${V4_POOL_ID}`);
+  assert.ok(!hitV4.url.includes("referral"), "Delta URLs never carry referral params");
+  assert.equal(bg.formatAlertPoolParams(hitV4), "Fee Tier: 1% · Tick Spacing: 200");
+
+  const hitV3 = bg.findAlertPool({ chain: "base", address: EVM_TOK, poolType: "v3" }, [v4, v3], "base");
+  assert.equal(hitV3.type, "Uniswap V3");
+  assert.equal(hitV3.url, `https://deltaliquidity.app/base/pools/${EVM_TOK}?pool=${V3_POOL_ADDR}`);
+  assert.deepEqual(Array.from(M.getMissingPoolTypes([hitV4], "delta")), ["v3"]);
+  assert.deepEqual(Array.from(M.getMissingPoolTypes([], "delta")), ["v4", "v3"]);
+});
+
+test("Delta Telegram & Discord alerts format chain prefix, params, rug lines and Open on Delta button", () => {
+  const notif = { chain: "base", address: EVM_TOK, symbol: "A_B*C", poolType: "all" };
+  const pool = bg.findAlertPool(notif, [evmPair({ baseToken: { address: EVM_TOK, symbol: "A_B*C" } })], "base");
+
+  const dangerRug = { security: { checked: true, isHoneypot: true, buyTaxPct: 0, sellTaxPct: 0 }, fdvUsd: 50000, poolAgeHours: 2 };
+  const tg = bg.buildPoolAlertMessage(notif, pool, dangerRug);
+  assert.ok(tg.text.startsWith("🚨 [Base] $A\\_B\\*C · new Uniswap V4 pool · A\\_B\\*C / WETH"));
+  assert.ok(tg.text.includes("⚙️ Fee Tier: 1% · Tick Spacing: 200"));
+  assert.ok(tg.text.includes("🚨 HIGH RISK:"));
+  assert.equal(tg.replyMarkup.inline_keyboard[0][0].text, "Open on Delta");
+
+  const dc = bg.buildDiscordAlertMessage(notif, pool, { security: { checked: true, source: "onchain-fallback", bytecodePresent: true }, fdvUsd: 5e6, poolAgeHours: 100 });
+  assert.ok(dc.content.includes("[Base]"));
+  assert.ok(dc.content.includes("Basic RPC OK"));
+  assert.equal(dc.button.label, "Open on Delta");
 });

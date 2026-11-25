@@ -377,7 +377,7 @@ test("Telegram: the alert names the pool; a failed send keeps the entry, tells i
   assert.equal(browser.data.local[WATCHLIST].length, 1, "kept");
 
   const sent = net.calls.find((c) => c.url.includes("api.telegram.org"));
-  assert.match(sent.body.text, /^🚨 \$TKN · new DLMM pool · /);
+  assert.match(sent.body.text, /^🚨 \[Solana\] \$TKN · new DLMM pool · /);
   assert.equal(sent.body.chat_id, "42");
 
   // Within the retry wait nothing is sent again, even for a fresh result
@@ -854,7 +854,7 @@ test("Telegram and Discord: one fails, the entry stays, and the retry goes only 
   assert.equal(urls(net, "api.telegram.org"), 1);
   const discordMessage = net.calls.find((c) => c.url.endsWith("/messages"));
   assert.equal(discordMessage.headers.Authorization, `Bot ${DC_TOKEN}`);
-  assert.match(discordMessage.body.content, /^🚨 \$TKN · new DLMM pool · /);
+  assert.match(discordMessage.body.content, /^🚨 \[Solana\] \$TKN · new DLMM pool · /);
   assert.deepEqual(discordMessage.body.allowed_mentions, { parse: [] });
 
   // After the retry wait: only Discord is sent again, then the entry goes and the browser alert shows
@@ -1182,4 +1182,67 @@ test("EVM GoPlus 2022 on Elysium falls back to on-chain RPC security audit", asy
   assert.equal(ely.rugTelemetry.security.source, "onchain-fallback");
   assert.equal(ely.rugTelemetry.security.chainUnsupported, true);
   assert.equal(ely.rugTelemetry.security.checked, true);
+});
+
+test("multi-chain watchlist: checkWatchlist alerts Base EVM token, skips disabled chains and keeps paused entries", async () => {
+  const WETH_BASE = "0x4200000000000000000000000000000000000006";
+  const s0Body = makeWord(1000000n) + makeWord(0n) + makeWord(0n) + makeWord(10000n);
+  const mcHex = "0x" + makeWord(32) + makeWord(1) + makeWord(32) + makeWord(1) + makeWord(64) + makeWord(128) + s0Body;
+
+  const { bg, browser, net } = setup({
+    local: {
+      metagent_enabled_chains: { solana: false, base: true, bsc: false, robinhood: true, arc: true, elysium: true },
+      [WATCHLIST]: [
+        { mint: MINT, symbol: "SOLT", name: "Sol Token", poolType: "all", tabId: 7, addedAt: 1 },
+        { chain: "base", address: EVM_TOK, symbol: "BASET", name: "Base Token", poolType: "v4", tabId: 7, addedAt: 2 },
+        { chain: "bsc", address: EVM_TOK, symbol: "BSCT", name: "Bsc Token", poolType: "v4", tabId: 7, addedAt: 3 },
+      ],
+      ...telegramOn,
+    },
+    routes: {
+      "api.dexscreener.com/latest/dex/tokens/": (url) => {
+        if (url.toLowerCase().includes(EVM_TOK)) {
+          return {
+            json: {
+              pairs: [{
+                chainId: "base", dexId: "uniswap", labels: ["v4"], pairAddress: EVM_V4_ID,
+                baseToken: { address: EVM_TOK, symbol: "BASET", name: "Base Token" },
+                quoteToken: { address: WETH_BASE, symbol: "WETH" },
+                priceUsd: "1.5", volume: { h24: 50_000 }, liquidity: { usd: 80_000 },
+              }],
+            },
+          };
+        }
+        return { json: { pairs: [] } };
+      },
+      "api.gopluslabs.io/api/v1/token_security/8453": {
+        json: { code: 1, result: { [EVM_TOK]: { is_honeypot: "0", buy_tax: "0", sell_tax: "0", is_open_source: "1", holder_count: "400" } } },
+      },
+      "base-rpc.publicnode.com": { json: { jsonrpc: "2.0", id: 1, result: mcHex } },
+      "api.telegram.org": { json: { ok: true } },
+    },
+  });
+
+  await bg.checkWatchlist();
+  await until(() => browser.data.local[WATCHLIST].length === 2, "Base entry alerted and removed");
+
+  // Solana and BSC entries stayed paused in storage, untouched
+  const remaining = browser.data.local[WATCHLIST];
+  assert.equal(remaining.length, 2);
+  assert.ok(remaining.some((e) => (e.address || e.mint) === MINT), "disabled Solana entry kept");
+  assert.ok(remaining.some((e) => e.chain === "bsc" && e.address === EVM_TOK), "disabled BSC entry kept");
+  assert.equal(urls(net, "dlmm.datapi.meteora.ag"), 0, "disabled Solana chain was not scanned");
+
+  // Telegram alert sent for Base with Open on Delta button and zero referral params
+  const tgCall = net.calls.find((c) => c.url.includes("api.telegram.org"));
+  assert.ok(tgCall, "Telegram alert sent");
+  assert.match(tgCall.body.text, /^🚨 \[Base\] \$BASET · new Uniswap V4 pool · /);
+  assert.equal(tgCall.body.reply_markup.inline_keyboard[0][0].text, "Open on Delta");
+  assert.ok(!tgCall.body.reply_markup.inline_keyboard[0][0].url.includes("referral"));
+
+  // Browser alert carries chain + address
+  const created = browser.sent.find((s) => s.msg.type === "metagent_pool_created");
+  assert.equal(created.msg.chain, "base");
+  assert.equal(created.msg.address, EVM_TOK);
+  assert.equal(created.msg.poolType, "Uniswap V4");
 });

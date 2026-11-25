@@ -37,7 +37,11 @@ export function isAddressLike(addr, chain = null) {
   return isSolanaAddressLike(addr) || isPoolIdentifier(addr);
 }
 
-// Strict token address validator for a given chain (default: any supported kind)
+/**
+ * Strict token address validator for a given chain (default: any supported kind)
+ * @param {string} addr
+ * @param {string | null} [chain]
+ */
 export function isValidTokenAddr(addr, chain = null) {
   if (typeof addr !== "string" || !addr) return false;
   if (chain) {

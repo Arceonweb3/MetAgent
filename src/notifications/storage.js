@@ -8,8 +8,10 @@
 
 import {
   extApi, KEYS, TELEGRAM_KEYS, DISCORD_KEYS,
-  readTelegramSettings, readDiscordSettings, isSameAddress,
+  readTelegramSettings, readDiscordSettings, isSameTokenEntry,
 } from "../shared/protocol.js";
+import { normalizeChainSlug } from "../shared/chains.js";
+import { isEvmAddress } from "../shared/evm.js";
 import { normalizeAlertTarget } from "../shared/pools.js";
 import { extStorage, createStore } from "../shared/store.js";
 
@@ -110,12 +112,42 @@ export const getDiscordSettings = discord.get;
 // other). The background writes it too when an alert went out (src/bg/alerts.js re-reads before writing).
 // Open views refresh from watchlist.watch (src/runtime/listeners.js).
 
-export function findWatchlistItem(list, mint) {
-  return (list || []).find((p) => isSameAddress(p.mint, mint));
+/**
+ * @param {any[]} list
+ * @param {string} address
+ * @param {string | null} [chain]
+ */
+export function findWatchlistItem(list, address, chain = null) {
+  return (list || []).find((p) => isSameTokenEntry(p, address, chain));
 }
 
-// Entries are objects with a mint; anything else in storage is dropped
-const sanitizeWatchlist = (value) => (Array.isArray(value) ? value.filter((item) => item && typeof item === "object" && typeof item.mint === "string") : []);
+// Normalizes stored entries on read: supports both current `{ chain, address, ... }` entries
+// and legacy MetAgent `{ mint, ... }` entries (defaulting chain to "solana"). Invalid entries drop.
+function normalizeWatchlistEntry(item) {
+  if (!item || typeof item !== "object") return null;
+  const address = typeof item.address === "string" && item.address
+    ? item.address
+    : (typeof item.mint === "string" && item.mint ? item.mint : "");
+  if (!address) return null;
+  const hasChain = item.chain != null && item.chain !== "";
+  const chain = hasChain ? normalizeChainSlug(item.chain) : (isEvmAddress(address) ? null : "solana");
+  if (!chain) return null;
+  const normalized = {
+    chain,
+    address,
+    symbol: typeof item.symbol === "string" ? item.symbol : "",
+    name: typeof item.name === "string" ? item.name : "",
+    poolType: normalizeAlertTarget(item.poolType),
+    addedAt: typeof item.addedAt === "number" ? item.addedAt : 0,
+    tabId: item.tabId ?? null,
+  };
+  if (Array.isArray(item.sent)) normalized.sent = item.sent;
+  return normalized;
+}
+
+const sanitizeWatchlist = (value) => (Array.isArray(value)
+  ? value.map(normalizeWatchlistEntry).filter(Boolean)
+  : []);
 const store = createStore(KEYS.watchlist, { sanitize: sanitizeWatchlist });
 
 // Resolves the list after the change, or null when storage failed (the failure is logged)
@@ -131,20 +163,26 @@ export const watchlist = {
   // fn(list) after every change, from any tab or the background
   watch: (fn) => store.watch(fn),
 
-  // Watches the token, or stops watching it when it is already on the list.
-  // Resolves { list, added }, or null when storage failed.
-  toggle({ mint, symbol, name, poolType, tabId }) {
-    if (!mint) return Promise.resolve(null);
+  // Watches the token on `chain`, or stops watching it when already on the list.
+  // Accepts `{ chain, address, ... }` (or legacy `{ mint, ... }` which defaults to "solana").
+  // Resolves { list, added }, or null when invalid or storage failed.
+  toggle({ chain, address, mint, symbol, name, poolType, tabId }) {
+    const addr = address || mint;
+    if (!addr) return Promise.resolve(null);
+    const hasChain = chain != null && chain !== "";
+    const normChain = hasChain ? normalizeChainSlug(chain) : (isEvmAddress(addr) ? null : "solana");
+    if (!normChain) return Promise.resolve(null);
     let added = false;
     return change((list) => {
-      const idx = list.findIndex((item) => isSameAddress(item.mint, mint));
+      const idx = list.findIndex((item) => isSameTokenEntry(item, addr, normChain));
       if (idx !== -1) {
         list.splice(idx, 1);
         return;
       }
       added = true;
       list.push({
-        mint,
+        chain: normChain,
+        address: addr,
         symbol: symbol || "",
         name: name || "",
         poolType: normalizeAlertTarget(poolType),
@@ -154,27 +192,39 @@ export const watchlist = {
     }).then((list) => list && { list, added });
   },
 
-  // Changes which pool type the alert waits for ("all" | "dlmm" | "damm"). Resolves the list.
-  setTarget(mint, poolType) {
+  // Changes which pool type the alert waits for ("all" | "dlmm" | "damm" | "v4" | "v3").
+  // Supports both setTarget(address, chain, poolType) and legacy setTarget(mint, poolType).
+  setTarget(address, chainOrType, maybeType) {
+    const hasChain = maybeType !== undefined;
+    const chain = hasChain ? chainOrType : null;
+    const poolType = hasChain ? maybeType : chainOrType;
     return change((list) => {
-      const item = findWatchlistItem(list, mint);
+      const item = findWatchlistItem(list, address, chain);
       if (!item) return false;
       item.poolType = normalizeAlertTarget(poolType);
     });
   },
 
-  // Fills a missing symbol / name (never overwrites one that is already there)
-  fillMeta(mint, { symbol, name }) {
+  // Fills a missing symbol / name (never overwrites one that is already there).
+  // Supports both fillMeta(address, chain, meta) and legacy fillMeta(mint, meta).
+  fillMeta(address, chainOrMeta, maybeMeta) {
+    const hasChain = maybeMeta !== undefined;
+    const chain = hasChain ? chainOrMeta : null;
+    const { symbol, name } = (hasChain ? maybeMeta : chainOrMeta) || {};
     return change((list) => {
-      const item = findWatchlistItem(list, mint);
+      const item = findWatchlistItem(list, address, chain);
       if (!item || !((!item.symbol && symbol) || (!item.name && name))) return false;
       item.symbol = item.symbol || symbol;
       item.name = item.name || name;
     });
   },
 
-  remove(mint) {
-    return change((list) => list.filter((item) => !isSameAddress(item.mint, mint)));
+  /**
+   * @param {string} address
+   * @param {string | null} [chain]
+   */
+  remove(address, chain = null) {
+    return change((list) => list.filter((item) => !isSameTokenEntry(item, address, chain)));
   },
 
   clear() {

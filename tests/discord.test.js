@@ -141,7 +141,7 @@ test("the Discord alert escapes token-chosen text and links the pool", () => {
   const mint = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr";
   const { content, button } = bg.buildDiscordAlertMessage({ mint, symbol: "@everyone" }, pool, {});
   const lines = content.split("\n");
-  assert.equal(lines[0], "🚨 $\\@EVERYONE · new DLMM pool · T\\_K\\*N / SOL");
+  assert.equal(lines[0], "🚨 [Solana] $\\@EVERYONE · new DLMM pool · T\\_K\\*N / SOL");
   assert.equal(lines[1], "⚙️ Bin Step: 80 · Base Fee: 1%");
   assert.equal(lines.at(-1), `\`${mint}\``);
   assert.deepEqual(plain(button), { label: "Trade on Meteora", url: pool.url });

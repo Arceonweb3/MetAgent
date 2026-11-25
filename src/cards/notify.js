@@ -161,7 +161,7 @@ export function bindNotifyCard(container, chain, tokenAddr, tokenSymbol, tokenNa
   syncNotifyButtonState();
 
   // Backfill symbol/name in storage if missing
-  watchlist.fillMeta(tokenAddr, { symbol: tokenSymbol, name: tokenName });
+  watchlist.fillMeta(tokenAddr, chain, { symbol: tokenSymbol, name: tokenName });
 
   // Pill click listeners (switch between Both, DLMM/DAMM v2 or Uni V4/V3)
   pillButtons.forEach((btn) => {
@@ -174,7 +174,7 @@ export function bindNotifyCard(container, chain, tokenAddr, tokenSymbol, tokenNa
       state.notifyDraft = { chain, address: tokenAddr, type: selectedType };
 
       // If this token is already scheduled, its alert switches to the new type
-      watchlist.setTarget(tokenAddr, selectedType).then((list) => list && syncNotifyButtonState(list));
+      watchlist.setTarget(tokenAddr, chain, selectedType).then((list) => list && syncNotifyButtonState(list));
     });
   });
 
@@ -189,7 +189,6 @@ export function bindNotifyCard(container, chain, tokenAddr, tokenSymbol, tokenNa
 
     // Click once to schedule, again to cancel
     watchlist.toggle({
-      mint: targetAddr,
       chain: targetChain,
       address: targetAddr,
       symbol: targetSymbol,
