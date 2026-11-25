@@ -7,7 +7,7 @@
    is dropped (`seq`), an incomplete one never replaces better data.
    ────────────────────────────────────────────────────────────── */
 
-import { isContextAlive, KEYS } from "../shared/protocol.js";
+import { isContextAlive, KEYS, isSameAddress } from "../shared/protocol.js";
 import { getChain, isChainEnabled, normalizeChainSlug } from "../shared/chains.js";
 import { extStorage } from "../shared/store.js";
 import { $ } from "../ui/shadow.js";
@@ -51,7 +51,8 @@ export const scanHooks = {
 
 function targetKey(chain, addr) {
   if (!addr) return "";
-  const slug = normalizeChainSlug(chain) || "solana";
+  const slug = normalizeChainSlug(chain);
+  if (!slug) return `auto:${String(addr).toLowerCase()}`;
   return `${slug}:${slug === "solana" ? addr : String(addr).toLowerCase()}`;
 }
 
@@ -66,8 +67,12 @@ export function applyPoolsResult(result, requestedAddr, requestedChain) {
   if (result.seq) s.lastPayloadSeq = result.seq;
   s.deferredResult = null;
   const { chain, tokenAddress, tokenSymbol, tokenName, pools, marketCap, rugCheck } = result;
+  const prevChain = s.currentChain;
   const resolvedChain = normalizeChainSlug(chain || requestedChain || s.currentChain) || "solana";
   s.currentChain = resolvedChain;
+  if (resolvedChain !== prevChain) {
+    setActiveChainFilter(resolvedChain);
+  }
   s.currentTokenAddr = tokenAddress || requestedAddr;
   s.currentTokenSymbol = tokenSymbol || s.currentTokenSymbol || null;
   s.currentTokenName = tokenName || s.currentTokenName || null;
@@ -99,7 +104,9 @@ export function receivePoolsPush(msg) {
   const s = state;
   if (!msg?.data || !s.currentAddr) return;
   const pushChain = msg.chain || msg.data?.chain || "solana";
-  if (targetKey(pushChain, msg.requestedAddr) !== targetKey(s.currentChain, s.currentAddr)) return;
+  const sameTarget = targetKey(pushChain, msg.requestedAddr) === targetKey(s.currentChain, s.currentAddr) ||
+    (!s.currentChain && isSameAddress(msg.requestedAddr, s.currentAddr));
+  if (!sameTarget) return;
   const result = normalizePoolsPayload(msg.data);
   if (!result) return;
   if (result.partial && result.pools.length < s.cachedAllPools.length) return;
@@ -144,16 +151,18 @@ async function refreshLive() {
   s.isRefreshing = true;
 
   const targetAddr = s.currentAddr;
-  const targetChain = s.currentChain || "solana";
+  const targetChain = s.currentChain || null;
   const key = targetKey(targetChain, targetAddr);
   const urlAddr = extractAddressesFromURL()[0];
-  const addressKind = urlAddr && targetKey(targetChain, urlAddr) === key
+  const addressKind = urlAddr && isSameAddress(urlAddr, targetAddr)
     ? detectAddressKindFromURL(targetAddr)
-    : (s.currentTokenAddr && targetKey(targetChain, s.currentTokenAddr) === key ? "mint" : "unknown");
+    : (s.currentTokenAddr && isSameAddress(s.currentTokenAddr, targetAddr)
+      ? (targetChain === "solana" ? "mint" : "token")
+      : "unknown");
   try {
     const result = await fetchAllPools(targetAddr, { chain: targetChain, addressKind, fast: false });
     // Abort if user navigated to a different token while request was in-flight
-    if (targetKey(s.currentChain, s.currentAddr) !== key) return;
+    if (!isSameAddress(s.currentAddr, targetAddr) || (targetChain && targetKey(s.currentChain, s.currentAddr) !== key)) return;
 
     // A rate-limited or failed request returns fewer pools: keep showing the last good data
     if (result.partial && result.pools.length < s.cachedAllPools.length) {
@@ -371,17 +380,17 @@ export async function scan({ closeAllModals = false, navigated = false, url } = 
   }
   if (s.mode === "wallet") leaveWalletMode();
 
-  // Phase 4 still fetches Solana data only; EVM token scanning is activated in Phase 5
-  const isScanTarget = target.type === "token" && target.chainKind === "sol";
+  const isScanTarget = target.type === "token";
   const nextAddr = isScanTarget ? target.address : null;
-  const nextChain = isScanTarget ? (target.chain || "solana") : null;
+  const nextChain = isScanTarget ? (target.chain || (target.chainKind === "sol" ? "solana" : null)) : null;
   const nextKey = targetKey(nextChain, nextAddr);
   const curKey = targetKey(s.currentChain, s.currentAddr);
+  const sameChainless = !nextChain && !!nextAddr && isSameAddress(s.currentAddr, nextAddr);
   let reopen = false;
 
   // Switching or leaving a token: reset cached pool data and load target chain's persisted filters.
   // Clearing currentAddr also makes an in-flight scan drop its result (it no longer matches).
-  if (nextKey !== curKey) {
+  if (nextKey !== curKey && !sameChainless) {
     // Opening another token in this page: show it, even if the user folded the widget on the last one.
     // A page load keeps the saved collapsed state.
     reopen = navigated && !!nextAddr && s.isCollapsed && !s.autoCollapsed;
@@ -447,14 +456,14 @@ export async function scan({ closeAllModals = false, navigated = false, url } = 
     const result = await request;
 
     // If user navigated away during fetch, ignore results
-    if (gen !== scanGeneration || targetKey(s.currentChain, s.currentAddr) !== nextKey) return;
+    if (gen !== scanGeneration || !isSameAddress(s.currentAddr, nextAddr)) return;
     logScanTiming(result);
 
     applyPoolsResult(result, nextAddr, nextChain);
     s.lastRefreshAt = Date.now();
     scanHooks.startAutoPoll();
   } catch (err) {
-    if (gen !== scanGeneration || targetKey(s.currentChain, s.currentAddr) !== nextKey) return;
+    if (gen !== scanGeneration || !isSameAddress(s.currentAddr, nextAddr)) return;
     console.error("[MetAgent] Scan error:", err);
     renderError(err.message || "Network error", { onRetry: retryScan });
     scanHooks.setStatus(err.message || "Network error", "error");

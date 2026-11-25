@@ -1,5 +1,5 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Background: network requests
+   MetAgent — Background: network requests, Solana & EVM JSON-RPC
    Every request the background makes goes through request():
    one timeout style (it covers reading the answer too), and a host
    that answers HTTP 429 (rate limited) is paused for its
@@ -11,6 +11,8 @@
    ────────────────────────────────────────────────────────────── */
 
 import { extApi } from "../shared/protocol.js";
+import { getChain } from "../shared/chains.js";
+import { encodeAggregate3, decodeAggregate3 } from "../shared/evm.js";
 
 // Request timeouts in ms. The slowest scan they add up to must stay under the widget's
 // SCAN_REPLY_TIMEOUT_MS (src/shared/protocol.js; checked in tests/background.test.js).
@@ -23,6 +25,8 @@ export const TIMEOUTS = Object.freeze({
   quickFillPool: 4000,   // a pool's tokens for Quick Fill
   walletLp: 8000,        // one wallet-history request (src/bg/wallet.js)
   rpc: 3200,             // one Solana RPC endpoint
+  evmRpc: 3500,          // one EVM RPC endpoint
+  goplus: 4500,          // GoPlus EVM security API
   telegram: 10000,
   discord: 10000,        // each Discord REST call; the one-time Gateway login has its own (src/bg/discord.js)
 });
@@ -69,6 +73,7 @@ export function dropRpcOrigin() {
 
 // PublicNode usually answers in ~60ms; mainnet-beta is only asked too if it hasn't after this long
 const RPC_HEDGE_MS = 350;
+const EVM_RPC_HEDGE_MS = 400;
 
 // Host -> time (ms) before which it isn't asked again, after an HTTP 429
 const pausedUntil = new Map();
@@ -247,9 +252,10 @@ export function hedgedFirst(starters, hedgeMs) {
 }
 
 // JSON-RPC errors about the request itself (invalid request, invalid params, unsupported transaction
-// version): every node gives the same answer, so the backup RPC isn't asked. Other errors (rate limit,
-// a slot or history this node doesn't have) may differ per node and go to the backup.
+// version): on Solana every node gives the same answer, so the backup RPC isn't asked. Other errors
+// (rate limit, a slot or history this node doesn't have) may differ per node and go to the backup.
 const RPC_REQUEST_ERRORS = new Set([-32600, -32602, -32015]);
+const EVM_RPC_LOG_ERRORS = new Set([-32600, -32602]);
 const REFUSED = Object.freeze({}); // "final, no result" for hedgedFirst, which moves on after null
 // A public RPC that answers 403 (some refuse extension origins) is left alone for this long
 const RPC_403_PAUSE_MS = 60_000;
@@ -278,8 +284,30 @@ function rpcImpl(method, params) {
     (result && typeof result === "object" && "value" in result ? { value: result.value } : null));
 }
 
+function evmRpcImpl(chainSlug, method, params) {
+  const chain = getChain(chainSlug);
+  if (!chain || chain.kind !== "evm" || !chain.rpcs.length) return Promise.resolve(null);
+  const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
+  const starters = chain.rpcs
+    .filter((url) => !isPaused(url))
+    .map((url) => async (signal) => {
+      const res = await request(url, { method: "POST", body, timeout: TIMEOUTS.evmRpc, signal });
+      if (res.status === 403) pausedUntil.set(hostOf(url), Date.now() + RPC_403_PAUSE_MS);
+      if (!res.ok) return null;
+      if (EVM_RPC_LOG_ERRORS.has(res.json?.error?.code)) {
+        console.warn(`[MetAgent Background] EVM RPC refused ${method}: ${res.json.error.code}`);
+        // Return null (not REFUSED): EVM providers have differing block-range limits and a fallback RPC may succeed
+        return null;
+      }
+      if (res.json?.error) return null;
+      return res.json?.result ?? null;
+    });
+  if (!starters.length) return Promise.resolve(null);
+  return hedgedFirst(starters, EVM_RPC_HEDGE_MS);
+}
+
 // Replaceable in tests (tests/bins.test.js)
-export const httpHooks = { rpc: rpcImpl };
+export const httpHooks = { rpc: rpcImpl, evmRpc: evmRpcImpl };
 
 /**
  * Calls a Solana JSON-RPC method on the public RPCs. Resolves { value } (value null = no such
@@ -296,4 +324,39 @@ export function rpc(method, params) {
  */
 export function rpcResult(method, params) {
   return rpcCall(method, params, (result) => (result && typeof result === "object" ? result : null));
+}
+
+/**
+ * Calls an EVM JSON-RPC method on the chain's public RPCs (hedged). Resolves the JSON-RPC
+ * `result`, or null when every endpoint failed.
+ */
+export function evmRpc(chainSlug, method, params) {
+  return httpHooks.evmRpc(chainSlug, method, params);
+}
+
+/**
+ * Executes a single read-only EVM `eth_call` at `"latest"`.
+ * @param {string} chainSlug
+ * @param {string} to
+ * @param {string} data
+ */
+export function evmCall(chainSlug, to, data) {
+  return evmRpc(chainSlug, "eth_call", [{ to, data }, "latest"]);
+}
+
+/**
+ * Batches multiple `eth_call` queries into a single Multicall3 `aggregate3` RPC call.
+ * Resolves an array of `{ success, returnData }`, or null when the RPC failed.
+ * @param {string} chainSlug
+ * @param {Array<{ target: string, allowFailure?: boolean, callData: string }>} calls
+ */
+export async function evmMulticall(chainSlug, calls) {
+  if (!Array.isArray(calls) || calls.length === 0) return [];
+  const chain = getChain(chainSlug);
+  const mc = chain?.contracts && "multicall3" in chain.contracts ? chain.contracts.multicall3 : null;
+  if (!mc) return null;
+  const data = encodeAggregate3(calls);
+  const hex = await evmCall(chainSlug, mc, data);
+  if (typeof hex !== "string") return null;
+  return decodeAggregate3(hex);
 }

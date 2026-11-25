@@ -1,0 +1,805 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Background: finding an EVM token's Delta pools
+   100% ToS-compliant data pipeline (ZERO calls to Delta's /ix/*
+   or /api/* endpoints):
+     1. DexScreener public API finds pairs across Robinhood (4663),
+        Base (8453), BNB Chain (56), Arc (5042) & Elysium (99901)
+        and computes the market benchmark.
+     2. GoPlus Security public API provides Stage 1 EVM anti-rug
+        telemetry (with direct on-chain RPC fallback on unindexed
+        chains like Arc & Elysium or GoPlus outages).
+     3. Direct public EVM RPC + Multicall3 reads exact on-chain
+        Uniswap V3 fee() / tickSpacing() and Uniswap V4 StateView
+        getSlot0(poolId) lpFee, plus pre-DexScreener discovery.
+   ────────────────────────────────────────────────────────────── */
+
+import { KEYS, MSG } from "../../shared/protocol.js";
+import {
+  ZERO_ADDRESS, isEvmAddress, isV4PoolId, SELECTORS, PROXY_SLOTS,
+  encodeGetPool, encodeV4GetSlot0, encodeV4GetLiquidity, computeV4PoolId,
+  decodeUint256, decodeAddress, decodeErc20String, decodeV3Slot0, decodeV4Slot0,
+  priceFromSqrtPriceX96, analyzeEvmBytecode,
+} from "../../shared/evm.js";
+import {
+  getChain, normalizeChainSlug, EVM_CHAIN_SLUGS, isChainEnabled, isStableUsdAddress,
+} from "../../shared/chains.js";
+import { isSupportedDeltaPair, classifyPoolType, isShownPool } from "../../shared/pools.js";
+import { parseGoPlusSecurity, buildOnChainFallbackSecurity, NO_SECURITY_DATA } from "../../shared/rugcheck.js";
+import { TIMEOUTS, fetchJson, evmRpc, evmMulticall } from "../http.js";
+import { createCache, sessionMirror } from "../cache.js";
+import { sendToTab } from "../tabs.js";
+import {
+  buildDeltaData, targetTokenOfPair, tokenNames, earliestCreatedMs,
+  pickBestSupportedChain, repairQuotePrices, benchmark,
+} from "../parse.js";
+
+const DEXSCREENER = "https://api.dexscreener.com/latest/dex";
+const GOPLUS = "https://api.gopluslabs.io/api/v1/token_security";
+const DETAILED_POOLS = 15;
+
+const save = () => warm.save();
+
+const knownTokens = createCache({ max: 500, onChange: save });
+const pairTokens = createCache({ max: 500, onChange: save });
+const tokenSecurity = createCache({ ttl: (d) => (d?.apiFailed || d?.notIndexed ? 30e3 : 5 * 60e3), max: 250, onChange: save });
+const poolOnChain = createCache({ ttl: (d) => (d?.type === "Uniswap V3" ? 10 * 60e3 : 15e3), max: 400 });
+const onChainDiscovery = createCache({ ttl: 25e3, max: 120 });
+const nativeUsdCache = createCache({ ttl: 2 * 60e3, max: 10 });
+const recentResults = createCache({ ttl: 60e3, max: 30, onChange: save });
+const justSettled = createCache({ ttl: 1200, max: 50 });
+
+const warm = sessionMirror(KEYS.warmCacheDelta, {
+  tokens: { cache: knownTokens },
+  pairs: { cache: pairTokens },
+  security: { cache: tokenSecurity },
+  results: { cache: recentResults, rows: 10 },
+});
+
+const cacheKey = (chain, addr) => `${chain || "auto"}:${String(addr || "").toLowerCase()}`;
+
+function getEvmChain(slug) {
+  const c = getChain(slug);
+  return c && c.kind === "evm" ? c : null;
+}
+
+const V3_PROBE_FEES = [100, 500, 3000, 10000];
+const V3_TICK_SPACING_BY_FEE = { 100: 1, 500: 10, 3000: 60, 10000: 200 };
+const V4_PROBE_TIERS = [
+  [500, 10],
+  [3000, 60],
+  [10000, 200],
+  [20000, 200],
+  [30000, 200],
+  [40000, 200],
+  [50000, 200],
+  [100000, 200],
+];
+
+const isNonZeroSlotAddr = (hex) => {
+  const addr = decodeAddress(hex);
+  return !!addr && addr !== ZERO_ADDRESS;
+};
+
+/**
+ * Direct on-chain RPC fallback safety check used when GoPlus doesn't index the chain yet
+ * (e.g. Arc 5042, Elysium 99901), times out, or has no record for a brand-new contract.
+ */
+export async function fetchOnChainTokenSecurity(chainSlug, tokenAddr, { chainUnsupported = false, apiFailed = false, notIndexed = false } = {}) {
+  const chain = getEvmChain(chainSlug);
+  if (!chain || !isEvmAddress(tokenAddr)) {
+    return { ...NO_SECURITY_DATA, chainUnsupported, apiFailed, notIndexed };
+  }
+  const [mcRes, codeHex, implSlot, beaconSlot, uupsSlot] = await Promise.all([
+    evmMulticall(chain.slug, [
+      { target: tokenAddr, allowFailure: true, callData: SELECTORS.OWNABLE_OWNER },
+      { target: tokenAddr, allowFailure: true, callData: SELECTORS.OWNABLE_GET_OWNER },
+      { target: tokenAddr, allowFailure: true, callData: SELECTORS.PAUSABLE_PAUSED },
+    ]),
+    evmRpc(chain.slug, "eth_getCode", [tokenAddr, "latest"]),
+    evmRpc(chain.slug, "eth_getStorageAt", [tokenAddr, PROXY_SLOTS.EIP1967_IMPL, "latest"]),
+    evmRpc(chain.slug, "eth_getStorageAt", [tokenAddr, PROXY_SLOTS.EIP1967_BEACON, "latest"]),
+    evmRpc(chain.slug, "eth_getStorageAt", [tokenAddr, PROXY_SLOTS.EIP1822_PROXIABLE, "latest"]),
+  ]);
+
+  const ownerA = mcRes?.[0]?.success ? decodeAddress(mcRes[0].returnData) : null;
+  const ownerB = mcRes?.[1]?.success ? decodeAddress(mcRes[1].returnData) : null;
+  const pausedVal = mcRes?.[2]?.success ? decodeUint256(mcRes[2].returnData) : null;
+  const isProxySlot = isNonZeroSlotAddr(implSlot) || isNonZeroSlotAddr(beaconSlot) || isNonZeroSlotAddr(uupsSlot);
+  const bytecode = analyzeEvmBytecode(typeof codeHex === "string" ? codeHex : "");
+
+  return buildOnChainFallbackSecurity({
+    bytecode,
+    isProxySlot,
+    ownerAddress: ownerA || ownerB || null,
+    isPausedNow: pausedVal === 1n,
+    chainUnsupported,
+    apiFailed,
+    notIndexed,
+  });
+}
+
+function fetchTokenSecurity(chainSlug, tokenAddr) {
+  const chain = getEvmChain(chainSlug);
+  if (!chain || !isEvmAddress(tokenAddr)) return Promise.resolve({ ...NO_SECURITY_DATA });
+  const low = tokenAddr.toLowerCase();
+  return tokenSecurity.load(`${chain.id}:${low}`, async () => {
+    const meta = { failed: false };
+    const res = await fetchJson(`${GOPLUS}/${chain.id}?contract_addresses=${encodeURIComponent(low)}`, {
+      timeout: TIMEOUTS.goplus,
+      meta,
+    });
+    if (!res || meta.failed) {
+      return fetchOnChainTokenSecurity(chain.slug, low, { apiFailed: true });
+    }
+    if (Number(res.code) === 2022) {
+      return fetchOnChainTokenSecurity(chain.slug, low, { chainUnsupported: true });
+    }
+    const entry = res?.result?.[low] || Object.values(res?.result || {})[0] || null;
+    if (!entry) {
+      return fetchOnChainTokenSecurity(chain.slug, low, { notIndexed: true });
+    }
+    return parseGoPlusSecurity(entry);
+  });
+}
+
+async function resolveNativeUsdPrice(chain, existingPairs = []) {
+  if (!chain.hasNativeQuote) return 1.0;
+  for (const p of existingPairs) {
+    if (normalizeChainSlug(p?.chainId) !== chain.slug) continue;
+    const q = String(p?.quoteToken?.address || "").toLowerCase();
+    if (q === ZERO_ADDRESS || (chain.wrappedNative && q === chain.wrappedNative.toLowerCase())) {
+      const usd = Number(p.priceUsd);
+      const nat = Number(p.priceNative);
+      if (Number.isFinite(usd) && usd > 0 && Number.isFinite(nat) && nat > 0) {
+        const price = usd / nat;
+        nativeUsdCache.set(chain.slug, price);
+        return price;
+      }
+    }
+  }
+  const cached = nativeUsdCache.get(chain.slug);
+  if (cached != null) return cached;
+  if (!chain.wrappedNative) return null;
+  const data = await fetchJson(`${DEXSCREENER}/tokens/${encodeURIComponent(chain.wrappedNative)}`, { timeout: TIMEOUTS.pairRecheck });
+  const pairs = Array.isArray(data?.pairs) ? data.pairs : [];
+  const wrappedLow = chain.wrappedNative.toLowerCase();
+  /** @type {number | null} */
+  let best = null;
+  let bestLiq = -1;
+  for (const p of pairs) {
+    if (normalizeChainSlug(p?.chainId) !== chain.slug) continue;
+    const base = String(p?.baseToken?.address || "").toLowerCase();
+    const quote = String(p?.quoteToken?.address || "").toLowerCase();
+    const usd = Number(p?.priceUsd);
+    const nat = Number(p?.priceNative);
+    const liq = Number(p?.liquidity?.usd) || 0;
+    /** @type {number | null} */
+    let derived = null;
+    if (base === wrappedLow && Number.isFinite(usd) && usd > 0) {
+      derived = usd;
+    } else if (quote === wrappedLow && Number.isFinite(usd) && usd > 0 && Number.isFinite(nat) && nat > 0) {
+      derived = usd / nat;
+    }
+    if (derived != null && Number.isFinite(derived) && derived > 0 && liq > bestLiq) {
+      best = derived;
+      bestLiq = liq;
+    }
+  }
+  if (best != null) nativeUsdCache.set(chain.slug, best);
+  return best;
+}
+
+const cloneDiscoveredPair = (p) => ({
+  ...p,
+  baseToken: p.baseToken ? { ...p.baseToken } : p.baseToken,
+  quoteToken: p.quoteToken ? { ...p.quoteToken } : p.quoteToken,
+  volume: p.volume ? { ...p.volume } : p.volume,
+  liquidity: p.liquidity ? { ...p.liquidity } : p.liquidity,
+  priceChange: p.priceChange ? { ...p.priceChange } : p.priceChange,
+  _deltaData: p._deltaData ? { ...p._deltaData } : p._deltaData,
+});
+
+/**
+ * Pre-DexScreener on-chain pool discovery: probes Uniswap V3 Factory + Uniswap V4 StateView
+ * across the chain's primary Delta quotes and standard fee tiers in 1 Multicall3 batch so
+ * brand-new pools appear seconds after creation (flagged `awaitingDexListing: true`).
+ */
+export async function discoverOnChainPools(tokenAddress, chainSlug, existingPairs = []) {
+  const chain = getEvmChain(chainSlug);
+  if (!chain || !isEvmAddress(tokenAddress)) return [];
+  const tokLow = tokenAddress.toLowerCase();
+  const existingIds = new Set(
+    (existingPairs || [])
+      .filter((p) => normalizeChainSlug(p?.chainId) === chain.slug)
+      .map((p) => String(p?.pairAddress || "").toLowerCase())
+  );
+
+  const v3Quotes = chain.trustedQuotes
+    .filter((q) => q.address !== ZERO_ADDRESS && q.address.toLowerCase() !== tokLow)
+    .slice(0, 3);
+  const v4Quotes = chain.trustedQuotes
+    .filter((q) => q.address.toLowerCase() !== tokLow && (q.address === ZERO_ADDRESS || q.kind === "usd"))
+    .slice(0, 3);
+
+  const cacheHit = onChainDiscovery.get(`${chain.slug}:${tokLow}`);
+  if (cacheHit) {
+    return cacheHit
+      .filter((p) => !existingIds.has(String(p.pairAddress || "").toLowerCase()))
+      .map(cloneDiscoveredPair);
+  }
+
+  /** @type {Array<{ target: string, allowFailure?: boolean, callData: string }>} */
+  const probeCalls = [];
+  /** @type {Array<{ kind: "v3", quote: any, fee: number, idx: number } | { kind: "v4", quote: any, fee: number, tickSpacing: number, currency0: string, currency1: string, poolId: string, idx: number }>} */
+  const probeMeta = [];
+
+  if (chain.contracts.v3Factory) {
+    for (const q of v3Quotes) {
+      for (const fee of V3_PROBE_FEES) {
+        const idx = probeCalls.length;
+        probeCalls.push({
+          target: chain.contracts.v3Factory,
+          allowFailure: true,
+          callData: encodeGetPool(tokLow, q.address, fee),
+        });
+        probeMeta.push({ kind: "v3", quote: q, fee, idx });
+      }
+    }
+  }
+
+  if (chain.contracts.v4StateView) {
+    for (const q of v4Quotes) {
+      for (const [fee, tickSpacing] of V4_PROBE_TIERS) {
+        const key = computeV4PoolId(tokLow, q.address, fee, tickSpacing, ZERO_ADDRESS);
+        if (existingIds.has(key.poolId)) continue;
+        const idx = probeCalls.length;
+        probeCalls.push({
+          target: chain.contracts.v4StateView,
+          allowFailure: true,
+          callData: encodeV4GetSlot0(key.poolId),
+        });
+        probeMeta.push({
+          kind: "v4",
+          quote: q,
+          fee,
+          tickSpacing,
+          currency0: key.currency0,
+          currency1: key.currency1,
+          poolId: key.poolId,
+          idx,
+        });
+      }
+    }
+  }
+
+  if (!probeCalls.length) return [];
+  const probeRes = await evmMulticall(chain.slug, probeCalls);
+  if (!probeRes) return [];
+
+  /** @type {Array<any>} */
+  const foundV3 = [];
+  /** @type {Array<any>} */
+  const foundV4 = [];
+
+  for (const m of probeMeta) {
+    const r = probeRes[m.idx];
+    if (!r?.success) continue;
+    if (m.kind === "v3") {
+      const poolAddr = decodeAddress(r.returnData);
+      if (poolAddr && poolAddr !== ZERO_ADDRESS && !existingIds.has(poolAddr)) {
+        foundV3.push({ poolAddr, quote: m.quote, fee: m.fee, tickSpacing: V3_TICK_SPACING_BY_FEE[m.fee] || null });
+      }
+    } else {
+      const s0 = decodeV4Slot0(r.returnData);
+      if (s0 && !existingIds.has(m.poolId)) {
+        foundV4.push({
+          poolId: m.poolId,
+          quote: m.quote,
+          fee: m.fee,
+          tickSpacing: m.tickSpacing,
+          currency0: m.currency0,
+          currency1: m.currency1,
+          slot0: s0,
+        });
+      }
+    }
+  }
+
+  if (!foundV3.length && !foundV4.length) {
+    onChainDiscovery.set(`${chain.slug}:${tokLow}`, []);
+    return [];
+  }
+
+  /** @type {Array<{ target: string, allowFailure?: boolean, callData: string }>} */
+  const detailCalls = [
+    { target: tokLow, allowFailure: true, callData: SELECTORS.ERC20_SYMBOL },
+    { target: tokLow, allowFailure: true, callData: SELECTORS.ERC20_NAME },
+    { target: tokLow, allowFailure: true, callData: SELECTORS.ERC20_DECIMALS },
+  ];
+  const v3SlotsStart = detailCalls.length;
+  for (const p of foundV3) {
+    detailCalls.push({ target: p.poolAddr, allowFailure: true, callData: SELECTORS.V3_SLOT0 });
+    detailCalls.push({ target: p.poolAddr, allowFailure: true, callData: SELECTORS.V3_LIQUIDITY });
+  }
+  const v4LiqStart = detailCalls.length;
+  for (const p of foundV4) {
+    detailCalls.push({ target: chain.contracts.v4StateView, allowFailure: true, callData: encodeV4GetLiquidity(p.poolId) });
+  }
+
+  const [detailRes, nativeUsd] = await Promise.all([
+    evmMulticall(chain.slug, detailCalls),
+    resolveNativeUsdPrice(chain, existingPairs),
+  ]);
+
+  const tokSym = (detailRes?.[0]?.success ? decodeErc20String(detailRes[0].returnData) : null) || `${tokLow.slice(0, 6)}…`;
+  const tokName = (detailRes?.[1]?.success ? decodeErc20String(detailRes[1].returnData) : null) || tokSym;
+  const tokDecBig = detailRes?.[2]?.success ? decodeUint256(detailRes[2].returnData) : null;
+  const tokDec = tokDecBig != null && tokDecBig <= 36n ? Number(tokDecBig) : 18;
+
+  const hasExistingDelta = (existingPairs || []).some((p) => isShownPool(p) && normalizeChainSlug(p?.chainId) === chain.slug);
+  /** @type {any[]} */
+  const discovered = [];
+
+  const pricePair = (sqrtPriceX96, tokIs0, quote) => {
+    const d0 = tokIs0 ? tokDec : quote.decimals;
+    const d1 = tokIs0 ? quote.decimals : tokDec;
+    const p0in1 = priceFromSqrtPriceX96(sqrtPriceX96, d0, d1);
+    if (p0in1 == null || p0in1 <= 0) return { priceNative: null, priceUsd: null };
+    const priceInQuote = tokIs0 ? p0in1 : 1 / p0in1;
+    if (!Number.isFinite(priceInQuote) || priceInQuote <= 0) return { priceNative: null, priceUsd: null };
+    const quoteUsd = isStableUsdAddress(chain.slug, quote.address) ? 1.0 : nativeUsd;
+    const priceUsd = quoteUsd != null ? priceInQuote * quoteUsd : null;
+    return {
+      priceNative: String(priceInQuote),
+      priceUsd: priceUsd != null && Number.isFinite(priceUsd) ? String(priceUsd) : null,
+    };
+  };
+
+  for (let i = 0; i < foundV3.length; i++) {
+    const item = foundV3[i];
+    const s0Res = detailRes?.[v3SlotsStart + i * 2];
+    const liqRes = detailRes?.[v3SlotsStart + i * 2 + 1];
+    const s0 = s0Res?.success ? decodeV3Slot0(s0Res.returnData) : null;
+    const liq = liqRes?.success ? decodeUint256(liqRes.returnData) : null;
+    if (!s0) continue;
+    const hasLiq = liq != null && liq > 0n;
+    if (!hasLiq && hasExistingDelta) continue;
+
+    const tokIs0 = tokLow < item.quote.address.toLowerCase();
+    const { priceNative, priceUsd } = pricePair(s0.sqrtPriceX96, tokIs0, item.quote);
+    const feeTierPct = Number((item.fee / 10000).toFixed(4));
+    /** @type {any} */
+    const pair = {
+      chainId: chain.slug,
+      dexId: "uniswap",
+      labels: ["v3"],
+      pairAddress: item.poolAddr,
+      baseToken: { address: tokenAddress, symbol: tokSym, name: tokName },
+      quoteToken: { address: item.quote.address, symbol: item.quote.symbol, name: item.quote.name },
+      priceNative,
+      priceUsd,
+      volume: { h24: null },
+      liquidity: { usd: null },
+      priceChange: { h24: null },
+      awaitingDexListing: true,
+    };
+    pair._deltaData = buildDeltaData(pair, {
+      type: "Uniswap V3",
+      feeTierPct,
+      tickSpacing: item.tickSpacing,
+      isExact: true,
+      awaitingDexListing: true,
+      onChainLiquidity: hasLiq,
+    });
+    discovered.push(pair);
+  }
+
+  for (let i = 0; i < foundV4.length; i++) {
+    const item = foundV4[i];
+    const liqRes = detailRes?.[v4LiqStart + i];
+    const liq = liqRes?.success ? decodeUint256(liqRes.returnData) : null;
+    const hasLiq = liq != null && liq > 0n;
+    if (!hasLiq && hasExistingDelta) continue;
+
+    const tokIs0 = item.currency0 === tokLow;
+    const { priceNative, priceUsd } = pricePair(item.slot0.sqrtPriceX96, tokIs0, item.quote);
+    const feeTierPct = item.slot0.feeTierPct ?? Number((item.fee / 10000).toFixed(4));
+    /** @type {any} */
+    const pair = {
+      chainId: chain.slug,
+      dexId: "uniswap",
+      labels: ["v4"],
+      pairAddress: item.poolId,
+      baseToken: { address: tokenAddress, symbol: tokSym, name: tokName },
+      quoteToken: { address: item.quote.address, symbol: item.quote.symbol, name: item.quote.name },
+      priceNative,
+      priceUsd,
+      volume: { h24: null },
+      liquidity: { usd: null },
+      priceChange: { h24: null },
+      awaitingDexListing: true,
+    };
+    pair._deltaData = buildDeltaData(pair, {
+      type: "Uniswap V4",
+      feeTierPct,
+      tickSpacing: item.tickSpacing,
+      isExact: true,
+      awaitingDexListing: true,
+      onChainLiquidity: hasLiq,
+    });
+    discovered.push(pair);
+  }
+
+  onChainDiscovery.set(`${chain.slug}:${tokLow}`, discovered);
+  return discovered
+    .filter((p) => !existingIds.has(String(p.pairAddress || "").toLowerCase()))
+    .map(cloneDiscoveredPair);
+}
+
+/**
+ * Enriches top Uniswap V3 & V4 pools on `chainSlug` using ONE Multicall3 `aggregate3` RPC call,
+ * with GoPlus `dex[].pool_fee` as a secondary fallback if any RPC sub-call fails.
+ */
+async function enrichDeltaPools(pairs, chainSlug, goPlusDexFees) {
+  const chain = getEvmChain(chainSlug);
+  const candidates = pairs
+    .filter((p) => isSupportedDeltaPair(p) && normalizeChainSlug(p.chainId) === chainSlug)
+    .sort((a, b) => (b.volume?.h24 || 0) - (a.volume?.h24 || 0));
+
+  /** @type {any[]} */
+  const toQuery = [];
+  /** @type {Array<{ target: string, allowFailure?: boolean, callData: string }>} */
+  const callSpecs = [];
+  const top = candidates.slice(0, DETAILED_POOLS);
+
+  for (const p of top) {
+    const type = classifyPoolType(p);
+    if (!type || !p.pairAddress) continue;
+    const key = `${chainSlug}:${p.pairAddress.toLowerCase()}`;
+    const cached = poolOnChain.get(key);
+    if (cached) {
+      if (cached.isRejected) {
+        p._deltaData = { ...buildDeltaData(p, { type }), isRejected: true };
+      } else {
+        p._deltaData = buildDeltaData(p, {
+          type,
+          feeTierPct: cached.feeTierPct,
+          tickSpacing: cached.tickSpacing,
+          isExact: cached.feeTierPct != null,
+        });
+      }
+      continue;
+    }
+    if (type === "Uniswap V3" && isEvmAddress(p.pairAddress)) {
+      const labels = (p.labels || []).map((l) => String(l).toLowerCase());
+      const dexId = String(p.dexId || "").toLowerCase();
+      const unlabeledV3 = !labels.includes("v3") && dexId !== "uniswap_v3" && dexId !== "uniswapv3";
+      const feeIdx = callSpecs.length;
+      callSpecs.push({ target: p.pairAddress, allowFailure: true, callData: SELECTORS.V3_FEE });
+      const tsIdx = callSpecs.length;
+      callSpecs.push({ target: p.pairAddress, allowFailure: true, callData: SELECTORS.V3_TICK_SPACING });
+      toQuery.push({ pair: p, type, key, feeIdx, tsIdx, unlabeledV3 });
+    } else if (type === "Uniswap V4" && isV4PoolId(p.pairAddress) && chain?.contracts.v4StateView) {
+      const slot0Idx = callSpecs.length;
+      callSpecs.push({ target: chain.contracts.v4StateView, allowFailure: true, callData: encodeV4GetSlot0(p.pairAddress) });
+      toQuery.push({ pair: p, type, key, slot0Idx, unlabeledV3: false });
+    }
+  }
+
+  const mcResults = callSpecs.length ? await evmMulticall(chainSlug, callSpecs) : [];
+
+  for (const item of toQuery) {
+    /** @type {number | null} */
+    let feeTierPct = null;
+    /** @type {number | null} */
+    let tickSpacing = null;
+    let isRejected = false;
+
+    if (mcResults && item.type === "Uniswap V3" && item.feeIdx != null && item.tsIdx != null) {
+      const feeRes = mcResults[item.feeIdx];
+      const tsRes = mcResults[item.tsIdx];
+      if (feeRes?.success) {
+        const ppm = decodeUint256(feeRes.returnData);
+        if (ppm != null && ppm <= 1_000_000n) feeTierPct = Number((Number(ppm) / 10000).toFixed(4));
+      }
+      if (tsRes?.success) {
+        const ts = decodeUint256(tsRes.returnData);
+        if (ts != null && ts > 0n && ts <= 32768n) tickSpacing = Number(ts);
+      }
+      if (item.unlabeledV3 && !feeRes?.success && !tsRes?.success) {
+        isRejected = true;
+      }
+    } else if (mcResults && item.type === "Uniswap V4" && item.slot0Idx != null) {
+      const s0Res = mcResults[item.slot0Idx];
+      if (s0Res?.success) {
+        const decoded = decodeV4Slot0(s0Res.returnData);
+        if (decoded?.feeTierPct != null) feeTierPct = decoded.feeTierPct;
+      }
+    }
+
+    if (isRejected) {
+      poolOnChain.set(item.key, { type: item.type, isRejected: true });
+      item.pair._deltaData = { ...buildDeltaData(item.pair, { type: item.type }), isRejected: true };
+      continue;
+    }
+
+    const lowPair = item.pair.pairAddress.toLowerCase();
+    if (feeTierPct == null && goPlusDexFees && goPlusDexFees[lowPair] != null) {
+      feeTierPct = goPlusDexFees[lowPair];
+    }
+
+    if (feeTierPct != null || tickSpacing != null) {
+      poolOnChain.set(item.key, { type: item.type, feeTierPct, tickSpacing });
+    }
+    item.pair._deltaData = buildDeltaData(item.pair, {
+      type: item.type,
+      feeTierPct,
+      tickSpacing,
+      isExact: feeTierPct != null,
+    });
+  }
+
+  for (const p of candidates.slice(DETAILED_POOLS)) {
+    const type = classifyPoolType(p);
+    if (!type) continue;
+    const lowPair = String(p.pairAddress || "").toLowerCase();
+    const gpFee = goPlusDexFees?.[lowPair] ?? null;
+    p._deltaData = buildDeltaData(p, { type, feeTierPct: gpFee, tickSpacing: null, isExact: false });
+  }
+}
+
+const copyPair = (p) => (p._deltaData ? { ...p, _deltaData: { ...p._deltaData } } : { ...p });
+
+function makePayload({ chain, tokenAddress, pairs, names, prices, rugTelemetry, partial, seq }) {
+  return {
+    chain,
+    tokenAddress,
+    tokenSymbol: names.tokenSymbol,
+    tokenName: names.tokenName,
+    allPairs: pairs
+      .filter((p) => isShownPool(p) && (!chain || normalizeChainSlug(p.chainId) === chain))
+      .map(copyPair),
+    benchmarkPrice: prices.benchmarkPrice,
+    marketCap: prices.marketCap,
+    rugTelemetry,
+    partial,
+    seq,
+  };
+}
+
+/**
+ * @param {string} addr
+ * @param {{ chain?: string | null, addressKind?: string, enabledChains?: Record<string, boolean> | null, nextSeq: () => number }} opts
+ */
+async function resolveAndFetchPools(addr, { chain = null, addressKind = "unknown", enabledChains = null, nextSeq }) {
+  await warm.ready;
+  const meta = { failed: false };
+  const activeEvmChains = EVM_CHAIN_SLUGS.filter((slug) => !enabledChains || isChainEnabled(slug, enabledChains));
+  const fallbackChain = activeEvmChains[0] || "robinhood";
+  let resolvedChain = normalizeChainSlug(chain);
+  if (resolvedChain === "solana") resolvedChain = null;
+  let tokenAddress = addr;
+  /** @type {any[]} */
+  let allPairs = [];
+
+  const pairsOf = (answer) => (Array.isArray(answer?.pairs) ? answer.pairs : []);
+  const fetchDexTokens = (tok) => fetchJson(`${DEXSCREENER}/tokens/${encodeURIComponent(tok)}`, { timeout: TIMEOUTS.dexscreener, meta });
+  const fetchDexPair = (c, pairAddr, /** @type {number} */ timeout = TIMEOUTS.dexscreener) =>
+    fetchJson(`${DEXSCREENER}/pairs/${encodeURIComponent(c)}/${encodeURIComponent(pairAddr)}`, { timeout, meta });
+
+  const filterChainPairs = (list, c) => (c ? list.filter((p) => normalizeChainSlug(p.chainId) === c) : list);
+
+  const key = cacheKey(resolvedChain, addr);
+  const rememberedPair = pairTokens.get(key);
+  if (rememberedPair) {
+    tokenAddress = rememberedPair.address;
+    resolvedChain = rememberedPair.chain;
+  }
+
+  const isKnownToken = knownTokens.has(cacheKey(resolvedChain, tokenAddress));
+
+  if (isV4PoolId(addr) || (addressKind === "pair" && !isKnownToken && !rememberedPair)) {
+    const chainsToTry = resolvedChain ? [resolvedChain] : activeEvmChains;
+    const answers = await Promise.all(chainsToTry.map((c) => fetchDexPair(c, addr)));
+    for (let i = 0; i < answers.length; i++) {
+      const parsed = targetTokenOfPair(answers[i], chainsToTry[i]);
+      if (parsed.address && parsed.chain && parsed.chain !== "solana") {
+        tokenAddress = parsed.address;
+        resolvedChain = parsed.chain;
+        pairTokens.set(key, { address: tokenAddress, chain: resolvedChain });
+        const tokRes = await fetchDexTokens(tokenAddress);
+        allPairs = filterChainPairs(pairsOf(tokRes), resolvedChain);
+        if (!allPairs.length && parsed.pair) allPairs = [parsed.pair];
+        break;
+      }
+    }
+  } else {
+    const tokenReq = fetchDexTokens(tokenAddress);
+    const pairReq = !isKnownToken && !rememberedPair && addressKind !== "token" && resolvedChain
+      ? fetchDexPair(resolvedChain, addr, TIMEOUTS.pairRecheck)
+      : Promise.resolve(null);
+    const [tokRes, pairRes] = await Promise.all([tokenReq, pairReq]);
+    const rawPairs = pairsOf(tokRes);
+    if (!resolvedChain) {
+      resolvedChain = pickBestSupportedChain(rawPairs, enabledChains);
+    }
+    allPairs = filterChainPairs(rawPairs, resolvedChain);
+
+    if (allPairs.length > 0 && resolvedChain && isEvmAddress(tokenAddress)) {
+      knownTokens.set(cacheKey(resolvedChain, tokenAddress), true);
+    } else if (pairRes) {
+      const parsed = targetTokenOfPair(pairRes, resolvedChain);
+      if (parsed.address && parsed.chain && parsed.address.toLowerCase() !== addr.toLowerCase()) {
+        tokenAddress = parsed.address;
+        resolvedChain = parsed.chain;
+        pairTokens.set(key, { address: tokenAddress, chain: resolvedChain });
+        const res2 = await fetchDexTokens(tokenAddress);
+        allPairs = filterChainPairs(pairsOf(res2), resolvedChain);
+        if (!allPairs.length && parsed.pair) allPairs = [parsed.pair];
+      } else if (parsed.pair && parsed.chain) {
+        resolvedChain = parsed.chain;
+        allPairs = [parsed.pair];
+      }
+    } else if (!allPairs.length && !resolvedChain && isEvmAddress(addr)) {
+      const probes = await Promise.all(activeEvmChains.map((c) => fetchDexPair(c, addr, TIMEOUTS.pairRecheck)));
+      for (let i = 0; i < probes.length; i++) {
+        const parsed = targetTokenOfPair(probes[i], activeEvmChains[i]);
+        if (parsed.address && parsed.chain && parsed.chain !== "solana") {
+          tokenAddress = parsed.address;
+          resolvedChain = parsed.chain;
+          pairTokens.set(key, { address: tokenAddress, chain: resolvedChain });
+          const res2 = await fetchDexTokens(tokenAddress);
+          allPairs = filterChainPairs(pairsOf(res2), resolvedChain);
+          if (!allPairs.length && parsed.pair) allPairs = [parsed.pair];
+          break;
+        }
+      }
+    }
+  }
+
+  /** @type {string | null} */
+  let pickedChain = resolvedChain || (normalizeChainSlug(chain) !== "solana" ? normalizeChainSlug(chain) : null);
+  /** @type {any[]} */
+  let preDiscoveredPairs = [];
+  if (!pickedChain && isEvmAddress(tokenAddress) && allPairs.length === 0) {
+    const perChain = await Promise.all(
+      activeEvmChains.map(async (slug) => ({
+        slug,
+        pairs: await discoverOnChainPools(tokenAddress, slug, []).catch(() => []),
+      }))
+    );
+    const hit = perChain.find((r) => r.pairs.length > 0);
+    if (hit) {
+      pickedChain = normalizeChainSlug(hit.slug) || fallbackChain;
+      preDiscoveredPairs = hit.pairs;
+    } else {
+      pickedChain = fallbackChain;
+    }
+  }
+  const finalChain = pickedChain || fallbackChain;
+
+  const secPromise = isEvmAddress(tokenAddress)
+    ? fetchTokenSecurity(finalChain, tokenAddress)
+    : Promise.resolve({ ...NO_SECURITY_DATA });
+
+  const shownCount = allPairs.filter((p) => isShownPool(p) && normalizeChainSlug(p.chainId) === finalChain).length;
+  const shouldProbeOnChain = preDiscoveredPairs.length === 0 && isEvmAddress(tokenAddress) && (
+    shownCount === 0 ||
+    !allPairs.some((p) => classifyPoolType(p) === "Uniswap V4" && normalizeChainSlug(p.chainId) === finalChain)
+  );
+  const discoveryPromise = shouldProbeOnChain
+    ? discoverOnChainPools(tokenAddress, finalChain, allPairs).catch(() => [])
+    : Promise.resolve(preDiscoveredPairs);
+
+  const [sec, discoveredPairs] = await Promise.all([secPromise, discoveryPromise]);
+  await enrichDeltaPools(allPairs, finalChain, sec?.dexFees || null);
+
+  if (discoveredPairs.length) {
+    const existing = new Set(allPairs.map((p) => String(p?.pairAddress || "").toLowerCase()));
+    for (const dp of discoveredPairs) {
+      const id = String(dp?.pairAddress || "").toLowerCase();
+      if (id && !existing.has(id)) {
+        allPairs.push(dp);
+        existing.add(id);
+      }
+    }
+  }
+
+  repairQuotePrices(allPairs, tokenAddress, finalChain);
+  const names = tokenNames(allPairs, tokenAddress);
+  const prices = benchmark(allPairs, tokenAddress, finalChain);
+  const createdAtMs = earliestCreatedMs(allPairs);
+
+  return makePayload({
+    chain: finalChain,
+    tokenAddress,
+    pairs: allPairs,
+    names,
+    prices,
+    rugTelemetry: {
+      security: sec,
+      holders: sec?.holderCount ?? null,
+      fdvUsd: prices.marketCap,
+      createdAtMs,
+    },
+    partial: meta.failed,
+    seq: nextSeq(),
+  });
+}
+
+const scans = new Map();
+
+/**
+ * @param {string} addr
+ * @param {{ chain?: string | null, addressKind?: string, enabledChains?: Record<string, boolean> | null, nextSeq: () => number, emitFresh?: (data: any) => void }} opts
+ */
+export function getDeltaPools(addr, { chain = null, addressKind = "unknown", enabledChains = null, nextSeq, emitFresh }) {
+  const key = cacheKey(normalizeChainSlug(chain), addr);
+  const settled = justSettled.get(key);
+  if (settled) return Promise.resolve(settled);
+
+  const running = scans.get(key);
+  if (running) return running;
+
+  /** @type {Promise<any> | null} */
+  let scan = null;
+  const end = () => {
+    if (scans.get(key) === scan) scans.delete(key);
+  };
+  scan = resolveAndFetchPools(addr, { chain, addressKind, enabledChains, nextSeq }).then(
+    (data) => {
+      end();
+      if (!data.partial) {
+        justSettled.set(key, data);
+        recentResults.set(key, data);
+        if (data.tokenAddress) {
+          recentResults.set(cacheKey(data.chain, data.tokenAddress), data);
+        }
+      }
+      emitFresh?.(data);
+      return data;
+    },
+    (err) => {
+      end();
+      throw err;
+    }
+  );
+  scans.set(key, scan);
+  return scan;
+}
+
+/**
+ * @param {string} addr
+ * @param {{ chain?: string | null, addressKind?: string, fast?: boolean, tabId?: number | null, enabledChains?: Record<string, boolean> | null, nextSeq: () => number, emitFresh?: (data: any) => void }} opts
+ */
+export function serveDeltaPools(addr, { chain = null, addressKind = "unknown", fast = true, tabId = null, enabledChains = null, nextSeq, emitFresh }) {
+  const ok = (data) => ({ success: true, data });
+  const fail = (err) => {
+    console.error("[MetAgent Background] Error resolving EVM pools:", err);
+    return { success: false, error: err?.message || "Failed to fetch pools" };
+  };
+  const push = (data) => {
+    if (data) sendToTab(tabId, { type: MSG.POOLS_ENRICHED, requestedAddr: addr, chain: data.chain, data });
+  };
+
+  if (!fast) return getDeltaPools(addr, { chain, addressKind, enabledChains, nextSeq, emitFresh }).then(ok, fail);
+
+  const key = cacheKey(normalizeChainSlug(chain), addr);
+  return new Promise((reply) => {
+    warm.whenReady(() => {
+      const settled = justSettled.get(key);
+      if (settled) return reply(ok(settled));
+
+      const remembered = pairTokens.get(key);
+      const recent = recentResults.get(key)
+        ?? (remembered ? recentResults.get(cacheKey(remembered.chain, remembered.address)) : undefined);
+      if (recent) {
+        reply(ok({ ...recent, stale: true }));
+        getDeltaPools(addr, { chain, addressKind, enabledChains, nextSeq, emitFresh }).then(push, () => {});
+        return;
+      }
+
+      getDeltaPools(addr, { chain, addressKind, enabledChains, nextSeq, emitFresh }).then((data) => reply(ok(data)), (err) => reply(fail(err)));
+    });
+  });
+}

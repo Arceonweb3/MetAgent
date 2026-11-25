@@ -1,14 +1,16 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Background: reading API answers
    Pure functions (no requests, no state) that turn Meteora Data
-   API and DexScreener answers into MetAgent's shapes: the one
-   Data API pool parser (`_meteoraData`), Meteora search results
-   as pairs, the estimate for pools without details, token names,
-   safety signals, and the benchmark price. Covered by
-   tests/background.test.js.
+   API, DexScreener, and EVM Multicall3 answers into MetAgent's
+   pool, safety signal, and benchmark shapes.
    ────────────────────────────────────────────────────────────── */
 
 import { toFiniteNumber } from "../shared/protocol.js";
+import { isEvmAddress } from "../shared/evm.js";
+import {
+  normalizeChainSlug, isEvmChain, isChainEnabled,
+  isTrustedQuoteAddress, isNativeQuoteAddress, isStableUsdAddress,
+} from "../shared/chains.js";
 import { STABLE_USD_MINTS_LOWER, TRUSTED_QUOTE_MINTS_LOWER, SOL_MINTS_LOWER, tokenUsdPrice } from "../shared/pools.js";
 import { isPublicKey } from "../shared/solana.js";
 import { normalizeEpochMs } from "../shared/rugcheck.js";
@@ -98,6 +100,41 @@ export function estimateMeteoraData(p, type) {
     isDlmm,
     isDammV2: !isDlmm,
     isExact: false,
+  };
+}
+
+/**
+ * Builds `_deltaData` attached to a DexScreener or on-chain discovered EVM pair.
+ * Never guesses an unknown fee tier: fee24h stays null until feeTierPct is known.
+ * When `awaitingDexListing` is true, DexScreener-sourced TVL/volume/fees remain null so cards show shimmer.
+ * @param {any} pair
+ * @param {{ type: string, feeTierPct?: number | null, tickSpacing?: number | null, isExact?: boolean, awaitingDexListing?: boolean, onChainLiquidity?: boolean }} info
+ */
+export function buildDeltaData(pair, {
+  type,
+  feeTierPct = null,
+  tickSpacing = null,
+  isExact = false,
+  awaitingDexListing = false,
+  onChainLiquidity = false,
+}) {
+  const tvl = awaitingDexListing ? null : Math.max(0, num(pair?.liquidity?.usd) ?? 0);
+  const vol = awaitingDexListing ? null : Math.max(0, num(pair?.volume?.h24) ?? 0);
+  const validFee = feeTierPct != null && Number.isFinite(feeTierPct) && feeTierPct >= 0 && feeTierPct <= 100
+    ? Number(Number(feeTierPct).toFixed(4))
+    : null;
+  const fee24h = validFee != null && vol != null ? (vol * validFee) / 100 : null;
+  const feeTvlRatio24h = fee24h != null && tvl != null && tvl >= 1 ? (fee24h / tvl) * 100 : null;
+  return {
+    verifiedType: type,
+    feeTierPct: validFee,
+    tickSpacing: tickSpacing != null && Number.isInteger(tickSpacing) && tickSpacing > 0 ? tickSpacing : null,
+    fee24h,
+    feeTvlRatio24h,
+    tvl,
+    isExact: !!isExact,
+    awaitingDexListing: !!awaitingDexListing,
+    onChainLiquidity: !!onChainLiquidity,
   };
 }
 
@@ -195,12 +232,22 @@ export function rugSignals(mint, dlmmList, dammList, pairs) {
   };
 }
 
-// Token symbol and name of `mint` from DexScreener-style pairs
-export function tokenNames(pairs, mint) {
-  const m = String(mint || "").toLowerCase();
+export function earliestCreatedMs(pairs) {
+  /** @type {number | null} */
+  let earliest = null;
+  for (const p of pairs || []) {
+    const ms = normalizeEpochMs(p?.pairCreatedAt);
+    if (ms != null && (earliest == null || ms < earliest)) earliest = ms;
+  }
+  return earliest;
+}
+
+// Token symbol and name of `addr` from DexScreener-style pairs
+export function tokenNames(pairs, addr) {
+  const m = String(addr || "").toLowerCase();
   let tokenSymbol = null;
   let tokenName = null;
-  for (const p of pairs) {
+  for (const p of pairs || []) {
     if (p.baseToken?.address?.toLowerCase() === m) {
       tokenSymbol = p.baseToken.symbol || tokenSymbol;
       tokenName = p.baseToken.name || tokenName;
@@ -210,7 +257,7 @@ export function tokenNames(pairs, mint) {
     }
     if (tokenSymbol && tokenName) break;
   }
-  if (!tokenSymbol && pairs[0]?.baseToken?.symbol) {
+  if (!tokenSymbol && pairs?.[0]?.baseToken?.symbol) {
     tokenSymbol = pairs[0].baseToken.symbol;
     tokenName = pairs[0].baseToken.name || tokenName;
   }
@@ -231,6 +278,54 @@ export function targetMintOfPair(answer) {
   return { pair, mint: isPublicKey(target?.address) ? target.address : null };
 }
 
+/**
+ * Extracts the EVM token contract address traded by a DexScreener pair answer:
+ * baseToken unless baseToken is a trusted quote (WETH, USDC, USDG, …) and quoteToken isn't.
+ * @param {any} answer
+ * @param {string | null} [chainSlug]
+ */
+export function targetTokenOfPair(answer, chainSlug = null) {
+  const pair = answer?.pair || answer?.pairs?.[0] || null;
+  if (!pair) return { pair: null, address: null, chain: normalizeChainSlug(chainSlug) };
+  const chain = normalizeChainSlug(pair.chainId || chainSlug);
+  const isQuote = (t) => isTrustedQuoteAddress(chain, t?.address);
+  const target = isQuote(pair.baseToken) && !isQuote(pair.quoteToken) && pair.quoteToken?.address
+    ? pair.quoteToken
+    : pair.baseToken;
+  return {
+    pair,
+    address: isEvmAddress(target?.address) ? target.address : null,
+    chain,
+  };
+}
+
+/**
+ * Picks which supported (and enabled) EVM chain holds the strongest market for a chain-agnostic
+ * EVM lookup (e.g. pump.fun/coin/0x…).
+ * @param {any[]} pairs
+ * @param {Record<string, boolean> | null} [enabledChains]
+ */
+export function pickBestSupportedChain(pairs, enabledChains = null) {
+  const scores = new Map();
+  for (const p of pairs || []) {
+    const slug = normalizeChainSlug(p?.chainId);
+    if (!slug || !isEvmChain(slug)) continue;
+    if (enabledChains && !isChainEnabled(slug, enabledChains)) continue;
+    const tvl = Math.max(0, num(p?.liquidity?.usd) ?? 0);
+    const vol = Math.max(0, num(p?.volume?.h24) ?? 0);
+    scores.set(slug, (scores.get(slug) || 0) + tvl + vol + 1);
+  }
+  let best = null;
+  let bestScore = -1;
+  for (const [slug, score] of scores) {
+    if (score > bestScore) {
+      bestScore = score;
+      best = slug;
+    }
+  }
+  return best;
+}
+
 // How far apart two positive prices are, as a factor >= 1 (2 means one is double the other)
 const factorApart = (a, b) => Math.max(a / b, b / a);
 
@@ -249,28 +344,30 @@ const BENCHMARK_ORACLE_FACTOR = 10;
 
 /**
  * Repairs DexScreener pairs whose USD numbers rest on a wrong USD price for the other token.
- * DexScreener's `priceNative` (the pair's own exchange rate) is reliable, but for a pair quoted
- * in a less common token it sometimes converts with a wildly wrong USD price for that token
- * (seen: a METCAT/MET pair at ~4,700x the real price, with $73M "liquidity").
- * The other token's USD price is known independently from the Meteora Data API (`quoteUsd` on
- * any pool's `_meteoraData`) or because it is a stablecoin. When the pair's implied price for
- * that token is more than QUOTE_PRICE_REPAIR_FACTOR away, `priceUsd`, `liquidity.usd`,
- * `marketCap` and `fdv` are rescaled to it and `_priceRepaired` is set. Pairs whose other token
- * has no known price are left alone. Mutates `pairs`; running it again changes nothing.
+ * Works on both Solana (stablecoins + Meteora quoteUsd) and EVM chains (chain stablecoins = $1).
+ * Mutates `pairs`; running it again changes nothing.
  */
-export function repairQuotePrices(pairs, mint) {
+export function repairQuotePrices(pairs, tokenAddr, chainSlug = "solana") {
   if (!Array.isArray(pairs) || pairs.length === 0) return;
-  const target = String(mint || "").toLowerCase();
+  const target = String(tokenAddr || "").toLowerCase();
   if (!target) return;
+  const isEvm = isEvmChain(chainSlug);
 
-  // Known USD prices per mint (lowercase): stablecoins, then Meteora's own token prices
+  // Known USD prices per token (lowercase): stablecoins, then Meteora's own token prices on Solana
   const known = new Map();
-  for (const m of STABLE_USD_MINTS_LOWER) known.set(m, 1);
-  for (const p of pairs) {
-    const md = p?._meteoraData;
-    const quote = String(md?.quoteMint || "").toLowerCase();
-    if (quote && md.quoteUsd > 0 && !known.has(quote)) known.set(quote, md.quoteUsd);
+  if (!isEvm) {
+    for (const m of STABLE_USD_MINTS_LOWER) known.set(m, 1);
+    for (const p of pairs) {
+      const md = p?._meteoraData;
+      const quote = String(md?.quoteMint || "").toLowerCase();
+      if (quote && md.quoteUsd > 0 && !known.has(quote)) known.set(quote, md.quoteUsd);
+    }
   }
+
+  const knownUsdFor = (addr) => {
+    if (isEvm) return isStableUsdAddress(chainSlug, addr) ? 1 : null;
+    return known.get(addr) ?? null;
+  };
 
   for (const p of pairs) {
     // Meteora search pairs carry the pool's own live price, not a DexScreener conversion
@@ -284,10 +381,10 @@ export function repairQuotePrices(pairs, mint) {
     // DexScreener's priceUsd is the base token's price; priceNative is quote tokens per base token
     let otherUsd, implied;
     if (baseAddr === target) {
-      otherUsd = known.get(quoteAddr);
+      otherUsd = knownUsdFor(quoteAddr);
       implied = priceUsd / priceNative;
     } else if (quoteAddr === target) {
-      otherUsd = known.get(baseAddr);
+      otherUsd = knownUsdFor(baseAddr);
       implied = priceUsd;
     } else {
       continue;
@@ -307,36 +404,40 @@ export function repairQuotePrices(pairs, mint) {
 }
 
 /**
- * The token's benchmark price and market cap across its liquid Solana markets (PumpSwap,
- * pump.fun pairs, Raydium, Meteora, …): a liquidity + volume weighted median of the top 5.
- * Pool price gaps on the cards are measured against it. Run repairQuotePrices on `pairs` first.
+ * The token's benchmark price and market cap across its liquid markets on `chainSlug`:
+ * a liquidity + volume weighted median of the top 5. Run repairQuotePrices on `pairs` first.
  */
-export function benchmark(pairs, mint) {
+export function benchmark(pairs, tokenAddr, chainSlug = "solana") {
   if (!pairs || pairs.length === 0) return { benchmarkPrice: null, marketCap: null };
+  const isEvm = isEvmChain(chainSlug);
   let benchmarkPrice = null;
   let marketCap = null;
 
-  // SOL's USD price from any SOL pair, for pairs that only quote a price in SOL
+  // Native token USD price (SOL on Solana, ETH/BNB/HYPE on EVM) for pairs that only quote in native
   /** @type {number | null} */
-  let solPrice = null;
+  let nativePrice = null;
   for (const p of pairs) {
-    if (!SOL_MINTS_LOWER.has((p?.quoteToken?.address || "").toLowerCase())) continue;
+    const qAddr = p?.quoteToken?.address || "";
+    const isNative = isEvm ? isNativeQuoteAddress(chainSlug, qAddr) : SOL_MINTS_LOWER.has(qAddr.toLowerCase());
+    if (!isNative) continue;
     const usd = parseFloat(p.priceUsd);
     const native = parseFloat(p.priceNative);
     if (Number.isFinite(usd) && usd > 0 && Number.isFinite(native) && native > 0) {
-      solPrice = usd / native;
+      nativePrice = usd / native;
       break;
     }
   }
 
   const scored = [];
   for (const p of pairs) {
-    const price = tokenUsdPrice(p, mint, solPrice);
+    const price = tokenUsdPrice(p, tokenAddr, nativePrice);
     if (price == null || price <= 0) continue;
-    const tvl = Math.max(parseFloat(p?._meteoraData?.tvl) || 0, parseFloat(p?.liquidity?.usd) || 0);
+    const tvl = isEvm
+      ? Math.max(0, parseFloat(p?.liquidity?.usd) || 0)
+      : Math.max(parseFloat(p?._meteoraData?.tvl) || 0, parseFloat(p?.liquidity?.usd) || 0);
     const vol = Math.max(0, parseFloat(p?.volume?.h24) || 0);
-    // Skip dead or graduated pump.fun bonding curves with no liquidity or activity
-    if ((p?.dexId || "").toLowerCase() === "pumpfun" && tvl < 50 && vol < 100) continue;
+    // Skip dead or graduated pump.fun bonding curves on Solana with no liquidity or activity
+    if (!isEvm && (p?.dexId || "").toLowerCase() === "pumpfun" && tvl < 50 && vol < 100) continue;
     scored.push({ pair: p, price, tvl, vol, weight: Math.sqrt(Math.max(tvl, 1) * Math.max(vol, 100)) });
   }
 
@@ -360,21 +461,22 @@ export function benchmark(pairs, mint) {
     }
     marketCap = top[0].pair.marketCap || top[0].pair.fdv || null;
 
-    // Safety net for bad prices repairQuotePrices could not catch: when the benchmark is
-    // BENCHMARK_ORACLE_FACTOR or more away from the token's oracle price (Meteora Data API) and
-    // the live Meteora pool prices sit closer to the oracle, the oracle becomes the benchmark.
-    const oracle = median(pairs.map((p) => num(p?._meteoraData?.tokenOracleUsd)).filter((v) => v > 0));
-    const live = median(pairs.map((p) => num(p?._meteoraData?.poolUsdPrice)).filter((v) => v > 0));
-    if (
-      oracle != null && live != null &&
-      factorApart(benchmarkPrice, oracle) >= BENCHMARK_ORACLE_FACTOR &&
-      factorApart(live, oracle) < factorApart(live, benchmarkPrice)
-    ) {
-      benchmarkPrice = oracle;
-      // The market cap came from the pair that set the wrong price: take it from the closest one
-      const closest = [...scored].sort((a, b) => factorApart(a.price, oracle) - factorApart(b.price, oracle))
-        .find((s) => s.pair.marketCap > 0 || s.pair.fdv > 0);
-      marketCap = closest ? (closest.pair.marketCap || closest.pair.fdv) : null;
+    if (!isEvm) {
+      // Safety net for bad prices repairQuotePrices could not catch on Solana: when the benchmark is
+      // BENCHMARK_ORACLE_FACTOR or more away from the token's oracle price (Meteora Data API) and
+      // the live Meteora pool prices sit closer to the oracle, the oracle becomes the benchmark.
+      const oracle = median(pairs.map((p) => num(p?._meteoraData?.tokenOracleUsd)).filter((v) => v > 0));
+      const live = median(pairs.map((p) => num(p?._meteoraData?.poolUsdPrice)).filter((v) => v > 0));
+      if (
+        oracle != null && live != null &&
+        factorApart(benchmarkPrice, oracle) >= BENCHMARK_ORACLE_FACTOR &&
+        factorApart(live, oracle) < factorApart(live, benchmarkPrice)
+      ) {
+        benchmarkPrice = oracle;
+        const closest = [...scored].sort((a, b) => factorApart(a.price, oracle) - factorApart(b.price, oracle))
+          .find((s) => s.pair.marketCap > 0 || s.pair.fdv > 0);
+        marketCap = closest ? (closest.pair.marketCap || closest.pair.fdv) : null;
+      }
     }
   }
 

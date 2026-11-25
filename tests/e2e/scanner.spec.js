@@ -303,6 +303,60 @@ test.describe("scanner widget", () => {
     expect(page.metagentErrors).toEqual([]);
   });
 
+  test("a Base EVM token renders BASE badge, Uni V4/V3 cards, Delta links without referral, and EVM rug drawer", async ({ context, page }) => {
+    const BASE_TOK = "0x1234567890abcdef1234567890abcdef12345678";
+    const BASE_WETH = "0x4200000000000000000000000000000000000006";
+    const V3_PAIR = "0x2222222222222222222222222222222222222222";
+    const V4_ID = "0x" + "aa".repeat(32);
+    const word = (n) => BigInt(n).toString(16).padStart(64, "0");
+    const r0 = word(1) + word(64) + word(32) + word(3000);
+    const r1 = word(1) + word(64) + word(32) + word(60);
+    const s0 = word(1000000n) + word(0n) + word(0n) + word(10000n);
+    const r2 = word(1) + word(64) + word(128) + s0;
+    const mcHex = "0x" + word(32) + word(3) + word(96) + word(96 + 128) + word(96 + 256) + r0 + r1 + r2;
+
+    await mockApis(context, ALL, {
+      evmTokens: [{
+        address: BASE_TOK,
+        pairs: [
+          {
+            chainId: "base", dexId: "uniswap", labels: ["v3"], pairAddress: V3_PAIR,
+            baseToken: { address: BASE_TOK, symbol: "BASEX", name: "Base X" },
+            quoteToken: { address: BASE_WETH, symbol: "WETH" },
+            priceUsd: "1.50", priceNative: "0.0006", volume: { h24: 250_000 }, liquidity: { usd: 80_000 },
+            marketCap: 1_500_000, pairCreatedAt: Date.now() - 48 * 3600_000,
+          },
+          {
+            chainId: "base", dexId: "uniswap", labels: ["v4"], pairAddress: V4_ID,
+            baseToken: { address: BASE_TOK, symbol: "BASEX", name: "Base X" },
+            quoteToken: { address: BASE_WETH, symbol: "WETH" },
+            priceUsd: "1.51", priceNative: "0.000604", volume: { h24: 100_000 }, liquidity: { usd: 50_000 },
+            marketCap: 1_500_000, pairCreatedAt: Date.now() - 48 * 3600_000,
+          },
+        ],
+        goplus: { is_honeypot: "0", buy_tax: "0", sell_tax: "0", is_open_source: "1", holder_count: "850" },
+      }],
+      evmRpc: () => mcHex,
+    });
+
+    await page.goto(`https://dexscreener.com/base/${BASE_TOK}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-chain-badge")).toHaveText("BASE");
+    await expect(inShadow(page, ".metagent-token-addr-label strong")).toHaveText("BASEX");
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(2);
+    const badges = await inShadow(page, ".metagent-type-badge").allTextContents();
+    expect(badges.sort()).toEqual(["Uni V3", "Uni V4"]);
+    const firstTradeHref = await inShadow(page, ".metagent-quick-trade").first().getAttribute("href");
+    expect(firstTradeHref).toBe(`https://deltaliquidity.app/base/pools/${BASE_TOK}?pool=${V3_PAIR}`);
+    expect(firstTradeHref).not.toContain("referral");
+
+    // EVM rug drawer shows HONEYPOT / BUY / SELL TAX / CONTRACT tiles
+    await inShadow(page, "#metagent-rug-pill").click();
+    await expect(inShadow(page, ".metagent-rug-drawer")).toContainText("HONEYPOT");
+    await expect(inShadow(page, ".metagent-rug-drawer")).toContainText("BUY / SELL TAX");
+    expect(page.metagentErrors).toEqual([]);
+  });
+
   test("unsupported chains and non-token pages fold the widget and say why", async ({ context, page }) => {
     await mockApis(context, ALL);
     await page.goto("https://dexscreener.com/ethereum/0x1234567890abcdef1234567890abcdef12345678");

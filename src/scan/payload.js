@@ -18,7 +18,7 @@ export async function fetchPoolsViaBackground(addr, opts = {}) {
   const res = await ask({
     type: MSG.FETCH_POOLS,
     address: addr,
-    chain: opts.chain || "solana",
+    chain: opts.chain ?? null,
     addressKind: opts.addressKind || "unknown",
     fast: opts.fast !== false,
   }, { timeoutMs: SCAN_REPLY_TIMEOUT_MS });

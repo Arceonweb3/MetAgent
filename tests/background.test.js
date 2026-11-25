@@ -1035,3 +1035,151 @@ test("createCache.rows() keeps independent TTLs for keys storing identical primi
   assert.equal(rows.length, 2);
   assert.notEqual(rows[0][2], rows[1][2]);
 });
+
+// ── EVM / Delta pool pipeline & router allowlist ──
+
+const EVM_TOK = "0x1234567890abcdef1234567890abcdef12345678";
+const EVM_V3_PAIR = "0x2222222222222222222222222222222222222222";
+const EVM_V4_ID = "0x" + "aa".repeat(32);
+const BASE_WETH = "0x4200000000000000000000000000000000000006";
+const makeWord = (n) => BigInt(n).toString(16).padStart(64, "0");
+
+function buildDeltaMcResult() {
+  const r0 = makeWord(1) + makeWord(64) + makeWord(32) + makeWord(3000);
+  const r1 = makeWord(1) + makeWord(64) + makeWord(32) + makeWord(60);
+  const s0Body = makeWord(1000000n) + makeWord(0n) + makeWord(0n) + makeWord(10000n);
+  const r2 = makeWord(1) + makeWord(64) + makeWord(128) + s0Body;
+  return "0x" + makeWord(32) + makeWord(3) + makeWord(96) + makeWord(96 + 128) + makeWord(96 + 256) + r0 + r1 + r2;
+}
+
+test("EVM getPools resolves DexScreener + GoPlus + Multicall3 V3 & V4 fees without touching Delta servers", async () => {
+  const { bg, net } = setup({
+    routes: {
+      "api.dexscreener.com/latest/dex/tokens/": {
+        json: {
+          pairs: [
+            {
+              chainId: "base", dexId: "uniswap", labels: ["v3"], pairAddress: EVM_V3_PAIR,
+              baseToken: { address: EVM_TOK, symbol: "BTK", name: "Base Token" },
+              quoteToken: { address: BASE_WETH, symbol: "WETH" },
+              priceUsd: "2.50", volume: { h24: 200_000 }, liquidity: { usd: 80_000 }, fdv: 2_500_000,
+              pairCreatedAt: Date.now() - 5 * 3600_000,
+            },
+            {
+              chainId: "base", dexId: "uniswap", labels: ["v4"], pairAddress: EVM_V4_ID,
+              baseToken: { address: EVM_TOK, symbol: "BTK", name: "Base Token" },
+              quoteToken: { address: BASE_WETH, symbol: "WETH" },
+              priceUsd: "2.51", volume: { h24: 150_000 }, liquidity: { usd: 60_000 },
+            },
+          ],
+        },
+      },
+      "api.gopluslabs.io/api/v1/token_security/8453": {
+        json: {
+          code: 1,
+          result: {
+            [EVM_TOK.toLowerCase()]: {
+              is_honeypot: "0", buy_tax: "0", sell_tax: "0", is_open_source: "1", holder_count: "420",
+            },
+          },
+        },
+      },
+      "base-rpc.publicnode.com": { json: { jsonrpc: "2.0", id: 1, result: buildDeltaMcResult() } },
+    },
+  });
+
+  const payload = await bg.getPools(EVM_TOK, { chain: "base", addressKind: "token" });
+  assert.equal(payload.chain, "base");
+  assert.equal(payload.tokenAddress, EVM_TOK);
+  assert.equal(payload.tokenSymbol, "BTK");
+  assert.equal(payload.allPairs.length, 2);
+
+  const v3 = payload.allPairs.find((p) => p.pairAddress === EVM_V3_PAIR);
+  const v4 = payload.allPairs.find((p) => p.pairAddress === EVM_V4_ID);
+  assert.equal(v3._deltaData.feeTierPct, 0.3);
+  assert.equal(v3._deltaData.tickSpacing, 60);
+  assert.equal(v3._deltaData.fee24h, 600);
+  assert.equal(v4._deltaData.feeTierPct, 1);
+  assert.equal(v4._deltaData.fee24h, 1500);
+  assert.equal(payload.rugTelemetry.holders, 420);
+  assert.equal(net.calls.some((c) => c.url.includes("deltaliquidity.app")), false, "never calls Delta servers");
+});
+
+test("evmRpc and evmCall fall through to fallback RPC when primary returns JSON-RPC -32602", async () => {
+  const { bg, net } = setup({
+    routes: {
+      "base-rpc.publicnode.com": { json: { jsonrpc: "2.0", id: 1, error: { code: -32602, message: "block range too wide" } } },
+      "mainnet.base.org": { json: { jsonrpc: "2.0", id: 1, result: "0x01" } },
+    },
+  });
+  const logs = await bg.evmRpc("base", "eth_getLogs", [{}]);
+  assert.equal(logs, "0x01");
+  const called = await bg.evmCall("base", EVM_TOK, "0x06fdde03");
+  assert.equal(called, "0x01");
+  assert.equal(net.calls.some((c) => c.url.includes("mainnet.base.org")), true);
+});
+
+test("FETCH_POOLS router rejects unsupported chains, invalid addresses, and disabled chains before fetching", async () => {
+  const { M, send, net } = setup({
+    router: true,
+    local: { metagent_enabled_chains: { solana: true, robinhood: true, base: false, bsc: true, arc: true, elysium: true } },
+  });
+
+  const disabled = await send({ type: M.MSG.FETCH_POOLS, address: EVM_TOK, chain: "base" });
+  assert.deepEqual(plain(disabled.reply), { success: false, error: "Chain disabled" });
+
+  const unsupported = await send({ type: M.MSG.FETCH_POOLS, address: EVM_TOK, chain: "ethereum" });
+  assert.equal(unsupported.keptOpen, false);
+  assert.deepEqual(plain(unsupported.reply), { success: false, error: "Unsupported chain" });
+
+  const badSol = await send({ type: M.MSG.FETCH_POOLS, address: EVM_TOK, chain: "solana" });
+  assert.equal(badSol.keptOpen, false);
+  assert.deepEqual(plain(badSol.reply), { success: false, error: "Invalid token address" });
+
+  const badEvm = await send({ type: M.MSG.FETCH_POOLS, address: MINT, chain: "robinhood" });
+  assert.equal(badEvm.keptOpen, false);
+  assert.deepEqual(plain(badEvm.reply), { success: false, error: "Invalid token address" });
+
+  assert.equal(net.calls.length, 0, "no outbound fetches on rejected router calls");
+});
+
+test("EVM GoPlus 2022 on Elysium falls back to on-chain RPC security audit", async () => {
+  const WHYPE = "0xba876237b0f021a6c6d852d6c26e107997cc5e81";
+  const s0Body = makeWord(1000000n) + makeWord(0n) + makeWord(0n) + makeWord(10000n);
+  const elyMcHex = "0x" + makeWord(32) + makeWord(1) + makeWord(32) + makeWord(1) + makeWord(64) + makeWord(128) + s0Body;
+  const emptyMc = "0x" + makeWord(32) + makeWord(3) + makeWord(96) + makeWord(192) + makeWord(288)
+    + (makeWord(0) + makeWord(64) + makeWord(0)).repeat(3);
+
+  const { bg } = setup({
+    routes: {
+      "api.dexscreener.com/latest/dex/tokens/": {
+        json: {
+          pairs: [{
+            chainId: "elysium", dexId: "uniswap", labels: ["v4"], pairAddress: EVM_V4_ID,
+            baseToken: { address: EVM_TOK, symbol: "ELYT", name: "Elysium Token" },
+            quoteToken: { address: WHYPE, symbol: "WHYPE" },
+            priceUsd: "2.0", volume: { h24: 80_000 }, liquidity: { usd: 40_000 },
+          }],
+        },
+      },
+      "api.gopluslabs.io/api/v1/token_security/99901": {
+        json: { code: 2022, message: "The main chain is not supported", result: null },
+      },
+      "rpc.elysium.kinetiq.xyz": (_url, init) => {
+        const body = JSON.parse(init.body);
+        if (body.method === "eth_getCode") return { json: { jsonrpc: "2.0", id: 1, result: "0x60806040" } };
+        if (body.method === "eth_getStorageAt") return { json: { jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) } };
+        if (body.params?.[0]?.data?.includes("c815641c")) return { json: { jsonrpc: "2.0", id: 1, result: elyMcHex } };
+        return { json: { jsonrpc: "2.0", id: 1, result: emptyMc } };
+      },
+    },
+  });
+
+  const ely = await bg.getPools(EVM_TOK, { chain: "elysium", addressKind: "token" });
+  assert.equal(ely.chain, "elysium");
+  assert.equal(ely.allPairs.length, 1);
+  assert.equal(ely.allPairs[0]._deltaData.feeTierPct, 1);
+  assert.equal(ely.rugTelemetry.security.source, "onchain-fallback");
+  assert.equal(ely.rugTelemetry.security.chainUnsupported, true);
+  assert.equal(ely.rugTelemetry.security.checked, true);
+});

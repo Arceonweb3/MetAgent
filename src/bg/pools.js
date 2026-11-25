@@ -1,431 +1,63 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Background: finding a token's pools
-   One scan (resolveAndFetchPools) per token address:
-   1. resolve the address (token mint or pair) and ask DexScreener,
-      the Meteora search and the Solana RPC at once (Round 1);
-   2. fetch exact details for pools that still lack them (Phase 2).
-   The Meteora search answer is reused for 5s (SEARCH_REUSE_MS).
-   A widget gets the final result only: its window fills in all at
-   once behind the skeleton. Results are reused for 1.2s (live
-   polls) and kept 60s for an instant answer when a token is
-   opened again.
-   Every fresh final result goes to onFreshPools listeners
-   (src/bg/alerts.js checks it against the watchlist).
+   MetAgent — Background: unified pool scan dispatcher
+   Routes Solana addresses to src/bg/pools/meteora.js and EVM
+   addresses / V4 PoolIds to src/bg/pools/delta.js.
+   Every fresh final result across both venues is emitted to
+   onFreshPools listeners (src/bg/alerts.js).
    ────────────────────────────────────────────────────────────── */
 
-import { KEYS, MSG, DLMM_API, DAMM_API } from "../shared/protocol.js";
-import { isMeteoraDex, isDammV1, isSupportedMeteoraPair, classifyPoolType, isShownPool } from "../shared/pools.js";
-import { isPublicKey } from "../shared/solana.js";
-import { parseMintAccountRpc, needsTransferFeeEpoch, NO_MINT_ACCOUNT } from "../shared/rugcheck.js";
-import { TIMEOUTS, fetchJson, rpc, rpcResult } from "./http.js";
-import { createCache, sessionMirror } from "./cache.js";
-import { sendToTab } from "./tabs.js";
-import {
-  meteoraData, estimateMeteoraData, searchPairs, rugSignals,
-  tokenNames, targetMintOfPair, repairQuotePrices, benchmark,
-} from "./parse.js";
+import { normalizeChainSlug } from "../shared/chains.js";
+import { isSolanaAddressLike } from "../shared/pools.js";
+import { datapiPool, getMeteoraPools, serveMeteoraPools } from "./pools/meteora.js";
+import { discoverOnChainPools, fetchOnChainTokenSecurity, getDeltaPools, serveDeltaPools } from "./pools/delta.js";
 
-const DEXSCREENER = "https://api.dexscreener.com/latest/dex";
-const DATAPI = { "DLMM": DLMM_API, "DAMM v2": DAMM_API };
-const POOL_TYPES = ["DLMM", "DAMM v2"];
-// Pools per Meteora `pools?query=<mint>` search. The API sorts by TVL, and many $0 pools tie, so their
-// order changes between requests: a page that cuts off inside that tail returns a different set each poll
-// (an empty SOL pool appearing and disappearing made the "missing DAMM v2" bar flicker). Ask for all of them.
-const SEARCH_PAGE_SIZE = 100;
-// Pools per scan whose exact details are fetched (highest volume first); the rest are estimated
-const DETAILED_POOLS = 6;
-// How long a Meteora search answer is reused. The search is the slowest request of a scan
-// (0.6–2.5s, ~180 KB per type) and live polls run every 1.5s, so most polls reuse it: Meteora's
-// TVL, fees and new pools refresh every 5s, DexScreener's price, volume and 24h change every poll.
-const SEARCH_REUSE_MS = 5000;
-// Internal sentinel so a failed load rejects (never cached by createCache.load)
-const FETCH_FAILED = new Error();
+export { datapiPool, discoverOnChainPools, fetchOnChainTokenSecurity };
 
-// ── Caches ──
-// Every cache below that is listed in `warm` is kept across service worker restarts
-const save = () => warm.save();
-
-// Remembered between scans so polling skips the "is this a pair address?" request
-const knownMints = createCache({ max: 500, onChange: save });   // mint -> true
-const pairMints = createCache({ max: 500, onChange: save });    // pair address -> its token's mint
-// On-chain mint data for the safety check. A failed RPC answer is kept 30s so polling doesn't hammer the RPCs.
-const mintSecurity = createCache({ ttl: (d) => (d.rpcFailed ? 30e3 : 5 * 60e3), max: 200, onChange: save });
-// Recent final results by address and by mint: shown at once when a token is opened again
-// (stale-while-revalidate). Incomplete results are never kept: the next poll should retry.
-const recentResults = createCache({ ttl: 60e3, max: 25, onChange: save });
-// A final result from the last 1.2s is reused as is (live polls ask every 1.5s, sometimes from several tabs)
-const justSettled = createCache({ ttl: 1200, max: 50 });
-// Raw Meteora Data API pool details, shared by scans, alerts and Quick Fill. Fresh for 4s (fees and
-// TVL move). A pool the API doesn't know (not indexed yet, or not this type) is cached as null for 15s,
-// so polling doesn't ask again every time. A failed request caches nothing.
-const datapiPools = createCache({ ttl: (info) => (info ? 4e3 : 15e3), max: 200 });
-// Meteora `pools?query=` answers by "<type>:<mint>". Scans only read them (searchPairs and
-// rugSignals build new objects), so one answer can serve several scans. Only an answer is kept:
-// a failed search is asked again by the next poll.
-const searchAnswers = createCache({ ttl: (answer) => (answer ? SEARCH_REUSE_MS : 0), max: 50 });
-
-const warm = sessionMirror(KEYS.warmCache, {
-  mints: { cache: knownMints },
-  pairs: { cache: pairMints },
-  mintSecurity: { cache: mintSecurity },
-  results: { cache: recentResults, rows: 10 }, // the large ones: only the newest
-});
-
-const rememberMint = (addr) => {
-  if (!knownMints.has(addr)) knownMints.set(addr, true);
-};
-const rememberPair = (pairAddr, mint) => {
-  if (pairMints.get(pairAddr) !== mint) pairMints.set(pairAddr, mint);
-};
-
-/**
- * One pool's Meteora Data API details, or null when the API doesn't know it. Rejects when the
- * request failed (timeout, 429, 5xx), so a caller can tell "unknown" from "not there".
- * `retryMiss` asks again even if the pool was missing a moment ago (Quick Fill: users open brand-new pools).
- * @param {string} type
- * @param {string} address
- * @param {{ timeout?: number, retryMiss?: boolean }} [options]
- */
-export function datapiPool(type, address, { timeout = TIMEOUTS.poolDetail, retryMiss = false } = {}) {
-  const key = `${type}:${address}`;
-  if (retryMiss && datapiPools.get(key) === null) datapiPools.delete(key);
-  return datapiPools.load(key, async () => {
-    const meta = { failed: false };
-    const info = await fetchJson(`${DATAPI[type]}/pools/${encodeURIComponent(address)}`, { timeout, meta });
-    if (!info && meta.failed) throw FETCH_FAILED;
-    return info;
-  });
-}
-
-// Current Solana cluster epoch, only fetched when a Token-2022 mint has differing older/newer
-// transfer fees. TTL tracks remaining slots until rollover (clamped 1–30 min) so verdicts clear promptly.
-const clusterEpoch = createCache({
-  ttl: (info) => {
-    if (!info) return 0;
-    if (Number.isFinite(info.slotsRemaining) && info.slotsRemaining > 0) {
-      return Math.min(30 * 60e3, Math.max(60e3, Math.round(info.slotsRemaining * 350)));
-    }
-    return 10 * 60e3;
-  },
-  max: 1,
-});
-
-async function fetchCurrentEpoch() {
-  try {
-    const info = await clusterEpoch.load("mainnet", async () => {
-      const res = await rpcResult("getEpochInfo", []);
-      const epoch = Number(res?.epoch);
-      if (!Number.isInteger(epoch) || epoch < 0) throw FETCH_FAILED;
-      const slotsInEpoch = Number(res?.slotsInEpoch);
-      const slotIndex = Number(res?.slotIndex);
-      const slotsRemaining = Number.isFinite(slotsInEpoch) && Number.isFinite(slotIndex)
-        ? Math.max(0, slotsInEpoch - slotIndex)
-        : null;
-      return { epoch, slotsRemaining };
-    });
-    return info.epoch;
-  } catch {
-    return null;
-  }
-}
-
-// Freeze/mint authority and Token-2022 transfer fee of `mint`, read on-chain
-function fetchMintSecurity(mint) {
-  return mintSecurity.load(mint, async () => {
-    const answer = await rpc("getAccountInfo", [mint, { encoding: "jsonParsed" }]);
-    if (!answer) return { ...NO_MINT_ACCOUNT, rpcFailed: true };
-    const currentEpoch = needsTransferFeeEpoch(answer.value) ? await fetchCurrentEpoch() : null;
-    return { ...parseMintAccountRpc(answer.value, currentEpoch), rpcFailed: false };
-  });
-}
-
-/**
- * Phase 2: exact details for the Meteora pools that lack them, highest volume first. The rest
- * get an estimate; an unlabelled pool the Data API doesn't know as DLMM or DAMM v2 is rejected
- * (never shown). A pool whose request failed keeps its estimate and marks the result partial.
- */
-async function enrichMeteoraPools(pairs, mint, { meta }) {
-  const todo = pairs
-    .filter((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact)
-    .sort((a, b) => (b.volume?.h24 || 0) - (a.volume?.h24 || 0));
-  const estimate = (p, type) => {
-    p._meteoraData = type ? estimateMeteoraData(p, type) : { isRejected: true };
-  };
-
-  for (const p of todo.slice(DETAILED_POOLS)) estimate(p, classifyPoolType(p));
-
-  await Promise.allSettled(todo.slice(0, DETAILED_POOLS).map(async (p) => {
-    const labelled = classifyPoolType(p);
-    if (!isPublicKey(p.pairAddress)) return estimate(p, labelled);
-    // An unlabelled pool is asked as both types at once
-    let failed = false;
-    const answers = await Promise.all((labelled ? [labelled] : ["DAMM v2", "DLMM"]).map((type) =>
-      datapiPool(type, p.pairAddress).then(
-        (info) => (info ? { info, type } : null),
-        () => { failed = true; return null; }
-      )
-    ));
-    const found = answers.find(Boolean);
-    if (found) {
-      p._meteoraData = meteoraData(found.info, found.type, mint);
-      if (p._meteoraData.tvl != null) p.liquidity = { ...(p.liquidity || {}), usd: p._meteoraData.tvl };
-    } else {
-      estimate(p, labelled);
-      if (failed) meta.failed = true;
-    }
-  }));
-}
-
-// Payloads carry an increasing number so the content script can drop one that arrives after a newer
-// one (a FETCH_POOLS reply and a POOLS_ENRICHED push travel on different channels). Time-based, so it
-// keeps increasing across service worker restarts.
+// Payloads carry a strictly increasing sequence across both venues so content scripts drop stale updates
 let lastSeq = 0;
 const nextSeq = () => (lastSeq = Math.max(Date.now(), lastSeq + 1));
 
-// A copy, so a cached payload never shares objects with a later scan's pairs
-const copyPair = (p) => (p._meteoraData ? { ...p, _meteoraData: { ...p._meteoraData } } : { ...p });
-
-// The payload for the widget (PoolsPayload in src/shared/protocol.js). Only shown pools are sent.
-function makePayload({ tokenMint, pairs, names, prices, rugTelemetry, partial }) {
-  return {
-    tokenMint,
-    tokenSymbol: names.tokenSymbol,
-    tokenName: names.tokenName,
-    allPairs: pairs.filter(isShownPool).map(copyPair),
-    benchmarkPrice: prices.benchmarkPrice,
-    marketCap: prices.marketCap,
-    rugTelemetry,
-    partial,
-    seq: nextSeq(),
-  };
-}
-
-/**
- * One scan of `addr` (a token mint or a pair address): Round 1, then Phase 2 and the RPC safety
- * check together. Resolves the final payload.
- */
-async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
-  await warm.ready;
-  const meta = { failed: false };
-  let tokenMint = addr;
-  let allPairs = [];
-  /** @type {any[]} */
-  let searches = [null, null]; // Meteora search answers, in POOL_TYPES order
-
-  // ── Round 1 requests ──
-  const pairsOf = (answer) => (Array.isArray(answer?.pairs) ? answer.pairs : []);
-  const fetchDexTokens = (mint) => fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: TIMEOUTS.dexscreener, meta });
-  const fetchDexPair = (timeout) => fetchJson(`${DEXSCREENER}/pairs/solana/${addr}`, { timeout, meta });
-  // Reused for SEARCH_REUSE_MS; a scan that joins a search still running shares its request
-  const searchMeteora = (mint) =>
-    Promise.all(POOL_TYPES.map((type) =>
-      searchAnswers.load(`${type}:${mint}`, async () => {
-        const searchMeta = { failed: false };
-        const url = `${DATAPI[type]}/pools?query=${encodeURIComponent(mint)}&page_size=${SEARCH_PAGE_SIZE}`;
-        const answer = await fetchJson(url, { timeout: TIMEOUTS.meteoraSearch, meta: searchMeta });
-        if (searchMeta.failed) throw FETCH_FAILED;
-        return answer;
-      }).catch(() => {
-        meta.failed = true;
-        return null;
-      })
-    ));
-
-  // The RPC safety check is started here but not awaited: pools are shown before it answers
-  /** @type {{ current: { mint: string, promise: Promise<any> } | null }} */
-  const mintCheck = { current: null };
-  const startMintCheck = (mint) => {
-    mintCheck.current = isPublicKey(mint) ? { mint, promise: fetchMintSecurity(mint) } : null;
-  };
-  const mintExists = async () => !!(await mintCheck.current?.promise)?.exists;
-  const fetchByMint = async (mint, fallbackPair = null) => {
-    startMintCheck(mint);
-    const [tokens, answers] = await Promise.all([fetchDexTokens(mint), searchMeteora(mint)]);
-    searches = answers;
-    allPairs = pairsOf(tokens);
-    if (allPairs.length === 0 && fallbackPair) allPairs = [fallbackPair];
-  };
-  const switchToMint = async (mint, pair) => {
-    tokenMint = mint;
-    rememberPair(addr, mint);
-    await fetchByMint(mint, pair);
-  };
-
-  // ── Which token is `addr`? ──
-  const knownMint = knownMints.has(addr);
-  const knownPairMint = pairMints.get(addr);
-
-  if (addressKind === "pair" && !knownPairMint && !knownMint) {
-    // Lowercased DexScreener pair URL: resolve pair → mint first, then ask everything about the mint
-    const { pair, mint } = targetMintOfPair(await fetchDexPair(TIMEOUTS.dexscreener));
-    if (mint) await switchToMint(mint, pair);
-  } else if (knownMint || knownPairMint || addressKind === "mint") {
-    // Known mint, or a URL that only holds mints: DexScreener, the Meteora search and the RPC all start at once
-    tokenMint = knownPairMint || addr;
-    await fetchByMint(tokenMint);
-    const hasAnyPool = allPairs.length > 0 || searches.some((s) => s?.data?.length > 0);
-    // Only a token without any pool waits for the RPC here (an existing mint account proves a mint)
-    if (hasAnyPool || (await mintExists())) {
-      if (!knownPairMint) rememberMint(addr);
-    } else if (!knownMint && !knownPairMint) {
-      // Safety net: a pair address in a /token/-style URL
-      const { pair, mint } = targetMintOfPair(await fetchDexPair(TIMEOUTS.pairRecheck));
-      if (mint && mint !== tokenMint) await switchToMint(mint, pair);
-    }
-  } else {
-    // Ambiguous address: the token and pair lookups, the Meteora search and the RPC all start at once
-    startMintCheck(addr);
-    const [tokens, pairAnswer, answers] = await Promise.all([fetchDexTokens(addr), fetchDexPair(TIMEOUTS.dexscreener), searchMeteora(addr)]);
-    searches = answers;
-    allPairs = pairsOf(tokens);
-    const hasAnyPool = allPairs.length > 0 || searches.some((s) => s?.data?.length > 0);
-    // An existing mint account or Meteora pool also proves a mint: skips pair lookup on later polls
-    if (hasAnyPool || (await mintExists())) {
-      rememberMint(addr);
-    } else if (pairAnswer) {
-      const { pair, mint } = targetMintOfPair(pairAnswer);
-      if (mint && mint !== addr) {
-        await switchToMint(mint, pair);
-      } else if (mint) {
-        rememberMint(addr);
-        allPairs = [pair];
-      }
-    }
-  }
-
-  // ── Merge the Meteora search: new pools are added, pools DexScreener listed get the exact data ──
-  POOL_TYPES.forEach((type, i) => {
-    for (const { pair, exact } of searchPairs(searches[i], type, tokenMint)) {
-      const existing = allPairs.find((p) => p.pairAddress === pair.pairAddress);
-      if (!existing) {
-        allPairs.push(pair);
-      } else if (isMeteoraDex(existing.dexId) && !isDammV1(existing)) {
-        existing._meteoraData = exact;
-        if (exact.tvl != null) existing.liquidity = { ...(existing.liquidity || {}), usd: exact.tvl };
-      }
-    }
-  });
-
-  repairQuotePrices(allPairs, tokenMint);
-  const names = tokenNames(allPairs, tokenMint);
-  const signals = rugSignals(tokenMint, searches[0]?.data, searches[1]?.data, allPairs);
-
-  // Only a resolved mint gets a safety check: an unresolved pair address has no mint account to read
-  let mintMeta = null;
-  const mintMetaReady = mintCheck.current
-    ? mintCheck.current.promise.then((data) => { mintMeta = data; }, () => {})
-    : Promise.resolve();
-
-  // Phase 2 is only needed when some Meteora pools still lack exact details
-  const needsEnrich = allPairs.some((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact);
-
-  // ── Phase 2, while the RPC finishes ──
-  await Promise.all([
-    needsEnrich
-      ? enrichMeteoraPools(allPairs, tokenMint, { meta })
-          .catch((e) => console.warn("[MetAgent Background] Error enriching Meteora pools:", e.message))
-      : null,
-    mintMetaReady,
-  ]);
-
-  // DAMM v1 and rejected pools never count toward the benchmark, enriched or not
-  const counted = allPairs.filter((p) => !(p.chainId === "solana" && isMeteoraDex(p.dexId) &&
-    (isDammV1(p) || p._meteoraData?.isRejected)));
-  if (needsEnrich) repairQuotePrices(counted, tokenMint); // enriched pools may know more quote prices now
-  const prices = benchmark(counted, tokenMint);
-  return makePayload({
-    tokenMint,
-    pairs: allPairs,
-    names,
-    prices,
-    rugTelemetry: {
-      mintMeta,
-      holders: signals.holders,
-      fdvUsd: signals.fdvUsd ?? prices.marketCap,
-      createdAtMs: signals.createdAtMs,
-      freezeAuthorityDisabledHint: signals.freezeAuthorityDisabledHint,
-      isBlacklistedPool: signals.isBlacklistedPool,
-    },
-    partial: meta.failed,
-  });
-}
-
-// ── Serving results ──
-const scans = new Map(); // addr -> promise of the scan running for it
+/** @type {Array<(data: any) => any>} */
 const freshListeners = [];
 
-// fn(payload) runs for every fresh final result (not for results reused from a cache)
 export function onFreshPools(fn) {
   freshListeners.push(fn);
 }
 
-// The final payload for `addr`: one that settled within 1.2s, the scan already running for it, or a new scan
-export function getPools(addr, { addressKind = "unknown" } = {}) {
-  const settled = justSettled.get(addr);
-  if (settled) return Promise.resolve(settled);
+function emitFresh(data) {
+  for (const fn of freshListeners) {
+    Promise.resolve()
+      .then(() => fn(data))
+      .catch((e) => console.warn("[MetAgent Background] Pool result listener failed:", e?.message || e));
+  }
+}
 
-  const running = scans.get(addr);
-  if (running) return running;
-
-  /** @type {Promise<any> | null} */
-  let scan = null;
-  const end = () => {
-    if (scans.get(addr) === scan) scans.delete(addr);
-  };
-  scan = resolveAndFetchPools(addr, { addressKind }).then(
-    (data) => {
-      end();
-      if (!data.partial) {
-        justSettled.set(addr, data);
-        recentResults.set(addr, data);
-        if (data.tokenMint && data.tokenMint !== addr) recentResults.set(data.tokenMint, data);
-      }
-      for (const fn of freshListeners) {
-        Promise.resolve().then(() => fn(data)).catch((e) => console.warn("[MetAgent Background] Pool result listener failed:", e.message));
-      }
-      return data;
-    },
-    (err) => {
-      end();
-      throw err;
-    }
-  );
-  scans.set(addr, scan);
-  return scan;
+function isSolanaTarget(addr, chain) {
+  const slug = normalizeChainSlug(chain);
+  if (slug) return slug === "solana";
+  return isSolanaAddressLike(addr);
 }
 
 /**
- * Answers a widget's FETCH_POOLS request. Resolves the reply ({ success, data } or { success: false, error }).
- *   fast false (the silent 1.5s polls): only the final result.
- *   fast true: a result that just settled (<2ms); else a recent one marked `stale`, refreshed and
- *   pushed to the tab; else the final result, so the window fills in all at once behind its skeleton.
+ * Fetches pools for `addr` on `chain` (Solana/Meteora or EVM/Delta).
+ * @param {string} addr
+ * @param {{ chain?: string | null, addressKind?: string, enabledChains?: Record<string, boolean> | null }} [opts]
  */
-export function servePools(addr, { addressKind = "unknown", fast = true, tabId = null } = {}) {
-  const ok = (data) => ({ success: true, data });
-  const fail = (err) => {
-    console.error("[MetAgent Background] Error resolving pools:", err);
-    return { success: false, error: err?.message || "Failed to fetch pools" };
-  };
-  const push = (data) => {
-    if (data) sendToTab(tabId, { type: MSG.POOLS_ENRICHED, requestedAddr: addr, data });
-  };
+export function getPools(addr, { chain = null, addressKind = "unknown", enabledChains = null } = {}) {
+  if (isSolanaTarget(addr, chain)) {
+    return getMeteoraPools(addr, { addressKind, nextSeq, emitFresh });
+  }
+  return getDeltaPools(addr, { chain, addressKind, enabledChains, nextSeq, emitFresh });
+}
 
-  if (!fast) return getPools(addr, { addressKind }).then(ok, fail);
-
-  return new Promise((reply) => {
-    // After a service worker restart the saved caches are restored first (a few ms)
-    warm.whenReady(() => {
-      const settled = justSettled.get(addr);
-      if (settled) return reply(ok(settled));
-
-      const recent = recentResults.get(addr) ?? (pairMints.has(addr) ? recentResults.get(pairMints.get(addr)) : undefined);
-      if (recent) {
-        reply(ok({ ...recent, stale: true }));
-        getPools(addr, { addressKind }).then(push, () => {});
-        return;
-      }
-
-      getPools(addr, { addressKind }).then((data) => reply(ok(data)), (err) => reply(fail(err)));
-    });
-  });
+/**
+ * Answers a widget's FETCH_POOLS request for Solana or EVM chains.
+ * @param {string} addr
+ * @param {{ chain?: string | null, addressKind?: string, fast?: boolean, tabId?: number | null, enabledChains?: Record<string, boolean> | null }} [opts]
+ */
+export function servePools(addr, { chain = null, addressKind = "unknown", fast = true, tabId = null, enabledChains = null } = {}) {
+  if (isSolanaTarget(addr, chain)) {
+    return serveMeteoraPools(addr, { addressKind, fast, tabId, nextSeq, emitFresh });
+  }
+  return serveDeltaPools(addr, { chain, addressKind, fast, tabId, enabledChains, nextSeq, emitFresh });
 }
