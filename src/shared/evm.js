@@ -251,6 +251,127 @@ export function computeV4PoolId(tokenA, tokenB, fee, tickSpacing, hooks = ZERO_A
   };
 }
 
+// Standard Uniswap V4 tick spacings ordered by real-world frequency so most hookless pools match in 1–4 hashes
+const V4_COMMON_TICK_SPACINGS = Object.freeze([200, 60, 10, 1, 100, 50, 25, 20, 5, 2, 120, 150, 240, 250, 300, 400, 500, 600, 700, 800, 900, 1000]);
+const V4_TICK_SPACING_SWEEP_MAX = 200;
+const V4_DYNAMIC_FEE_FLAG = 0x800000;
+
+/**
+ * Cryptographically verifies a Uniswap V4 pool's `tickSpacing` locally (zero RPC calls)
+ * by hashing candidate `(currency0, currency1, fee, tickSpacing, hooks)` keys until one
+ * matches the exact 32-byte `poolId`. Checks hookless (`ZERO_ADDRESS`) with common spacings,
+ * `lpFeePpm / 100` (round/floor/ceil), `1..maxSweep` (default 200), and tens up to 1000, plus
+ * any verified chain-specific `hooks` (testing both static `lpFeePpm` and `0x800000` dynamic flag).
+ * Handles DexScreener reporting wrapped native addresses (WETH/WBNB/WHYPE/Arc USDC) when on-chain
+ * currency0 is `ZERO_ADDRESS`. Returns the proven `tickSpacing` integer, or `null` on no match.
+ * @param {string} poolId
+ * @param {string | null | undefined} tokenA
+ * @param {string | null | undefined} tokenB
+ * @param {number} lpFeePpm
+ * @param {{ nativeAliases?: string[], hooks?: readonly string[], tickSpacings?: readonly number[] | null, maxSweep?: number }} [options]
+ * @returns {number | null}
+ */
+export function resolveV4TickSpacing(poolId, tokenA, tokenB, lpFeePpm, {
+  nativeAliases = [],
+  hooks = [],
+  tickSpacings = null,
+  maxSweep = V4_TICK_SPACING_SWEEP_MAX,
+} = {}) {
+  if (!isV4PoolId(poolId)) return null;
+  if (!Number.isInteger(lpFeePpm) || lpFeePpm < 0 || lpFeePpm > 1_000_000) return null;
+  if (!tokenA || !tokenB) return null;
+  if (!isEvmAddress(tokenA, { allowZero: true }) || !isEvmAddress(tokenB, { allowZero: true })) return null;
+
+  const target = poolId.toLowerCase();
+  const a = normalizeAddr(tokenA);
+  const b = normalizeAddr(tokenB);
+  const aliases = new Set(nativeAliases.map((x) => normalizeAddr(x)).filter(Boolean));
+  const extraHooks = [...new Set(hooks.map((h) => normalizeAddr(h)).filter((h) => isEvmAddress(h)))];
+
+  /** @type {Array<[string, string]>} */
+  const pairs = [[a, b]];
+  if (b !== ZERO_ADDRESS && aliases.has(b) && a !== ZERO_ADDRESS) pairs.push([a, ZERO_ADDRESS]);
+  if (a !== ZERO_ADDRESS && aliases.has(a) && b !== ZERO_ADDRESS) pairs.push([ZERO_ADDRESS, b]);
+
+  // Build priority list: common spacings + fee-proportional candidates (e.g. 1.5% -> 150, 4.951% -> 495, 50% -> 5000)
+  const priority = [];
+  const seen = new Set();
+  const addCandidate = (ts) => {
+    if (Number.isInteger(ts) && ts >= 1 && ts <= 0x7fffff && !seen.has(ts)) {
+      seen.add(ts);
+      priority.push(ts);
+    }
+  };
+  if (tickSpacings) {
+    for (const ts of tickSpacings) addCandidate(ts);
+  } else {
+    for (const ts of V4_COMMON_TICK_SPACINGS) addCandidate(ts);
+    const prop = lpFeePpm / 100;
+    addCandidate(Math.round(prop));
+    addCandidate(Math.floor(prop));
+    addCandidate(Math.ceil(prop));
+  }
+
+  const writeAddr = (buf, wordStart, addr) => {
+    const clean = strip0x(addr);
+    for (let i = 0; i < 20; i++) buf[wordStart + 12 + i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  };
+  const writeUint24 = (buf, wordEnd, val) => {
+    buf[wordEnd - 2] = (val >> 16) & 0xff;
+    buf[wordEnd - 1] = (val >> 8) & 0xff;
+    buf[wordEnd] = val & 0xff;
+  };
+  const buf = new Uint8Array(160);
+  writeUint24(buf, 95, lpFeePpm);
+
+  const tryTs = (ts) => {
+    writeUint24(buf, 127, ts);
+    return keccak256Bytes(buf) === target;
+  };
+
+  for (const [t0, t1] of pairs) {
+    if (t0 === t1) continue;
+    const [c0, c1] = t0 < t1 ? [t0, t1] : [t1, t0];
+    buf.fill(0, 0, 64);
+    writeAddr(buf, 0, c0);
+    writeAddr(buf, 32, c1);
+
+    // 1. Hookless V4 pool (hooks = ZERO_ADDRESS)
+    buf.fill(0, 128, 160);
+    writeUint24(buf, 95, lpFeePpm);
+    for (const ts of priority) {
+      if (tryTs(ts)) return ts;
+    }
+
+    // 2. Known chain launchpad hooks (fast priority check: static lpFeePpm & dynamic 0x800000 flag)
+    for (const hookAddr of extraHooks) {
+      buf.fill(0, 128, 160);
+      writeAddr(buf, 128, hookAddr);
+      for (const feeCand of [lpFeePpm, V4_DYNAMIC_FEE_FLAG]) {
+        writeUint24(buf, 95, feeCand);
+        for (const ts of priority) {
+          if (tryTs(ts)) return ts;
+        }
+      }
+    }
+
+    // 3. Hookless sweep fallback for arbitrary custom spacings (1..maxSweep + tens up to 1000)
+    if (!tickSpacings) {
+      buf.fill(0, 128, 160);
+      writeUint24(buf, 95, lpFeePpm);
+      for (let ts = 1; ts <= maxSweep; ts++) {
+        if (seen.has(ts)) continue;
+        if (tryTs(ts)) return ts;
+      }
+      for (let ts = Math.ceil((maxSweep + 1) / 10) * 10; ts <= 1000; ts += 10) {
+        if (seen.has(ts)) continue;
+        if (tryTs(ts)) return ts;
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * Encodes Multicall3 `aggregate3((address target, bool allowFailure, bytes callData)[])`.
  * @param {Array<{ target: string, allowFailure?: boolean, callData: string }>} calls
@@ -715,6 +836,7 @@ export const evm = Object.freeze({
   encodeV4GetFeeGrowthInside,
   encodeV4GetPositionInfo,
   computeV4PoolId,
+  resolveV4TickSpacing,
   encodeAggregate3,
   decodeAggregate3,
   decodeUint256,

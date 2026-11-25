@@ -1544,3 +1544,49 @@ test("EVM pool fee Multicall3 fires in parallel without waiting for a slow GoPlu
   assert.equal(payload.allPairs[0]._deltaData.feeTierPct, 1);
   assert.equal(payload.allPairs[0]._deltaData.feeTvlRatio24h, 2.5);
 });
+
+test("EVM getPools resolves exact Uniswap V4 tickSpacing via keccak256 PoolId match (incl. native ETH reported as WETH)", async () => {
+  const evm = await import("../src/shared/evm.js");
+  const realNativeV4 = evm.computeV4PoolId(EVM_TOK, evm.ZERO_ADDRESS, 10000, 200).poolId;
+  const hookedV4 = evm.computeV4PoolId(EVM_TOK, BASE_WETH, 3000, 60, "0x1111111111111111111111111111111111111111").poolId;
+  const s0Native = makeWord(1000000n) + makeWord(0n) + makeWord(0n) + makeWord(10000n);
+  const s0Hooked = makeWord(1000000n) + makeWord(0n) + makeWord(0n) + makeWord(3000n);
+  const r0 = makeWord(1) + makeWord(64) + makeWord(128) + s0Native;
+  const r1 = makeWord(1) + makeWord(64) + makeWord(128) + s0Hooked;
+  const mcHex = "0x" + makeWord(32) + makeWord(2) + makeWord(64) + makeWord(64 + 224) + r0 + r1;
+
+  const { bg } = setup({
+    routes: {
+      "api.dexscreener.com/latest/dex/tokens/": {
+        json: {
+          pairs: [
+            {
+              chainId: "base", dexId: "uniswap", labels: ["v4"], pairAddress: realNativeV4,
+              baseToken: { address: EVM_TOK, symbol: "BTK", name: "Base Token" },
+              quoteToken: { address: BASE_WETH, symbol: "WETH" },
+              priceUsd: "2.50", volume: { h24: 150_000 }, liquidity: { usd: 60_000 },
+            },
+            {
+              chainId: "base", dexId: "uniswap", labels: ["v4"], pairAddress: hookedV4,
+              baseToken: { address: EVM_TOK, symbol: "BTK", name: "Base Token" },
+              quoteToken: { address: BASE_WETH, symbol: "WETH" },
+              priceUsd: "2.50", volume: { h24: 100_000 }, liquidity: { usd: 50_000 },
+            },
+          ],
+        },
+      },
+      "api.gopluslabs.io/api/v1/token_security/8453": {
+        json: { code: 1, result: { [EVM_TOK.toLowerCase()]: { is_honeypot: "0", buy_tax: "0", sell_tax: "0", is_open_source: "1", holder_count: "420" } } },
+      },
+      "base-rpc.publicnode.com": { json: { jsonrpc: "2.0", id: 1, result: mcHex } },
+    },
+  });
+
+  const payload = await bg.getPools(EVM_TOK, { chain: "base", addressKind: "token" });
+  const nativePool = payload.allPairs.find((p) => p.pairAddress === realNativeV4);
+  const hookedPool = payload.allPairs.find((p) => p.pairAddress === hookedV4);
+  assert.equal(nativePool._deltaData.feeTierPct, 1);
+  assert.equal(nativePool._deltaData.tickSpacing, 200, "hookless native ETH V4 pool resolves exact tickSpacing=200");
+  assert.equal(hookedPool._deltaData.feeTierPct, 0.3);
+  assert.equal(hookedPool._deltaData.tickSpacing, null, "hooked V4 pool stays null instead of guessing");
+});

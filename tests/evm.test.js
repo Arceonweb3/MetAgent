@@ -261,6 +261,58 @@ test("computeV4PoolId sorts currencies deterministically and matches decodeV4Poo
   assert.equal(M.isV4PoolId(a.poolId), true);
 });
 
+test("resolveV4TickSpacing cryptographically verifies hookless V4 tickSpacing (incl. wrapped-native alias) and returns null for hooked pools", () => {
+  const token = "0x9999999999999999999999999999999999999999";
+  const weth = "0x4200000000000000000000000000000000000006";
+  const usdc = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+  const hook = "0x1111111111111111111111111111111111111111";
+
+  // Standard ERC-20 / ERC-20 V4 pool
+  const ercPool = M.computeV4PoolId(token, usdc, 3000, 60);
+  assert.equal(M.resolveV4TickSpacing(ercPool.poolId, token, usdc, 3000), 60);
+  assert.equal(M.resolveV4TickSpacing(ercPool.poolId, usdc, token, 3000), 60, "currency order doesn't matter");
+
+  // Native ETH V4 pool (currency0 = ZERO_ADDRESS) reported by DexScreener as WETH
+  const nativePool = M.computeV4PoolId(token, M.ZERO_ADDRESS, 10000, 200);
+  assert.equal(M.resolveV4TickSpacing(nativePool.poolId, token, weth, 10000), null, "without native alias, doesn't guess");
+  assert.equal(M.resolveV4TickSpacing(nativePool.poolId, token, weth, 10000, { nativeAliases: [weth] }), 200);
+  assert.equal(M.resolveV4TickSpacing(nativePool.poolId, weth, token, 10000, { nativeAliases: [weth] }), 200);
+
+  // Hooked V4 pool (hooks != ZERO_ADDRESS): returns null when unknown, resolves exact tickSpacing when hook is known
+  const hookedPool = M.computeV4PoolId(token, usdc, 3000, 60, hook);
+  assert.equal(M.resolveV4TickSpacing(hookedPool.poolId, token, usdc, 3000), null);
+  assert.equal(M.resolveV4TickSpacing(hookedPool.poolId, token, usdc, 3000, { hooks: [hook] }), 60);
+
+  // Known launchpad hook with dynamic-fee flag (0x800000) in PoolKey while slot0 reports 0 lpFee
+  const dynamicHookedPool = M.computeV4PoolId(token, M.ZERO_ADDRESS, 0x800000, 200, hook);
+  assert.equal(M.resolveV4TickSpacing(dynamicHookedPool.poolId, token, M.ZERO_ADDRESS, 0, { hooks: [hook] }), 200);
+
+  // Real Robinhood Chain launchpad hook (TEXEL Pool #1: 0% LP fee, ts=200)
+  const rhHook = M.CHAINS.robinhood.contracts.knownV4Hooks[0];
+  assert.equal(
+    M.resolveV4TickSpacing(
+      "0x5e73f5892ef5cf4d553fe0cc9b109e884c3c2a52635bf6c4f1dceff9637fe932",
+      "0x0DdCAb9ae04bDA0c87eCC1640636FA11e8e613E8",
+      M.ZERO_ADDRESS,
+      0,
+      { hooks: [rhHook] }
+    ),
+    200
+  );
+
+  // Custom hookless V4 tick spacings (e.g. fee-proportional 150/495/600/2000, 1..200 sweep, and tens up to 1000)
+  assert.equal(M.resolveV4TickSpacing(M.computeV4PoolId(token, usdc, 15000, 150).poolId, token, usdc, 15000), 150);
+  assert.equal(M.resolveV4TickSpacing(M.computeV4PoolId(token, usdc, 49510, 495).poolId, token, usdc, 49510), 495);
+  assert.equal(M.resolveV4TickSpacing(M.computeV4PoolId(token, usdc, 60001, 600).poolId, token, usdc, 60001), 600);
+  assert.equal(M.resolveV4TickSpacing(M.computeV4PoolId(token, usdc, 10000, 173).poolId, token, usdc, 10000), 173);
+  assert.equal(M.resolveV4TickSpacing(M.computeV4PoolId(token, usdc, 10000, 730).poolId, token, usdc, 10000), 730);
+  assert.equal(M.resolveV4TickSpacing(M.computeV4PoolId(token, usdc, 200000, 2000).poolId, token, usdc, 200000), 2000);
+
+  // Wrong fee or invalid PoolId returns null
+  assert.equal(M.resolveV4TickSpacing(ercPool.poolId, token, usdc, 500), null);
+  assert.equal(M.resolveV4TickSpacing(token, token, usdc, 3000), null);
+});
+
 test("computeV3FeeGrowthInside and unclaimedFeesFromGrowth handle wrap-around exact BigInt math", () => {
   const Q128 = 1n << 128n;
   const fgIn = M.computeV3FeeGrowthInside(0, -100, 100, 10n * Q128, 2n * Q128, 3n * Q128);

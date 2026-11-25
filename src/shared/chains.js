@@ -136,6 +136,9 @@ export const CHAINS = Object.freeze({
       v4PoolManager: "0x8366a39CC670B4001A1121B8F6A443A643e40951",
       v4StateView: "0xF3334192D15450CdD385c8B70e03f9A6bD9E673b",
       v4Posm: "0x58daec3116aae6D93017bAAea7749052E8a04fA7",
+      knownV4Hooks: Object.freeze([
+        "0xe5e702641ea86f4ae6cc3cdaed2b886f976be044", // Robinhood Chain V4 launchpad hook
+      ]),
       ladderManagers: Object.freeze([
         "0x83551a233f6d7b3cb4defbf55abfd887c6811ce4", // V9
         "0xbCb96b15dC2246D242c879316c86e25e846ad5FB", // V8
@@ -182,6 +185,7 @@ export const CHAINS = Object.freeze({
       v4PoolManager: "0x498581fF718922c3f8e6A244956aF099B2652b2b",
       v4StateView: "0xA3c0c9b65baD0b08107Aa264b0f3dB444b867A71",
       v4Posm: "0x7C5f5A4bBd8fD63184577525326123B519429bDc",
+      knownV4Hooks: Object.freeze([]),
       ladderManagers: Object.freeze([
         "0x17425c9E2e4F2Ef88736E9Df578C169153444dA4", // V9
         "0x40415bDB5FBe2EB13b60217920cB4B173C910199", // V9 V4 half
@@ -234,6 +238,7 @@ export const CHAINS = Object.freeze({
       v4PoolManager: "0x28e2Ea090877bF75740558f6BFB36A5ffeE9e9dF",
       v4StateView: "0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4",
       v4Posm: "0x7A4a5c919aE2541AeD11041A1AEeE68f1287f95b",
+      knownV4Hooks: Object.freeze([]),
       ladderManagers: Object.freeze([
         "0x17425c9E2e4F2Ef88736E9Df578C169153444dA4", // V9
         "0xc774edbEaf3e190b8fE9B9EBC753b58408949430", // V9 V4 half
@@ -286,6 +291,7 @@ export const CHAINS = Object.freeze({
       v4PoolManager: "0x8366a39cc670b4001a1121b8f6a443a643e40951",
       v4StateView: "0xf3334192d15450cdd385c8b70e03f9a6bd9e673b",
       v4Posm: "0x6049c9a0e26405c0985f9e3685c87d0ae917f82b",
+      knownV4Hooks: Object.freeze([]),
       ladderManagers: Object.freeze([
         "0xc6f0e707574fce5da8b125edd9529dbaf985e62a", // V9
       ]),
@@ -329,6 +335,7 @@ export const CHAINS = Object.freeze({
       v4PoolManager: "0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1",
       v4StateView: "0x27ed73ae0652fdcf71d6793412a7525f32be9dfe",
       v4Posm: "0x1d1C51b9d07fD27d36412A2b66CC23D19Eb3E518",
+      knownV4Hooks: Object.freeze([]),
       ladderManagers: Object.freeze([
         "0xbCd49002eF5167086459a3046c37ffEC830283dE", // V9
         "0xb82F12DBc567596Ac144C1AE5B5cAbd8559840da", // V9 V4 half live

@@ -16,7 +16,7 @@
 import { KEYS, MSG } from "../../shared/protocol.js";
 import {
   ZERO_ADDRESS, isEvmAddress, isV4PoolId, SELECTORS, PROXY_SLOTS,
-  encodeGetPool, encodeV4GetSlot0, encodeV4GetLiquidity, computeV4PoolId,
+  encodeGetPool, encodeV4GetSlot0, encodeV4GetLiquidity, computeV4PoolId, resolveV4TickSpacing,
   decodeUint256, decodeAddress, decodeErc20String, decodeV3Slot0, decodeV4Slot0,
   priceFromSqrtPriceX96, analyzeEvmBytecode,
 } from "../../shared/evm.js";
@@ -513,6 +513,17 @@ function startDeltaEnrichment(pairs, chainSlug) {
   };
 }
 
+function nativeAliasesForChain(chain) {
+  if (!chain) return [];
+  const out = [];
+  if (chain.wrappedNative) out.push(chain.wrappedNative);
+  for (const q of chain.trustedQuotes || []) {
+    if (q.address === ZERO_ADDRESS) continue;
+    if (q.kind === "native" || (!chain.hasNativeQuote && q.kind === "usd")) out.push(q.address);
+  }
+  return out;
+}
+
 /**
  * Applies Multicall3 fee/tickSpacing results, falling back to GoPlus `dex[].pool_fee` and
  * `lastKnownPoolOnChain` when RPC fails, and marks `meta.failed = true` on RPC failure so
@@ -520,6 +531,9 @@ function startDeltaEnrichment(pairs, chainSlug) {
  */
 function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta) {
   const { chainSlug, candidates, toQuery, callSpecs } = plan;
+  const chain = getEvmChain(chainSlug);
+  const nativeAliases = nativeAliasesForChain(chain);
+  const knownV4Hooks = chain?.contracts.knownV4Hooks || [];
   const mcOk = callSpecs.length === 0 || (Array.isArray(rawMcResults) && rawMcResults.length === callSpecs.length);
   const mcResults = mcOk ? rawMcResults : null;
   if (!mcOk && meta) meta.failed = true;
@@ -549,7 +563,16 @@ function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta) {
       const s0Res = mcResults[item.slot0Idx];
       if (s0Res?.success) {
         const decoded = decodeV4Slot0(s0Res.returnData);
-        if (decoded?.feeTierPct != null) feeTierPct = decoded.feeTierPct;
+        if (decoded?.feeTierPct != null) {
+          feeTierPct = decoded.feeTierPct;
+          tickSpacing = resolveV4TickSpacing(
+            item.pair.pairAddress,
+            item.pair.baseToken?.address,
+            item.pair.quoteToken?.address,
+            decoded.lpFeePpm,
+            { nativeAliases, hooks: knownV4Hooks }
+          );
+        }
       }
     }
 
