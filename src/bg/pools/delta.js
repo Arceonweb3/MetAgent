@@ -41,7 +41,16 @@ const save = () => warm.save();
 
 const knownTokens = createCache({ max: 500, onChange: save });
 const pairTokens = createCache({ max: 500, onChange: save });
-const tokenSecurity = createCache({ ttl: (d) => (d?.apiFailed || d?.notIndexed ? 30e3 : 5 * 60e3), max: 250, onChange: save });
+const tokenSecurity = createCache({
+  ttl: (d) => {
+    if (d?.apiFailed || d?.notIndexed) return 30e3;
+    // GoPlus holder_count often lags on fresh EVM launches: refresh sooner until past 200 holders
+    if (d?.source === "goplus" && d?.holderCount != null && d.holderCount < 200) return 45e3;
+    return 5 * 60e3;
+  },
+  max: 250,
+  onChange: save,
+});
 const poolOnChain = createCache({ ttl: (d) => (d?.type === "Uniswap V3" ? 10 * 60e3 : 2 * 60e3), max: 400, onChange: save });
 const lastKnownPoolOnChain = createCache({ ttl: 30 * 60e3, max: 400, onChange: save });
 const onChainDiscovery = createCache({ ttl: 25e3, max: 120 });
@@ -755,9 +764,17 @@ async function resolveAndFetchPools(addr, { chain = null, addressKind = "unknown
   // gets first crack at public RPCs and never waits behind a slow GoPlus response.
   const enrichPlan = startDeltaEnrichment(allPairs, finalChain);
 
-  const secPromise = isEvmAddress(tokenAddress)
+  // Never query GoPlus with an unresolved pair/ambiguous address when DexScreener failed with 0 pairs
+  const isResolvedToken =
+    allPairs.length > 0 ||
+    preDiscoveredPairs.length > 0 ||
+    addressKind === "token" ||
+    isKnownToken ||
+    !!rememberedPair ||
+    !meta.failed;
+  const secPromise = isEvmAddress(tokenAddress) && isResolvedToken
     ? fetchTokenSecurity(finalChain, tokenAddress)
-    : Promise.resolve({ ...NO_SECURITY_DATA });
+    : Promise.resolve({ ...NO_SECURITY_DATA, apiFailed: meta.failed });
 
   const shownCount = allPairs.filter((p) => isShownPool(p) && normalizeChainSlug(p.chainId) === finalChain).length;
   const shouldProbeOnChain = preDiscoveredPairs.length === 0 && isEvmAddress(tokenAddress) && (
@@ -786,6 +803,16 @@ async function resolveAndFetchPools(addr, { chain = null, addressKind = "unknown
   const names = tokenNames(allPairs, tokenAddress);
   const prices = benchmark(allPairs, tokenAddress, finalChain);
   const createdAtMs = earliestCreatedMs(allPairs);
+  let buys24h = 0;
+  let hasTxns = false;
+  for (const p of allPairs) {
+    if (normalizeChainSlug(p?.chainId) !== finalChain) continue;
+    const b = Number(p?.txns?.h24?.buys);
+    if (Number.isFinite(b) && b >= 0) {
+      buys24h += b;
+      hasTxns = true;
+    }
+  }
 
   return makePayload({
     chain: finalChain,
@@ -796,6 +823,7 @@ async function resolveAndFetchPools(addr, { chain = null, addressKind = "unknown
     rugTelemetry: {
       security: sec,
       holders: sec?.holderCount ?? null,
+      buys24h: hasTxns ? buys24h : null,
       fdvUsd: prices.marketCap,
       createdAtMs,
     },

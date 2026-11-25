@@ -343,7 +343,23 @@ export function evaluateEvmRugRisk(input = {}) {
   }
 
   // Market Maturity / Caution checks (Holders, FDV, Pool Age)
-  if (holders != null && holders < T.MIN_HOLDERS && !isInstitutional) {
+  const rawBuys24h = input.buys24h != null && input.buys24h !== "" && Number.isFinite(Number(input.buys24h))
+    ? Math.max(0, Math.round(Number(input.buys24h)))
+    : null;
+  const holdersStale =
+    sec?.source === "goplus" &&
+    holders != null &&
+    holders <= T.STALE_HOLDERS_MAX &&
+    rawBuys24h != null &&
+    rawBuys24h >= T.STALE_HOLDERS_MIN_BUYS;
+
+  if (holdersStale && !isInstitutional) {
+    infoFlags.push({
+      code: "holders_stale",
+      short: `Holders syncing (GoPlus: ${holders})`,
+      detail: `GoPlus still reports ${holders} holders despite ${rawBuys24h.toLocaleString("en-US")} buys in 24h — holder count is likely lagging`,
+    });
+  } else if (holders != null && holders < T.MIN_HOLDERS && !isInstitutional) {
     cautionFlags.push({
       code: "low_holders",
       short: `Low holders (${holders})`,
@@ -394,6 +410,7 @@ export function evaluateEvmRugRisk(input = {}) {
       isMintable: !!sec?.isMintable,
       ownerRenounced: !!sec?.ownerRenounced,
       holders,
+      holdersStale,
       fdvUsd,
       poolAgeHours: ageHours != null ? Math.round(ageHours * 100) / 100 : null,
       effectiveMinAgeHours,

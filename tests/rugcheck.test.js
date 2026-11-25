@@ -425,3 +425,27 @@ test("evaluateTokenRugRisk ignores empty-string holders/fdv instead of coercing 
   assert.equal(res.metrics.holders, null);
   assert.equal(res.metrics.fdvUsd, null);
 });
+
+test("evaluateTokenRugRisk treats tiny GoPlus holder_count as syncing when DexScreener shows heavy 24h buys", () => {
+  const BNB_TOK = "0x1234567890abcdef1234567890abcdef12345678";
+  const staleSec = M.parseGoPlusSecurity({
+    is_honeypot: "0", buy_tax: "0", sell_tax: "0", is_open_source: "1", holder_count: "6",
+  });
+
+  // Heavily traded token (>= 150 buys in 24h) -> GoPlus count of 6 is stale, not a Caution flag
+  const active = M.evaluateTokenRugRisk({
+    chain: "bsc", address: BNB_TOK, security: staleSec, fdvUsd: 250_000, poolAgeHours: 4, buys24h: 420,
+  });
+  assert.equal(active.status, "safe");
+  assert.equal(active.cautionFlags.some((f) => f.code === "low_holders"), false);
+  assert.equal(active.infoFlags.some((f) => f.code === "holders_stale"), true);
+  assert.equal(active.metrics.holdersStale, true);
+
+  // Truly illiquid / low-activity token (12 buys in 24h) -> STILL flags Low holders Caution
+  const quiet = M.evaluateTokenRugRisk({
+    chain: "bsc", address: BNB_TOK, security: staleSec, fdvUsd: 250_000, poolAgeHours: 4, buys24h: 12,
+  });
+  assert.equal(quiet.status, "caution");
+  assert.equal(quiet.cautionFlags.some((f) => f.code === "low_holders"), true);
+  assert.equal(quiet.metrics.holdersStale, false);
+});

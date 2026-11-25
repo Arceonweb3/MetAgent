@@ -13,6 +13,8 @@ export const RUG_THRESHOLDS = Object.freeze({
   ACCEL_MIN_FDV_USD: 20000,
   MAX_TRANSFER_FEE_PCT: 7.5,  // > 7.5% Token-2022 fee indicates honeypot tax risk
   MAX_TAX_PCT: 7.5,           // > 7.5% EVM buy or sell tax flags honeypot / rug tax risk
+  STALE_HOLDERS_MAX: 20,      // GoPlus holder_count <= 20 while heavily traded signals indexer lag
+  STALE_HOLDERS_MIN_BUYS: 150, // >= 150 buys in 24h across pairs contradicts a <= 20 holder snapshot
 });
 
 // Normalize epoch timestamps that may arrive in seconds or milliseconds

@@ -57,7 +57,9 @@ function renderRugNotesHtml(rugCheck) {
 function renderHoldersAndAge(m, T) {
   let holdersVal = "—";
   let holdersCls = "";
-  if (m.holders != null) {
+  if (m.holdersStale) {
+    holdersVal = "Syncing";
+  } else if (m.holders != null) {
     const enough = m.holders >= T.MIN_HOLDERS;
     holdersVal = `${m.holders.toLocaleString("en-US")} ${enough ? "✓" : "!"}`;
     holdersCls = enough ? "metagent-green" : "metagent-gap-mild-text";

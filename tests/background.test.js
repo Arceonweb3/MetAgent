@@ -1590,3 +1590,65 @@ test("EVM getPools resolves exact Uniswap V4 tickSpacing via keccak256 PoolId ma
   assert.equal(hookedPool._deltaData.feeTierPct, 0.3);
   assert.equal(hookedPool._deltaData.tickSpacing, null, "hooked V4 pool stays null instead of guessing");
 });
+
+test("EVM tokenSecurity refreshes low GoPlus holder counts after 45s, passes buys24h, and skips GoPlus for unresolved failed pair lookups", async () => {
+  const WBNB = "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
+  let gpHolders = "6";
+  let gpCalls = 0;
+  let dexDown = false;
+  const s0Body = makeWord(1000000n) + makeWord(0n) + makeWord(0n) + makeWord(10000n);
+  const mcHex = "0x" + makeWord(32) + makeWord(1) + makeWord(32) + makeWord(1) + makeWord(64) + makeWord(128) + s0Body;
+
+  const { bg, tick } = setup({
+    routes: {
+      "api.dexscreener.com/latest/dex/tokens/": () => (dexDown
+        ? { status: 503, json: {} }
+        : {
+            json: {
+              pairs: [{
+                chainId: "bsc", dexId: "uniswap", labels: ["v4"], pairAddress: EVM_V4_ID,
+                baseToken: { address: EVM_TOK, symbol: "BNBT", name: "BNB Token" },
+                quoteToken: { address: WBNB, symbol: "WBNB" },
+                priceUsd: "1.0", volume: { h24: 100_000 }, liquidity: { usd: 50_000 },
+                txns: { h24: { buys: 320, sells: 210 } },
+              }],
+            },
+          }),
+      "api.dexscreener.com/latest/dex/pairs/": () => (dexDown ? { status: 503, json: {} } : { status: 404, json: {} }),
+      "api.gopluslabs.io/api/v1/token_security/56": () => {
+        gpCalls++;
+        return {
+          json: {
+            code: 1,
+            result: {
+              [EVM_TOK.toLowerCase()]: {
+                is_honeypot: "0", buy_tax: "0", sell_tax: "0", is_open_source: "1", holder_count: gpHolders,
+              },
+            },
+          },
+        };
+      },
+      "bsc-rpc.publicnode.com": { json: { jsonrpc: "2.0", id: 1, result: mcHex } },
+    },
+  });
+
+  // 1. Initial scan gets GoPlus holder_count="6" and sums DexScreener buys24h=320
+  const first = await bg.getPools(EVM_TOK, { chain: "bsc", addressKind: "token" });
+  assert.equal(first.rugTelemetry.holders, 6);
+  assert.equal(first.rugTelemetry.buys24h, 320);
+  assert.equal(gpCalls, 1);
+
+  // 2. After 46s (< old 5m TTL), GoPlus is re-queried because holderCount < 200 and picks up 450 holders
+  gpHolders = "450";
+  tick(46_000);
+  const refreshed = await bg.getPools(EVM_TOK, { chain: "bsc", addressKind: "token" });
+  assert.equal(gpCalls, 2);
+  assert.equal(refreshed.rugTelemetry.holders, 450);
+
+  // 3. Unresolved ambiguous address when DexScreener fails must NOT query GoPlus
+  dexDown = true;
+  const UNRESOLVED_PAIR = "0x9999999999999999999999999999999999999999";
+  const failed = await bg.getPools(UNRESOLVED_PAIR, { chain: "bsc", addressKind: "unknown" });
+  assert.equal(failed.partial, true);
+  assert.equal(gpCalls, 2, "must not pass an unresolved pair address to GoPlus when DexScreener failed");
+});
