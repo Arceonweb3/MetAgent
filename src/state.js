@@ -116,6 +116,7 @@ export const state = {
   currentTokenName: null,
   cachedAllPools: [],
   cachedMarketCap: null,
+  cachedOtherChains: [],   // other enabled chains this token also has pools on (only one chain's pools show)
   cachedRugCheck: null,
   dexListingWaitUntil: 0,   // Date.now() limit for a pool DexScreener hasn't listed yet to keep shimmering
   scanStartedAt: 0, // performance.now() of the last token scan, for the timing log

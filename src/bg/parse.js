@@ -11,7 +11,10 @@ import {
   normalizeChainSlug, isEvmChain, isChainEnabled,
   isTrustedQuoteAddress, isNativeQuoteAddress, isStableUsdAddress,
 } from "../shared/chains.js";
-import { STABLE_USD_MINTS_LOWER, TRUSTED_QUOTE_MINTS_LOWER, SOL_MINTS_LOWER, tokenUsdPrice } from "../shared/pools.js";
+import {
+  STABLE_USD_MINTS_LOWER, TRUSTED_QUOTE_MINTS_LOWER, SOL_MINTS_LOWER, tokenUsdPrice,
+  isShownPool, classifyPoolType,
+} from "../shared/pools.js";
 import { isPublicKey } from "../shared/solana.js";
 import { normalizeEpochMs } from "../shared/rugcheck.js";
 
@@ -336,6 +339,27 @@ export function pickBestSupportedChain(pairs, enabledChains = null) {
     }
   }
   return best;
+}
+
+/**
+ * The other enabled EVM chains `pairs` has shown pools on, besides `pickedChain`. The scanner can
+ * only display one chain's pools, so the UI uses this to say the token exists elsewhere too.
+ * @param {any[]} pairs
+ * @param {string | null} pickedChain
+ * @param {Record<string, boolean> | null} [enabledChains]
+ * @returns {string[]}
+ */
+export function otherSupportedChains(pairs, pickedChain, enabledChains = null) {
+  /** @type {Set<string>} */
+  const found = new Set();
+  for (const p of pairs || []) {
+    const slug = normalizeChainSlug(p?.chainId);
+    if (!slug || slug === pickedChain || !isEvmChain(slug)) continue;
+    if (enabledChains && !isChainEnabled(slug, enabledChains)) continue;
+    if (!isShownPool(p) || !classifyPoolType(p)) continue;
+    found.add(slug);
+  }
+  return [...found];
 }
 
 // How far apart two positive prices are, as a factor >= 1 (2 means one is double the other)

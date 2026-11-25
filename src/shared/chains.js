@@ -56,7 +56,10 @@ export function deltaPoolUrl(chainSlug, tokenAddr, poolAddr = "", poolType = "")
 export function deltaCreatePoolUrl(chainSlug, tokenAddr) {
   const chain = getChain(chainSlug);
   const prefix = chain?.venue === "delta" ? (chain.deltaPrefix || "") : "";
-  if (!tokenAddr) return `${DELTA_APP_ORIGIN}${prefix}/pools`;
+  // Delta's pool list exists only at /pools: a chain-prefixed /base/pools (and every other
+  // prefix) 302-redirects there and drops the chain, and ?chain= is ignored. Linking straight to
+  // /pools skips a redirect that promised a chain filter the site doesn't offer.
+  if (!tokenAddr) return `${DELTA_APP_ORIGIN}/pools`;
   return `${DELTA_APP_ORIGIN}${prefix}/pools/${encodeURIComponent(tokenAddr)}?create=1`;
 }
 

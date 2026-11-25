@@ -272,7 +272,25 @@ function renderRugDrawerHtml(rugCheck, chain = "solana") {
   return isEvmChain(chain) ? renderEvmRugDrawerHtml(rugCheck) : renderSolanaRugDrawerHtml(rugCheck);
 }
 
-export function renderTokenBarHtml({ chain = "solana", tokenAddr, tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap, poolCount = null }) {
+/**
+ * Markers for the other enabled chains this same token also has pools on. Only one chain's pools
+ * can be listed at a time, so without these the others vanish without a trace — and the same
+ * address is routinely deployed across EVM chains.
+ * @param {readonly string[]} slugs
+ */
+function otherChainBadges(slugs) {
+  const others = (Array.isArray(slugs) ? slugs : [])
+    .map((slug) => getChain(slug))
+    .filter((c) => !!c);
+  if (!others.length) return "";
+  const names = others.map((c) => c.label).join(", ");
+  return html`<span
+    class="metagent-chain-badge-other"
+    title="This token also has pools on ${names}. Open it on that chain's page to see them."
+  >+${others.map((c) => c.badge).join(" +")}</span>`;
+}
+
+export function renderTokenBarHtml({ chain = "solana", tokenAddr, tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap, poolCount = null, otherChains = [] }) {
   const addr = tokenAddr || tokenMint || "";
   const addrShort = truncateAddr(addr);
   const chainInfo = getChain(chain) || CHAINS.solana;
@@ -280,6 +298,7 @@ export function renderTokenBarHtml({ chain = "solana", tokenAddr, tokenMint, tok
     <div class="metagent-token-bar">
       <div class="metagent-token-bar-left">
         <span class="metagent-chain-badge is-${chainInfo.slug}" title="${chainInfo.label}">${chainInfo.badge}</span>
+        ${otherChainBadges(otherChains)}
         <button type="button" class="metagent-token-addr" id="metagent-copy-mint" aria-label="Copy token address">
           <span class="metagent-token-addr-label">${tokenSymbol ? html`<strong>${tokenSymbol}</strong><span>·</span>` : ""}<span>${addrShort}</span></span>
           ${iconHtml("copy", { size: 9, className: "metagent-token-copy-icon" })}

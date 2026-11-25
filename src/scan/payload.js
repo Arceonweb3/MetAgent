@@ -163,6 +163,10 @@ export function normalizePoolsPayload(res) {
   const stale = !!res.stale;
   const seq = res.seq || 0;
   const rawTelemetry = res.rugTelemetry || null;
+  // Other enabled chains the same token has pools on; only this chain's pools are listed.
+  const otherChains = Array.isArray(res.otherChains)
+    ? res.otherChains.map((c) => normalizeChainSlug(c)).filter((c) => !!c && c !== chain)
+    : [];
 
   if (!allPairs || allPairs.length === 0) {
     const resolvedMc = marketCap ?? rawTelemetry?.fdvUsd ?? null;
@@ -178,7 +182,7 @@ export function normalizePoolsPayload(res) {
       : null;
     return {
       chain, tokenAddress, tokenSymbol, tokenName,
-      pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, partial, stale, seq,
+      pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, partial, stale, seq, otherChains,
     };
   }
 
@@ -197,7 +201,7 @@ export function normalizePoolsPayload(res) {
   });
   return {
     chain, tokenAddress, tokenSymbol, tokenName,
-    pools, benchmarkPrice, marketCap, rugCheck, partial, stale, seq,
+    pools, benchmarkPrice, marketCap, rugCheck, partial, stale, seq, otherChains,
   };
 }
 

@@ -66,7 +66,7 @@ export function applyPoolsResult(result, requestedAddr, requestedChain) {
   if (result.seq && result.seq <= s.lastPayloadSeq) return;
   if (result.seq) s.lastPayloadSeq = result.seq;
   s.deferredResult = null;
-  const { chain, tokenAddress, tokenSymbol, tokenName, pools, marketCap, rugCheck } = result;
+  const { chain, tokenAddress, tokenSymbol, tokenName, pools, marketCap, rugCheck, otherChains } = result;
   const prevChain = s.currentChain;
   const resolvedChain = normalizeChainSlug(chain || requestedChain || s.currentChain) || "solana";
   s.currentChain = resolvedChain;
@@ -78,6 +78,7 @@ export function applyPoolsResult(result, requestedAddr, requestedChain) {
   s.currentTokenName = tokenName || s.currentTokenName || null;
   s.cachedAllPools = pools;
   s.cachedMarketCap = marketCap;
+  s.cachedOtherChains = Array.isArray(otherChains) ? otherChains : [];
   s.cachedRugCheck = rugCheck || null;
 
   if (pools.length === 0) {

@@ -151,6 +151,7 @@ export function renderPoolsView() {
     isRugDrawerOpen,
     marketCap: resolvedMarketCap,
     poolCount: totalCount,
+    otherChains: state.cachedOtherChains,
   })];
 
   if (isGated && rugCheck) {

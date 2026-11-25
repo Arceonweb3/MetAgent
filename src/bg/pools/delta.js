@@ -20,7 +20,7 @@ import {
   decodeUint256, decodeAddress, decodeErc20String, decodeV3Slot0, decodeV4Slot0,
   priceFromSqrtPriceX96, analyzeEvmBytecode, mergeBytecodeAudit, hookTakesFees,
 } from "../../shared/evm.js";
-import { v4PoolKeys, cachedV4PoolKey, hooksForChain } from "../evm/poolkeys.js";
+import { v4PoolKeys, cachedV4PoolKey, hooksForChain, v4PoolsForToken } from "../evm/poolkeys.js";
 import {
   getChain, normalizeChainSlug, EVM_CHAIN_SLUGS, isChainEnabled, isStableUsdAddress,
 } from "../../shared/chains.js";
@@ -31,7 +31,7 @@ import { createCache, sessionMirror } from "../cache.js";
 import { sendToTab } from "../tabs.js";
 import {
   buildDeltaData, targetTokenOfPair, tokenNames, earliestCreatedMs,
-  pickBestSupportedChain, repairQuotePrices, benchmark,
+  pickBestSupportedChain, otherSupportedChains, repairQuotePrices, benchmark,
 } from "../parse.js";
 
 const DEXSCREENER = "https://api.dexscreener.com/latest/dex";
@@ -329,17 +329,42 @@ export async function discoverOnChainPools(tokenAddress, chainSlug, existingPair
     }
   }
 
-  if (!probeCalls.length) return [];
-  const probeRes = await evmMulticall(chain.slug, probeCalls);
-  if (!probeRes) return [];
+  // Hashing candidate PoolKeys can only ever find hookless pools, and most new V4 pools have a
+  // hook — so ask the PoolManager's own Initialize log which pools this token actually has.
+  const [probeRes, loggedPools] = await Promise.all([
+    probeCalls.length ? evmMulticall(chain.slug, probeCalls) : Promise.resolve([]),
+    chain.contracts.v4StateView ? v4PoolsForToken(chain.slug, tokLow).catch(() => []) : Promise.resolve([]),
+  ]);
+  if (!probeRes && !loggedPools.length) return [];
 
   /** @type {Array<any>} */
   const foundV3 = [];
   /** @type {Array<any>} */
   const foundV4 = [];
+  /** @type {Array<any>} */
+  const loggedV4 = [];
+
+  const quoteFor = (addr) => chain.trustedQuotes.find((q) => q.address.toLowerCase() === addr);
+  for (const key of loggedPools) {
+    if (existingIds.has(key.poolId)) continue;
+    const otherSide = key.currency0 === tokLow ? key.currency1 : key.currency0;
+    const quote = quoteFor(otherSide);
+    if (!quote) continue; // no trusted quote on the other side: nothing to price it against
+    loggedV4.push({
+      poolId: key.poolId,
+      quote,
+      fee: key.fee,
+      tickSpacing: key.tickSpacing,
+      hooks: key.hooks,
+      dynamicFee: key.dynamicFee,
+      currency0: key.currency0,
+      currency1: key.currency1,
+      slot0: null,
+    });
+  }
 
   for (const m of probeMeta) {
-    const r = probeRes[m.idx];
+    const r = probeRes?.[m.idx];
     if (!r?.success) continue;
     if (m.kind === "v3") {
       const poolAddr = decodeAddress(r.returnData);
@@ -362,7 +387,7 @@ export async function discoverOnChainPools(tokenAddress, chainSlug, existingPair
     }
   }
 
-  if (!foundV3.length && !foundV4.length) {
+  if (!foundV3.length && !foundV4.length && !loggedV4.length) {
     onChainDiscovery.set(`${chain.slug}:${tokLow}`, []);
     return [];
   }
@@ -378,8 +403,15 @@ export async function discoverOnChainPools(tokenAddress, chainSlug, existingPair
     detailCalls.push({ target: p.poolAddr, allowFailure: true, callData: SELECTORS.V3_SLOT0 });
     detailCalls.push({ target: p.poolAddr, allowFailure: true, callData: SELECTORS.V3_LIQUIDITY });
   }
+  // Pools found through Initialize logs still need their live state; the probed ones already have
+  // slot0 from the probe batch, so only liquidity is read for those.
+  const loggedSlotStart = detailCalls.length;
+  for (const p of loggedV4) {
+    detailCalls.push({ target: chain.contracts.v4StateView, allowFailure: true, callData: encodeV4GetSlot0(p.poolId) });
+  }
+  const allV4 = [...foundV4, ...loggedV4];
   const v4LiqStart = detailCalls.length;
-  for (const p of foundV4) {
+  for (const p of allV4) {
     detailCalls.push({ target: chain.contracts.v4StateView, allowFailure: true, callData: encodeV4GetLiquidity(p.poolId) });
   }
 
@@ -456,8 +488,14 @@ export async function discoverOnChainPools(tokenAddress, chainSlug, existingPair
     discovered.push(pair);
   }
 
-  for (let i = 0; i < foundV4.length; i++) {
-    const item = foundV4[i];
+  for (let i = 0; i < loggedV4.length; i++) {
+    const sRes = detailRes?.[loggedSlotStart + i];
+    if (sRes?.success) loggedV4[i].slot0 = decodeV4Slot0(sRes.returnData);
+  }
+
+  for (let i = 0; i < allV4.length; i++) {
+    const item = allV4[i];
+    if (!item.slot0) continue; // pool id never initialised on this chain
     const liqRes = detailRes?.[v4LiqStart + i];
     const liq = liqRes?.success ? decodeUint256(liqRes.returnData) : null;
     const hasLiq = liq != null && liq > 0n;
@@ -465,7 +503,12 @@ export async function discoverOnChainPools(tokenAddress, chainSlug, existingPair
 
     const tokIs0 = item.currency0 === tokLow;
     const { priceNative, priceUsd } = pricePair(item.slot0.sqrtPriceX96, tokIs0, item.quote);
-    const feeTierPct = item.slot0.feeTierPct ?? Number((item.fee / 10000).toFixed(4));
+    // A PoolKey from the Initialize log is proof; slot0's lpFee is only the hook's current value.
+    const feeTierPct = item.dynamicFee
+      ? null
+      : (item.hooks != null
+        ? Number((item.fee / 10000).toFixed(4))
+        : (item.slot0.feeTierPct ?? Number((item.fee / 10000).toFixed(4))));
     /** @type {any} */
     const pair = {
       chainId: chain.slug,
@@ -485,6 +528,8 @@ export async function discoverOnChainPools(tokenAddress, chainSlug, existingPair
       type: "Uniswap V4",
       feeTierPct,
       tickSpacing: item.tickSpacing,
+      hooks: item.hooks ?? null,
+      dynamicFee: !!item.dynamicFee,
       isExact: true,
       awaitingDexListing: true,
       onChainLiquidity: hasLiq,
@@ -493,6 +538,9 @@ export async function discoverOnChainPools(tokenAddress, chainSlug, existingPair
       type: "Uniswap V4",
       feeTierPct,
       tickSpacing: item.tickSpacing,
+      hooks: item.hooks ?? null,
+      dynamicFee: !!item.dynamicFee,
+      feeUnknowable: !!pair._deltaData.feeUnknowable,
     });
     discovered.push(pair);
   }
@@ -717,9 +765,14 @@ function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta, poolKeys
 
 const copyPair = (p) => (p._deltaData ? { ...p, _deltaData: { ...p._deltaData } } : { ...p });
 
-function makePayload({ chain, tokenAddress, pairs, names, prices, rugTelemetry, partial, seq }) {
+/**
+ * @param {{ chain: string | null, tokenAddress: string, pairs: any[], names: any, prices: any,
+ *   rugTelemetry: any, partial: boolean, seq: number, otherChains?: string[] }} input
+ */
+function makePayload({ chain, tokenAddress, pairs, names, prices, rugTelemetry, partial, seq, otherChains = [] }) {
   return {
     chain,
+    otherChains,
     tokenAddress,
     tokenSymbol: names.tokenSymbol,
     tokenName: names.tokenName,
@@ -749,7 +802,16 @@ async function resolveAndFetchPools(addr, { chain = null, addressKind = "unknown
   /** @type {any[]} */
   let allPairs = [];
 
-  const pairsOf = (answer) => (Array.isArray(answer?.pairs) ? answer.pairs : []);
+
+  // Every chain's pairs for the resolved token, before the active chain is filtered out of them:
+  // the only place that still knows the token exists elsewhere.
+  /** @type {any[]} */
+  let allChainPairs = [];
+  const pairsOf = (answer) => {
+    const list = Array.isArray(answer?.pairs) ? answer.pairs : [];
+    if (list.length) allChainPairs = list;
+    return list;
+  };
   const fetchDexTokens = (tok) => fetchJson(`${DEXSCREENER}/tokens/${encodeURIComponent(tok)}`, { timeout: TIMEOUTS.dexscreener, meta });
   const fetchDexPair = (c, pairAddr, /** @type {number} */ timeout = TIMEOUTS.dexscreener) =>
     fetchJson(`${DEXSCREENER}/pairs/${encodeURIComponent(c)}/${encodeURIComponent(pairAddr)}`, { timeout, meta });
@@ -886,6 +948,11 @@ async function resolveAndFetchPools(addr, { chain = null, addressKind = "unknown
     }
   }
 
+  // Only one chain's pools are ever shown, and the same address is routinely deployed across EVM
+  // chains — so name the other enabled chains that also have pools instead of dropping them
+  // without a word.
+  const otherChains = otherSupportedChains(allChainPairs, finalChain, enabledChains);
+
   repairQuotePrices(allPairs, tokenAddress, finalChain);
   const names = tokenNames(allPairs, tokenAddress);
   const prices = benchmark(allPairs, tokenAddress, finalChain);
@@ -907,6 +974,7 @@ async function resolveAndFetchPools(addr, { chain = null, addressKind = "unknown
     pairs: allPairs,
     names,
     prices,
+    otherChains,
     rugTelemetry: {
       security: sec,
       holders: sec?.holderCount ?? null,

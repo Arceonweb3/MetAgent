@@ -17,7 +17,7 @@
    100% public RPC; zero Delta endpoints.
    ────────────────────────────────────────────────────────────── */
 
-import { TOPICS, isV4PoolId, normalizeAddr, decodeV4InitializeLog } from "../../shared/evm.js";
+import { TOPICS, isV4PoolId, normalizeAddr, padTopicAddress, decodeV4InitializeLog } from "../../shared/evm.js";
 import { getChain } from "../../shared/chains.js";
 import { createCache } from "../cache.js";
 import { fetchLogsRange, logHead, historyChunkCount } from "./logs.js";
@@ -39,6 +39,18 @@ const learnedHooks = new Map();
 const MAX_HISTORY_CHUNKS = 12;
 // How much of the configured window the rolling index covers (newest first).
 const MAX_INDEX_CHUNKS = 4;
+// A pool DexScreener has not listed yet is new, so discovery only looks back about this far — but
+// "this far in blocks" differs 3x across these chains, so it is derived from each one's block time.
+const DISCOVERY_SPAN_SEC = 8 * 3600;
+const MAX_DISCOVERY_CHUNKS = 4;
+
+function discoveryChunks(cfg) {
+  const maxRange = cfg?.maxRange || 10_000;
+  const sec = cfg?.blockTimeSec;
+  if (!sec || !Number.isFinite(sec) || sec <= 0) return 1;
+  const blocks = DISCOVERY_SPAN_SEC / sec;
+  return Math.min(MAX_DISCOVERY_CHUNKS, Math.max(1, Math.ceil(blocks / maxRange)));
+}
 
 const keyOf = (chainSlug, poolId) => `${chainSlug}:${String(poolId || "").toLowerCase()}`;
 
@@ -200,4 +212,54 @@ export async function v4PoolKeys(chainSlug, poolIds) {
     if (hit) out.set(id, hit);
   }
   return out;
+}
+
+/**
+ * Every V4 pool the chain initialised with `tokenAddr` on either side, within the newest slice of
+ * the chain's log window. `Initialize` indexes both currencies, so this finds hooked pools exactly
+ * — which hashing candidate PoolKeys never can, and 9 in 10 new Base V4 pools have a hook. One
+ * window chunk is enough for the pre-DexScreener case: those pools are minutes to hours old.
+ * @param {string} chainSlug
+ * @param {string} tokenAddr
+ * @returns {Promise<Array<{ poolId: string, currency0: string, currency1: string, fee: number, tickSpacing: number, hooks: string, dynamicFee: boolean }>>}
+ */
+export async function v4PoolsForToken(chainSlug, tokenAddr) {
+  const pm = evmContracts(chainSlug)?.v4PoolManager;
+  const cfg = getChain(chainSlug)?.logsConfig;
+  const token = normalizeAddr(tokenAddr);
+  if (!pm || !cfg || !token) return [];
+
+  const head = await logHead(chainSlug, cfg);
+  if (head == null) return [];
+  const maxRange = cfg.maxRange || 10_000;
+  const minBlock = cfg.fromBlock || 0;
+  const topic = padTopicAddress(token);
+
+  // Chunk to the RPC's own range limit rather than letting one oversized query be refused first.
+  const ranges = [];
+  let to = head;
+  for (let i = 0; i < discoveryChunks(cfg) && to >= minBlock; i++) {
+    const from = Math.max(minBlock, to - maxRange + 1);
+    ranges.push([from, to]);
+    to = from - 1;
+  }
+
+  // The token can be either currency, and currencies are sorted by address, so ask for both slots.
+  const answers = await Promise.all(ranges.flatMap(([from, toBlock]) => [
+    fetchLogsRange(chainSlug, { address: pm, topics: [TOPICS.V4_INITIALIZE, null, topic] }, from, toBlock, cfg),
+    fetchLogsRange(chainSlug, { address: pm, topics: [TOPICS.V4_INITIALIZE, null, null, topic] }, from, toBlock, cfg),
+  ]));
+
+  /** @type {Map<string, any>} */
+  const found = new Map();
+  for (const answer of answers) {
+    for (const log of answer.logs) {
+      const key = decodeV4InitializeLog(log);
+      if (!key || found.has(key.poolId)) continue;
+      if (key.currency0 !== token && key.currency1 !== token) continue;
+      remember(chainSlug, key);
+      found.set(key.poolId, key);
+    }
+  }
+  return [...found.values()];
 }
