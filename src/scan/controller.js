@@ -99,6 +99,14 @@ export function applyPoolsResult(result, requestedAddr, requestedChain) {
   scanHooks.setStatus("Active", "success");
 }
 
+function isDegradedPartial(result, prevPools) {
+  if (!result.partial || !prevPools?.length) return false;
+  if (result.pools.length < prevPools.length) return true;
+  const prevKnownFees = prevPools.filter((p) => p.feeTierPct != null).length;
+  const nextKnownFees = result.pools.filter((p) => p.feeTierPct != null).length;
+  return nextKnownFees < prevKnownFees;
+}
+
 // A POOLS_ENRICHED push from the background: the fresh result after a cached answer
 export function receivePoolsPush(msg) {
   const s = state;
@@ -109,7 +117,7 @@ export function receivePoolsPush(msg) {
   if (!sameTarget) return;
   const result = normalizePoolsPayload(msg.data);
   if (!result) return;
-  if (result.partial && result.pools.length < s.cachedAllPools.length) return;
+  if (isDegradedPartial(result, s.cachedAllPools)) return;
   // Don't re-render under the open filter window: keep the update for when it closes
   if (s.isFilterMenuOpen) {
     s.deferredResult = { result, addr: s.currentAddr, chain: s.currentChain };
@@ -164,8 +172,8 @@ async function refreshLive() {
     // Abort if user navigated to a different token while request was in-flight
     if (!isSameAddress(s.currentAddr, targetAddr) || (targetChain && targetKey(s.currentChain, s.currentAddr) !== key)) return;
 
-    // A rate-limited or failed request returns fewer pools: keep showing the last good data
-    if (result.partial && result.pools.length < s.cachedAllPools.length) {
+    // A rate-limited or failed request returns fewer pools or drops on-chain fee tiers: keep showing the last good data
+    if (isDegradedPartial(result, s.cachedAllPools)) {
       throw new Error("Incomplete data (rate limited or offline)");
     }
 

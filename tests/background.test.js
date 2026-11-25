@@ -1441,3 +1441,106 @@ test("dropRpcOrigin strips Origin on background requests for Solana mainnet-beta
     assert.ok(domains.has(expected), `missing DNR domain: ${expected}`);
   }
 });
+
+test("EVM Multicall3 failure marks payload partial (uncached), retries on next poll, and keeps last-known fee tiers across TTL expiry", async () => {
+  let rpcDown = true;
+  let rpcCalls = 0;
+  const basePairs = [
+    {
+      chainId: "base", dexId: "uniswap", labels: ["v3"], pairAddress: EVM_V3_PAIR,
+      baseToken: { address: EVM_TOK, symbol: "BTK", name: "Base Token" },
+      quoteToken: { address: BASE_WETH, symbol: "WETH" },
+      priceUsd: "2.50", volume: { h24: 200_000 }, liquidity: { usd: 80_000 }, fdv: 2_500_000,
+    },
+    {
+      chainId: "base", dexId: "uniswap", labels: ["v4"], pairAddress: EVM_V4_ID,
+      baseToken: { address: EVM_TOK, symbol: "BTK", name: "Base Token" },
+      quoteToken: { address: BASE_WETH, symbol: "WETH" },
+      priceUsd: "2.51", volume: { h24: 150_000 }, liquidity: { usd: 60_000 },
+    },
+  ];
+  const rpcRoute = () => {
+    rpcCalls++;
+    return rpcDown
+      ? { status: 503, json: {} }
+      : { json: { jsonrpc: "2.0", id: 1, result: buildDeltaMcResult() } };
+  };
+  const { bg, tick } = setup({
+    routes: {
+      "api.dexscreener.com/latest/dex/tokens/": { json: { pairs: basePairs } },
+      "api.gopluslabs.io/api/v1/token_security/8453": {
+        json: { code: 1, result: { [EVM_TOK.toLowerCase()]: { is_honeypot: "0", buy_tax: "0", sell_tax: "0", is_open_source: "1", holder_count: "420" } } },
+      },
+      "base-rpc.publicnode.com": rpcRoute,
+      "mainnet.base.org": rpcRoute,
+    },
+  });
+
+  // 1. Initial scan while RPC is down: partial=true so it is NOT cached in justSettled/recentResults
+  const first = await bg.getPools(EVM_TOK, { chain: "base", addressKind: "token" });
+  assert.equal(first.partial, true);
+  assert.equal(first.allPairs.find((p) => p.pairAddress === EVM_V4_ID)._deltaData.feeTierPct, null);
+  assert.equal(first.allPairs.find((p) => p.pairAddress === EVM_V4_ID)._deltaData.feeTvlRatio24h, null);
+
+  // 2. Immediate retry (within 1.2s) hits RPC again because partial wasn't cached, and recovers Fees/TVL
+  rpcDown = false;
+  const second = await bg.getPools(EVM_TOK, { chain: "base", addressKind: "token" });
+  assert.equal(second.partial, false);
+  const v4Ok = second.allPairs.find((p) => p.pairAddress === EVM_V4_ID);
+  assert.equal(v4Ok._deltaData.feeTierPct, 1);
+  assert.equal(v4Ok._deltaData.feeTvlRatio24h, 2.5);
+
+  // 3. After 30s (within the 2-minute V4 cache TTL), live poll needs zero new RPC calls
+  const callsAfterOk = rpcCalls;
+  tick(30_000);
+  const cachedV4 = await bg.getPools(EVM_TOK, { chain: "base", addressKind: "token" });
+  assert.equal(cachedV4.partial, false);
+  assert.equal(rpcCalls, callsAfterOk, "V4 fee stays cached past old 15s TTL");
+  assert.equal(cachedV4.allPairs.find((p) => p.pairAddress === EVM_V4_ID)._deltaData.feeTvlRatio24h, 2.5);
+
+  // 4. After 2 minutes (past V4 cache TTL) with RPC failing again: partial=true, yet last-known fee & Fees/TVL stay intact
+  tick(2 * 60_000 + 1000);
+  rpcDown = true;
+  const degraded = await bg.getPools(EVM_TOK, { chain: "base", addressKind: "token" });
+  assert.equal(degraded.partial, true);
+  const v4Kept = degraded.allPairs.find((p) => p.pairAddress === EVM_V4_ID);
+  assert.equal(v4Kept._deltaData.feeTierPct, 1, "last-known feeTierPct preserved during RPC blip");
+  assert.equal(v4Kept._deltaData.feeTvlRatio24h, 2.5, "Fees/TVL stays computed during RPC blip");
+});
+
+test("EVM pool fee Multicall3 fires in parallel without waiting for a slow GoPlus response", async () => {
+  let releaseGoPlus;
+  let mcStartedBeforeGoPlusDone = false;
+  const goPlusGate = new Promise((resolve) => { releaseGoPlus = resolve; });
+  const { bg } = setup({
+    routes: {
+      "api.dexscreener.com/latest/dex/tokens/": {
+        json: {
+          pairs: [{
+            chainId: "base", dexId: "uniswap", labels: ["v4"], pairAddress: EVM_V4_ID,
+            baseToken: { address: EVM_TOK, symbol: "BTK", name: "Base Token" },
+            quoteToken: { address: BASE_WETH, symbol: "WETH" },
+            priceUsd: "2.51", volume: { h24: 150_000 }, liquidity: { usd: 60_000 },
+          }],
+        },
+      },
+      "api.gopluslabs.io/api/v1/token_security/8453": () => goPlusGate.then(() => ({
+        json: { code: 1, result: { [EVM_TOK.toLowerCase()]: { is_honeypot: "0", buy_tax: "0", sell_tax: "0", is_open_source: "1", holder_count: "420" } } },
+      })),
+      "base-rpc.publicnode.com": () => {
+        mcStartedBeforeGoPlusDone = true;
+        const s0Body = makeWord(1000000n) + makeWord(0n) + makeWord(0n) + makeWord(10000n);
+        const mcHex = "0x" + makeWord(32) + makeWord(1) + makeWord(32) + makeWord(1) + makeWord(64) + makeWord(128) + s0Body;
+        return { json: { jsonrpc: "2.0", id: 1, result: mcHex } };
+      },
+    },
+  });
+
+  const scanPromise = bg.getPools(EVM_TOK, { chain: "base", addressKind: "token" });
+  await until(() => mcStartedBeforeGoPlusDone, "Multicall3 started while GoPlus is still pending");
+  releaseGoPlus();
+  const payload = await scanPromise;
+  assert.equal(payload.partial, false);
+  assert.equal(payload.allPairs[0]._deltaData.feeTierPct, 1);
+  assert.equal(payload.allPairs[0]._deltaData.feeTvlRatio24h, 2.5);
+});

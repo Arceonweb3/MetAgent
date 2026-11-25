@@ -42,7 +42,8 @@ const save = () => warm.save();
 const knownTokens = createCache({ max: 500, onChange: save });
 const pairTokens = createCache({ max: 500, onChange: save });
 const tokenSecurity = createCache({ ttl: (d) => (d?.apiFailed || d?.notIndexed ? 30e3 : 5 * 60e3), max: 250, onChange: save });
-const poolOnChain = createCache({ ttl: (d) => (d?.type === "Uniswap V3" ? 10 * 60e3 : 15e3), max: 400 });
+const poolOnChain = createCache({ ttl: (d) => (d?.type === "Uniswap V3" ? 10 * 60e3 : 2 * 60e3), max: 400, onChange: save });
+const lastKnownPoolOnChain = createCache({ ttl: 30 * 60e3, max: 400, onChange: save });
 const onChainDiscovery = createCache({ ttl: 25e3, max: 120 });
 const nativeUsdCache = createCache({ ttl: 2 * 60e3, max: 10 });
 const recentResults = createCache({ ttl: 60e3, max: 30, onChange: save });
@@ -52,8 +53,15 @@ const warm = sessionMirror(KEYS.warmCacheDelta, {
   tokens: { cache: knownTokens },
   pairs: { cache: pairTokens },
   security: { cache: tokenSecurity },
+  onChain: { cache: poolOnChain, rows: 200 },
+  lastOnChain: { cache: lastKnownPoolOnChain, rows: 200 },
   results: { cache: recentResults, rows: 10 },
 });
+
+function rememberPoolOnChain(key, entry) {
+  poolOnChain.set(key, entry);
+  if (!entry.isRejected) lastKnownPoolOnChain.set(key, entry);
+}
 
 const cacheKey = (chain, addr) => `${chain || "auto"}:${String(addr || "").toLowerCase()}`;
 
@@ -391,6 +399,11 @@ export async function discoverOnChainPools(tokenAddress, chainSlug, existingPair
       awaitingDexListing: true,
       onChainLiquidity: hasLiq,
     });
+    rememberPoolOnChain(`${chain.slug}:${item.poolAddr.toLowerCase()}`, {
+      type: "Uniswap V3",
+      feeTierPct,
+      tickSpacing: item.tickSpacing,
+    });
     discovered.push(pair);
   }
 
@@ -427,6 +440,11 @@ export async function discoverOnChainPools(tokenAddress, chainSlug, existingPair
       awaitingDexListing: true,
       onChainLiquidity: hasLiq,
     });
+    rememberPoolOnChain(`${chain.slug}:${item.poolId.toLowerCase()}`, {
+      type: "Uniswap V4",
+      feeTierPct,
+      tickSpacing: item.tickSpacing,
+    });
     discovered.push(pair);
   }
 
@@ -437,10 +455,10 @@ export async function discoverOnChainPools(tokenAddress, chainSlug, existingPair
 }
 
 /**
- * Enriches top Uniswap V3 & V4 pools on `chainSlug` using ONE Multicall3 `aggregate3` RPC call,
- * with GoPlus `dex[].pool_fee` as a secondary fallback if any RPC sub-call fails.
+ * Starts ONE Multicall3 `aggregate3` RPC batch for top Uniswap V3 & V4 pools on `chainSlug`
+ * immediately, so fee enrichment never waits behind GoPlus latency or on-chain discovery bursts.
  */
-async function enrichDeltaPools(pairs, chainSlug, goPlusDexFees) {
+function startDeltaEnrichment(pairs, chainSlug) {
   const chain = getEvmChain(chainSlug);
   const candidates = pairs
     .filter((p) => isSupportedDeltaPair(p) && normalizeChainSlug(p.chainId) === chainSlug)
@@ -486,7 +504,25 @@ async function enrichDeltaPools(pairs, chainSlug, goPlusDexFees) {
     }
   }
 
-  const mcResults = callSpecs.length ? await evmMulticall(chainSlug, callSpecs) : [];
+  return {
+    chainSlug,
+    candidates,
+    toQuery,
+    callSpecs,
+    promise: callSpecs.length ? evmMulticall(chainSlug, callSpecs) : Promise.resolve([]),
+  };
+}
+
+/**
+ * Applies Multicall3 fee/tickSpacing results, falling back to GoPlus `dex[].pool_fee` and
+ * `lastKnownPoolOnChain` when RPC fails, and marks `meta.failed = true` on RPC failure so
+ * degraded payloads are never cached over complete ones.
+ */
+function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta) {
+  const { chainSlug, candidates, toQuery, callSpecs } = plan;
+  const mcOk = callSpecs.length === 0 || (Array.isArray(rawMcResults) && rawMcResults.length === callSpecs.length);
+  const mcResults = mcOk ? rawMcResults : null;
+  if (!mcOk && meta) meta.failed = true;
 
   for (const item of toQuery) {
     /** @type {number | null} */
@@ -518,24 +554,35 @@ async function enrichDeltaPools(pairs, chainSlug, goPlusDexFees) {
     }
 
     if (isRejected) {
-      poolOnChain.set(item.key, { type: item.type, isRejected: true });
+      rememberPoolOnChain(item.key, { type: item.type, isRejected: true });
       item.pair._deltaData = { ...buildDeltaData(item.pair, { type: item.type }), isRejected: true };
       continue;
     }
 
+    const fromRpc = feeTierPct != null;
     const lowPair = item.pair.pairAddress.toLowerCase();
     if (feeTierPct == null && goPlusDexFees && goPlusDexFees[lowPair] != null) {
       feeTierPct = goPlusDexFees[lowPair];
     }
 
-    if (feeTierPct != null || tickSpacing != null) {
-      poolOnChain.set(item.key, { type: item.type, feeTierPct, tickSpacing });
+    const lastKnown = lastKnownPoolOnChain.get(item.key);
+    let fromFallback = false;
+    if (feeTierPct == null && lastKnown?.feeTierPct != null) {
+      feeTierPct = lastKnown.feeTierPct;
+      fromFallback = true;
+    }
+    if (tickSpacing == null && lastKnown?.tickSpacing != null) {
+      tickSpacing = lastKnown.tickSpacing;
+    }
+
+    if (mcResults && (feeTierPct != null || tickSpacing != null)) {
+      rememberPoolOnChain(item.key, { type: item.type, feeTierPct, tickSpacing });
     }
     item.pair._deltaData = buildDeltaData(item.pair, {
       type: item.type,
       feeTierPct,
       tickSpacing,
-      isExact: feeTierPct != null,
+      isExact: fromRpc || (feeTierPct != null && !fromFallback && !!mcResults),
     });
   }
 
@@ -543,8 +590,11 @@ async function enrichDeltaPools(pairs, chainSlug, goPlusDexFees) {
     const type = classifyPoolType(p);
     if (!type) continue;
     const lowPair = String(p.pairAddress || "").toLowerCase();
-    const gpFee = goPlusDexFees?.[lowPair] ?? null;
-    p._deltaData = buildDeltaData(p, { type, feeTierPct: gpFee, tickSpacing: null, isExact: false });
+    const key = `${chainSlug}:${lowPair}`;
+    const known = poolOnChain.get(key) || lastKnownPoolOnChain.get(key);
+    const fee = known?.feeTierPct ?? goPlusDexFees?.[lowPair] ?? null;
+    const ts = known?.tickSpacing ?? null;
+    p._deltaData = buildDeltaData(p, { type, feeTierPct: fee, tickSpacing: ts, isExact: false });
   }
 }
 
@@ -678,6 +728,10 @@ async function resolveAndFetchPools(addr, { chain = null, addressKind = "unknown
   }
   const finalChain = pickedChain || fallbackChain;
 
+  // Fire the lightweight pool-fee Multicall3 before GoPlus / on-chain discovery so fee enrichment
+  // gets first crack at public RPCs and never waits behind a slow GoPlus response.
+  const enrichPlan = startDeltaEnrichment(allPairs, finalChain);
+
   const secPromise = isEvmAddress(tokenAddress)
     ? fetchTokenSecurity(finalChain, tokenAddress)
     : Promise.resolve({ ...NO_SECURITY_DATA });
@@ -691,8 +745,8 @@ async function resolveAndFetchPools(addr, { chain = null, addressKind = "unknown
     ? discoverOnChainPools(tokenAddress, finalChain, allPairs).catch(() => [])
     : Promise.resolve(preDiscoveredPairs);
 
-  const [sec, discoveredPairs] = await Promise.all([secPromise, discoveryPromise]);
-  await enrichDeltaPools(allPairs, finalChain, sec?.dexFees || null);
+  const [mcResults, sec, discoveredPairs] = await Promise.all([enrichPlan.promise, secPromise, discoveryPromise]);
+  finishDeltaEnrichment(enrichPlan, mcResults, sec?.dexFees || null, meta);
 
   if (discoveredPairs.length) {
     const existing = new Set(allPairs.map((p) => String(p?.pairAddress || "").toLowerCase()));
