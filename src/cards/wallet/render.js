@@ -1,27 +1,79 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Wallet view: frame, summary, position list & pager markup
-   Pure html`` template builders consumed by src/cards/wallet.js.
+   MetAgent — Wallet view: unified frame, summary, position list
+   & pager markup for Solana (Meteora) and EVM (Delta Liquidity).
+   Pure html`` template builders reading the shared WalletView /
+   WalletPosition model, consumed by src/cards/wallet.js.
    ────────────────────────────────────────────────────────────── */
 
 import { WALLET_LP_PER_PAGE } from "../../shared/protocol.js";
+import { CHAINS, EVM_CHAIN_SLUGS, getChain, isChainEnabled, explorerAddressUrl } from "../../shared/chains.js";
+import { CHAIN_LOG_WINDOW_LABELS, filterEvmWalletPositions, solanaCoverageNote } from "../../shared/wallet-model.js";
 import { html } from "../../config.js";
-import { truncateAddr } from "../../formatters.js";
+import { formatFeeRate, truncateAddr } from "../../formatters.js";
 import { iconHtml } from "../../ui/icons.js";
 import {
-  RANGES, STATUSES, UNITS, HINT,
+  RANGES, STATUSES, UNITS, HINT, EXPLORER_NAMES,
   money, signed, signedPct, pnlClass, inUnit, pctInUnit,
-  formatDuration, ago, isFiltered, rangeShort, countingText, walletPageNumbers,
+  formatMoneyValue, formatTokenQty, formatDuration, ago,
+  isFiltered, rangeShort, countingText, walletPageNumbers, evmPageNumbers,
 } from "./format.js";
 import { strategyHtml, rangeHtml, chartHtml } from "./bins.js";
 
 function statusOf(p) {
-  if (p.status === "closed") return { key: "closed", text: "Closed" };
+  if (p.status === "closed") {
+    if (p.eventKind === "fees") return { key: "in", text: "Claimed fees" };
+    if (p.eventKind === "decreased") return { key: "closed", text: "Decreased" };
+    return { key: "closed", text: "Closed" };
+  }
   if (p.inRange === true) return { key: "in", text: "In range" };
   if (p.inRange === false) return { key: "out", text: "Out of range" };
   return { key: "open", text: "Open" };
 }
 
+function typeBadgeOf(p) {
+  if (p.type === "DLMM") return { cls: "metagent-badge-dlmm", text: "DLMM" };
+  if (p.type === "DAMM v2") return { cls: "metagent-badge-damm-v2", text: "DAMM v2" };
+  if (p.type === "Uniswap V4" || p.version === "v4") return { cls: "metagent-badge-v4", text: "Uni V4" };
+  return { cls: "metagent-badge-v3", text: "Uni V3" };
+}
+
 function factsText(p, unit) {
+  if (p.venue === "delta") {
+    const feePct = p.range?.feeTierPct ?? p.feeTierPct;
+    const feeTxt = feePct != null ? formatFeeRate(feePct, { allowZero: true }) : null;
+    const baseSym = p.tokens?.base?.symbol || p.baseSymbol || "?";
+    const quoteSym = p.tokens?.quote?.symbol || p.quoteSymbol || "?";
+    const baseAmt = p.tokens?.base?.amount ?? p.baseAmount ?? 0;
+    const quoteAmt = p.tokens?.quote?.amount ?? p.quoteAmount ?? 0;
+
+    if (p.status === "closed") {
+      const wParts = [];
+      if (baseAmt > 0) wParts.push(`${formatTokenQty(baseAmt)} ${baseSym}`);
+      if (quoteAmt > 0) wParts.push(`${formatTokenQty(quoteAmt)} ${quoteSym}`);
+      const feeBase = p.value?.feeBase ?? p.feeBase ?? 0;
+      const feeQuote = p.value?.feeQuote ?? p.feeQuote ?? 0;
+      const fParts = [];
+      if (feeBase > 0) fParts.push(`${formatTokenQty(feeBase)} ${baseSym}`);
+      if (feeQuote > 0) fParts.push(`${formatTokenQty(feeQuote)} ${quoteSym}`);
+      return [
+        wParts.length ? `Out ${wParts.join(" + ")}` : null,
+        fParts.length ? `Fees ${fParts.join(" + ")}` : null,
+        feeTxt,
+      ].filter(Boolean).join(" · ") || "LadderManager event";
+    }
+
+    const qtyParts = [];
+    if (baseAmt > 0) qtyParts.push(`${formatTokenQty(baseAmt)} ${baseSym}`);
+    if (quoteAmt > 0) qtyParts.push(`${formatTokenQty(quoteAmt)} ${quoteSym}`);
+    const rungs = p.range?.rungCount || p.rungCount || 1;
+    const source = p.range?.source || p.source;
+    return [
+      qtyParts.join(" + ") || "Fees / dust only",
+      feeTxt,
+      rungs > 1 ? `${rungs} ${source === "ladder" ? "rungs" : "pos"}` : null,
+    ].filter(Boolean).join(" · ");
+  }
+
   const closed = p.status === "closed";
   const size = closed
     ? `In ${money(inUnit(p, "deposit", unit), unit)} → out ${money(inUnit(p, "withdraw", unit), unit)}`
@@ -32,35 +84,89 @@ function factsText(p, unit) {
   return [size, `Fees ${money(inUnit(p, "fees", unit), unit)}`, pool].filter(Boolean).join(" · ");
 }
 
-function timeText(p) {
-  if (p.status === "closed") return `Closed ${ago(p.closedAt)} · held ${formatDuration(p.holdSec)}`;
-  return `Opened ${ago(p.createdAt)}`;
+function footLeftHtml(p) {
+  if (p.venue === "delta") {
+    if (p.status === "closed") {
+      const chainInfo = getChain(p.chain);
+      if (chainInfo && p.txHash) {
+        const txUrl = `${chainInfo.explorer}/tx/${encodeURIComponent(p.txHash)}`;
+        return html`<a class="metagent-wallet-tx-link" href="${txUrl}" target="_blank" rel="noopener noreferrer">Tx ${truncateAddr(p.txHash)} ↗</a>`;
+      }
+      return html`<span class="metagent-wallet-time-ago">Recent log</span>`;
+    }
+    const rungs = p.range?.rungCount || p.rungCount || 1;
+    const source = p.range?.source || p.source;
+    const caption = source === "ladder"
+      ? `Delta Ladder · ${rungs} rung${rungs === 1 ? "" : "s"}`
+      : (rungs > 1 ? `Direct LP · ${rungs} positions` : "Direct LP");
+    return html`<span class="metagent-wallet-time-ago">${caption}</span>`;
+  }
+  const text = p.status === "closed"
+    ? `Closed ${ago(p.closedAt)} · held ${formatDuration(p.holdSec)}`
+    : `Opened ${ago(p.openedAt ?? p.createdAt)}`;
+  return html`<span class="metagent-wallet-time-ago">${text}</span>`;
 }
 
-function rowHtml(p, strategy, unit, bins) {
+function rowHtml(p, { strategy = null, unit = "usd", bins = null, showChainBadge = false, chainNativePrices = null }) {
   const status = statusOf(p);
-  const pnl = inUnit(p, "pnl", unit);
-  const cls = pnlClass(pnl, unit);
+  const badge = typeBadgeOf(p);
+  const isDelta = p.venue === "delta";
+  const pairName = p.tokens?.name || p.name || "? / ?";
+  const chainInfo = showChainBadge ? getChain(p.chain) : null;
+
+  let topValueHtml;
+  let line2RightHtml = "";
+  if (isDelta) {
+    const valTxt = formatMoneyValue(p.value?.usd ?? p.valueUsd, { unit, chainSlug: p.chain, chainNativePrices });
+    topValueHtml = html`<span class="metagent-wallet-pnl"><span class="metagent-sr-only">Value </span>${valTxt}</span>`;
+    const feesUsd = p.value?.feesUsd ?? (p.status === "closed" ? p.feesUsd : p.unclaimedUsd);
+    const hasFees = feesUsd != null && feesUsd >= (p.status === "closed" ? 0.0001 : 0.005);
+    const feePct = p.range?.feeTierPct ?? p.feeTierPct;
+    const feeTxt = feePct != null ? formatFeeRate(feePct, { allowZero: true }) : null;
+    const rightTxt = hasFees
+      ? `${formatMoneyValue(feesUsd, { unit, chainSlug: p.chain, chainNativePrices, signed: true })} fees`
+      : (p.status === "open" && ((p.value?.unclaimedBase || 0) > 0 || (p.value?.unclaimedQuote || 0) > 0)
+        ? "<$0.01 fees"
+        : (feeTxt ? `${feeTxt} fee` : "PnL —"));
+    line2RightHtml = rightTxt
+      ? html`<span class="metagent-wallet-pct ${hasFees ? "metagent-green" : "metagent-wallet-muted-val"}">${rightTxt}</span>`
+      : "";
+  } else {
+    const pnl = inUnit(p, "pnl", unit);
+    const cls = pnlClass(pnl, unit);
+    topValueHtml = html`<span class="metagent-wallet-pnl ${cls}"><span class="metagent-sr-only">PnL </span>${signed(pnl, unit)}</span>`;
+    line2RightHtml = html`<span class="metagent-wallet-pct ${cls}">${signedPct(pctInUnit(p, unit))}</span>`;
+  }
+
+  const hideKey = isDelta
+    ? (p.tokens?.base?.address || p.tokens?.base?.symbol || "")
+    : (p.tokens?.base?.address || p.base?.mint || "");
+  const hideLabel = p.tokens?.base?.symbol || p.base?.symbol || truncateAddr(hideKey);
+  const openUrl = p.poolUrl || p.meteoraUrl || p.deltaUrl || "#";
+  const venueLabel = isDelta ? "Delta" : "Meteora";
+  const showRangeRow = !isDelta || p.status === "open";
+
   return html`
     <li class="metagent-wallet-row">
-      <article class="metagent-wallet-card" aria-label="${`${p.name}, ${p.type}`}">
+      <article class="metagent-wallet-card" aria-label="${`${pairName}, ${isDelta ? badge.text : p.type}`}">
         <div class="metagent-wallet-line metagent-wallet-line-top">
-          <span class="metagent-wallet-pair">${p.name}</span>
-          <span class="metagent-type-badge ${p.type === "DLMM" ? "metagent-badge-dlmm" : "metagent-badge-damm-v2"}">${p.type}</span>
-          <span class="metagent-wallet-pnl ${cls}"><span class="metagent-sr-only">PnL </span>${signed(pnl, unit)}</span>
+          ${chainInfo ? html`<span class="metagent-chain-badge is-${chainInfo.slug}">${chainInfo.shortName}</span>` : ""}
+          <span class="metagent-wallet-pair">${pairName}</span>
+          <span class="metagent-type-badge ${badge.cls}">${badge.text}</span>
+          ${topValueHtml}
         </div>
         <div class="metagent-wallet-line">
           <span class="metagent-wallet-status metagent-wallet-status-${status.key}">${status.text}</span>
           ${strategyHtml(p, strategy)}
-          <span class="metagent-wallet-pct ${cls}">${signedPct(pctInUnit(p, unit))}</span>
+          ${line2RightHtml}
         </div>
-        <div class="metagent-wallet-line metagent-wallet-range">${rangeHtml(p, strategy)}</div>
+        ${showRangeRow ? html`<div class="metagent-wallet-line metagent-wallet-range">${rangeHtml(p, strategy)}</div>` : ""}
         ${p.status === "open" ? html`<div class="metagent-wallet-line metagent-wallet-chart">${chartHtml(p, strategy, bins)}</div>` : ""}
         <div class="metagent-wallet-line metagent-wallet-facts">${factsText(p, unit)}</div>
         <div class="metagent-wallet-line metagent-wallet-foot">
-          <span class="metagent-wallet-time-ago">${timeText(p)}</span>
-          ${p.base?.mint ? html`<button type="button" class="metagent-wallet-btn metagent-wallet-row-hide" data-hide="${p.base.mint}" data-label="${p.base.symbol}" aria-label="Hide ${p.base.symbol} positions">Hide</button>` : ""}
-          <a class="metagent-wallet-btn metagent-wallet-open" href="${p.meteoraUrl}" target="_blank" rel="noopener noreferrer" aria-label="Open ${p.name} on Meteora">Meteora ↗</a>
+          ${footLeftHtml(p)}
+          ${hideKey ? html`<button type="button" class="metagent-wallet-btn metagent-wallet-row-hide" data-hide="${hideKey}" data-label="${hideLabel}" aria-label="Hide ${hideLabel} positions">Hide</button>` : ""}
+          <a class="metagent-wallet-btn metagent-wallet-open" href="${openUrl}" target="_blank" rel="noopener noreferrer" aria-label="Open ${pairName} on ${venueLabel}">${venueLabel} ↗</a>
         </div>
       </article>
     </li>
@@ -83,7 +189,64 @@ const stat = (label, value, cls = "", sub = "") => html`
   </div>
 `;
 
-export function summaryHtml(s, f, unit, stopped = false) {
+// Computes filtered EVM list + dust count once per paint
+export function evmFilteredState(v) {
+  const tab = v.filter.status === "closed" ? "closed" : "open";
+  const raw = tab === "closed" ? (v.data?.recentClosed || []) : (v.data?.positions || []);
+  const withoutDust = filterEvmWalletPositions(raw, v.filter, { status: tab, hideDust: false, hiddenTokens: v.filter.hide || [] });
+  const filtered = filterEvmWalletPositions(raw, v.filter, { status: tab, hideDust: !!v.filter.hideDust, hiddenTokens: v.filter.hide || [] });
+  const dustHidden = v.filter.hideDust ? Math.max(0, withoutDust.length - filtered.length) : 0;
+  return { tab, raw, filtered, dustHidden };
+}
+
+function evmSummaryHtml(v) {
+  const { tab, filtered } = evmFilteredState(v);
+  const singleChain = v.chain && v.chain !== "all" ? v.chain : null;
+  const chainInfo = singleChain ? getChain(singleChain) : null;
+  const chainNativePrices = v.data?.chainNativePrices || null;
+  const summaryMoney = (usd, isSigned = false) =>
+    formatMoneyValue(usd, { unit: singleChain ? v.unit : "usd", chainSlug: singleChain, chainNativePrices, signed: isSigned });
+  const loading = v.loading && !v.data;
+
+  if (tab === "open") {
+    const filteredUsd = filtered.some((p) => (p.value?.usd ?? p.valueUsd) != null)
+      ? filtered.reduce((sum, p) => sum + (p.value?.usd ?? p.valueUsd ?? 0), 0)
+      : null;
+    const filteredFees = filtered.some((p) => (p.value?.feesUsd ?? p.unclaimedUsd) != null)
+      ? filtered.reduce((sum, p) => sum + (p.value?.feesUsd ?? p.unclaimedUsd ?? 0), 0)
+      : null;
+    const filteredIn = filtered.filter((p) => p.inRange).length;
+    const outCount = filtered.length - filteredIn;
+    const scannedCount = v.data?.chainsScanned?.length || EVM_CHAIN_SLUGS.length;
+    const scopeLabel = chainInfo ? chainInfo.name : `${scannedCount} chains`;
+    return html`
+      ${stat("Unrealized", "—", "", "PnL unavailable")}
+      ${stat("Value now", loading ? "…" : summaryMoney(filteredUsd), "", `${filtered.length} open · fees ${filteredFees != null ? summaryMoney(filteredFees) : "—"}`)}
+      ${stat("In range", loading ? "…" : (filtered.length ? `${filteredIn}/${filtered.length}` : "—"), outCount > 0 ? "metagent-wallet-warn" : "", outCount > 0 ? `${outCount} out of range` : scopeLabel)}
+    `;
+  }
+
+  const withdrawnUsd = filtered.some((p) => (p.value?.withdrawUsd ?? p.withdrawnUsd) != null)
+    ? filtered.reduce((sum, p) => sum + (p.value?.withdrawUsd ?? p.withdrawnUsd ?? 0), 0)
+    : null;
+  const feesUsd = filtered.some((p) => (p.value?.feesUsd ?? p.feesUsd) != null)
+    ? filtered.reduce((sum, p) => sum + (p.value?.feesUsd ?? p.feesUsd ?? 0), 0)
+    : null;
+  const totalRungs = filtered.reduce((sum, p) => sum + (p.range?.rungCount || p.rungCount || 1), 0);
+  const windowLbl = singleChain ? (CHAIN_LOG_WINDOW_LABELS[singleChain] || "recent") : "RPC window";
+  return html`
+    ${stat("Realized", "—", "", withdrawnUsd != null ? `out ${summaryMoney(withdrawnUsd)}` : "PnL unavailable")}
+    ${stat("Fees earned", loading ? "…" : (feesUsd != null ? summaryMoney(feesUsd, true) : "—"), feesUsd && feesUsd > 0 ? "metagent-green" : "", `claimed · ${windowLbl}`)}
+    ${stat("Positions", loading ? "…" : String(filtered.length), "", `${totalRungs} rung${totalRungs === 1 ? "" : "s"}`)}
+  `;
+}
+
+export function summaryHtml(v) {
+  if (v.chainKind === "evm") return evmSummaryHtml(v);
+  const s = v.summary;
+  const f = v.filter;
+  const unit = v.unit;
+  const stopped = v.summaryStopped;
   if (!s) return html`${[0, 1, 2].map(() => stat("…", "—"))}`;
   const count = (n) => (n == null ? "—" : n.toLocaleString("en-US"));
   const pnl = inUnit(s, "pnl", unit);
@@ -97,7 +260,7 @@ export function summaryHtml(s, f, unit, stopped = false) {
   const pnlSub = counting && !s.exact ? countSub : [pct, scope].filter(Boolean).join(" · ");
   const fees = inUnit(s, "fees", unit);
   // A SOL sum is unknown when a position in it lacks SOL amounts (DAMM v2 rows without them)
-  const noSol = (v) => unit === "sol" && v == null && s.count > 0;
+  const noSol = (val) => unit === "sol" && val == null && s.count > 0;
   if (s.status === "open") {
     const value = inUnit(s, "value", unit);
     return html`
@@ -138,6 +301,22 @@ function pagesWithPositions(v) {
 // The footer is always there: while nothing is known yet (first load, a new filter) or the history
 // has one page, it shows just the current page between the disabled steps
 export function pagerHtml(v) {
+  if (v.chainKind === "evm") {
+    const { filtered } = evmFilteredState(v);
+    const totalPages = Math.max(1, Math.ceil(filtered.length / WALLET_LP_PER_PAGE));
+    const page = Math.max(1, Math.min(v.page || 1, totalPages));
+    const disabledAll = !!(v.loading && !v.data) || !!(v.error && !v.data);
+    const nums = disabledAll ? [1] : evmPageNumbers(page, totalPages);
+    const numbers = nums.map((n) => (n == null
+      ? html`<span class="metagent-wallet-page-gap" aria-hidden="true">…</span>`
+      : html`<button type="button" class="metagent-wallet-page${n === page ? " is-current" : ""}" data-page="${n}" ${disabledAll ? html`disabled` : ""} aria-label="Page ${n}" ${n === page ? html`aria-current="page"` : ""}>${n}</button>`));
+    return html`
+      <button type="button" class="metagent-wallet-page metagent-wallet-page-step" data-page="${page - 1}" ${disabledAll || page <= 1 ? html`disabled` : ""} aria-label="Previous page">‹ Prev</button>
+      <span class="metagent-wallet-pages">${numbers}</span>
+      <button type="button" class="metagent-wallet-page metagent-wallet-page-step" data-page="${page + 1}" ${disabledAll || page >= totalPages ? html`disabled` : ""} aria-label="Next page">Next ›</button>
+    `;
+  }
+
   const current = v.pages[v.page];
   const known = Object.keys(v.pages).length ? walletPageNumbers(v.page, pagesWithPositions(v)) : [];
   const numbers = (known.length ? known : [v.page]).map((n) => (n == null
@@ -152,6 +331,11 @@ export function pagerHtml(v) {
 }
 
 export function progressText(v) {
+  if (v.chainKind === "evm") {
+    const chainInfo = v.chain && v.chain !== "all" ? getChain(v.chain) : null;
+    const scopeName = chainInfo ? chainInfo.name : "enabled EVM chains";
+    return `Scanning V3, V4 & Delta Ladders on ${scopeName}…`;
+  }
   if (v.pages[v.page]) return "Reading older positions…"; // a page cut short, asked for again
   if (!v.progress?.total) return "Loading positions…";
   return `Reading open pools ${v.progress.done} / ${v.progress.total}…`;
@@ -159,7 +343,47 @@ export function progressText(v) {
 
 const keepSearchingButton = () => html`<button type="button" class="metagent-wallet-btn" id="metagent-wallet-more">Keep searching</button>`;
 
-export function listHtml(v) {
+function evmListHtml(v, enabledChains) {
+  const { tab, filtered } = evmFilteredState(v);
+  if (v.loading && !v.data) {
+    return html`<li class="metagent-wallet-progress" id="metagent-wallet-progress" role="status">${progressText(v)}</li>${skeletonRows()}`;
+  }
+  if (v.error && !v.data) {
+    return emptyHtml("Couldn't load LP positions", v.error, html`<button type="button" class="metagent-wallet-btn" id="metagent-wallet-retry">Retry</button>`);
+  }
+  if (!filtered.length) {
+    const singleChain = v.chain && v.chain !== "all" ? v.chain : null;
+    const chainInfo = singleChain ? getChain(singleChain) : null;
+    const enabledEvmCount = EVM_CHAIN_SLUGS.filter((slug) => isChainEnabled(slug, enabledChains)).length;
+    const hasFilter = isFiltered(v.filter, "evm");
+    const title = hasFilter
+      ? `No ${tab === "closed" ? "closed positions" : "open positions"} match these filters`
+      : (tab === "closed" ? "No recent closed ladders in RPC window" : "No open Delta / Uniswap LP positions");
+    const sub = hasFilter
+      ? "Try clearing your search, dust toggle, or hidden tokens."
+      : (tab === "closed"
+        ? (v.coverage?.text || "Closed events track Delta LadderManager closes & fee claims in public RPC log windows.")
+        : (singleChain
+          ? `No active positions on ${chainInfo?.name || singleChain}.${enabledEvmCount > 1 ? " Try switching to All chains above." : ""}`
+          : "No active Uniswap V3/V4 or Delta Ladder positions found across enabled EVM chains."));
+    const btn = hasFilter
+      ? html`<button type="button" class="metagent-wallet-btn" id="metagent-wallet-clear-empty">Clear filters</button>`
+      : (singleChain && enabledEvmCount > 1
+        ? html`<button type="button" class="metagent-wallet-btn" id="metagent-wallet-scan-all">Scan all chains</button>`
+        : "");
+    return emptyHtml(title, sub, btn);
+  }
+  const totalPages = Math.max(1, Math.ceil(filtered.length / WALLET_LP_PER_PAGE));
+  const page = Math.max(1, Math.min(v.page || 1, totalPages));
+  const start = (page - 1) * WALLET_LP_PER_PAGE;
+  const slice = filtered.slice(start, start + WALLET_LP_PER_PAGE);
+  const showChainBadge = !v.chain || v.chain === "all";
+  const chainNativePrices = v.data?.chainNativePrices || null;
+  return html`${slice.map((p) => rowHtml(p, { unit: v.unit, showChainBadge, chainNativePrices }))}`;
+}
+
+export function listHtml(v, enabledChains = null) {
+  if (v.chainKind === "evm") return evmListHtml(v, enabledChains);
   const reply = v.pages[v.page];
   const unit = v.unit;
   if (v.error && !reply) {
@@ -167,7 +391,7 @@ export function listHtml(v) {
   }
   const progress = () => html`<li class="metagent-wallet-progress" id="metagent-wallet-progress" role="status">${progressText(v)}</li>`;
   if (!reply) return html`${progress()}${skeletonRows()}`;
-  const rows = () => reply.positions.map((p) => rowHtml(p, v.strategies[p.address], unit, v.bins[p.address]));
+  const rows = () => reply.positions.map((p) => rowHtml(p, { strategy: v.strategies[p.address], unit, bins: v.bins[p.address] }));
   // Cut short (settled: false): the rows found so far may still change, and none found isn't "none"
   if (!reply.settled) {
     if (v.loading) return reply.positions.length ? html`${rows()}${progress()}` : html`${progress()}${skeletonRows()}`;
@@ -178,7 +402,7 @@ export function listHtml(v) {
   if (!reply.positions.length) {
     if (v.page > 1) return emptyHtml("No older positions", "");
     const which = v.filter.status === "open" ? "open" : "closed";
-    if (isFiltered(v.filter)) {
+    if (isFiltered(v.filter, "sol")) {
       return emptyHtml(`No ${which} positions match these filters`, `A ticker or token CA matches the base token only, never the quote (SOL, USDC…). A pool address matches that pool.${v.filter.hide?.length ? " Hidden tokens are left out." : ""}`,
         html`<button type="button" class="metagent-wallet-btn" id="metagent-wallet-clear-empty">Clear filters</button>`);
     }
@@ -188,21 +412,72 @@ export function listHtml(v) {
 }
 
 export function noteHtml(v) {
+  if (v.chainKind === "evm") {
+    if (!v.data && !v.error) return html``;
+    const notes = [];
+    if (v.error && v.data) notes.push({ text: v.error, info: false });
+    if (v.filter.status === "closed") {
+      const cov = v.coverage?.text || v.data?.coverage?.text;
+      if (cov) notes.push({ text: cov, info: true });
+    } else if (v.data) {
+      notes.push({
+        text: v.data.partialLogs
+          ? "Direct V3: all-time · V4 & Ladders: recent blocks · Live unclaimed fees via on-chain Multicall3."
+          : "On-chain via public EVM RPC + Multicall3 (includes live unclaimed V3/V4 fees).",
+        info: true,
+      });
+    }
+    return html`${notes.map((n) => html`<p class="metagent-wallet-note${n.info ? " is-info" : ""}">${n.text}</p>`)}`;
+  }
+
   const reply = v.pages[v.page];
+  /** @type {Array<{ text: string, info: boolean }>} */
   const notes = [];
-  if (v.error && reply) notes.push(v.error);
-  if (reply?.failed?.length) notes.push(`${reply.failed.join(" and ")} data didn't load, so positions may be missing.`);
-  if (reply?.scanCapped) notes.push("This wallet has more pools and positions than MetAgent reads (the newest 250 closed and 200 open DLMM pools, 500 DAMM v2 positions each), so some may be missing.");
-  if (v.unit === "sol" && reply?.positions?.some((p) => p.type === "DAMM v2" && p.depositSol == null)) notes.push("Some DAMM v2 positions come without SOL amounts: those show “—”.");
-  if (v.summaryStopped) notes.push("The summary stopped counting before the end of this range (Meteora's data API limits how fast it can be read): its numbers are those read so far. Refresh to count again.");
-  return html`${notes.map((n) => html`<p class="metagent-wallet-note">${n}</p>`)}`;
+  if (v.filter.status === "closed" && reply) {
+    const cov = v.coverage?.text || reply.coverage?.text || solanaCoverageNote().text;
+    notes.push({ text: cov, info: true });
+  }
+  if (v.error && reply) notes.push({ text: v.error, info: false });
+  if (reply?.failed?.length) notes.push({ text: `${reply.failed.join(" and ")} data didn't load, so positions may be missing.`, info: false });
+  if (reply?.scanCapped) notes.push({ text: "This wallet has more pools and positions than MetAgent reads (the newest 250 closed and 200 open DLMM pools, 500 DAMM v2 positions each), so some may be missing.", info: false });
+  if (v.unit === "sol" && reply?.positions?.some((p) => p.type === "DAMM v2" && p.depositSol == null)) notes.push({ text: "Some DAMM v2 positions come without SOL amounts: those show “—”.", info: false });
+  if (v.summaryStopped) notes.push({ text: "The summary stopped counting before the end of this range (Meteora's data API limits how fast it can be read): its numbers are those read so far. Refresh to count again.", info: false });
+  return html`${notes.map((n) => html`<p class="metagent-wallet-note${n.info ? " is-info" : ""}">${n.text}</p>`)}`;
 }
 
-const segHtml = (label, buttons) => html`<div class="metagent-wallet-seg" role="group" aria-label="${label}">${buttons}</div>`;
+const segHtml = (label, buttons, { id = "", hidden = false } = {}) => html`
+  <div class="metagent-wallet-seg" ${id ? html`id="${id}"` : ""} role="group" aria-label="${label}" ${hidden ? html`hidden` : ""}>${buttons}</div>
+`;
 const statusSeg = () => segHtml("Position status", STATUSES.map(([value, text]) => html`<button type="button" class="metagent-wallet-seg-btn" data-status="${value}" aria-pressed="false">${text}</button>`));
-const unitSeg = () => segHtml("Amounts in", UNITS.map(([value, text]) => html`<button type="button" class="metagent-wallet-seg-btn" data-unit="${value}" aria-pressed="false">${text}</button>`));
+const unitSeg = (isEvm, chainSlug) => {
+  const items = isEvm
+    ? [["usd", "USD"], ["native", (chainSlug && chainSlug !== "all" ? getChain(chainSlug)?.nativeSymbol : null) || "NAT"]]
+    : UNITS;
+  return segHtml("Amounts in", items.map(([value, text]) => html`<button type="button" class="metagent-wallet-seg-btn" data-unit="${value}" aria-pressed="false">${text}</button>`), { id: "metagent-wallet-unit-seg" });
+};
 
-export function frameHtml(wallet) {
+export function explorerForWallet(chainKind, chainSlug, enabledChains) {
+  if (chainKind !== "evm") {
+    return { chain: "solana", name: EXPLORER_NAMES.solana };
+  }
+  const single = chainSlug && chainSlug !== "all" ? chainSlug : null;
+  const firstEnabled = EVM_CHAIN_SLUGS.find((slug) => isChainEnabled(slug, enabledChains)) || "robinhood";
+  const expChain = single || firstEnabled;
+  return { chain: expChain, name: EXPLORER_NAMES[expChain] || "Explorer" };
+}
+
+export function frameHtml(wallet, { chainKind = "sol", chain = "solana", enabledChains = null } = {}) {
+  const isEvm = chainKind === "evm";
+  const exp = explorerForWallet(chainKind, chain, enabledChains);
+  const expHref = explorerAddressUrl(exp.chain, wallet);
+  const evmChains = isEvm ? EVM_CHAIN_SLUGS.filter((slug) => isChainEnabled(slug, enabledChains)) : [];
+  const chainTabs = isEvm
+    ? [
+      ...(evmChains.length > 1 ? [{ id: "all", label: "All" }] : []),
+      ...evmChains.map((slug) => ({ id: slug, label: CHAINS[slug].shortName })),
+    ]
+    : [];
+
   return html`
     <section class="metagent-wallet" aria-label="Wallet LP history">
       <div class="metagent-wallet-head">
@@ -210,19 +485,20 @@ export function frameHtml(wallet) {
         <button type="button" class="metagent-wallet-addr" id="metagent-wallet-copy" aria-label="Copy wallet address">
           <span class="metagent-wallet-addr-text">${truncateAddr(wallet)}</span>${iconHtml("copy", { size: 10 })}
         </button>
-        <a class="metagent-wallet-btn metagent-wallet-ext" href="https://solscan.io/account/${wallet}" target="_blank" rel="noopener noreferrer" aria-label="Open the wallet on Solscan">Solscan ↗</a>
+        <a class="metagent-wallet-btn metagent-wallet-ext" id="metagent-wallet-explorer" href="${expHref}" target="_blank" rel="noopener noreferrer" aria-label="Open the wallet on ${exp.name}">${exp.name} ↗</a>
         <button type="button" class="metagent-btn-icon metagent-wallet-refresh" id="metagent-wallet-refresh" aria-label="Refresh LP history">
           ${iconHtml("refresh", { size: 11 })}
         </button>
       </div>
       <div class="metagent-wallet-summary" id="metagent-wallet-summary" aria-live="polite"></div>
       <div class="metagent-wallet-filters" id="metagent-wallet-filters" role="search" aria-label="Filter positions">
-        <input class="metagent-wallet-input metagent-wallet-search" id="metagent-wallet-token" type="search" maxlength="45"
-          placeholder="Ticker, token or pool CA" aria-label="Search by ticker, token contract address or pool address"
+        <input class="metagent-wallet-input metagent-wallet-search" id="metagent-wallet-token" type="search" maxlength="${isEvm ? "66" : "45"}"
+          placeholder="${isEvm ? "Ticker, token, shape or pool CA" : "Ticker, token or pool CA"}"
+          aria-label="${isEvm ? "Search by ticker, strategy shape, token or pool address" : "Search by ticker, token contract address or pool address"}"
           autocomplete="off" spellcheck="false">
         <div class="metagent-wallet-filter-row">
           ${statusSeg()}
-          ${unitSeg()}
+          ${unitSeg(isEvm, chain)}
           <div class="metagent-wallet-hide-wrap">
             <button type="button" class="metagent-wallet-btn metagent-wallet-hide-btn" id="metagent-wallet-hide-btn"
               aria-expanded="false" aria-controls="metagent-wallet-hide-panel">
@@ -230,10 +506,10 @@ export function frameHtml(wallet) {
             </button>
             <div class="metagent-wallet-hide-panel" id="metagent-wallet-hide-panel" role="group" aria-label="Hidden positions" hidden>
               <label class="metagent-wallet-empty-toggle">
-                <input type="checkbox" id="metagent-wallet-hide-empty" checked>
-                <span>Hide empty positions <span class="metagent-wallet-empty-count" id="metagent-wallet-empty-count"></span></span>
+                <input type="checkbox" id="metagent-wallet-hide-empty" ${isEvm ? "" : html`checked`}>
+                <span>${isEvm ? "Hide dust (<$1)" : "Hide empty positions"} <span class="metagent-wallet-empty-count" id="metagent-wallet-empty-count"></span></span>
               </label>
-              <input class="metagent-wallet-input" id="metagent-wallet-hide" type="text" maxlength="45"
+              <input class="metagent-wallet-input" id="metagent-wallet-hide" type="text" maxlength="${isEvm ? "66" : "45"}"
                 placeholder="Hide ticker or CA, then Enter" aria-label="Hide a token: ticker, token contract address or pool address, then Enter"
                 autocomplete="off" spellcheck="false">
               <ul class="metagent-wallet-hidden" id="metagent-wallet-hidden" aria-label="Hidden tokens"></ul>
@@ -242,19 +518,30 @@ export function frameHtml(wallet) {
             </div>
           </div>
         </div>
-        <div class="metagent-wallet-time" role="group" aria-label="Time range">
-          ${RANGES.map(([value, label, text]) => html`<button type="button" class="metagent-wallet-chip" data-range="${value}" aria-pressed="false" aria-label="${text ? `In ${text}` : "Any time"}">${label}</button>`)}
-          <button type="button" class="metagent-wallet-chip metagent-wallet-chip-custom" data-range="custom" id="metagent-wallet-custom-btn" aria-pressed="false" aria-expanded="false" aria-controls="metagent-wallet-custom" aria-label="Custom date range">
-            ${iconHtml("calendar", { size: 10 })}
-            <span id="metagent-wallet-custom-label">Dates</span>
-          </button>
-        </div>
-        <div class="metagent-wallet-custom" id="metagent-wallet-custom" hidden>
-          <label class="metagent-wallet-date"><span>From</span><input class="metagent-wallet-input" id="metagent-wallet-from" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="10" placeholder="DD.MM.YYYY" aria-describedby="metagent-wallet-custom-hint"></label>
-          <label class="metagent-wallet-date"><span>To</span><input class="metagent-wallet-input" id="metagent-wallet-to" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="10" placeholder="DD.MM.YYYY" aria-describedby="metagent-wallet-custom-hint"></label>
-          <button type="button" class="metagent-wallet-apply" id="metagent-wallet-apply">Apply</button>
-          <p class="metagent-wallet-custom-hint" id="metagent-wallet-custom-hint">${HINT}</p>
-        </div>
+        ${isEvm ? html`
+          <div class="metagent-wallet-time" id="metagent-wallet-chains" role="group" aria-label="Chain">
+            ${chainTabs.map((t) => html`<button type="button" class="metagent-wallet-chip" data-chain="${t.id}" aria-pressed="${String(chain === t.id)}">${t.label}</button>`)}
+          </div>
+          <div class="metagent-wallet-filter-row metagent-wallet-filter-segs">
+            ${segHtml("Range status", [["all", "All"], ["in", "In"], ["out", "Out"]].map(([v, label]) => html`<button type="button" class="metagent-wallet-seg-btn" data-range-filter="${v}" aria-pressed="false">${label}</button>`), { id: "metagent-wallet-range-seg" })}
+            ${segHtml("Event type", [["all", "All"], ["closed", "Closed"], ["fees", "Fees"]].map(([v, label]) => html`<button type="button" class="metagent-wallet-seg-btn" data-closed-kind="${v}" aria-pressed="false">${label}</button>`), { id: "metagent-wallet-closed-seg", hidden: true })}
+            ${segHtml("Pool type", [["all", "All"], ["v4", "V4"], ["v3", "V3"], ["ladder", "Ladders"]].map(([v, label]) => html`<button type="button" class="metagent-wallet-seg-btn" data-kind="${v}" aria-pressed="false">${label}</button>`), { id: "metagent-wallet-kind-seg" })}
+          </div>
+        ` : html`
+          <div class="metagent-wallet-time" role="group" aria-label="Time range">
+            ${RANGES.map(([value, label, text]) => html`<button type="button" class="metagent-wallet-chip" data-range="${value}" aria-pressed="false" aria-label="${text ? `In ${text}` : "Any time"}">${label}</button>`)}
+            <button type="button" class="metagent-wallet-chip metagent-wallet-chip-custom" data-range="custom" id="metagent-wallet-custom-btn" aria-pressed="false" aria-expanded="false" aria-controls="metagent-wallet-custom" aria-label="Custom date range">
+              ${iconHtml("calendar", { size: 10 })}
+              <span id="metagent-wallet-custom-label">Dates</span>
+            </button>
+          </div>
+          <div class="metagent-wallet-custom" id="metagent-wallet-custom" hidden>
+            <label class="metagent-wallet-date"><span>From</span><input class="metagent-wallet-input" id="metagent-wallet-from" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="10" placeholder="DD.MM.YYYY" aria-describedby="metagent-wallet-custom-hint"></label>
+            <label class="metagent-wallet-date"><span>To</span><input class="metagent-wallet-input" id="metagent-wallet-to" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="10" placeholder="DD.MM.YYYY" aria-describedby="metagent-wallet-custom-hint"></label>
+            <button type="button" class="metagent-wallet-apply" id="metagent-wallet-apply">Apply</button>
+            <p class="metagent-wallet-custom-hint" id="metagent-wallet-custom-hint">${HINT}</p>
+          </div>
+        `}
       </div>
       <!-- tabindex -1: the focus waits here while a reload replaces the card it was on -->
       <ol class="metagent-wallet-list" id="metagent-wallet-list" aria-label="LP positions, newest first" tabindex="-1"></ol>

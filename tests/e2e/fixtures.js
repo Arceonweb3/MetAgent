@@ -310,6 +310,10 @@ async function mockApis(context, tokens, opts = {}) {
     if (opts.fail?.dexscreener) return json(route, { error: "fail" }, opts.fail.dexscreener, opts.fail.retryAfter ? { "retry-after": String(opts.fail.retryAfter) } : {});
     const tokenMatch = url.pathname.match(/\/tokens\/([^/]+)$/);
     if (tokenMatch) {
+      if (opts.evmDexPairs) {
+        const extraPairs = typeof opts.evmDexPairs === "function" ? opts.evmDexPairs(tokenMatch[1]) : opts.evmDexPairs;
+        if (extraPairs?.length) return json(route, { schemaVersion: "1.0.0", pairs: extraPairs });
+      }
       const evmTok = byEvmToken.get(tokenMatch[1].toLowerCase());
       if (evmTok) {
         return json(route, { schemaVersion: "1.0.0", pairs: evmTok.pairs });
@@ -325,7 +329,7 @@ async function mockApis(context, tokens, opts = {}) {
     return json(route, { pairs: null });
   });
 
-  if (opts.evmTokens?.length) {
+  if (opts.evmTokens?.length || opts.evmRpc || opts.evmDexPairs) {
     await context.route("https://api.gopluslabs.io/**", async (route) => {
       const url = new URL(route.request().url());
       calls.push({ api: "goplus", path: url.pathname + url.search, at: Date.now() });
@@ -341,6 +345,8 @@ async function mockApis(context, tokens, opts = {}) {
       "https://bsc-rpc.publicnode.com/**",
       "https://bsc-dataseed.bnbchain.org/**",
       "https://rpc.mainnet.arc.io/**",
+      "https://rpc.drpc.mainnet.arc.io/**",
+      "https://rpc.blockdaemon.mainnet.arc.io/**",
       "https://rpc.elysium.kinetiq.xyz/**",
     ]) {
       await context.route(evmRpcHost, async (route) => {
@@ -453,7 +459,7 @@ function hostPageHtml(title) {
 }
 
 async function stubHostPages(context) {
-  const hosts = /^https?:\/\/(?:[a-z0-9-]+\.)*(dexscreener\.com|birdeye\.so|gmgn\.ai|pump\.fun|jup\.ag|solscan\.io|axiom\.trade)\//;
+  const hosts = /^https?:\/\/(?:[a-z0-9-]+\.)*(dexscreener\.com|birdeye\.so|gmgn\.ai|pump\.fun|jup\.ag|solscan\.io|axiom\.trade|basescan\.org|bscscan\.com|blockscout\.com|explorer\.arc\.io|elysium\.kinetiq\.xyz|uniswap\.org|debank\.com|geckoterminal\.com)\//;
   await context.route(hosts, (route) => {
     if (route.request().resourceType() !== "document") return route.fulfill({ status: 204, body: "" });
     return route.fulfill({ status: 200, contentType: "text/html", body: hostPageHtml(new URL(route.request().url()).hostname) });

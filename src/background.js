@@ -23,7 +23,7 @@ import { servePools, discoverOnChainPools, fetchOnChainTokenSecurity } from "./b
 import { sendDiscordTest } from "./bg/discord.js";
 import { checkWatchlist, sendTestAlert, dropSyncedTelegramSettings } from "./bg/alerts.js";
 import { walletBalance, quickFillPoolInfo, evmWalletBalance, evmTokenMeta } from "./bg/quickfill.js";
-import { parseWalletLpRequest, walletLpHistory, walletConfig } from "./bg/wallet.js";
+import { parseWalletLpRequest, walletLpHistory, walletOpenPositions, walletConfig } from "./bg/wallet.js";
 import { lpStrategies } from "./bg/strategy.js";
 import { lpBins } from "./bg/bins.js";
 
@@ -33,6 +33,7 @@ const ALARM = "pool_notifier";
 const bg = {
   checkWatchlist,
   walletLpHistory,
+  walletOpenPositions,
   discoverOnChainPools,
   fetchOnChainTokenSecurity,
   get WALLET_LP_SCAN_PAGES() { return walletConfig.scanPages; },
@@ -168,7 +169,42 @@ const handlers = new Map([
     if (!request) return { success: false, error: "Invalid wallet request" };
     const tabId = sender.tab?.id;
     const onProgress = tabId == null ? null : (p) => sendToTab(tabId, { type: MSG.WALLET_LP_PROGRESS, wallet: request.wallet, ...p });
-    return bg.walletLpHistory({ ...request, onProgress });
+    return readEnabledChains().then((enabledChains) => {
+      if (!isChainEnabled("solana", enabledChains)) {
+        return { success: false, error: "Chain disabled" };
+      }
+      return bg.walletLpHistory({ ...request, onProgress });
+    });
+  }],
+
+  [MSG.FETCH_WALLET_POSITIONS, (msg) => {
+    if (!isEvmAddress(msg.wallet) || msg.wallet.toLowerCase() === ZERO_ADDRESS) {
+      return { success: false, error: "Invalid wallet address" };
+    }
+    const rawChain = msg.chain;
+    const targetChain = rawChain == null || rawChain === "" || rawChain === "all"
+      ? "all"
+      : normalizeChainSlug(rawChain);
+    if (!targetChain || (targetChain !== "all" && !isEvmChain(targetChain))) {
+      return { success: false, error: "Unsupported chain" };
+    }
+    return readEnabledChains().then((enabledChains) => {
+      if (targetChain !== "all") {
+        if (!isChainEnabled(targetChain, enabledChains)) {
+          return { success: false, error: "Chain disabled" };
+        }
+      } else if (!EVM_CHAIN_SLUGS.some((slug) => isChainEnabled(slug, enabledChains))) {
+        return { success: false, error: "Chain disabled" };
+      }
+      return bg.walletOpenPositions(msg.wallet, {
+        chain: targetChain,
+        refresh: msg.refresh === true,
+        enabledChains,
+      }).then(
+        (data) => (data ? { success: true, data } : { success: false, error: "Could not load LP positions" }),
+        () => ({ success: false, error: "RPC unavailable" })
+      );
+    });
   }],
 
   [MSG.FETCH_LP_STRATEGIES, (msg) => {

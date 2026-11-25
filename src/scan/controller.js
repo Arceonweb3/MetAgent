@@ -294,10 +294,10 @@ function retryScan() {
   scan();
 }
 
-// A wallet or profile page: the main window shows the wallet's LP history (src/scan/wallet.js)
-function showWallet(wallet, { closeAllModals, navigated }) {
+// A wallet or profile page: the main window shows the wallet's LP history/positions (src/scan/wallet.js)
+function showWallet(wallet, { chain = "solana", chainKind = "sol", closeAllModals, navigated }) {
   const s = state;
-  const isNewWallet = s.mode !== "wallet" || s.wallet !== wallet;
+  const isNewWallet = s.mode !== "wallet" || !isSameAddress(s.wallet, wallet) || s.walletChain !== chain;
   // Drops a token scan still in flight
   scanGeneration++;
   s.isScanning = false;
@@ -307,6 +307,7 @@ function showWallet(wallet, { closeAllModals, navigated }) {
   }
   // Set before the widget is built, so it is never painted at the token views' size first
   s.mode = "wallet";
+  s.walletChain = chain;
   if (!s.widgetEl?.isConnected) createWidget();
   // Folded by MetAgent on a page without a token: open it again. Folded by the user: open it only
   // for another wallet opened inside the page, like a token (a page load keeps the saved state).
@@ -316,7 +317,7 @@ function showWallet(wallet, { closeAllModals, navigated }) {
   } else if (navigated && isNewWallet && s.isCollapsed) {
     setCollapsed(false);
   }
-  walletScan(wallet);
+  walletScan(wallet, { chain, chainKind });
 }
 
 // A pump.fun profile addressed by name: its header renders after the URL changes, so watch the
@@ -374,8 +375,9 @@ export async function scan({ closeAllModals = false, navigated = false, url } = 
   if (profileName && target.type !== "wallet" && isChainEnabled("solana", enabledChains)) {
     watchPumpProfile(profileName, { navigated, url: href });
   }
-  if (target.type === "wallet" && target.chainKind === "sol") {
-    showWallet(target.wallet, { closeAllModals, navigated });
+  if (target.type === "wallet") {
+    const chain = target.chain || (target.chainKind === "sol" ? "solana" : "all");
+    showWallet(target.wallet, { chain, chainKind: target.chainKind, closeAllModals, navigated });
     return;
   }
   if (s.mode === "wallet") leaveWalletMode();

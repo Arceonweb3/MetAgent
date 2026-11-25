@@ -148,15 +148,33 @@ export const state = {
 // Shared across bundles so Quick Fill pauses its own hotkeys while Settings or hotkey recording is open
 globalThis.__METAGENT_STATE__ = state;
 
-// The wallet view's state for a newly opened wallet.
-// filter.status: "open" | "closed" (the background also takes "all"); filter.range: "all" | "24h" | "7d" | "30d" | "90d" | "custom";
-// filter.from / filter.to: "YYYY-MM-DD" (custom range only, either may be empty)
-export function newWalletView() {
+// The wallet view's state for a newly opened wallet (session-only; view prefs are NEVER persisted).
+// filter.status: "open" | "closed"; filter.range: "all" | "24h" | "7d" | "30d" | "90d" | "custom";
+// filter.from / filter.to: "YYYY-MM-DD" (custom range only, either may be empty).
+export function newWalletView(chainKind = "sol", chain = null) {
+  const kind = chainKind === "evm" ? "evm" : "sol";
   return {
+    chainKind: kind,
+    chain: chain || (kind === "evm" ? "all" : "solana"),
     // hide: tokens hidden from the list, [{ term (address or ticker), label (what its chip shows) }]
-    filter: { token: "", hide: [], status: "open", range: "all", from: "", to: "", showEmpty: false },
-    unit: "usd",     // amounts in "usd" or "sol" (per view, not stored)
-    pages: {},       // page number -> WalletLpReply (src/shared/protocol.js)
+    filter: {
+      token: "",
+      hide: [],
+      status: "open",
+      range: "all",
+      from: "",
+      to: "",
+      showEmpty: false,
+      hideDust: false,
+      rangeFilter: "all", // EVM open tab: "all" | "in" | "out"
+      closedKind: "all",  // EVM closed tab: "all" | "closed" | "fees"
+      kind: "all",        // EVM pool type: "all" | "v4" | "v3" | "ladder"
+    },
+    unit: "usd",     // amounts in "usd" | "sol" (Solana) | "native" (EVM) — session-only
+    pages: {},       // Solana: page number -> WalletLpReply (src/shared/protocol.js)
+    data: null,      // EVM: FETCH_WALLET_POSITIONS payload
+    walletView: null, // Shared WalletView { chain, address, positions[], totals, coverage }
+    coverage: null,  // Shared coverage note shown in the Closed tab
     // The filter as sent (walletRequestFilter), computed once per filter or Refresh: a preset
     // range's `from` must stay the same, or each request would be a new query in the background
     request: null,
