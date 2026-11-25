@@ -144,7 +144,13 @@ export const CHAINS = Object.freeze({
         "0xbCb96b15dC2246D242c879316c86e25e846ad5FB", // V8
       ]),
     }),
-    logsConfig: Object.freeze({ maxRange: 8_000_000, chunks: 1, fromBlock: 29_958_861 }),
+    // Measured against rpc.mainnet.chain.robinhood.com: eth_getLogs accepts 10M-block spans but
+    // rate-limits ("Too Many Requests") above 1 in-flight query, so chunks run strictly sequentially.
+    // 10 × 9.9M covers the whole chain since the Delta launch block.
+    logsConfig: Object.freeze({
+      maxRange: 9_900_000, chunks: 10, fromBlock: 29_958_861,
+      concurrency: 1, delayMs: 260, blockTimeSec: 0.17,
+    }),
     trustedQuotes: Object.freeze([
       { address: ZERO_ADDRESS, symbol: "ETH", name: "Native ETH", kind: "native", decimals: 18 },
       { address: "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73", symbol: "WETH", name: "Wrapped ETH", kind: "native", decimals: 18 },
@@ -191,7 +197,13 @@ export const CHAINS = Object.freeze({
         "0x40415bDB5FBe2EB13b60217920cB4B173C910199", // V9 V4 half
       ]),
     }),
-    logsConfig: Object.freeze({ maxRange: 45_000, chunks: 4, fromBlock: 53_125_657 }),
+    // Measured: base-rpc.publicnode.com caps eth_getLogs at 50,000 blocks and serves 36 queries at
+    // 6 in flight without pushback. mainnet.base.org refuses eth_getLogs outright ("request limit
+    // reached"), so it only ever acts as the null-fallback evmRpc already handles.
+    logsConfig: Object.freeze({
+      maxRange: 49_000, chunks: 12, fromBlock: 53_125_657,
+      concurrency: 4, delayMs: 0, blockTimeSec: 0.20,
+    }),
     trustedQuotes: Object.freeze([
       { address: ZERO_ADDRESS, symbol: "ETH", name: "Native ETH", kind: "native", decimals: 18 },
       { address: "0x4200000000000000000000000000000000000006", symbol: "WETH", name: "Wrapped ETH", kind: "native", decimals: 18 },
@@ -244,7 +256,13 @@ export const CHAINS = Object.freeze({
         "0xc774edbEaf3e190b8fE9B9EBC753b58408949430", // V9 V4 half
       ]),
     }),
-    logsConfig: Object.freeze({ maxRange: 45_000, chunks: 3, fromBlock: 128_104_795 }),
+    // Measured: bsc-rpc.publicnode.com hard-caps eth_getLogs at 10,000 blocks ("query exceeds max
+    // block range 10000") and bsc-dataseed.bnbchain.org refuses every range, so the previous 45,000
+    // window made EVERY log query on BNB Chain fail and lost all log-derived positions.
+    logsConfig: Object.freeze({
+      maxRange: 9_900, chunks: 16, fromBlock: 128_104_795,
+      concurrency: 6, delayMs: 0, blockTimeSec: 0.45,
+    }),
     trustedQuotes: Object.freeze([
       { address: ZERO_ADDRESS, symbol: "BNB", name: "Native BNB", kind: "native", decimals: 18 },
       { address: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", symbol: "WBNB", name: "Wrapped BNB", kind: "native", decimals: 18 },
@@ -296,7 +314,17 @@ export const CHAINS = Object.freeze({
         "0xc6f0e707574fce5da8b125edd9529dbaf985e62a", // V9
       ]),
     }),
-    logsConfig: Object.freeze({ maxRange: 1_900, chunks: 4, fromBlock: 21_172_704 }),
+    // Measured: rpc.blockdaemon.mainnet.arc.io accepts 100,000-block eth_getLogs spans (pruned
+    // beyond ~600k blocks), rpc.mainnet.arc.io caps at 10,000 and rate-limits above 2 in flight,
+    // and rpc.drpc.mainnet.arc.io refuses "ranges over 100 blocks" — so logs prefer blockdaemon.
+    logsConfig: Object.freeze({
+      maxRange: 99_000, chunks: 6, fromBlock: 21_172_704,
+      concurrency: 3, delayMs: 150, blockTimeSec: 0.51,
+      rpcs: Object.freeze([
+        "https://rpc.blockdaemon.mainnet.arc.io",
+        "https://rpc.mainnet.arc.io",
+      ]),
+    }),
     trustedQuotes: Object.freeze([
       { address: ZERO_ADDRESS, symbol: "USDC", name: "Native USDC", kind: "usd", decimals: 18 },
       { address: "0x3600000000000000000000000000000000000000", symbol: "USDC", name: "USD Coin", kind: "usd", decimals: 6 },
@@ -341,7 +369,13 @@ export const CHAINS = Object.freeze({
         "0xb82F12DBc567596Ac144C1AE5B5cAbd8559840da", // V9 V4 half live
       ]),
     }),
-    logsConfig: Object.freeze({ maxRange: 10_000_000, chunks: 1, fromBlock: 2_605_915 }),
+    // Measured: rpc.elysium.kinetiq.xyz puts no block-range limit on eth_getLogs (50M spans answer
+    // fine) but caps a single answer at 10,000 logs. 2 × 9.9M keeps covering the whole chain as it
+    // grows past the point where one chunk would stop reaching `fromBlock`.
+    logsConfig: Object.freeze({
+      maxRange: 9_900_000, chunks: 2, fromBlock: 2_605_915,
+      concurrency: 2, delayMs: 0, blockTimeSec: 0.23,
+    }),
     trustedQuotes: Object.freeze([
       { address: ZERO_ADDRESS, symbol: "HYPE", name: "Native HYPE", kind: "native", decimals: 18 },
       { address: "0xba876237b0f021a6c6d852d6c26e107997cc5e81", symbol: "WHYPE", name: "Wrapped HYPE", kind: "native", decimals: 18 },
@@ -490,28 +524,42 @@ export function isStableUsdAddress(chainSlug, address) {
 }
 
 // Institutional / regulated EVM tokens whose compliance pause/blacklist powers should not trigger rug danger
-export const INSTITUTIONAL_TOKENS_LOWER = new Set([
-  "0x0bd7d308f8e1639fab988df18a8011f41eacad73", // WETH (Robinhood)
-  "0x5fc5360d0400a0fd4f2af552add042d716f1d168", // USDG (Robinhood)
-  "0x4200000000000000000000000000000000000006", // WETH (Base)
-  "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", // USDC (Base)
-  "0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca", // USDbC (Base)
-  "0x50c5725949a6f0c72e6c4a641f24049a917db0cb", // DAI (Base)
-  "0xfde4c96c8593536e31f229ea8f37b2ada2699bb2", // USDT (Base)
-  "0x60a3e35cc302bfa44cb288bc5a4f316fdb1adb42", // EURC (Base)
-  "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf", // cbBTC (Base)
-  "0x2ae3f1ec7f1f5012cfeab0185bfc7aa3cf0dec22", // cbETH (Base)
-  "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c", // WBNB (BNB Chain)
-  "0x55d398326f99059ff775485246999027b3197955", // USDT (BNB Chain)
-  "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d", // USDC (BNB Chain)
-  "0xc5f0f7b66764f6ec8c8dff7ba683102295e16409", // FDUSD (BNB Chain)
-  "0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d", // USD1 (BNB Chain)
-  "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c", // BTCB (BNB Chain)
-  "0x2170ed0880ac9a755fd29b2688956bd959f933f8", // ETH (BNB Chain)
-  "0x3600000000000000000000000000000000000000", // USDC (Arc)
-  "0xba876237b0f021a6c6d852d6c26e107997cc5e81", // WHYPE (Elysium)
-  "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65", // USDC (Elysium)
+// Regulated / exchange-issued assets whose compliance controls (pause, blacklist, upgrade) are a
+// feature of the issuer rather than a rug signal. Keyed by chain: the same address on a different
+// chain is a different contract, so a whitelist entry must never carry over to another chain.
+const INSTITUTIONAL_TOKENS_LOWER = new Set([
+  "robinhood:0x0bd7d308f8e1639fab988df18a8011f41eacad73", // WETH (Robinhood)
+  "robinhood:0x5fc5360d0400a0fd4f2af552add042d716f1d168", // USDG (Robinhood)
+  "base:0x4200000000000000000000000000000000000006", // WETH (Base)
+  "base:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", // USDC (Base)
+  "base:0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca", // USDbC (Base)
+  "base:0x50c5725949a6f0c72e6c4a641f24049a917db0cb", // DAI (Base)
+  "base:0xfde4c96c8593536e31f229ea8f37b2ada2699bb2", // USDT (Base)
+  "base:0x60a3e35cc302bfa44cb288bc5a4f316fdb1adb42", // EURC (Base)
+  "base:0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf", // cbBTC (Base)
+  "base:0x2ae3f1ec7f1f5012cfeab0185bfc7aa3cf0dec22", // cbETH (Base)
+  "bsc:0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c", // WBNB (BNB Chain)
+  "bsc:0x55d398326f99059ff775485246999027b3197955", // USDT (BNB Chain)
+  "bsc:0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d", // USDC (BNB Chain)
+  "bsc:0xc5f0f7b66764f6ec8c8dff7ba683102295e16409", // FDUSD (BNB Chain)
+  "bsc:0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d", // USD1 (BNB Chain)
+  "bsc:0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c", // BTCB (BNB Chain)
+  "bsc:0x2170ed0880ac9a755fd29b2688956bd959f933f8", // ETH (BNB Chain)
+  "arc:0x3600000000000000000000000000000000000000", // USDC (Arc)
+  "elysium:0xba876237b0f021a6c6d852d6c26e107997cc5e81", // WHYPE (Elysium)
+  "elysium:0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65", // USDC (Elysium)
 ]);
+
+/**
+ * True when `(chain, address)` is a whitelisted regulated asset.
+ * @param {string | null | undefined} chainSlug
+ * @param {string | null | undefined} address
+ */
+export function isInstitutionalToken(chainSlug, address) {
+  const slug = normalizeChainSlug(chainSlug);
+  const addr = String(address || "").toLowerCase();
+  return !!slug && !!addr && INSTITUTIONAL_TOKENS_LOWER.has(`${slug}:${addr}`);
+}
 
 export function poolUrlFor(chainSlug, tokenAddr, poolAddr = "", poolType = "") {
   const chain = getChain(chainSlug);

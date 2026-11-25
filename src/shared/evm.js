@@ -80,6 +80,7 @@ export const SELECTORS = Object.freeze({
   OWNABLE_OWNER: "0x8da5cb5b",         // owner()
   OWNABLE_GET_OWNER: "0x893d20e8",     // getOwner()
   PAUSABLE_PAUSED: "0x5c975abb",       // paused()
+  PROXY_IMPLEMENTATION: "0x5c60da1b",  // implementation() — on an EIP-1967 beacon
   ERC721_TOKEN_OF_OWNER_BY_INDEX: "0x2f745c59", // tokenOfOwnerByIndex(address,uint256)
   ERC721_OWNER_OF: "0x6352211e",       // ownerOf(uint256)
   V3_FEE: "0xddca3f43",                // fee()
@@ -107,6 +108,9 @@ export const PROXY_SLOTS = Object.freeze({
   EIP1967_IMPL: "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
   EIP1967_BEACON: "0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50",
   EIP1822_PROXIABLE: "0xc5f16f0fcc639fa48a6947836d9850f504798523bf8c9a3a87d5876cf622bcf7",
+  // keccak256("org.zeppelinos.proxy.implementation") — the pre-EIP-1967 OpenZeppelin slot still
+  // used by widely held tokens (Circle's FiatTokenProxy behind USDC, among others).
+  ZEPPELINOS_IMPL: "0x7050c9e0f4ca769c69bd3a8ef740bc37934f8e2c036e5a723fd8ee048ed3f8c3",
 });
 
 // Event topic0 hashes verified against Uniswap V3/V4 & Delta LadderManager ABIs
@@ -121,6 +125,10 @@ export const TOPICS = Object.freeze({
   POSITION_CLOSED: "0x03b7143ea7b9d40101bb593a9ca9f8a153fd4c8be11de5b012dc7a7da527ed7f",
   POSITION_DECREASED: "0x91855c22bd93f48f55b80442dc662a99367168fe3265cdc87d6781cb0b50fb9a",
   POSITION_ACTIVITY: "0x03b7143ea7b9d40101bb593a9ca9f8a153fd4c8be11de5b012dc7a7da527ed7f",
+  // Uniswap V4 PoolManager
+  // Initialize(PoolId indexed id, Currency indexed currency0, Currency indexed currency1,
+  //            uint24 fee, int24 tickSpacing, IHooks hooks, uint160 sqrtPriceX96, int24 tick)
+  V4_INITIALIZE: "0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438",
 });
 
 // ── Minimal zero-dependency Keccak-256 (for Uniswap V4 PoolId computation) ──
@@ -623,6 +631,90 @@ export function unpackV4PositionInfo(infoBigInt) {
   };
 }
 
+// Uniswap V4 encodes a hook's permissions in the low bits of its own address (Hooks.sol), so what
+// a hook is allowed to do is readable from the address alone — no request, no ABI.
+const V4_HOOK_FLAG_BITS = Object.freeze({
+  beforeInitialize: 13,
+  afterInitialize: 12,
+  beforeAddLiquidity: 11,
+  afterAddLiquidity: 10,
+  beforeRemoveLiquidity: 9,
+  afterRemoveLiquidity: 8,
+  beforeSwap: 7,
+  afterSwap: 6,
+  beforeDonate: 5,
+  afterDonate: 4,
+  beforeSwapReturnsDelta: 3,
+  afterSwapReturnsDelta: 2,
+  afterAddLiquidityReturnsDelta: 1,
+  afterRemoveLiquidityReturnsDelta: 0,
+});
+
+/**
+ * The permissions a Uniswap V4 hook address grants itself, plus the two that decide whether a
+ * pool's numbers can be trusted: `canBlockRemove` (the hook runs on withdrawals, so it can revert
+ * or tax them) and `takesFees` (the hook returns its own swap/withdraw deltas, so the PoolKey fee
+ * is not what an LP actually earns).
+ * @param {string | null | undefined} hooks
+ * @returns {{ flags: Record<string, boolean>, names: string[], canBlockRemove: boolean, takesFees: boolean } | null}
+ */
+export function v4HookPermissions(hooks) {
+  const addr = normalizeAddr(hooks);
+  if (!isEvmAddress(addr, { allowZero: true }) || addr === ZERO_ADDRESS) return null;
+  const low = parseInt(addr.slice(-4), 16);
+  if (!Number.isInteger(low)) return null;
+  /** @type {Record<string, boolean>} */
+  const flags = {};
+  const names = [];
+  for (const [name, bit] of Object.entries(V4_HOOK_FLAG_BITS)) {
+    const on = (low & (1 << bit)) !== 0;
+    flags[name] = on;
+    if (on) names.push(name);
+  }
+  return {
+    flags,
+    names,
+    canBlockRemove: flags.beforeRemoveLiquidity || flags.afterRemoveLiquidity,
+    takesFees: flags.beforeSwapReturnsDelta || flags.afterSwapReturnsDelta
+      || flags.afterRemoveLiquidityReturnsDelta,
+  };
+}
+
+/** True when a hook can keep part of a swap or withdrawal, making the PoolKey fee meaningless. */
+export function hookTakesFees(hooks) {
+  return !!v4HookPermissions(hooks)?.takesFees;
+}
+
+/**
+ * Decodes a Uniswap V4 PoolManager `Initialize` log into the pool's full, immutable PoolKey.
+ * This is the only authoritative source for a pool's `tickSpacing` and `hooks`: `StateView` exposes
+ * neither, and hashing candidates can only ever confirm a guess. `fee` is the PoolKey fee, so the
+ * `0x800000` dynamic-fee flag survives (slot0's `lpFee` reads the hook's current override instead).
+ * @param {any} log - an eth_getLogs entry from the chain's v4PoolManager
+ * @returns {{ poolId: string, currency0: string, currency1: string, fee: number, tickSpacing: number, hooks: string, dynamicFee: boolean } | null}
+ */
+export function decodeV4InitializeLog(log) {
+  const topics = log?.topics;
+  if (!Array.isArray(topics) || topics.length < 4) return null;
+  if (String(topics[0] || "").toLowerCase() !== TOPICS.V4_INITIALIZE) return null;
+  const poolId = String(topics[1] || "").toLowerCase();
+  if (!isV4PoolId(poolId)) return null;
+  const currency0 = normalizeAddr("0x" + String(topics[2] || "").slice(26));
+  const currency1 = normalizeAddr("0x" + String(topics[3] || "").slice(26));
+  if (!isEvmAddress(currency0, { allowZero: true }) || !isEvmAddress(currency1, { allowZero: true })) return null;
+  const raw = strip0x(String(log?.data || ""));
+  if (raw.length < 3 * 64) return null;
+  const word = (i) => raw.slice(i * 64, (i + 1) * 64);
+  const fee = Number(BigInt("0x" + word(0)));
+  const tsRaw = BigInt("0x" + word(1));
+  const tickSpacing = Number(tsRaw >= (1n << 255n) ? tsRaw - (1n << 256n) : tsRaw);
+  const hooks = normalizeAddr("0x" + word(2).slice(24));
+  if (!Number.isInteger(fee) || fee < 0 || fee > V4_DYNAMIC_FEE_FLAG) return null;
+  if (!Number.isInteger(tickSpacing) || tickSpacing <= 0 || tickSpacing > 0x7fffff) return null;
+  if (!isEvmAddress(hooks, { allowZero: true })) return null;
+  return { poolId, currency0, currency1, fee, tickSpacing, hooks, dynamicFee: fee === V4_DYNAMIC_FEE_FLAG };
+}
+
 // Decodes Uniswap V4 PosM.getPoolAndPositionInfo(uint256)
 export function decodeV4PoolAndPositionInfo(hex) {
   if (typeof hex !== "string" || !HEX_RE.test(hex)) return null;
@@ -741,10 +833,75 @@ export function priceFromSqrtPriceX96(sqrtPriceX96, decimals0 = 18, decimals1 = 
 }
 
 // ── Safe EVM Bytecode Static Analyzer (Arc / Elysium / GoPlus-outage fallback) ──
-const MINT_SELECTORS = new Set(["40c10f19"]); // mint(address,uint256)
-const PAUSE_SELECTORS = new Set(["8456cb59"]); // pause()
-const BLACKLIST_SELECTORS = new Set(["f9f92be4", "417c73a7", "153b0d1e", "68092bd9"]);
-const TAX_MOD_SELECTORS = new Set(["69fe0e2d", "0b78f9c0", "2e5bb6ff", "0cc835a3", "8b4cee08", "061c82d0"]);
+// Function selectors the heuristic audit looks for when GoPlus has no record of a token. EVM
+// tokens stop an LP from exiting in far more ways than Solana's single freeze authority, so each
+// family lists the spellings that actually ship, not just the canonical one.
+const MINT_SELECTORS = new Set([
+  "40c10f19", // mint(address,uint256)
+  "a0712d68", // mint(uint256)
+  "449a52f8", // mintTo(address,uint256)
+]);
+// Halting transfers outright: OpenZeppelin Pausable and the hand-rolled variants around it.
+const PAUSE_SELECTORS = new Set([
+  "8456cb59", // pause()
+  "16c38b3c", // setPaused(bool)
+  "02329a29", // pause(bool)
+  "c4ae3168", // togglePause()
+  "bedb86fb", // setPause(bool)
+]);
+// Freezing one holder's balance (USDT-style). Can be pointed at a pool or a position manager.
+const FREEZE_SELECTORS = new Set([
+  "8d1fdf2f", // freeze(address)
+  "f26c159f", // freezeAccount(address)
+  "e724529c", // freezeAccount(address,bool)
+  "ac869cd8", // setFrozen(address,bool)
+]);
+// The usual way a launch contract blocks selling without ever calling it "pause".
+const TRADING_GATE_SELECTORS = new Set([
+  "c2e5ec04", // setTradingEnabled(bool)
+  "8a8c523c", // enableTrading()
+  "c9567bf9", // openTrading()
+  "8f70ccf7", // setTrading(bool)
+  "293230b8", // startTrading()
+  "e01af92c", // setSwapEnabled(bool)
+  "379ba1d9", // setTradingStatus(bool)
+]);
+const BLACKLIST_SELECTORS = new Set([
+  "f9f92be4", // blacklist(address)
+  "417c73a7", // (observed blacklist setter)
+  "153b0d1e", // setBlacklist(address,bool)
+  "68092bd9", // setBlackList(address,bool)
+  "0ecb93c0", // addBlackList(address)
+  "44337ea1", // addToBlacklist(address)
+  "9cfe42da", // addBlacklist(address)
+  "f3290d75", // blacklistAddress(address)
+  "d01dd6d2", // setBlacklisted(address,bool)
+  "9c0db5f3", // setBots(address[],bool)
+]);
+// Caps that can be set low enough to make exiting a position impossible.
+const LIMIT_SELECTORS = new Set([
+  "ec28438a", // setMaxTxAmount(uint256)
+  "27a14fc2", // setMaxWalletAmount(uint256)
+  "5d0044ca", // setMaxWallet(uint256)
+]);
+// Moving or destroying somebody else's balance outright.
+const SEIZE_SELECTORS = new Set([
+  "e2f72f03", // wipeFrozenAddress(address)
+  "f3bdc228", // destroyBlackFunds(address)
+  "eb9253c0", // seize(address,uint256)
+]);
+// Swapping the code behind a proxy, for patterns the EIP-1967/1822 storage slots don't cover.
+const UPGRADE_SELECTORS = new Set([
+  "3659cfe6", // upgradeTo(address)
+  "4f1ef286", // upgradeToAndCall(address,bytes)
+  "d784d426", // setImplementation(address)
+]);
+const TAX_MOD_SELECTORS = new Set([
+  "69fe0e2d", "0b78f9c0", "2e5bb6ff", "0cc835a3", "8b4cee08", "061c82d0",
+  "dc1052e2", // setBuyTax(uint256)
+  "8cd09d50", // setSellTax(uint256)
+  "c647b20e", // setTaxes(uint256,uint256)
+]);
 
 /**
  * Walks deployed EVM bytecode skipping PUSH1..PUSH32 immediate operands (and trailing Solidity CBOR metadata)
@@ -755,9 +912,15 @@ export function analyzeEvmBytecode(codeHex) {
   const empty = {
     hasCode: false,
     isMinimalProxy: false,
+    minimalProxyImpl: null,
     selfdestruct: false,
     isMintable: false,
     transferPausable: false,
+    tradingGated: false,
+    canFreezeAccounts: false,
+    canSeizeFunds: false,
+    hasTransferLimits: false,
+    hasUpgradeFn: false,
     isBlacklisted: false,
     taxModifiable: false,
   };
@@ -765,7 +928,11 @@ export function analyzeEvmBytecode(codeHex) {
   let raw = strip0x(codeHex).toLowerCase();
   if (raw.length < 2) return empty;
 
+  // EIP-1167: 363d3d373d3d3d363d73 <20-byte implementation> 5af43d82803e903d91602b57fd5bf3
   const isMinimalProxy = raw.startsWith("363d3d373d3d3d363d73");
+  const minimalProxyImpl = isMinimalProxy && raw.length >= 60
+    ? normalizeAddr("0x" + raw.slice(20, 60))
+    : null;
 
   if (raw.length > 8) {
     const metaLen = parseInt(raw.slice(-4), 16);
@@ -781,6 +948,11 @@ export function analyzeEvmBytecode(codeHex) {
   let selfdestruct = false;
   let isMintable = false;
   let transferPausable = false;
+  let tradingGated = false;
+  let canFreezeAccounts = false;
+  let canSeizeFunds = false;
+  let hasTransferLimits = false;
+  let hasUpgradeFn = false;
   let isBlacklisted = false;
   let taxModifiable = false;
 
@@ -793,6 +965,11 @@ export function analyzeEvmBytecode(codeHex) {
       const sel = raw.slice((i + 1) * 2, (i + 5) * 2);
       if (MINT_SELECTORS.has(sel)) isMintable = true;
       else if (PAUSE_SELECTORS.has(sel)) transferPausable = true;
+      else if (FREEZE_SELECTORS.has(sel)) canFreezeAccounts = true;
+      else if (TRADING_GATE_SELECTORS.has(sel)) tradingGated = true;
+      else if (SEIZE_SELECTORS.has(sel)) canSeizeFunds = true;
+      else if (LIMIT_SELECTORS.has(sel)) hasTransferLimits = true;
+      else if (UPGRADE_SELECTORS.has(sel)) hasUpgradeFn = true;
       else if (BLACKLIST_SELECTORS.has(sel)) isBlacklisted = true;
       else if (TAX_MOD_SELECTORS.has(sel)) taxModifiable = true;
       i += 4;
@@ -804,11 +981,37 @@ export function analyzeEvmBytecode(codeHex) {
   return {
     hasCode: true,
     isMinimalProxy,
+    minimalProxyImpl,
     selfdestruct,
     isMintable,
     transferPausable,
+    tradingGated,
+    canFreezeAccounts,
+    canSeizeFunds,
+    hasTransferLimits,
+    hasUpgradeFn,
     isBlacklisted,
     taxModifiable,
+  };
+}
+
+/**
+ * Merges the flags of a proxy's own code with its implementation's. A proxy shell holds no
+ * mint/pause/blacklist logic — scanning only the shell reports a clean contract no matter what the
+ * implementation does — so the behaviour flags come from the implementation and the shape flags
+ * (minimal proxy, upgrade entry points) from whichever contract exposes them.
+ * @param {ReturnType<typeof analyzeEvmBytecode>} shell
+ * @param {ReturnType<typeof analyzeEvmBytecode> | null} impl
+ */
+export function mergeBytecodeAudit(shell, impl) {
+  if (!impl || !impl.hasCode) return shell;
+  return {
+    ...impl,
+    hasCode: true,
+    isMinimalProxy: shell.isMinimalProxy,
+    minimalProxyImpl: shell.minimalProxyImpl,
+    hasUpgradeFn: shell.hasUpgradeFn || impl.hasUpgradeFn,
+    selfdestruct: shell.selfdestruct || impl.selfdestruct,
   };
 }
 

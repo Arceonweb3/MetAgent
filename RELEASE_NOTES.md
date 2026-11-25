@@ -25,6 +25,26 @@
 - **Delta Colour Preset**: Added the 8th colour preset (**Delta**: zinc dark + emerald green with outline + lift emphasis and recoloured logo) in a 4×2 preset grid.
 - **Multi-Chain Watchlist & Alerts**: Watchlist entries are keyed by `(chain, address)` (automatically normalizing legacy Solana entries on read), show chain badges, cycle venue-specific targets (`DLMM` / `DAMM v2` vs. `Uni V4` / `Uni V3`), and send chain-prefixed Telegram/Discord alerts with `Trade on Meteora` or zero-referral `Open on Delta` buttons.
 
+### 🔍 EVM Data Coverage & Hook Awareness
+- **BNB Chain LP positions now load at all**: the configured 45,000-block `eth_getLogs` window exceeded both BSC RPCs' 10,000-block cap, so every log query failed and no ladder, direct V4 or closed position was ever found on BNB Chain. Every chain's window, concurrency and retry behaviour is now set from that RPC's measured limits, with adaptive range halving and rate-limit back-off.
+- **Full-history wallet coverage where the RPC allows it**: Robinhood and Elysium scans now reach the first Delta block (Robinhood's old window covered 8.6% of chain history, hiding roughly half of all ladder wallets). Arc went from ~1 hour to ~3 days by using the endpoint that actually serves logs. Coverage notes state the span really scanned and say "all-time" only when a scan reached the start with no refused chunk.
+- **Closed ladders are no longer lost**: a burned V4 position is gone from the Position Manager, which silently dropped every closed/fee event on fully exited wallets (one Elysium wallet with 827 `PositionClosed` events showed none). The pair is now resolved from the pool id the LadderManager logs at open time.
+- **Position dates**: open and closed EVM rows show when they opened/closed and how long they were held, read from their event's block.
+- **Exact Uniswap V4 fee tiers & tick spacings**: both now come from the pool's own `Initialize` record instead of hashing guesses, which only worked for hookless pools — 91% of Base and 95% of Elysium V4 pools are hooked.
+- **No invented yields**: a V4 pool whose fee belongs to its hook (dynamic fee, or a 0% PoolKey behind a fee-taking hook) shows "—" for fee tier and 24h fees instead of "$0.00 / 0.00% Fees/TVL" on a pool doing real volume.
+- **Hook visibility**: V4 pool cards carry a `HOOK` badge naming what the hook may do, in the warning colour when it can run on liquidity removal.
+- **Values for unlisted tokens**: positions in tokens DexScreener does not price are valued from the pool's own price against a priced counter-token.
+- **Base's 0.02% V3 tier** (fee 200 / tick spacing 4) is now probed during pre-DexScreener pool discovery.
+
+### 🛡️ Anti-Rug Accuracy (EVM)
+- **Proxy tokens are actually audited**: the heuristic scan read the proxy's own code, which holds none of the token's logic, so every proxied token looked clean. It now follows the implementation (EIP-1967, the legacy OpenZeppelin slot, a public `implementation()`, a beacon, or an EIP-1167 stub) and audits the code that runs.
+- **Immutable clones are no longer called upgradeable**: an EIP-1167 clone hard-codes its implementation, and flagging it as "logic may change" affected a third of the Arc tokens sampled.
+- **More ways a contract can trap an LP**: the scan now looks for `setPaused`/`pause(bool)`/`togglePause`, `freeze`/`freezeAccount`, trading on/off switches, max-transaction and max-wallet caps, balance seizure, further blacklist and mint spellings, and `upgradeTo` entry points. `burnFrom` is no longer treated as a risk.
+- **Unchecked is no longer shown as safe**: GoPlus answers "OK" with whole fields missing on every chain, and a missing field was read as "not risky". Those are now listed as unavailable checks instead of contributing to a confident verdict.
+- **Rate limits told apart from missing records**: a GoPlus `4029` was reported as "token not indexed yet"; it now says the request was rate-limited and is retryable.
+- **Equal severity across chains**: an owner who can pause, freeze, gate trading or blacklist is a hard flag whether that was learned from GoPlus or from bytecode — chains without GoPlus coverage are no longer treated more leniently.
+- **Regulated-asset whitelist is per chain**: it is keyed by `(chain, address)`, so an exemption can't carry to another chain's contract at the same address.
+
 ## [v1.5.0] - 2026-11-21
 
 **Download**: `MetAgent-v1.5.0.zip` from the GitHub release (install steps in the README).

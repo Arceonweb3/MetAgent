@@ -11,14 +11,32 @@ import { getChain, EVM_CHAIN_SLUGS } from "./chains.js";
 
 const WALLET_DUST_USD = 1.0;
 
-// Honest free-RPC eth_getLogs lookback notes shown in EVM Closed tab coverage
-export const CHAIN_LOG_WINDOW_LABELS = Object.freeze({
-  robinhood: "~14d",
-  base: "~4d",
-  bsc: "~2d",
-  arc: "recent hrs",
-  elysium: "all-time",
-});
+/**
+ * Rounded human span of a block count on a chain, from the chain's measured block time
+ * ("~14d", "~20h", "~35m"). Returns "" when the chain has no measured block time.
+ * @param {string} slug
+ * @param {number | null} blocks
+ */
+function blockSpanLabel(slug, blocks) {
+  const sec = getChain(slug)?.logsConfig?.blockTimeSec;
+  if (!sec || !Number.isFinite(sec) || sec <= 0 || !blocks || !Number.isFinite(blocks) || blocks <= 0) return "";
+  const hours = (blocks * sec) / 3600;
+  if (hours >= 48) return `~${Math.round(hours / 24)}d`;
+  if (hours >= 1.5) return `~${Math.round(hours)}h`;
+  return `~${Math.max(1, Math.round(hours * 60))}m`;
+}
+
+// Free-RPC eth_getLogs lookback hint per chain, derived from that chain's configured window and
+// measured block time instead of hard-coded, so re-tuning `logsConfig` can never leave a stale
+// promise (like Elysium's old "all-time") on screen. Whether a scan really reached the chain's
+// first Delta block depends on the live head, so only `evmCoverageNote` can say "all-time".
+export const CHAIN_LOG_WINDOW_LABELS = Object.freeze(Object.fromEntries(
+  EVM_CHAIN_SLUGS.map((slug) => {
+    const cfg = getChain(slug)?.logsConfig;
+    const blocks = cfg ? (cfg.maxRange || 0) * (cfg.chunks || 1) : 0;
+    return [slug, blockSpanLabel(slug, blocks) || "recent"];
+  })
+));
 
 export function solanaCoverageNote() {
   return {
@@ -42,42 +60,60 @@ function chainBlockWindow(slug) {
 }
 
 /**
- * Coverage description for EVM on-chain eth_getLogs windows ("last N blocks").
+ * What one chain's scan really covered: the live window when the adapter reported one, else the
+ * configured estimate. `reachedStart` means the scan went back to the chain's first Delta block.
+ * @param {string} slug
+ * @param {Record<string, { from: number, to: number, reachedStart: boolean } | null> | null} windows
+ */
+function chainCoverage(slug, windows) {
+  const live = windows ? windows[slug] : null;
+  if (live && Number.isFinite(live.from) && Number.isFinite(live.to) && live.to >= live.from) {
+    return { blocks: live.to - live.from + 1, reachedStart: !!live.reachedStart };
+  }
+  return { blocks: chainBlockWindow(slug), reachedStart: false };
+}
+
+// "all-time" once the scan reached the first Delta block, else "last N blocks (~Xd)"
+function chainCoverageLabel(slug, windows) {
+  const { blocks, reachedStart } = chainCoverage(slug, windows);
+  if (reachedStart) return "all-time";
+  const hint = blockSpanLabel(slug, blocks) || "recent";
+  return blocks ? `last ${formatBlockCount(blocks)} blocks (${hint})` : `recent blocks (${hint})`;
+}
+
+/**
+ * Coverage description for EVM on-chain eth_getLogs windows ("last N blocks", or "all-time" when
+ * the scan actually reached the chain's first Delta block).
  * @param {string} target - "all" or an EVM chain slug
  * @param {readonly string[]} [chainsScanned]
+ * @param {Record<string, { from: number, to: number, reachedStart: boolean } | null> | null} [windows]
+ *   the spans the adapter really scanned, per chain slug; omitted falls back to the config estimate
  */
-export function evmCoverageNote(target, chainsScanned = EVM_CHAIN_SLUGS) {
+export function evmCoverageNote(target, chainsScanned = EVM_CHAIN_SLUGS, windows = null) {
   const scanned = (chainsScanned && chainsScanned.length ? chainsScanned : EVM_CHAIN_SLUGS)
     .filter((s) => getChain(s)?.kind === "evm");
 
   if (target && target !== "all") {
     const c = getChain(target);
-    const blocks = chainBlockWindow(target);
-    const timeHint = CHAIN_LOG_WINDOW_LABELS[target] || "recent";
-    if (target === "elysium") {
-      const blocksTxt = blocks ? `last ${formatBlockCount(blocks)} blocks (all-time)` : "all-time";
-      return {
-        kind: "blocks",
-        label: blocksTxt,
-        blocks,
-        text: `Closed events cover ${blocksTxt} on ${c?.name || target}, valued at current prices.`,
-      };
-    }
-    const label = blocks ? `last ${formatBlockCount(blocks)} blocks (${timeHint})` : `recent blocks (${timeHint})`;
+    const { blocks, reachedStart } = chainCoverage(target, windows);
+    const label = chainCoverageLabel(target, windows);
     return {
       kind: "blocks",
       label,
       blocks,
-      text: `Closed events cover the ${label} on ${c?.name || target}, valued at current prices.`,
+      text: reachedStart
+        ? `Closed events cover all-time on ${c?.name || target}, valued at current prices.`
+        : `Closed events cover the ${label} on ${c?.name || target}, valued at current prices.`,
     };
   }
 
   const parts = scanned.map((s) => {
     const c = getChain(s);
-    const hint = CHAIN_LOG_WINDOW_LABELS[s] || "recent";
+    const { reachedStart } = chainCoverage(s, windows);
+    const hint = reachedStart ? "all-time" : (blockSpanLabel(s, chainCoverage(s, windows).blocks) || "recent");
     return `${c?.shortName || s.toUpperCase()} ${hint}`;
   });
-  const blockCounts = scanned.map(chainBlockWindow).filter((b) => b != null);
+  const blockCounts = scanned.map((s) => chainCoverage(s, windows).blocks).filter((b) => b != null);
   const minB = blockCounts.length ? Math.min(...blockCounts) : null;
   const maxB = blockCounts.length ? Math.max(...blockCounts) : null;
   const rangeLabel = minB != null && maxB != null
@@ -213,9 +249,11 @@ export function normalizeEvmPosition(raw, { status, nativePrice = null }) {
       maxTick: closed ? null : (raw.maxTick ?? null),
       currentTick: closed ? null : (raw.currentTick ?? null),
     },
-    openedAt: null,
-    closedAt: null,
-    holdSec: null,
+    // Dated from the block the position opened or closed at (bg/evm/logs.js), when that block's
+    // timestamp was resolvable; null keeps the renderer's "Delta Ladder · N rungs" caption.
+    openedAt: raw.openedAt ?? null,
+    closedAt: closed ? (raw.closedAt ?? null) : null,
+    holdSec: closed ? (raw.holdSec ?? null) : null,
     eventKind: closed ? (raw.eventKind || "closed") : null,
     txHash: closed ? (raw.txHash || null) : null,
     blockNumber: closed ? (raw.blockNumber ?? null) : null,

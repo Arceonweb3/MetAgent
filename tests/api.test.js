@@ -297,6 +297,68 @@ test("normalizePair handles Delta EVM pools with tickSpacing, awaitingDexListing
   assert.equal(pending.fee24h, null);
 });
 
+test("a Uniswap V4 pool whose hook owns the fee reports no fee tier and no 24h fees", () => {
+  const TOK = "0x1234567890abcdef1234567890abcdef12345678";
+  const WETH = "0x4200000000000000000000000000000000000006";
+  const POOL_ID = "0x" + "ab".repeat(32);
+  // afterSwapReturnsDelta: the hook keeps part of every swap, so the PoolKey fee is not the LP's.
+  const FEE_HOOK = "0xe5e702641ea86f4ae6cc3cdaed2b886f976be044";
+  const v4Pair = {
+    chainId: "base",
+    dexId: "uniswap",
+    labels: ["v4"],
+    pairAddress: POOL_ID,
+    baseToken: { address: TOK, symbol: "EVM" },
+    quoteToken: { address: WETH, symbol: "WETH" },
+    priceUsd: "2.00",
+    volume: { h24: 250_000 },
+    liquidity: { usd: 500_000 },
+  };
+
+  // A 0% PoolKey fee behind a fee-taking hook: nothing public says what an LP earns here, so
+  // showing "$0.00 / 0.00% Fees/TVL" on $250k of volume would state a wrong number as a fact.
+  const hooked = M.normalizePair(
+    { ...v4Pair, _deltaData: bg.buildDeltaData(v4Pair, { type: "Uniswap V4", feeTierPct: 0, tickSpacing: 200, hooks: FEE_HOOK }) },
+    TOK, 2.0, "base"
+  );
+  assert.equal(hooked.type, "Uniswap V4");
+  assert.equal(hooked.tickSpacing, 200, "the proven tick spacing is still shown");
+  assert.equal(hooked.hooks, FEE_HOOK);
+  assert.equal(hooked.feeUnknowable, true);
+  assert.equal(hooked.feeTierPct, null);
+  assert.equal(hooked.fee24h, null);
+  assert.equal(hooked.fee24hPct, null);
+  assert.equal(hooked.apr, null);
+  assert.equal(hooked.tvl, 500_000, "TVL and volume are DexScreener facts and stay");
+  assert.equal(hooked.volume24h, 250_000);
+
+  // The dynamic-fee flag hides the fee the same way, even without a fee-taking hook.
+  const dynamic = M.normalizePair(
+    { ...v4Pair, _deltaData: bg.buildDeltaData(v4Pair, { type: "Uniswap V4", feeTierPct: 0.3, tickSpacing: 60, dynamicFee: true }) },
+    TOK, 2.0, "base"
+  );
+  assert.equal(dynamic.dynamicFee, true);
+  assert.equal(dynamic.feeTierPct, null);
+  assert.equal(dynamic.fee24h, null);
+
+  // A verified 0% pool with no hook is genuinely 0%: that zero is a fact and still shown.
+  const trueZero = M.normalizePair(
+    { ...v4Pair, _deltaData: bg.buildDeltaData(v4Pair, { type: "Uniswap V4", feeTierPct: 0, tickSpacing: 200, hooks: null }) },
+    TOK, 2.0, "base"
+  );
+  assert.equal(trueZero.feeUnknowable, false);
+  assert.equal(trueZero.feeTierPct, 0);
+  assert.equal(trueZero.fee24h, 0);
+
+  // An ordinary hook that cannot touch fees leaves the fee tier alone.
+  const plainHook = M.normalizePair(
+    { ...v4Pair, _deltaData: bg.buildDeltaData(v4Pair, { type: "Uniswap V4", feeTierPct: 0.3, tickSpacing: 60, hooks: "0x0469a4bd3724dc86c9542f4694c976da13c450c0" }) },
+    TOK, 2.0, "base"
+  );
+  assert.equal(plainHook.feeTierPct, 0.3);
+  assert.equal(plainHook.fee24h, 750);
+});
+
 test("normalizePair price-gap levels: none <= 10%, warning > 10%, critical > 20%", () => {
   assert.equal(M.PRICE_GAP_WARN_PCT, 10);
   assert.equal(M.PRICE_GAP_CRITICAL_PCT, 20);

@@ -1366,7 +1366,10 @@ test("discoverOnChainPools finds pre-DexScreener V4 pools, prices quote-only wra
         const data = JSON.parse(init.body).params[0].data.toLowerCase();
         if (data.includes("c815641c")) {
           const calls = [];
-          for (let i = 0; i < 8; i++) calls.push({ ok: true, data: "0x" + "0".repeat(64) });
+          // The V3 factory probes come first: Robinhood's 2 non-native trusted quotes x every fee
+          // tier in V3_PROBE_FEES (src/bg/pools/delta.js: 100, 200, 500, 3000, 10000). All miss.
+          const V3_PROBE_FEE_COUNT = 5;
+          for (let i = 0; i < 2 * V3_PROBE_FEE_COUNT; i++) calls.push({ ok: true, data: "0x" + "0".repeat(64) });
           const v4Quotes = [evm.ZERO_ADDRESS, USDG_RH];
           const tiers = [[500, 10], [3000, 60], [10000, 200], [20000, 200], [30000, 200], [40000, 200], [50000, 200], [100000, 200]];
           for (const q of v4Quotes) {

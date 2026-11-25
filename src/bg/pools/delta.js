@@ -18,14 +18,15 @@ import {
   ZERO_ADDRESS, isEvmAddress, isV4PoolId, SELECTORS, PROXY_SLOTS,
   encodeGetPool, encodeV4GetSlot0, encodeV4GetLiquidity, computeV4PoolId, resolveV4TickSpacing,
   decodeUint256, decodeAddress, decodeErc20String, decodeV3Slot0, decodeV4Slot0,
-  priceFromSqrtPriceX96, analyzeEvmBytecode,
+  priceFromSqrtPriceX96, analyzeEvmBytecode, mergeBytecodeAudit, hookTakesFees,
 } from "../../shared/evm.js";
+import { v4PoolKeys, cachedV4PoolKey, hooksForChain } from "../evm/poolkeys.js";
 import {
   getChain, normalizeChainSlug, EVM_CHAIN_SLUGS, isChainEnabled, isStableUsdAddress,
 } from "../../shared/chains.js";
 import { isSupportedDeltaPair, classifyPoolType, isShownPool } from "../../shared/pools.js";
 import { parseGoPlusSecurity, buildOnChainFallbackSecurity, NO_SECURITY_DATA } from "../../shared/rugcheck.js";
-import { TIMEOUTS, fetchJson, evmRpc, evmMulticall } from "../http.js";
+import { TIMEOUTS, fetchJson, evmRpc, evmCall, evmMulticall } from "../http.js";
 import { createCache, sessionMirror } from "../cache.js";
 import { sendToTab } from "../tabs.js";
 import {
@@ -79,8 +80,11 @@ function getEvmChain(slug) {
   return c && c.kind === "evm" ? c : null;
 }
 
-const V3_PROBE_FEES = [100, 500, 3000, 10000];
-const V3_TICK_SPACING_BY_FEE = { 100: 1, 500: 10, 3000: 60, 10000: 200 };
+// Every fee tier the chains' own V3 factories report as enabled via `feeAmountTickSpacing(fee)`.
+// Base additionally enables 0.02% (fee 200 -> tickSpacing 4); the other four chains expose only
+// the four standard tiers, where a probe for 200 simply finds no pool.
+const V3_PROBE_FEES = [100, 200, 500, 3000, 10000];
+const V3_TICK_SPACING_BY_FEE = { 100: 1, 200: 4, 500: 10, 3000: 60, 10000: 200 };
 const V4_PROBE_TIERS = [
   [500, 10],
   [3000, 60],
@@ -101,37 +105,66 @@ const isNonZeroSlotAddr = (hex) => {
  * Direct on-chain RPC fallback safety check used when GoPlus doesn't index the chain yet
  * (e.g. Arc 5042, Elysium 99901), times out, or has no record for a brand-new contract.
  */
-export async function fetchOnChainTokenSecurity(chainSlug, tokenAddr, { chainUnsupported = false, apiFailed = false, notIndexed = false } = {}) {
+export async function fetchOnChainTokenSecurity(chainSlug, tokenAddr, { chainUnsupported = false, apiFailed = false, notIndexed = false, rateLimited = false } = {}) {
   const chain = getEvmChain(chainSlug);
   if (!chain || !isEvmAddress(tokenAddr)) {
-    return { ...NO_SECURITY_DATA, chainUnsupported, apiFailed, notIndexed };
+    return { ...NO_SECURITY_DATA, chainUnsupported, apiFailed, notIndexed, rateLimited };
   }
-  const [mcRes, codeHex, implSlot, beaconSlot, uupsSlot] = await Promise.all([
+  const [mcRes, codeHex, implSlot, beaconSlot, uupsSlot, ozImplSlot] = await Promise.all([
     evmMulticall(chain.slug, [
       { target: tokenAddr, allowFailure: true, callData: SELECTORS.OWNABLE_OWNER },
       { target: tokenAddr, allowFailure: true, callData: SELECTORS.OWNABLE_GET_OWNER },
       { target: tokenAddr, allowFailure: true, callData: SELECTORS.PAUSABLE_PAUSED },
+      // Most upgradeable proxies expose implementation() publicly, which covers the proxies whose
+      // implementation sits in a custom storage slot rather than the EIP-1967 one.
+      { target: tokenAddr, allowFailure: true, callData: SELECTORS.PROXY_IMPLEMENTATION },
     ]),
     evmRpc(chain.slug, "eth_getCode", [tokenAddr, "latest"]),
     evmRpc(chain.slug, "eth_getStorageAt", [tokenAddr, PROXY_SLOTS.EIP1967_IMPL, "latest"]),
     evmRpc(chain.slug, "eth_getStorageAt", [tokenAddr, PROXY_SLOTS.EIP1967_BEACON, "latest"]),
     evmRpc(chain.slug, "eth_getStorageAt", [tokenAddr, PROXY_SLOTS.EIP1822_PROXIABLE, "latest"]),
+    evmRpc(chain.slug, "eth_getStorageAt", [tokenAddr, PROXY_SLOTS.ZEPPELINOS_IMPL, "latest"]),
   ]);
 
   const ownerA = mcRes?.[0]?.success ? decodeAddress(mcRes[0].returnData) : null;
   const ownerB = mcRes?.[1]?.success ? decodeAddress(mcRes[1].returnData) : null;
   const pausedVal = mcRes?.[2]?.success ? decodeUint256(mcRes[2].returnData) : null;
-  const isProxySlot = isNonZeroSlotAddr(implSlot) || isNonZeroSlotAddr(beaconSlot) || isNonZeroSlotAddr(uupsSlot);
-  const bytecode = analyzeEvmBytecode(typeof codeHex === "string" ? codeHex : "");
+  const calledImpl = mcRes?.[3]?.success ? decodeAddress(mcRes[3].returnData) : null;
+  const slotImpl = decodeAddress(implSlot) || decodeAddress(ozImplSlot);
+  const slotBeacon = decodeAddress(beaconSlot);
+  const isProxySlot = isNonZeroSlotAddr(implSlot) || isNonZeroSlotAddr(beaconSlot)
+    || isNonZeroSlotAddr(uupsSlot) || isNonZeroSlotAddr(ozImplSlot);
+  const shell = analyzeEvmBytecode(typeof codeHex === "string" ? codeHex : "");
+
+  // A proxy's own code holds none of the token's logic, so auditing it alone reports every proxied
+  // token as harmless. Follow the implementation — from the EIP-1967 slot, the EIP-1167 stub, or a
+  // beacon's implementation() — and audit the code that actually runs.
+  let implAddr = (slotImpl && slotImpl !== ZERO_ADDRESS && slotImpl)
+    || (calledImpl && calledImpl !== ZERO_ADDRESS && calledImpl)
+    || shell.minimalProxyImpl;
+  if (!implAddr && slotBeacon && slotBeacon !== ZERO_ADDRESS) {
+    const viaBeacon = decodeAddress(await evmCall(chain.slug, slotBeacon, SELECTORS.PROXY_IMPLEMENTATION));
+    if (viaBeacon && viaBeacon !== ZERO_ADDRESS) implAddr = viaBeacon;
+  }
+  let bytecode = shell;
+  if (implAddr && implAddr !== ZERO_ADDRESS && implAddr.toLowerCase() !== tokenAddr.toLowerCase()) {
+    const implCode = await evmRpc(chain.slug, "eth_getCode", [implAddr, "latest"]);
+    bytecode = mergeBytecodeAudit(shell, analyzeEvmBytecode(typeof implCode === "string" ? implCode : ""));
+  }
 
   return buildOnChainFallbackSecurity({
     bytecode,
     isProxySlot,
+    // EIP-1167 clones hard-code their implementation in the stub: nothing about them can change.
+    // Calling that "upgradeable" is simply wrong, and it was flagging a third of Arc's tokens.
+    isImmutableClone: !isProxySlot && shell.isMinimalProxy && !shell.hasUpgradeFn,
+    implementationAddress: implAddr && implAddr !== ZERO_ADDRESS ? implAddr : null,
     ownerAddress: ownerA || ownerB || null,
     isPausedNow: pausedVal === 1n,
     chainUnsupported,
     apiFailed,
     notIndexed,
+    rateLimited,
   });
 }
 
@@ -148,8 +181,15 @@ function fetchTokenSecurity(chainSlug, tokenAddr) {
     if (!res || meta.failed) {
       return fetchOnChainTokenSecurity(chain.slug, low, { apiFailed: true });
     }
-    if (Number(res.code) === 2022) {
+    const code = Number(res.code);
+    if (code === 2022) {
       return fetchOnChainTokenSecurity(chain.slug, low, { chainUnsupported: true });
+    }
+    // The public tier answers 4029 ("too many requests") readily. Reporting that as "this token
+    // isn't indexed yet" tells the user the wrong thing about their token and hides a retryable
+    // outage, so every non-OK code is an outage, and only code 1 with no record is "not indexed".
+    if (code !== 1) {
+      return fetchOnChainTokenSecurity(chain.slug, low, { apiFailed: true, rateLimited: code === 4029 });
     }
     const entry = res?.result?.[low] || Object.values(res?.result || {})[0] || null;
     if (!entry) {
@@ -492,6 +532,9 @@ function startDeltaEnrichment(pairs, chainSlug) {
           type,
           feeTierPct: cached.feeTierPct,
           tickSpacing: cached.tickSpacing,
+          hooks: cached.hooks ?? null,
+          dynamicFee: !!cached.dynamicFee,
+          feeUnknowable: !!cached.feeUnknowable,
           isExact: cached.feeTierPct != null,
         });
       }
@@ -513,12 +556,17 @@ function startDeltaEnrichment(pairs, chainSlug) {
     }
   }
 
+  // A V4 pool's tickSpacing and hooks exist in no contract getter — only in the PoolManager's
+  // Initialize log — so resolve those alongside the fee batch instead of guessing by hashing.
+  const v4Ids = toQuery.filter((q) => q.type === "Uniswap V4").map((q) => q.pair.pairAddress);
+
   return {
     chainSlug,
     candidates,
     toQuery,
     callSpecs,
     promise: callSpecs.length ? evmMulticall(chainSlug, callSpecs) : Promise.resolve([]),
+    poolKeys: v4Ids.length ? v4PoolKeys(chainSlug, v4Ids).catch(() => new Map()) : Promise.resolve(new Map()),
   };
 }
 
@@ -538,11 +586,19 @@ function nativeAliasesForChain(chain) {
  * `lastKnownPoolOnChain` when RPC fails, and marks `meta.failed = true` on RPC failure so
  * degraded payloads are never cached over complete ones.
  */
-function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta) {
+/**
+ * @param {any} plan
+ * @param {any} rawMcResults
+ * @param {Record<string, number> | null} goPlusDexFees
+ * @param {{ failed: boolean } | null} meta
+ * @param {Map<string, any> | null} [poolKeys] - exact V4 PoolKeys from the PoolManager's Initialize logs
+ */
+function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta, poolKeys = null) {
   const { chainSlug, candidates, toQuery, callSpecs } = plan;
   const chain = getEvmChain(chainSlug);
   const nativeAliases = nativeAliasesForChain(chain);
-  const knownV4Hooks = chain?.contracts.knownV4Hooks || [];
+  // Verified launchpad hooks plus every hook seen in a real Initialize log this session.
+  const knownV4Hooks = hooksForChain(chainSlug);
   const mcOk = callSpecs.length === 0 || (Array.isArray(rawMcResults) && rawMcResults.length === callSpecs.length);
   const mcResults = mcOk ? rawMcResults : null;
   if (!mcOk && meta) meta.failed = true;
@@ -552,6 +608,9 @@ function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta) {
     let feeTierPct = null;
     /** @type {number | null} */
     let tickSpacing = null;
+    /** @type {string | null} */
+    let hooks = null;
+    let dynamicFee = false;
     let isRejected = false;
 
     if (mcResults && item.type === "Uniswap V3" && item.feeIdx != null && item.tsIdx != null) {
@@ -568,20 +627,32 @@ function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta) {
       if (item.unlabeledV3 && !feeRes?.success && !tsRes?.success) {
         isRejected = true;
       }
-    } else if (mcResults && item.type === "Uniswap V4" && item.slot0Idx != null) {
-      const s0Res = mcResults[item.slot0Idx];
-      if (s0Res?.success) {
-        const decoded = decodeV4Slot0(s0Res.returnData);
-        if (decoded?.feeTierPct != null) {
-          feeTierPct = decoded.feeTierPct;
-          tickSpacing = resolveV4TickSpacing(
-            item.pair.pairAddress,
-            item.pair.baseToken?.address,
-            item.pair.quoteToken?.address,
-            decoded.lpFeePpm,
-            { nativeAliases, hooks: knownV4Hooks }
-          );
-        }
+    } else if (item.type === "Uniswap V4") {
+      const key = poolKeys?.get(String(item.pair.pairAddress).toLowerCase())
+        || cachedV4PoolKey(chainSlug, item.pair.pairAddress);
+      const s0Res = mcResults && item.slot0Idx != null ? mcResults[item.slot0Idx] : null;
+      const decoded = s0Res?.success ? decodeV4Slot0(s0Res.returnData) : null;
+
+      if (key) {
+        // Exact PoolKey: tickSpacing and hooks are proven, not guessed.
+        tickSpacing = key.tickSpacing;
+        hooks = key.hooks;
+        dynamicFee = key.dynamicFee;
+        // The LP fee is only knowable when the PoolKey sets it and no hook can override or take it.
+        // A dynamic-fee pool, or a 0-fee pool behind a hook, earns through the hook — an amount no
+        // public read exposes — so the fee tier stays unknown instead of a believable "0%".
+        feeTierPct = !key.dynamicFee && (key.fee > 0 || !hookTakesFees(key.hooks))
+          ? Number((key.fee / 10000).toFixed(4))
+          : null;
+      } else if (decoded?.feeTierPct != null) {
+        feeTierPct = decoded.feeTierPct;
+        tickSpacing = resolveV4TickSpacing(
+          item.pair.pairAddress,
+          item.pair.baseToken?.address,
+          item.pair.quoteToken?.address,
+          decoded.lpFeePpm,
+          { nativeAliases, hooks: knownV4Hooks }
+        );
       }
     }
 
@@ -593,27 +664,37 @@ function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta) {
 
     const fromRpc = feeTierPct != null;
     const lowPair = item.pair.pairAddress.toLowerCase();
-    if (feeTierPct == null && goPlusDexFees && goPlusDexFees[lowPair] != null) {
+    // When the PoolKey proved the fee is the hook's to set or to keep, no fallback may invent one:
+    // GoPlus's pool_fee and a cached tier would both read as a fact the chain does not support.
+    const feeUnknowable = feeTierPct == null && (dynamicFee || hookTakesFees(hooks));
+    if (feeTierPct == null && !feeUnknowable && goPlusDexFees && goPlusDexFees[lowPair] != null) {
       feeTierPct = goPlusDexFees[lowPair];
     }
 
     const lastKnown = lastKnownPoolOnChain.get(item.key);
     let fromFallback = false;
-    if (feeTierPct == null && lastKnown?.feeTierPct != null) {
+    if (feeTierPct == null && !feeUnknowable && lastKnown?.feeTierPct != null) {
       feeTierPct = lastKnown.feeTierPct;
       fromFallback = true;
     }
     if (tickSpacing == null && lastKnown?.tickSpacing != null) {
       tickSpacing = lastKnown.tickSpacing;
     }
+    if (hooks == null && lastKnown?.hooks != null) {
+      hooks = lastKnown.hooks;
+      dynamicFee = !!lastKnown.dynamicFee;
+    }
 
-    if (mcResults && (feeTierPct != null || tickSpacing != null)) {
-      rememberPoolOnChain(item.key, { type: item.type, feeTierPct, tickSpacing });
+    if (mcResults && (feeTierPct != null || tickSpacing != null || hooks != null)) {
+      rememberPoolOnChain(item.key, { type: item.type, feeTierPct, tickSpacing, hooks, dynamicFee, feeUnknowable });
     }
     item.pair._deltaData = buildDeltaData(item.pair, {
       type: item.type,
       feeTierPct,
       tickSpacing,
+      hooks,
+      dynamicFee,
+      feeUnknowable,
       isExact: fromRpc || (feeTierPct != null && !fromFallback && !!mcResults),
     });
   }
@@ -624,9 +705,13 @@ function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta) {
     const lowPair = String(p.pairAddress || "").toLowerCase();
     const key = `${chainSlug}:${lowPair}`;
     const known = poolOnChain.get(key) || lastKnownPoolOnChain.get(key);
-    const fee = known?.feeTierPct ?? goPlusDexFees?.[lowPair] ?? null;
+    const fee = known?.feeUnknowable ? null : (known?.feeTierPct ?? goPlusDexFees?.[lowPair] ?? null);
     const ts = known?.tickSpacing ?? null;
-    p._deltaData = buildDeltaData(p, { type, feeTierPct: fee, tickSpacing: ts, isExact: false });
+    p._deltaData = buildDeltaData(p, {
+      type, feeTierPct: fee, tickSpacing: ts,
+      hooks: known?.hooks ?? null, dynamicFee: !!known?.dynamicFee,
+      feeUnknowable: !!known?.feeUnknowable, isExact: false,
+    });
   }
 }
 
@@ -785,8 +870,10 @@ async function resolveAndFetchPools(addr, { chain = null, addressKind = "unknown
     ? discoverOnChainPools(tokenAddress, finalChain, allPairs).catch(() => [])
     : Promise.resolve(preDiscoveredPairs);
 
-  const [mcResults, sec, discoveredPairs] = await Promise.all([enrichPlan.promise, secPromise, discoveryPromise]);
-  finishDeltaEnrichment(enrichPlan, mcResults, sec?.dexFees || null, meta);
+  const [mcResults, sec, discoveredPairs, poolKeys] = await Promise.all([
+    enrichPlan.promise, secPromise, discoveryPromise, enrichPlan.poolKeys,
+  ]);
+  finishDeltaEnrichment(enrichPlan, mcResults, sec?.dexFees || null, meta, poolKeys);
 
   if (discoveredPairs.length) {
     const existing = new Set(allPairs.map((p) => String(p?.pairAddress || "").toLowerCase()));

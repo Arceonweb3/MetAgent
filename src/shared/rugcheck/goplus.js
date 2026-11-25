@@ -6,7 +6,7 @@
    outages. Keep free of DOM and window-only globals.
    ────────────────────────────────────────────────────────────── */
 
-import { INSTITUTIONAL_TOKENS_LOWER } from "../chains.js";
+import { isInstitutionalToken } from "../chains.js";
 import { RUG_THRESHOLDS, computeMaturity } from "./thresholds.js";
 
 export const NO_SECURITY_DATA = Object.freeze({
@@ -15,6 +15,7 @@ export const NO_SECURITY_DATA = Object.freeze({
   apiFailed: false,
   chainUnsupported: false,
   notIndexed: false,
+  rateLimited: false,
   isHoneypot: false,
   cannotBuy: false,
   cannotSellAll: false,
@@ -26,6 +27,12 @@ export const NO_SECURITY_DATA = Object.freeze({
   isPausedNow: false,
   isMintable: false,
   isProxy: false,
+  isImmutableClone: false,
+  implementationAddress: null,
+  tradingGated: false,
+  canFreezeAccounts: false,
+  canSeizeFunds: false,
+  hasTransferLimits: false,
   isOpenSource: null,
   hiddenOwner: false,
   canTakeBackOwnership: false,
@@ -34,6 +41,26 @@ export const NO_SECURITY_DATA = Object.freeze({
   ownerAddress: null,
   ownerRenounced: false,
   dexFees: null, // plain object { pairLower: feePct }
+  // Which checks the source actually answered. A field GoPlus omits is unknown, not "safe".
+  unchecked: null, // string[] | null
+});
+
+// The GoPlus fields each verdict depends on. GoPlus answers `code: 1` with only a subset of these
+// for many tokens, and reading a missing field as `false` is what turned "not analysed" into a
+// confident "Safe ✓". Anything absent is reported as unchecked instead.
+const GOPLUS_RISK_FIELDS = Object.freeze({
+  is_honeypot: "honeypot",
+  cannot_sell_all: "sell restrictions",
+  buy_tax: "buy tax",
+  sell_tax: "sell tax",
+  transfer_pausable: "pausable transfers",
+  is_blacklisted: "blacklist",
+  is_mintable: "mintable supply",
+  is_proxy: "upgradeable proxy",
+  hidden_owner: "hidden owner",
+  can_take_back_ownership: "reclaimable ownership",
+  selfdestruct: "self-destruct",
+  slippage_modifiable: "modifiable tax",
 });
 
 const RENOUNCED_OWNERS = new Set([
@@ -76,9 +103,15 @@ export function parseGoPlusSecurity(entry) {
 
   const ownerAddress = typeof entry.owner_address === "string" && entry.owner_address ? entry.owner_address : null;
 
+  const unchecked = [];
+  for (const [field, label] of Object.entries(GOPLUS_RISK_FIELDS)) {
+    if (entry[field] == null || entry[field] === "") unchecked.push(label);
+  }
+
   return {
     checked: true,
     source: "goplus",
+    unchecked: unchecked.length ? unchecked : null,
     apiFailed: false,
     chainUnsupported: false,
     notIndexed: false,
@@ -107,7 +140,7 @@ export function parseGoPlusSecurity(entry) {
 /**
  * Builds a direct on-chain RPC heuristic safety audit when GoPlus is unavailable or
  * does not index the chain yet (e.g. Arc 5042, Elysium 99901).
- * @param {{ bytecode?: any, isProxySlot?: boolean, ownerAddress?: string | null, isPausedNow?: boolean, chainUnsupported?: boolean, apiFailed?: boolean, notIndexed?: boolean }} input
+ * @param {{ bytecode?: any, isProxySlot?: boolean, isImmutableClone?: boolean, implementationAddress?: string | null, ownerAddress?: string | null, isPausedNow?: boolean, chainUnsupported?: boolean, apiFailed?: boolean, notIndexed?: boolean, rateLimited?: boolean }} input
  */
 export function buildOnChainFallbackSecurity(input = {}) {
   const bc = input.bytecode || {};
@@ -117,10 +150,14 @@ export function buildOnChainFallbackSecurity(input = {}) {
       chainUnsupported: !!input.chainUnsupported,
       apiFailed: !!input.apiFailed,
       notIndexed: !!input.notIndexed,
+      rateLimited: !!input.rateLimited,
     };
   }
   const ownerLow = typeof input.ownerAddress === "string" ? input.ownerAddress.toLowerCase() : null;
   const ownerRenounced = !!(ownerLow && RENOUNCED_OWNERS.has(ownerLow));
+  // An EIP-1167 clone is immutable, so it is a proxy in shape only: `isProxy` stays false and the
+  // evaluator reports the clone as an informational fact instead of an upgrade risk.
+  const isImmutableClone = !!input.isImmutableClone;
   return {
     ...NO_SECURITY_DATA,
     checked: true,
@@ -128,15 +165,24 @@ export function buildOnChainFallbackSecurity(input = {}) {
     chainUnsupported: !!input.chainUnsupported,
     apiFailed: !!input.apiFailed,
     notIndexed: !!input.notIndexed,
-    isProxy: !!(input.isProxySlot || bc.isMinimalProxy),
+    rateLimited: !!input.rateLimited,
+    isProxy: !isImmutableClone && !!(input.isProxySlot || bc.isMinimalProxy || bc.hasUpgradeFn),
+    isImmutableClone,
+    implementationAddress: typeof input.implementationAddress === "string" ? input.implementationAddress : null,
     selfdestruct: !!bc.selfdestruct,
     transferPausable: !!(input.isPausedNow || bc.transferPausable),
     isPausedNow: !!input.isPausedNow,
+    tradingGated: !!bc.tradingGated,
+    canFreezeAccounts: !!bc.canFreezeAccounts,
+    canSeizeFunds: !!bc.canSeizeFunds,
+    hasTransferLimits: !!bc.hasTransferLimits,
     isBlacklisted: !!bc.isBlacklisted,
     isMintable: !!bc.isMintable,
     taxModifiable: !!bc.taxModifiable,
     ownerAddress: ownerLow && !ownerRenounced ? ownerLow : null,
     ownerRenounced,
+    // Reading bytecode can prove a capability exists; it can never prove a honeypot or a tax rate.
+    unchecked: ["honeypot", "buy tax", "sell tax", "holder count"],
   };
 }
 
@@ -149,7 +195,7 @@ export function evaluateEvmRugRisk(input = {}) {
   const sec = input.security || null;
   const checked = !!(sec && sec.checked);
   const apiFailed = !!(sec && sec.apiFailed);
-  const isInstitutional = INSTITUTIONAL_TOKENS_LOWER.has(address);
+  const isInstitutional = isInstitutionalToken(input.chain, address);
 
   const { holders, fdvUsd, ageHours, isAccelerated, effectiveMinAgeHours } = computeMaturity(input, sec?.holderCount);
 
@@ -174,22 +220,42 @@ export function evaluateEvmRugRisk(input = {}) {
         detail: "Deployed bytecode contains a SELFDESTRUCT opcode",
       });
     }
-    if ((sec.transferPausable || sec.isBlacklisted) && !isInstitutional && !sec.isPausedNow) {
+    if (sec.canSeizeFunds && !isInstitutional) {
+      hardFlags.push({
+        code: "seizable_balances",
+        short: "Balances seizable",
+        detail: "Bytecode can move or destroy another address's balance (wipe / destroyBlackFunds / seize)",
+      });
+    }
+    const lockable = sec.transferPausable || sec.isBlacklisted || sec.tradingGated || sec.canFreezeAccounts;
+    if (lockable && !isInstitutional && !sec.isPausedNow) {
+      const reasons = [
+        sec.transferPausable && "pause()",
+        sec.canFreezeAccounts && "freeze(address)",
+        sec.tradingGated && "a trading on/off switch",
+        sec.isBlacklisted && "blacklist()",
+      ].filter(Boolean).join(" & ");
       if (sec.ownerRenounced) {
         infoFlags.push({
           code: "renounced_controls",
           short: "Owner renounced",
-          detail: "Pause/blacklist selectors exist in bytecode, but owner() is renounced",
+          detail: `Bytecode exposes ${reasons}, but owner() is renounced`,
         });
       } else {
-        const reasons = [sec.transferPausable && "pause()", sec.isBlacklisted && "blacklist()"].filter(Boolean).join(" & ");
-        cautionFlags.push({
+        // An owner who can stop transfers can strand an LP position. GoPlus-covered chains treat
+        // this as a hard stop, so a chain that only has the RPC audit must not be softer about the
+        // same capability just because the evidence came from bytecode.
+        const short = sec.transferPausable
+          ? "Transfers pausable"
+          : sec.canFreezeAccounts ? "Accounts freezable"
+            : sec.tradingGated ? "Trading switchable" : "Blacklist function";
+        hardFlags.push({
           code: "issuer_lock_heuristic",
-          short: sec.transferPausable ? "Pausable bytecode" : "Blacklist bytecode",
-          detail: `Bytecode exposes ${reasons} selector${sec.ownerAddress ? " with active owner" : ""}`,
+          short,
+          detail: `Owner controls ${reasons} — the issuer can freeze or block LP withdrawals`,
         });
       }
-    } else if ((sec.transferPausable || sec.isBlacklisted) && isInstitutional) {
+    } else if (lockable && isInstitutional) {
       infoFlags.push({
         code: "issuer_whitelisted",
         short: "Verified issuer controls",
@@ -200,7 +266,23 @@ export function evaluateEvmRugRisk(input = {}) {
       cautionFlags.push({
         code: "proxy_contract",
         short: "Upgradeable proxy",
-        detail: "EIP-1967/1822 proxy slot or minimal proxy detected — contract logic may change",
+        detail: sec.implementationAddress
+          ? `Upgradeable proxy (EIP-1967/1822 slot or upgradeTo) — logic lives in ${sec.implementationAddress} and can be swapped`
+          : "EIP-1967/1822 proxy slot or an upgradeTo entry point — contract logic may change",
+      });
+    }
+    if (sec.isImmutableClone) {
+      infoFlags.push({
+        code: "immutable_clone",
+        short: "Immutable clone",
+        detail: "EIP-1167 minimal proxy: the implementation is hard-coded in the stub and cannot be changed",
+      });
+    }
+    if (sec.hasTransferLimits && !isInstitutional && !sec.ownerRenounced) {
+      cautionFlags.push({
+        code: "transfer_limits",
+        short: "Transfer caps",
+        detail: "Bytecode exposes a max transaction / max wallet setter that can be tightened to block exits",
       });
     }
     if (sec.taxModifiable && !isInstitutional && !sec.ownerRenounced) {
@@ -222,9 +304,11 @@ export function evaluateEvmRugRisk(input = {}) {
       short: "On-chain RPC basic check",
       detail: sec.chainUnsupported
         ? "GoPlus doesn't index this chain yet — ran direct RPC check (proxy, owner, paused, bytecode). Honeypot & exact buy/sell tax unchecked."
-        : (sec.notIndexed
-          ? "Token not yet indexed by GoPlus — ran direct RPC check (proxy, owner, paused, bytecode). Honeypot & exact buy/sell tax unchecked."
-          : "GoPlus unavailable — ran direct RPC check (proxy, owner, paused, bytecode). Honeypot & exact buy/sell tax unchecked."),
+        : (sec.rateLimited
+          ? "GoPlus rate-limited this request — ran direct RPC check (proxy, owner, paused, bytecode) instead. Honeypot & exact buy/sell tax unchecked; retry shortly for the full scan."
+          : (sec.notIndexed
+            ? "Token not yet indexed by GoPlus — ran direct RPC check (proxy, owner, paused, bytecode). Honeypot & exact buy/sell tax unchecked."
+            : "GoPlus unavailable — ran direct RPC check (proxy, owner, paused, bytecode). Honeypot & exact buy/sell tax unchecked.")),
     });
   } else if (checked) {
     if (sec.isHoneypot || sec.cannotSellAll) {
@@ -322,6 +406,13 @@ export function evaluateEvmRugRisk(input = {}) {
         detail: "Token contract can mint additional supply (common on bridges, stables & RWAs)",
       });
     }
+    if (sec.unchecked && sec.unchecked.length && !isInstitutional) {
+      infoFlags.push({
+        code: "partial_security_scan",
+        short: `${sec.unchecked.length} check${sec.unchecked.length === 1 ? "" : "s"} unavailable`,
+        detail: `GoPlus returned no value for: ${sec.unchecked.join(", ")} — treat these as unchecked, not as clean`,
+      });
+    }
   } else if (apiFailed) {
     infoFlags.push({
       code: "security_unavailable",
@@ -408,6 +499,14 @@ export function evaluateEvmRugRisk(input = {}) {
       isPausedNow: !!sec?.isPausedNow,
       isBlacklisted: !!sec?.isBlacklisted,
       isMintable: !!sec?.isMintable,
+      tradingGated: !!sec?.tradingGated,
+      canFreezeAccounts: !!sec?.canFreezeAccounts,
+      canSeizeFunds: !!sec?.canSeizeFunds,
+      hasTransferLimits: !!sec?.hasTransferLimits,
+      isImmutableClone: !!sec?.isImmutableClone,
+      implementationAddress: sec?.implementationAddress ?? null,
+      rateLimited: !!sec?.rateLimited,
+      unchecked: sec?.unchecked ?? null,
       ownerRenounced: !!sec?.ownerRenounced,
       holders,
       holdersStale,

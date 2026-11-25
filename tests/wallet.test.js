@@ -24,7 +24,7 @@ const WIF = key(3);
 
 /* ── URLs ──────────────────────────────────────────────────────── */
 
-const M = loadMetAgent([...CORE, "src/cards/wallet.js", "src/scan/wallet.js"]);
+const M = loadMetAgent([...CORE, "src/cards/wallet.js", "src/scan/wallet.js", "src/shared/chains.js", "src/shared/wallet-model.js"]);
 
 test("extractWalletFromURL reads the wallet on the wallet pages checked on the live sites", () => {
   const cases = [
@@ -1274,7 +1274,11 @@ test("walletOpenPositions resolves direct V3 NFTs + live unclaimed fees + Multic
   assert.equal(res.walletView.chain, "base");
   assert.equal(res.walletView.address, EVM_WALLET);
   assert.equal(res.walletView.coverage.kind, "blocks");
-  assert.match(res.walletView.coverage.label, /180,000 blocks/);
+  // The label states the span the scan really covered (mocked head is far above Base's
+  // fromBlock, so the whole configured window is scanned), not a hard-coded block count.
+  const baseWindow = M.CHAINS.base.logsConfig.maxRange * M.CHAINS.base.logsConfig.chunks;
+  assert.equal(res.walletView.coverage.blocks, baseWindow);
+  assert.match(res.walletView.coverage.label, new RegExp(`last ${baseWindow.toLocaleString("en-US")} blocks`));
   assert.equal(seenUrls.some((u) => u.includes("deltaliquidity.app")), false);
 });
 
@@ -1446,4 +1450,38 @@ test("EVM wallet UI filters (hideDust, hiddenTokens, shape) and USD/Native forma
   assert.deepEqual([...E.evmPageNumbers(1, 8)], [1, 2, 3, 4, null, 8]);
   assert.deepEqual([...E.evmPageNumbers(5, 8)], [1, null, 4, 5, 6, null, 8]);
   assert.deepEqual([...E.evmPageNumbers(8, 8)], [1, null, 5, 6, 7, 8]);
+});
+
+test("EVM coverage only claims all-time when a scan reached the first Delta block with every chunk answered", () => {
+  const cfg = M.CHAINS.base.logsConfig;
+  const full = cfg.maxRange * cfg.chunks;
+
+  // No live window reported: fall back to describing the configured one.
+  const configured = M.evmCoverageNote("base", ["base"]);
+  assert.equal(configured.kind, "blocks");
+  assert.equal(configured.blocks, full);
+  assert.match(configured.label, /^last [\d,]+ blocks \(~\d+[dhm]\)$/);
+  assert.equal(configured.label.includes("all-time"), false);
+
+  // A scan that walked back to the chain's first Delta block with nothing refused is all-time.
+  const reached = M.evmCoverageNote("base", ["base"], {
+    base: { from: cfg.fromBlock, to: cfg.fromBlock + 1000, reachedStart: true },
+  });
+  assert.equal(reached.label, "all-time");
+  assert.match(reached.text, /all-time on Base/);
+
+  // The same span with a refused chunk is NOT all-time: missing history is not empty history.
+  const refused = M.evmCoverageNote("base", ["base"], {
+    base: { from: cfg.fromBlock, to: cfg.fromBlock + 1000, reachedStart: false },
+  });
+  assert.equal(refused.label.includes("all-time"), false);
+  assert.equal(refused.blocks, 1001);
+
+  // Multi-chain: each chain states its own reach.
+  const mixed = M.evmCoverageNote("all", ["base", "elysium"], {
+    base: { from: 1, to: 50_000, reachedStart: false },
+    elysium: { from: 1, to: 9_000_000, reachedStart: true },
+  });
+  assert.match(mixed.text, /BASE ~/);
+  assert.match(mixed.text, /ELY all-time/);
 });

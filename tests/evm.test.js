@@ -167,7 +167,11 @@ test("Unified chain registry covers Solana + all 5 Delta chains with clean URL b
   assert.equal(M.DEFAULT_ENABLED_CHAINS.base, true);
   assert.equal(M.isChainEnabled("base", M.sanitizeEnabledChains({ base: false })), false);
   assert.equal(M.isChainEnabled("solana", M.sanitizeEnabledChains({ base: false })), true);
-  assert.equal(M.INSTITUTIONAL_TOKENS_LOWER.has(SAMPLE_ADDR.toLowerCase()), true);
+  // The regulated-asset whitelist is keyed by (chain, address): the same address on another
+  // chain is a different contract and must not inherit the exemption.
+  assert.equal(M.isInstitutionalToken("base", SAMPLE_ADDR), true);
+  assert.equal(M.isInstitutionalToken("elysium", SAMPLE_ADDR), false);
+  assert.equal(M.isInstitutionalToken(null, SAMPLE_ADDR), false);
 
   // Solana URLs: referral ONLY on Meteora DLMM
   assert.equal(
@@ -350,4 +354,106 @@ test("decodePositionClosedData and decodeFeesCollectedData decode LadderManager 
 
   const fees = M.decodeFeesCollectedData("0x" + w(1) + w(42) + w(500) + w(750) + w(10) + w(15));
   assert.deepEqual({ ...fees }, { version: "v3", tokenId: "42", userAmt0: 500n, userAmt1: 750n, fee0: 10n, fee1: 15n });
+});
+
+test("analyzeEvmBytecode finds the freeze paths an LP can get trapped by, and ignores plain burnFrom", () => {
+  // Selectors appear in a dispatcher as PUSH4 (0x63) immediates.
+  const push4 = (sel) => "63" + sel;
+  const gated = M.analyzeEvmBytecode("0x" + [
+    push4("16c38b3c"), // setPaused(bool)
+    push4("f26c159f"), // freezeAccount(address)
+    push4("c9567bf9"), // openTrading()
+    push4("ec28438a"), // setMaxTxAmount(uint256)
+    push4("f3bdc228"), // destroyBlackFunds(address)
+    push4("3659cfe6"), // upgradeTo(address)
+    push4("44337ea1"), // addToBlacklist(address)
+    push4("a0712d68"), // mint(uint256)
+  ].join(""));
+  assert.equal(gated.transferPausable, true);
+  assert.equal(gated.canFreezeAccounts, true);
+  assert.equal(gated.tradingGated, true);
+  assert.equal(gated.hasTransferLimits, true);
+  assert.equal(gated.canSeizeFunds, true);
+  assert.equal(gated.hasUpgradeFn, true);
+  assert.equal(gated.isBlacklisted, true);
+  assert.equal(gated.isMintable, true);
+
+  // burnFrom(address,uint256) is standard ERC20Burnable and needs an allowance: not a risk flag.
+  const burnable = M.analyzeEvmBytecode("0x" + push4("79cc6790"));
+  assert.equal(burnable.canSeizeFunds, false);
+  assert.equal(burnable.transferPausable, false);
+});
+
+test("analyzeEvmBytecode reads an EIP-1167 clone's hard-coded implementation, and mergeBytecodeAudit audits it", () => {
+  const impl = "0x1111111111111111111111111111111111111111";
+  const stub = M.analyzeEvmBytecode(
+    "0x363d3d373d3d3d363d73" + impl.slice(2) + "5af43d82803e903d91602b57fd5bf3"
+  );
+  assert.equal(stub.isMinimalProxy, true);
+  assert.equal(stub.minimalProxyImpl, impl);
+  // The stub itself exposes no token logic — which is exactly why auditing it alone is misleading.
+  assert.equal(stub.transferPausable, false);
+
+  const implAudit = M.analyzeEvmBytecode("0x" + "638456cb59" + "6340c10f19");
+  const merged = M.mergeBytecodeAudit(stub, implAudit);
+  assert.equal(merged.transferPausable, true, "behaviour comes from the implementation");
+  assert.equal(merged.isMintable, true);
+  assert.equal(merged.isMinimalProxy, true, "shape stays the proxy's");
+  assert.equal(merged.minimalProxyImpl, impl);
+  // No implementation code: the shell's own audit stands rather than being blanked out.
+  assert.equal(M.mergeBytecodeAudit(implAudit, null).transferPausable, true);
+});
+
+test("decodeV4InitializeLog recovers the PoolKey a V4 pool id was hashed from", () => {
+  const w = (hex) => String(hex).replace(/^0x/, "").toLowerCase().padStart(64, "0");
+  // The real Robinhood pool 0x2f509c6e… : ETH/0xaa5751ff…, fee 0, tickSpacing 200, launchpad hook.
+  const poolId = "0x2f509c6e2675a1a7945902c64ba4aefaef32b2fbf34245f12078a1d0573db170";
+  const token = "0xaa5751ff3fb61e613993b2eb4eab1fce017081fc";
+  const hook = "0xe5e702641ea86f4ae6cc3cdaed2b886f976be044";
+  const log = {
+    topics: [M.TOPICS.V4_INITIALIZE, poolId, "0x" + w(M.ZERO_ADDRESS), "0x" + w(token)],
+    data: "0x" + w("0") + w((200).toString(16)) + w(hook) + w("0") + w("0"),
+  };
+  const key = M.decodeV4InitializeLog(log);
+  assert.equal(key.poolId, poolId);
+  assert.equal(key.currency0, M.ZERO_ADDRESS);
+  assert.equal(key.currency1, token);
+  assert.equal(key.fee, 0);
+  assert.equal(key.tickSpacing, 200);
+  assert.equal(key.hooks, hook);
+  assert.equal(key.dynamicFee, false);
+  // The PoolKey must hash back to the pool id it came from.
+  assert.equal(M.computeV4PoolId(key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks).poolId, poolId);
+
+  // The 0x800000 dynamic-fee flag survives (slot0's lpFee would read 0 instead).
+  const dyn = M.decodeV4InitializeLog({
+    ...log,
+    data: "0x" + w((0x800000).toString(16)) + w((10).toString(16)) + w(hook) + w("0") + w("0"),
+  });
+  assert.equal(dyn.dynamicFee, true);
+  assert.equal(dyn.tickSpacing, 10);
+
+  // Wrong topic, short data and a zero tick spacing are all refused rather than guessed at.
+  assert.equal(M.decodeV4InitializeLog({ ...log, topics: [M.TOPICS.TRANSFER, poolId, "0x" + w(0), "0x" + w(token)] }), null);
+  assert.equal(M.decodeV4InitializeLog({ ...log, data: "0x" + w("0") }), null);
+  assert.equal(M.decodeV4InitializeLog({ ...log, data: "0x" + w("0") + w("0") + w(hook) }), null);
+});
+
+test("v4HookPermissions reads a hook's powers out of its address, including who can block a withdrawal", () => {
+  // Robinhood's launchpad hook: beforeInitialize + afterSwap + afterSwapReturnsDelta.
+  const feeTaker = M.v4HookPermissions("0xe5e702641ea86f4ae6cc3cdaed2b886f976be044");
+  assert.equal(feeTaker.takesFees, true, "returns its own swap delta, so the pool fee is not the LP's");
+  assert.equal(feeTaker.canBlockRemove, false);
+  assert.deepEqual([...feeTaker.names], ["beforeInitialize", "afterSwap", "afterSwapReturnsDelta"]);
+
+  // Robinhood's most-used hook also runs after liquidity is added and removed.
+  const remover = M.v4HookPermissions("0x4e3468951d49f2eea976ed0d6e75ffcb44a9a544");
+  assert.equal(remover.canBlockRemove, true);
+  assert.equal(remover.flags.afterRemoveLiquidity, true);
+  assert.equal(M.hookTakesFees("0x4e3468951d49f2eea976ed0d6e75ffcb44a9a544"), true);
+
+  // A hookless pool has no permissions to report.
+  assert.equal(M.v4HookPermissions(M.ZERO_ADDRESS), null);
+  assert.equal(M.v4HookPermissions(null), null);
+  assert.equal(M.hookTakesFees(M.ZERO_ADDRESS), false);
 });

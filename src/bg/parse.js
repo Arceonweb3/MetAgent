@@ -6,7 +6,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { toFiniteNumber } from "../shared/protocol.js";
-import { isEvmAddress } from "../shared/evm.js";
+import { isEvmAddress, ZERO_ADDRESS, hookTakesFees } from "../shared/evm.js";
 import {
   normalizeChainSlug, isEvmChain, isChainEnabled,
   isTrustedQuoteAddress, isNativeQuoteAddress, isStableUsdAddress,
@@ -105,15 +105,20 @@ export function estimateMeteoraData(p, type) {
 
 /**
  * Builds `_deltaData` attached to a DexScreener or on-chain discovered EVM pair.
- * Never guesses an unknown fee tier: fee24h stays null until feeTierPct is known.
+ * Never guesses an unknown fee tier: fee24h stays null until feeTierPct is known, and a Uniswap V4
+ * pool whose fee belongs to its hook (dynamic fee, or 0% PoolKey + a fee-taking hook) reports no
+ * fee tier and no 24h fees at all rather than a convincing zero.
  * When `awaitingDexListing` is true, DexScreener-sourced TVL/volume/fees remain null so cards show shimmer.
  * @param {any} pair
- * @param {{ type: string, feeTierPct?: number | null, tickSpacing?: number | null, isExact?: boolean, awaitingDexListing?: boolean, onChainLiquidity?: boolean }} info
+ * @param {{ type: string, feeTierPct?: number | null, tickSpacing?: number | null, hooks?: string | null, dynamicFee?: boolean, feeUnknowable?: boolean, isExact?: boolean, awaitingDexListing?: boolean, onChainLiquidity?: boolean }} info
  */
 export function buildDeltaData(pair, {
   type,
   feeTierPct = null,
   tickSpacing = null,
+  hooks = null,
+  dynamicFee = false,
+  feeUnknowable = false,
   isExact = false,
   awaitingDexListing = false,
   onChainLiquidity = false,
@@ -123,12 +128,19 @@ export function buildDeltaData(pair, {
   const validFee = feeTierPct != null && Number.isFinite(feeTierPct) && feeTierPct >= 0 && feeTierPct <= 100
     ? Number(Number(feeTierPct).toFixed(4))
     : null;
-  const fee24h = validFee != null && vol != null ? (vol * validFee) / 100 : null;
+  // A Uniswap V4 pool can hand its trading fee to a hook (dynamic fee, or a 0% PoolKey behind a
+  // fee-taking hook). Estimating 24h fees from a fee tier we know is not the LP's fee would print
+  // "$0.00 / 0.00% Fees/TVL" on a pool doing real volume, so those stay unknown.
+  const feeHidden = !!feeUnknowable || !!dynamicFee || hookTakesFees(hooks);
+  const fee24h = validFee != null && vol != null && !feeHidden ? (vol * validFee) / 100 : null;
   const feeTvlRatio24h = fee24h != null && tvl != null && tvl >= 1 ? (fee24h / tvl) * 100 : null;
   return {
     verifiedType: type,
-    feeTierPct: validFee,
+    feeTierPct: feeHidden ? null : validFee,
     tickSpacing: tickSpacing != null && Number.isInteger(tickSpacing) && tickSpacing > 0 ? tickSpacing : null,
+    hooks: typeof hooks === "string" && hooks !== ZERO_ADDRESS && isEvmAddress(hooks) ? hooks.toLowerCase() : null,
+    dynamicFee: !!dynamicFee,
+    feeUnknowable: feeHidden,
     fee24h,
     feeTvlRatio24h,
     tvl,

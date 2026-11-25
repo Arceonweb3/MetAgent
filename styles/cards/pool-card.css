@@ -131,6 +131,29 @@
   flex-shrink: 0;
 }
 
+/* Uniswap V4 hook marker. Neutral grey for an informational hook; amber when the hook's own
+   address grants it before/afterRemoveLiquidity, i.e. it runs when an LP withdraws. */
+#metagent-widget .metagent-hook-badge {
+  font-size: 6px;
+  font-weight: 800;
+  letter-spacing: 0.35px;
+  text-transform: uppercase;
+  color: #CBD5E1;
+  background: rgba(100, 116, 139, 0.22);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  padding: 1px 3.5px;
+  border-radius: 2.5px;
+  line-height: 1;
+  flex-shrink: 0;
+  cursor: help;
+}
+
+#metagent-widget .metagent-hook-badge-warn {
+  color: #FDE68A;
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.5);
+}
+
 #metagent-widget .metagent-top-badge {
   font-size: 6px;
   font-weight: 800;

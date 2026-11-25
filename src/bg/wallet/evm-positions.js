@@ -16,7 +16,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import {
-  ZERO_ADDRESS, isEvmAddress, SELECTORS, TOPICS,
+  ZERO_ADDRESS, isEvmAddress, isV4PoolId, SELECTORS, TOPICS,
   padTopicAddress, encodeBalanceOf, encodeTokenOfOwnerByIndex,
   encodeUint256Arg, encodeGetPool, encodeV3Ticks,
   encodeV4GetSlot0, encodeV4GetFeeGrowthInside, encodeV4GetPositionInfo,
@@ -24,7 +24,7 @@ import {
   decodeV3Position, decodeV3TickFeeGrowth, decodeV3Slot0, decodeV4Slot0,
   decodeV4PoolAndPositionInfo, decodeV4StatePositionInfo,
   decodePositionClosedData, decodeFeesCollectedData, decodeLogUint256Array,
-  amountsForLiquidity, computeV3FeeGrowthInside, unclaimedFeesFromGrowth,
+  amountsForLiquidity, computeV3FeeGrowthInside, unclaimedFeesFromGrowth, priceFromSqrtPriceX96,
 } from "../../shared/evm.js";
 import {
   getChain, normalizeChainSlug, EVM_CHAIN_SLUGS, isEvmChain, isChainEnabled,
@@ -34,6 +34,8 @@ import {
   CHAIN_LOG_WINDOW_LABELS, buildWalletView, normalizeEvmPosition, evmCoverageNote,
 } from "../../shared/wallet-model.js";
 import { TIMEOUTS, fetchJson, evmRpc, evmMulticall } from "../http.js";
+import { fetchLogsWindowed, blockTimestamps } from "../evm/logs.js";
+import { v4PoolKeys } from "../evm/poolkeys.js";
 import { createCache } from "../cache.js";
 
 export { CHAIN_LOG_WINDOW_LABELS };
@@ -66,42 +68,6 @@ async function multicallChunked(chainSlug, calls) {
     }
   }
   return out;
-}
-
-async function fetchLogsWindowed(chainSlug, filter, logsConfig) {
-  const headHex = await evmRpc(chainSlug, "eth_blockNumber", []);
-  const head = typeof headHex === "string" ? parseInt(headHex, 16) : NaN;
-  if (!Number.isFinite(head) || head <= 0) return { logs: [], partial: true, head: 0 };
-
-  const maxRange = logsConfig?.maxRange || 10_000;
-  const maxChunks = logsConfig?.chunks || 2;
-  const minBlock = logsConfig?.fromBlock || 0;
-
-  const ranges = [];
-  let to = head;
-  for (let i = 0; i < maxChunks && to >= minBlock; i++) {
-    const from = Math.max(minBlock, to - maxRange + 1);
-    ranges.push([from, to]);
-    to = from - 1;
-  }
-
-  const results = await Promise.all(
-    ranges.map(([from, toBlock]) =>
-      evmRpc(chainSlug, "eth_getLogs", [{
-        ...filter,
-        fromBlock: "0x" + from.toString(16),
-        toBlock: "0x" + toBlock.toString(16),
-      }])
-    )
-  );
-
-  const logs = [];
-  let partial = to >= minBlock;
-  for (const r of results) {
-    if (Array.isArray(r)) logs.push(...r);
-    else partial = true;
-  }
-  return { logs, partial, head };
 }
 
 // 1. Direct Uniswap V3 positions owned by `wallet` via ERC-721 Enumerable (all-time)
@@ -174,12 +140,31 @@ async function scanManagedAndV4(chain, wallet) {
   const managedCandidates = new Map();
   /** @type {Set<string>} */
   const directV4Ids = new Set();
+  /** @type {Map<string, string>} token id -> V4 pool id, from the manager's own open events */
+  const v4PoolIdByTokenId = new Map();
+  /** @type {Map<string, number>} "<version>:<token id>" -> earliest block it was opened at */
+  const openBlockByTokenId = new Map();
+  const noteOpenBlock = (version, id, block) => {
+    if (!block || !Number.isFinite(block)) return;
+    const key = `${version}:${id}`;
+    const prev = openBlockByTokenId.get(key);
+    if (prev == null || block < prev) openBlockByTokenId.set(key, block);
+  };
   /** @type {Set<string>} */
   const seenEventKeys = new Set();
   /** @type {Array<{ kind: "closed"|"decreased"|"fees", version: "v3"|"v4", tokenId: string, amount0: bigint, amount1: bigint, fee0: bigint, fee1: bigint, txHash: string, blockNumber: number }>} */
   const closedEvents = [];
 
   let partialLogs = false;
+  /** @type {{ from: number, to: number, reachedStart: boolean } | null} */
+  let logWindow = null;
+  // Every windowed query here shares one config, so the first answer describes the span for all.
+  const noteWindow = (r) => {
+    if (r.partial) partialLogs = true;
+    if (!logWindow && r.scannedFrom != null && r.scannedTo != null) {
+      logWindow = { from: r.scannedFrom, to: r.scannedTo, reachedStart: !!r.reachedStart };
+    }
+  };
 
   const jobs = [];
   // Query each LadderManager individually with topics: [null, walletTopic] (1 value per topic slot — required by Arbitrum/Nitro RPCs like Robinhood!)
@@ -189,9 +174,9 @@ async function scanManagedAndV4(chain, wallet) {
         chain.slug,
         { address: lm, topics: [null, walletTopic] },
         chain.logsConfig
-      ).then(({ logs, partial }) => {
-        if (partial) partialLogs = true;
-        for (const log of logs) {
+      ).then((res) => {
+        noteWindow(res);
+        for (const log of res.logs) {
           const t0 = String(log?.topics?.[0] || "").toLowerCase();
           const manager = String(log?.address || lm).toLowerCase();
           if (!isEvmAddress(manager)) continue;
@@ -202,10 +187,18 @@ async function scanManagedAndV4(chain, wallet) {
           if (t0 === TOPICS.MANAGED_OPEN_V3) {
             for (const id of decodeLogUint256Array(log.data, 0)) {
               managedCandidates.set(`v3:${manager}:${id}`, { id, version: "v3", manager });
+              noteOpenBlock("v3", id, blockNumber);
             }
           } else if (t0 === TOPICS.MANAGED_OPEN_V4 || t0 === TOPICS.MANAGED_TOPPED_UP_V4) {
+            // ManagedOpened*V4 indexes the V4 pool id in topic 2. Keeping it is what lets a
+            // position that has since been burned still name its pool: PosM forgets a burned
+            // token id, so this log is the only link left from the token id to its pool.
+            const loggedPoolId = String(log?.topics?.[2] || "").toLowerCase();
+            const poolId = isV4PoolId(loggedPoolId) ? loggedPoolId : null;
             for (const id of decodeLogUint256Array(log.data, 0)) {
               managedCandidates.set(`v4:${manager}:${id}`, { id, version: "v4", manager });
+              if (poolId && !v4PoolIdByTokenId.has(id)) v4PoolIdByTokenId.set(id, poolId);
+              noteOpenBlock("v4", id, blockNumber);
             }
           } else if (t0 === TOPICS.POSITION_CLOSED || t0 === TOPICS.POSITION_DECREASED) {
             const dec = decodePositionClosedData(log.data);
@@ -267,16 +260,23 @@ async function scanManagedAndV4(chain, wallet) {
     jobs.push(
       fetchLogsWindowed(
         chain.slug,
-        { address: v4Posm, topics: [TOPICS.TRANSFER, TOPICS.ZERO_WORD, walletTopic] },
+        // Any PosM transfer INTO the wallet, not just a mint from the zero address: a V4 position
+        // NFT that was bought or moved between a user's own wallets is theirs just the same.
+        // Live `ownerOf` verification below still decides what counts as held right now.
+        { address: v4Posm, topics: [TOPICS.TRANSFER, null, walletTopic] },
         chain.logsConfig
-      ).then(({ logs, partial }) => {
-        if (partial) partialLogs = true;
-        for (const log of logs) {
+      ).then((res) => {
+        noteWindow(res);
+        for (const log of res.logs) {
           const idHex = log?.topics?.[3];
           if (idHex) {
             try {
               const id = BigInt(idHex).toString();
-              if (id !== "0") directV4Ids.add(id);
+              if (id !== "0") {
+                directV4Ids.add(id);
+                const block = typeof log?.blockNumber === "string" ? parseInt(log.blockNumber, 16) : 0;
+                noteOpenBlock("v4", id, block);
+              }
             } catch {}
           }
         }
@@ -418,7 +418,14 @@ async function scanManagedAndV4(chain, wallet) {
     }
   }
 
-  return { rungs: open, closedEvents: closedEvents.slice(-MAX_CLOSED_LOGS), partialLogs };
+  return {
+    rungs: open,
+    closedEvents: closedEvents.slice(-MAX_CLOSED_LOGS),
+    partialLogs,
+    logWindow,
+    v4PoolIdByTokenId,
+    openBlockByTokenId,
+  };
 }
 
 // Resolves token metadata (symbol + decimals) with caching and chain-native ZERO_ADDRESS support
@@ -686,9 +693,11 @@ async function scanChainPositions(chain, wallet) {
 
   const allRungs = [...directV3, ...managedAndV4.rungs];
   const closedEvents = managedAndV4.closedEvents || [];
+  const v4PoolIdByTokenId = managedAndV4.v4PoolIdByTokenId || new Map();
+  const openBlockByTokenId = managedAndV4.openBlockByTokenId || new Map();
 
   if (!allRungs.length && !closedEvents.length) {
-    return { positions: [], recentClosed: [], nativeUsd: null, partialLogs: managedAndV4.partialLogs };
+    return { positions: [], recentClosed: [], nativeUsd: null, partialLogs: managedAndV4.partialLogs, logWindow: managedAndV4.logWindow };
   }
 
   /** @type {Map<string, { version: "v3"|"v4", token0: string, token1: string, fee: number, poolId: string | null }>} */
@@ -750,6 +759,40 @@ async function scanChainPositions(chain, wallet) {
         const info = decodeV4PoolAndPositionInfo(res[i].returnData);
         if (info && info.currency1 !== ZERO_ADDRESS) {
           knownTokenIdMeta.set(`v4:${item.id}`, { version: "v4", token0: info.currency0, token1: info.currency1, fee: info.fee, poolId: info.poolId });
+        }
+      }
+    }
+  }
+
+  // A burned V4 position is gone from PosM, so the lookup above returns zeros and the close used to
+  // be dropped entirely — losing every closed ladder on wallets that fully exited. The pool id the
+  // LadderManager logged at open time still identifies the pool, and its Initialize log still holds
+  // the PoolKey, so resolve the pair from there instead.
+  const stillMissingV4 = missingClosedV4.filter((id) => !knownTokenIdMeta.has(`v4:${id}`));
+  if (stillMissingV4.length) {
+    /** @type {Map<string, string[]>} */
+    const tokenIdsByPool = new Map();
+    for (const id of stillMissingV4) {
+      const poolId = v4PoolIdByTokenId.get(id);
+      if (!poolId) continue;
+      const list = tokenIdsByPool.get(poolId);
+      if (list) list.push(id);
+      else tokenIdsByPool.set(poolId, [id]);
+    }
+    if (tokenIdsByPool.size) {
+      const keys = await v4PoolKeys(chain.slug, tokenIdsByPool.keys());
+      for (const [poolId, ids] of tokenIdsByPool) {
+        const key = keys.get(poolId);
+        if (!key) continue;
+        for (const id of ids) {
+          knownTokenIdMeta.set(`v4:${id}`, {
+            version: "v4",
+            token0: key.currency0,
+            token1: key.currency1,
+            // A dynamic-fee pool has no fixed LP fee; leave it unknown rather than showing 0%.
+            fee: key.dynamicFee ? NaN : key.fee,
+            poolId: key.poolId,
+          });
         }
       }
     }
@@ -880,6 +923,49 @@ async function scanChainPositions(chain, wallet) {
     }
   }
 
+  // DexScreener is the only USD source, and it does not price every token a position holds — which
+  // left whole positions reporting no value at all. The pool's own sqrtPriceX96 is already in hand,
+  // so when one side of a pool has a price, the other side's price follows from the pool itself.
+  const priceFromPools = () => {
+    /** @type {Array<{ t0: string, t1: string, stateKey: string }>} */
+    const pools = [];
+    const seen = new Set();
+    const addPool = (meta) => {
+      const isV3 = meta.version !== "v4";
+      const stateKey = isV3
+        ? `v3:${meta.token0}:${meta.token1}:${meta.fee}`
+        : `v4:${String(meta.poolId || "").toLowerCase()}`;
+      if (seen.has(stateKey)) return;
+      seen.add(stateKey);
+      pools.push({ t0: meta.token0, t1: meta.token1, stateKey });
+    };
+    for (const r of allRungs) addPool(r);
+    for (const meta of knownTokenIdMeta.values()) addPool(meta);
+
+    // Two passes, so a token priced via one pool can price a third token through another.
+    for (let pass = 0; pass < 2; pass++) {
+      for (const { t0, t1, stateKey } of pools) {
+        const st = poolStates.get(stateKey);
+        if (!st?.sqrtPriceX96) continue;
+        const has0 = tokenPrices.has(t0);
+        const has1 = tokenPrices.has(t1);
+        if (has0 === has1) continue;
+        const d0 = (tokenMeta.get(t0) || {}).decimals ?? 18;
+        const d1 = (tokenMeta.get(t1) || {}).decimals ?? 18;
+        const price0In1 = priceFromSqrtPriceX96(st.sqrtPriceX96, d0, d1);
+        if (price0In1 == null || !Number.isFinite(price0In1) || price0In1 <= 0) continue;
+        if (has1) {
+          const derived = price0In1 * (tokenPrices.get(t1) || 0);
+          if (Number.isFinite(derived) && derived > 0) tokenPrices.set(t0, derived);
+        } else {
+          const derived = (tokenPrices.get(t0) || 0) / price0In1;
+          if (Number.isFinite(derived) && derived > 0) tokenPrices.set(t1, derived);
+        }
+      }
+    }
+  };
+  priceFromPools();
+
   const nativeUsd = chain.hasNativeQuote
     ? (tokenPrices.get(ZERO_ADDRESS) ?? (chain.wrappedNative ? tokenPrices.get(chain.wrappedNative.toLowerCase()) ?? null : null))
     : 1.0;
@@ -982,6 +1068,7 @@ async function scanChainPositions(chain, wallet) {
         hasUsdPrice: false,
         inRange: false,
         rungCount: 0,
+        openBlock: null,
         deltaUrl: deltaPoolUrl(chain.slug, deltaTargetToken, poolAddr, poolType),
         _rungs: [],
       };
@@ -1001,6 +1088,8 @@ async function scanChainPositions(chain, wallet) {
     }
     if (inRange) g.inRange = true;
     g.rungCount += 1;
+    const rungOpenBlock = openBlockByTokenId.get(`${r.version}:${r.id}`);
+    if (rungOpenBlock && (g.openBlock == null || rungOpenBlock < g.openBlock)) g.openBlock = rungOpenBlock;
     g._rungs.push({
       id: r.id,
       tickLower: r.tickLower,
@@ -1010,6 +1099,20 @@ async function scanChainPositions(chain, wallet) {
       usd1: principalUsd1,
     });
   }
+
+  // Date the positions: every row carries the block it opened or closed at, so one batched
+  // eth_getBlockByNumber per distinct block turns "Recent log" into a real "closed 3h ago".
+  const neededBlocks = new Set();
+  for (const g of groups.values()) if (g.openBlock) neededBlocks.add(g.openBlock);
+  for (const ev of closedEvents) {
+    if (ev.blockNumber) neededBlocks.add(ev.blockNumber);
+    const ob = openBlockByTokenId.get(`${ev.version}:${ev.tokenId}`);
+    if (ob) neededBlocks.add(ob);
+  }
+  const blockTs = neededBlocks.size
+    ? await blockTimestamps(chain.slug, neededBlocks, chain.logsConfig)
+    : new Map();
+  const tsOf = (block) => (block ? (blockTs.get(block) ?? null) : null);
 
   const positions = [...groups.values()].map((g) => {
     const baseAmount = g.baseIs0 ? g.amount0 : g.amount1;
@@ -1039,9 +1142,10 @@ async function scanChainPositions(chain, wallet) {
 
     const bars = g._rungs.length > 1 ? buildChartBars(g._rungs, g.currentTick, g.baseIs0) : [];
     const shape = g._rungs.length >= 3 ? classifyLadderShape(g._rungs, g.currentTick) : null;
-    const { _rungs, amount0, amount1, feeAmt0, feeAmt1, baseIs0, ...clean } = g;
+    const { _rungs, amount0, amount1, feeAmt0, feeAmt1, baseIs0, openBlock, ...clean } = g;
     return normalizeEvmPosition({
       ...clean,
+      openedAt: tsOf(openBlock),
       valueUsd: g.hasUsdPrice ? g.valueUsd : null,
       unclaimedUsd: g.hasUsdPrice ? g.unclaimedUsd : null,
       baseAmount,
@@ -1108,6 +1212,7 @@ async function scanChainPositions(chain, wallet) {
         feesUsd: 0,
         hasUsdPrice: false,
         _tokenIds: new Set(),
+        _openBlock: null,
         deltaUrl: deltaPoolUrl(chain.slug, deltaTargetToken, poolAddr, poolType),
       };
       closedGroups.set(cKey, cg);
@@ -1119,6 +1224,8 @@ async function scanChainPositions(chain, wallet) {
     cg.fee0 += f0;
     cg.fee1 += f1;
     cg._tokenIds.add(ev.tokenId);
+    const evOpenBlock = openBlockByTokenId.get(`${ev.version}:${ev.tokenId}`);
+    if (evOpenBlock && (cg._openBlock == null || evOpenBlock < cg._openBlock)) cg._openBlock = evOpenBlock;
     if (p0 != null || p1 != null) {
       cg.withdrawnUsd += (p0 != null ? a0 * p0 : 0) + (p1 != null ? a1 * p1 : 0);
       cg.feesUsd += (p0 != null ? f0 * p0 : 0) + (p1 != null ? f1 * p1 : 0);
@@ -1132,10 +1239,15 @@ async function scanChainPositions(chain, wallet) {
     const feeBase = cg.baseIs0 ? cg.fee0 : cg.fee1;
     const feeQuote = cg.baseIs0 ? cg.fee1 : cg.fee0;
     const totalUsd = cg.hasUsdPrice ? (cg.withdrawnUsd + cg.feesUsd) : null;
-    const { amount0, amount1, fee0, fee1, baseIs0, _tokenIds, ...clean } = cg;
+    const closedAt = tsOf(cg.blockNumber);
+    const openedAt = tsOf(cg._openBlock);
+    const { amount0, amount1, fee0, fee1, baseIs0, _tokenIds, _openBlock, ...clean } = cg;
     return normalizeEvmPosition({
       ...clean,
       rungCount: _tokenIds.size,
+      openedAt,
+      closedAt,
+      holdSec: openedAt != null && closedAt != null && closedAt >= openedAt ? closedAt - openedAt : null,
       baseAmount,
       quoteAmount,
       feeBase,
@@ -1146,7 +1258,7 @@ async function scanChainPositions(chain, wallet) {
     }, { status: "closed", nativePrice: nativeUsd });
   });
 
-  return { positions, recentClosed, nativeUsd, partialLogs: managedAndV4.partialLogs };
+  return { positions, recentClosed, nativeUsd, partialLogs: managedAndV4.partialLogs, logWindow: managedAndV4.logWindow };
 }
 
 /**
@@ -1196,8 +1308,8 @@ export async function walletOpenPositions(wallet, { chain = "all", refresh = fal
     slugs.map((slug) => {
       const c = getChain(slug);
       return c
-        ? scanChainPositions(c, wallet).catch(() => ({ positions: [], recentClosed: [], nativeUsd: null, partialLogs: true }))
-        : { positions: [], recentClosed: [], nativeUsd: null, partialLogs: false };
+        ? scanChainPositions(c, wallet).catch(() => ({ positions: [], recentClosed: [], nativeUsd: null, partialLogs: true, logWindow: null }))
+        : { positions: [], recentClosed: [], nativeUsd: null, partialLogs: false, logWindow: null };
     })
   );
 
@@ -1257,7 +1369,10 @@ export async function walletOpenPositions(wallet, { chain = "all", refresh = fal
     closedWithdrawnUsd: hasClosedUsd ? closedWithdrawnUsd : null,
     closedFeesUsd: hasClosedUsd ? closedFeesUsd : null,
   };
-  const coverage = evmCoverageNote(target, slugs);
+  /** @type {Record<string, { from: number, to: number, reachedStart: boolean } | null>} */
+  const logWindows = {};
+  for (let i = 0; i < slugs.length; i++) logWindows[slugs[i]] = chainResults[i]?.logWindow || null;
+  const coverage = evmCoverageNote(target, slugs, logWindows);
 
   const payload = {
     wallet,

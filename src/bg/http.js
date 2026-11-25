@@ -287,11 +287,23 @@ function rpcImpl(method, params) {
     (result && typeof result === "object" && "value" in result ? { value: result.value } : null));
 }
 
-function evmRpcImpl(chainSlug, method, params) {
+/**
+ * @param {string} chainSlug
+ * @param {string} method
+ * @param {any[]} params
+ * @param {{ rpcs?: readonly string[] | null }} [opts]
+ */
+function evmRpcImpl(chainSlug, method, params, { rpcs = null } = {}) {
   const chain = getChain(chainSlug);
   if (!chain || chain.kind !== "evm" || !chain.rpcs.length) return Promise.resolve(null);
   const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
-  const starters = chain.rpcs
+  // `rpcs` reorders/limits the endpoints for one method (eth_getLogs block-range limits differ
+  // wildly per provider). Only the chain's own registered RPCs are allowed, so host_permissions
+  // and the Origin-stripping rules always still cover the request.
+  const urls = Array.isArray(rpcs) && rpcs.length
+    ? rpcs.filter((url) => chain.rpcs.includes(url))
+    : chain.rpcs;
+  const starters = (urls.length ? urls : chain.rpcs)
     .filter((url) => !isPaused(url))
     .map((url) => async (signal) => {
       // Wait for the Origin-stripping session rule before calling public EVM RPCs so cold starts don't hit 403
@@ -333,10 +345,16 @@ export function rpcResult(method, params) {
 
 /**
  * Calls an EVM JSON-RPC method on the chain's public RPCs (hedged). Resolves the JSON-RPC
- * `result`, or null when every endpoint failed.
+ * `result`, or null when every endpoint failed. `opts.rpcs` narrows/reorders the endpoints for
+ * this one call (used for `eth_getLogs`, whose block-range limits differ per provider); only the
+ * chain's own registered RPCs are ever used.
+ * @param {string} chainSlug
+ * @param {string} method
+ * @param {any[]} params
+ * @param {{ rpcs?: readonly string[] | null }} [opts]
  */
-export function evmRpc(chainSlug, method, params) {
-  return httpHooks.evmRpc(chainSlug, method, params);
+export function evmRpc(chainSlug, method, params, opts) {
+  return httpHooks.evmRpc(chainSlug, method, params, opts);
 }
 
 /**

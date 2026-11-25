@@ -86,20 +86,27 @@ function factsText(p, unit) {
 
 function footLeftHtml(p) {
   if (p.venue === "delta") {
+    // EVM rows are dated from the block their open or close event sits in, when that block's
+    // timestamp was resolvable. Without one they keep the plain "what this is" caption.
     if (p.status === "closed") {
       const chainInfo = getChain(p.chain);
+      const when = p.closedAt != null
+        ? `Closed ${ago(p.closedAt)}${p.holdSec != null ? ` · held ${formatDuration(p.holdSec)}` : ""}`
+        : "Recent log";
       if (chainInfo && p.txHash) {
         const txUrl = `${chainInfo.explorer}/tx/${encodeURIComponent(p.txHash)}`;
-        return html`<a class="metagent-wallet-tx-link" href="${txUrl}" target="_blank" rel="noopener noreferrer">Tx ${truncateAddr(p.txHash)} ↗</a>`;
+        return html`<span class="metagent-wallet-time-ago">${when}</span>
+          <a class="metagent-wallet-tx-link" href="${txUrl}" target="_blank" rel="noopener noreferrer" title="Open this transaction on ${chainInfo.name}">Tx ${truncateAddr(p.txHash)} ↗</a>`;
       }
-      return html`<span class="metagent-wallet-time-ago">Recent log</span>`;
+      return html`<span class="metagent-wallet-time-ago">${when}</span>`;
     }
     const rungs = p.range?.rungCount || p.rungCount || 1;
     const source = p.range?.source || p.source;
     const caption = source === "ladder"
       ? `Delta Ladder · ${rungs} rung${rungs === 1 ? "" : "s"}`
       : (rungs > 1 ? `Direct LP · ${rungs} positions` : "Direct LP");
-    return html`<span class="metagent-wallet-time-ago">${caption}</span>`;
+    const age = p.openedAt != null ? ` · ${formatDuration(Math.max(0, Date.now() / 1000 - p.openedAt))}` : "";
+    return html`<span class="metagent-wallet-time-ago">${caption}${age}</span>`;
   }
   const text = p.status === "closed"
     ? `Closed ${ago(p.closedAt)} · held ${formatDuration(p.holdSec)}`

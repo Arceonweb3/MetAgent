@@ -5,6 +5,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { getChain } from "../shared/chains.js";
+import { v4HookPermissions } from "../shared/evm.js";
 import { html, rawHtml } from "../config.js";
 import { iconHtml } from "../ui/icons.js";
 import { formatFeeRate, formatUSD, formatPctChange } from "../formatters.js";
@@ -16,6 +17,31 @@ const orSkeleton = (value, pending) =>
 
 const deltaSkel = () =>
   html`<span class="metagent-skel metagent-skel-val" role="img" aria-label="Indexing on DexScreener…" title="Indexing on DexScreener…"></span>`;
+
+// What a V4 hook may do to an LP, in the order that matters for entering the pool
+const HOOK_NOTES = [
+  ["canBlockRemove", "runs on liquidity removal — it can revert or tax a withdrawal"],
+  ["takesFees", "keeps part of each swap, so the pool's fee tier is not the LP's yield"],
+];
+
+/**
+ * A badge for a Uniswap V4 pool's hook. Hooks are the one EVM-only way LP funds get trapped or
+ * taxed, so a hooked pool says so on the card, and a hook that can run on withdrawals is called
+ * out in the warning colour. Pools without a hook show nothing.
+ */
+function hookBadge(pool) {
+  const perms = v4HookPermissions(pool?.hooks);
+  if (!perms) return "";
+  const notes = HOOK_NOTES.filter(([flag]) => perms[flag]).map(([, text]) => `• The hook ${text}`);
+  if (pool?.dynamicFee) notes.push("• The pool's fee is dynamic: the hook sets it per swap");
+  const title = [
+    `Uniswap V4 hook ${pool.hooks}`,
+    ...notes,
+    notes.length ? "" : "• No swap or liquidity permissions encoded in its address",
+  ].filter(Boolean).join("\n");
+  const cls = perms.canBlockRemove ? " metagent-hook-badge-warn" : "";
+  return html`<span class="metagent-hook-badge${cls}" title="${title}">HOOK</span>`;
+}
 
 // What replaces the pool list on a token with a danger result, until the user dismisses it
 export function rugGateHtml(rugCheck, totalCount, chain = "solana") {
@@ -104,6 +130,7 @@ export function poolCardHtml(pool, isTop) {
             <span class="metagent-pool-name">${pool.name}</span>
             <span class="metagent-type-badge metagent-badge-${badgeSlug}">${badgeLabel}</span>
             ${deltaPending ? html`<span class="metagent-new-badge" title="Discovered on-chain before DexScreener indexing">NEW</span>` : ""}
+            ${hookBadge(pool)}
             ${isTop ? html`<span class="metagent-top-badge">TOP</span>` : ""}
           </div>
         </div>

@@ -67,6 +67,11 @@ export function normalizePair(p, tokenAddr, benchmarkPrice, chainSlug) {
   const aprAnnual = fee24hPct != null ? fee24hPct * 365 : null;
   const binStep = venue === "meteora" ? (venueData.binStep ?? null) : null;
   const tickSpacing = venue === "delta" ? (venueData.tickSpacing ?? null) : null;
+  // Uniswap V4 hook facts (null on V3 and on Meteora): the hook address, whether its fee is dynamic,
+  // and whether the LP fee is the hook's to set or keep (so the card must show "—", not a number).
+  const hooks = venue === "delta" ? (venueData.hooks ?? null) : null;
+  const dynamicFee = venue === "delta" ? !!venueData.dynamicFee : false;
+  const feeUnknowable = venue === "delta" ? !!venueData.feeUnknowable : false;
   const price = tokenUsdPrice(p, tokenAddr);
 
   // Detect price gap / dislocation vs token's market benchmark price.
@@ -125,6 +130,9 @@ export function normalizePair(p, tokenAddr, benchmarkPrice, chainSlug) {
     priceWarning,
     binStep,
     tickSpacing,
+    hooks,
+    dynamicFee,
+    feeUnknowable,
     priceChange24h: deltaPending ? null : (p.priceChange?.h24 ?? null),
     volume24h: deltaPending ? null : (p.volume?.h24 || 0),
     tvl,
