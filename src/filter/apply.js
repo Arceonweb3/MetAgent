@@ -1,7 +1,8 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Filter + sort engine
-   Applies state.filterState to the scanned pools. The filter
-   window (markup, events, sync) only edits filterState.
+   Applies state.filterState to the scanned pools (both Meteora
+   DLMM/DAMM v2 and Delta Uniswap V4/V3). The filter window
+   (markup, events, sync) only edits filterState.
    ────────────────────────────────────────────────────────────── */
 
 import { state } from "../state.js";
@@ -19,13 +20,19 @@ export function getFilteredAndSortedPools() {
   const { filterState } = state;
   let list = poolsForFilterType(visiblePools(), filterState.poolType);
 
-  // Filter by specific bin step(s) - DLMM only (DAMM v2 has no bin steps)
+  // Filter by specific bin step(s) - Meteora DLMM only (DAMM v2 has no bin steps)
   if (filterState.poolType !== "damm" && filterState.binSteps && filterState.binSteps.length > 0 && !filterState.binSteps.includes("all")) {
     const allowedBins = new Set(filterState.binSteps.map(Number));
     list = list.filter((p) => p.binStep != null && allowedBins.has(Number(p.binStep)));
   }
 
-  // Filter by base fee tier(s) - multi-select
+  // Filter by specific tick spacing(s) - Delta Uniswap V3 only (V4 pools from DexScreener don't expose tickSpacing)
+  if (filterState.poolType !== "v4" && filterState.tickSpacings && filterState.tickSpacings.length > 0 && !filterState.tickSpacings.includes("all")) {
+    const allowedTicks = new Set(filterState.tickSpacings.map(Number));
+    list = list.filter((p) => p.type === "Uniswap V4" || (p.tickSpacing != null && allowedTicks.has(Number(p.tickSpacing))));
+  }
+
+  // Filter by base fee / fee tier(s) - multi-select
   if (filterState.baseFees && filterState.baseFees.length > 0 && !filterState.baseFees.includes("all")) {
     const allowedBaseFees = new Set(filterState.baseFees.map((v) => Number(parseFloat(v).toFixed(4))));
     list = list.filter((p) => p.feeTierPct != null && Number.isFinite(Number(p.feeTierPct)) && allowedBaseFees.has(Number(parseFloat(p.feeTierPct).toFixed(4))));
@@ -41,9 +48,9 @@ export function getFilteredAndSortedPools() {
     list = list.filter((p) => (p.fee24hPct || 0) >= filterState.minFeeTvlRatio);
   }
 
-  // Filter by TVL: Require meaningful active liquidity (>= $1.00 USD), discarding dead micro-dust pools
+  // Filter by TVL: require active liquidity (>= $1.00 USD), or Delta on-chain pools awaiting DexScreener indexing
   if (filterState.onlyWithTvl) {
-    list = list.filter((p) => (p.tvl || 0) >= 1.0);
+    list = list.filter((p) => (p.tvl || 0) >= 1.0 || (p.awaitingDexListing && p.onChainLiquidity));
   }
 
   // Filter out gapped pools if enabled

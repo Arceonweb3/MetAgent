@@ -4,10 +4,19 @@
    the widget's content area and wires their buttons
    ────────────────────────────────────────────────────────────── */
 
+import {
+  METEORA_APP_ORIGIN,
+  DELTA_APP_ORIGIN,
+  EVM_CHAIN_SLUGS,
+  getChain,
+  isChainEnabled,
+} from "../shared/chains.js";
 import { html, setHtml } from "../config.js";
 import { $ } from "../ui/shadow.js";
 import { iconHtml } from "../ui/icons.js";
-import { state, resetFilterState, isRugGateBlocking } from "../state.js";
+import { state, rugGateKey, isRugGateBlocking } from "../state.js";
+import { getEnabledChains } from "../widget/chains-store.js";
+import { resetAndSaveChainFilter } from "../widget/filters-store.js";
 import { showLoading, syncFilterDot } from "../widget/status.js";
 import { visiblePools, getFilteredAndSortedPools } from "../filter/apply.js";
 import { notifyTargetsFor, missingPoolCardHtml, missingPoolBarHtml, bindNotifyCard } from "./notify.js";
@@ -35,28 +44,45 @@ function patchContent(container, view) {
   for (let i = next.length; i < prev.length; i++) prev[i].remove();
 }
 
-export function renderNoPools(mint, symbol, name, otherChain) {
+function renderExploreLinksHtml() {
+  const enabled = getEnabledChains();
+  const showMeteora = isChainEnabled("solana", enabled);
+  const showDelta = EVM_CHAIN_SLUGS.some((slug) => isChainEnabled(slug, enabled));
+  if (!showMeteora && !showDelta) return "";
+  return html`
+    <div class="metagent-explore-links">
+      ${showMeteora ? html`<a class="metagent-action-btn" href="${METEORA_APP_ORIGIN}" target="_blank" rel="noopener noreferrer">Explore Meteora ↗</a>` : ""}
+      ${showDelta ? html`<a class="metagent-action-btn" href="${DELTA_APP_ORIGIN}/pools" target="_blank" rel="noopener noreferrer">Explore Delta ↗</a>` : ""}
+    </div>
+  `;
+}
+
+export function renderNoPools(addr, symbol, name, otherChain, chain) {
   const content = $("metagent-content");
   if (!content) return;
-  const tokenMint = otherChain ? "" : (mint || state.currentTokenMint || state.currentMint || "");
+  const tokenAddr = otherChain ? "" : (addr || state.currentTokenAddr || state.currentAddr || "");
+  const tokenChain = otherChain ? "" : (chain || state.currentChain || "solana");
   const tokenSymbol = otherChain ? "" : (symbol || state.currentTokenSymbol || "");
   const tokenName = otherChain ? "" : (name || state.currentTokenName || "");
-  const rugCheck = tokenMint ? (state.cachedRugCheck || null) : null;
-  const isRugDrawerOpen = !!(tokenMint && state.isRugDrawerOpen);
-  const resolvedMarketCap = tokenMint ? (state.cachedMarketCap || null) : null;
+  const rugCheck = tokenAddr ? (state.cachedRugCheck || null) : null;
+  const isRugDrawerOpen = !!(tokenAddr && state.isRugDrawerOpen);
+  const resolvedMarketCap = tokenAddr ? (state.cachedMarketCap || null) : null;
 
   let view;
-  if (tokenMint) {
+  if (tokenAddr) {
     view = html`
       <div class="metagent-no-pools-view">
-        ${renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap: resolvedMarketCap })}
+        ${renderTokenBarHtml({ chain: tokenChain, tokenAddr, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap: resolvedMarketCap })}
         ${renderTokenRugBannerHtml(rugCheck)}
-        ${missingPoolCardHtml(tokenMint, tokenSymbol, tokenName)}
+        ${missingPoolCardHtml(tokenChain, tokenAddr, tokenSymbol, tokenName)}
       </div>
     `;
   } else {
+    const isDisabledChain = !!(otherChain && getChain(otherChain));
     const emptySub = otherChain
-      ? "No Meteora pool: Meteora only supports Solana"
+      ? (isDisabledChain
+        ? "Chain disabled in Settings › Chains"
+        : "Supported: Solana, Robinhood, Base, BNB, Arc, Elysium")
       : "Navigate to a token or screener page";
 
     view = html`
@@ -66,11 +92,7 @@ export function renderNoPools(mint, symbol, name, otherChain) {
         </div>
         <p class="metagent-empty-title">${otherChain ? `${otherChain.toUpperCase()} Token Detected` : "No Token Detected"}</p>
         <p class="metagent-empty-sub">${emptySub}</p>
-        ${otherChain ? "" : html`
-        <a class="metagent-action-btn" href="https://app.meteora.ag" target="_blank" rel="noopener noreferrer">
-          Explore Meteora ↗
-        </a>
-        `}
+        ${otherChain ? "" : renderExploreLinksHtml()}
       </div>
     `;
   }
@@ -83,9 +105,9 @@ export function renderNoPools(mint, symbol, name, otherChain) {
   setHtml(content, view);
   content._metagentHtml = markup;
 
-  if (tokenMint) {
-    bindNotifyCard(content, tokenMint, tokenSymbol, tokenName);
-    bindTokenBarEvents(tokenMint, () => renderNoPools(mint, symbol, name, otherChain));
+  if (tokenAddr) {
+    bindNotifyCard(content, tokenChain, tokenAddr, tokenSymbol, tokenName);
+    bindTokenBarEvents(tokenAddr, () => renderNoPools(addr, symbol, name, otherChain, chain));
   }
 }
 
@@ -93,18 +115,20 @@ export function renderPoolsView() {
   const content = $("metagent-content");
   if (!content) return;
 
-  const { currentMint, cachedMarketCap, filterState } = state;
+  const { currentAddr, currentChain, cachedMarketCap, filterState } = state;
   // Pools hidden by "Verified quotes only" count as non-existent: the window looks as if they were never there
   const cachedAllPools = visiblePools();
   if (cachedAllPools.length === 0) {
-    renderNoPools(state.currentTokenMint || currentMint, state.currentTokenSymbol, state.currentTokenName);
+    renderNoPools(state.currentTokenAddr || currentAddr, state.currentTokenSymbol, state.currentTokenName, null, currentChain);
     return;
   }
 
-  const resolvedMint = state.currentTokenMint || cachedAllPools[0]?._tokenMint || currentMint;
+  const resolvedChain = currentChain || cachedAllPools[0]?.chain || "solana";
+  const isDelta = getChain(resolvedChain)?.venue === "delta";
+  const resolvedAddr = state.currentTokenAddr || cachedAllPools[0]?._tokenAddress || currentAddr;
   // The token may be the quote side of the first pool, so prefer the resolved token symbol
   const tokenSymbol = state.currentTokenSymbol || cachedAllPools[0]?.baseToken?.symbol || "";
-  const notifyTargets = notifyTargetsFor(cachedAllPools);
+  const notifyTargets = notifyTargetsFor(cachedAllPools, resolvedChain);
   const totalCount = cachedAllPools.length;
 
   // background already falls back to any pair's market cap / FDV
@@ -120,7 +144,8 @@ export function renderPoolsView() {
   const isGated = isRugGateBlocking();
 
   const parts = [renderTokenBarHtml({
-    tokenMint: resolvedMint,
+    chain: resolvedChain,
+    tokenAddr: resolvedAddr,
     tokenSymbol,
     rugCheck,
     isRugDrawerOpen,
@@ -129,7 +154,7 @@ export function renderPoolsView() {
   })];
 
   if (isGated && rugCheck) {
-    parts.push(rugGateHtml(rugCheck, totalCount));
+    parts.push(rugGateHtml(rugCheck, totalCount, resolvedChain));
   } else {
     parts.push(renderTokenRugBannerHtml(rugCheck, { showRelock: true }));
 
@@ -137,7 +162,7 @@ export function renderPoolsView() {
       parts.push(html`
         <div class="metagent-empty">
           <p class="metagent-empty-title">No pools match current filters</p>
-          <p class="metagent-empty-sub">Try changing pool type or disabling filters</p>
+          <p class="metagent-empty-sub">Try changing ${isDelta ? "pool version" : "pool type"} or disabling filters</p>
           <button class="metagent-action-btn" id="metagent-clear-filters">Reset Filters</button>
         </div>
       `);
@@ -146,8 +171,8 @@ export function renderPoolsView() {
     }
 
     // Offer an alert for the one pool type this token doesn't have yet (also when filters hide every pool)
-    if (notifyTargets.length === 1 && resolvedMint) {
-      parts.push(missingPoolBarHtml(resolvedMint, tokenSymbol, state.currentTokenName || "", notifyTargets[0]));
+    if (notifyTargets.length === 1 && resolvedAddr) {
+      parts.push(missingPoolBarHtml(resolvedChain, resolvedAddr, tokenSymbol, state.currentTokenName || "", notifyTargets[0]));
     }
   }
 
@@ -162,27 +187,28 @@ export function renderPoolsView() {
   content._metagentHtml = markup;
   if (content.scrollTop !== scrollTop) content.scrollTop = scrollTop;
 
-  if (!isGated && notifyTargets.length === 1 && resolvedMint) {
-    bindNotifyCard(content, resolvedMint, tokenSymbol, state.currentTokenName || "");
+  if (!isGated && notifyTargets.length === 1 && resolvedAddr) {
+    bindNotifyCard(content, resolvedChain, resolvedAddr, tokenSymbol, state.currentTokenName || "");
   }
 
-  bindTokenBarEvents(resolvedMint, () => renderPoolsView());
+  bindTokenBarEvents(resolvedAddr, () => renderPoolsView());
 
+  const gateKey = rugGateKey(resolvedChain, resolvedAddr);
   // Option B: Bypass protective rug warning gate for the active token
   onClickOnce($("metagent-rug-bypass"), () => {
-    state.rugGateDismissedMint = resolvedMint;
+    state.rugGateDismissedKey = gateKey;
     renderPoolsView();
   });
 
   // Re-lock pools behind protective rug warning gate
   onClickOnce($("metagent-rug-relock"), () => {
-    state.rugGateDismissedMint = null;
+    state.rugGateDismissedKey = null;
     renderPoolsView();
   });
 
-  // Reset filters handler
+  // Reset filters handler (resets only the active chain and persists)
   onClickOnce($("metagent-clear-filters"), () => {
-    resetFilterState();
+    resetAndSaveChainFilter(resolvedChain);
     renderPoolsView();
   });
 }

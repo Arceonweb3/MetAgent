@@ -199,21 +199,27 @@ test("evaluateTokenRugRisk falls back to Meteora freezeAuthorityDisabledHint whe
   assert.deepEqual(Array.from(fallbackDanger.infoFlags, (f) => f.code), ["rpc_unavailable"]);
 });
 
-test("isRugGateBlocking enforces Option B pool-hiding gate until dismissed per mint", () => {
+test("isRugGateBlocking enforces Option B pool-hiding gate until dismissed per (chain, token)", () => {
   const mintA = "DangerMintA11111111111111111111111111111111";
   const mintB = "DangerMintB11111111111111111111111111111111";
 
-  M.state.currentTokenMint = mintA;
+  M.state.currentChain = "solana";
+  M.state.currentTokenAddr = mintA;
   M.state.cachedRugCheck = { status: "danger", hardFlags: [{ code: "freeze_authority" }] };
-  M.state.rugGateDismissedMint = null;
+  M.state.rugGateDismissedKey = null;
   assert.equal(M.isRugGateBlocking(), true);
 
   // User clicks "Show Pools Anyway" on mintA
-  M.state.rugGateDismissedMint = mintA;
+  M.state.rugGateDismissedKey = M.rugGateKey("solana", mintA);
   assert.equal(M.isRugGateBlocking(), false);
 
+  // Switching chain re-engages the protective gate even for the same address string
+  M.state.currentChain = "base";
+  assert.equal(M.isRugGateBlocking(), true);
+
   // Navigating to mintB re-engages the protective gate automatically
-  M.state.currentTokenMint = mintB;
+  M.state.currentChain = "solana";
+  M.state.currentTokenAddr = mintB;
   assert.equal(M.isRugGateBlocking(), true);
 
   // Caution tokens are never blocked behind Option B's gate

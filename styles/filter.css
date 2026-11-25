@@ -143,9 +143,10 @@
   font-weight: 600;
 }
 
-/* ── Bin Step 5-Column Checkbox Grid ─────────────────────────── */
+/* ── Bin Step / Tick Spacing 5-Column Checkbox Grid ──────────── */
 
-.metagent-binstep-grid {
+.metagent-binstep-grid,
+.metagent-tickspace-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 5px;
@@ -153,6 +154,7 @@
 }
 
 .metagent-binstep-chip,
+.metagent-tickspace-chip,
 .metagent-fee-chip {
   display: inline-flex;
   align-items: center;
@@ -168,7 +170,8 @@
   position: relative;
 }
 
-.metagent-binstep-chip {
+.metagent-binstep-chip,
+.metagent-tickspace-chip {
   gap: 4px;
   height: 23px;
   font-size: 9.5px;
@@ -183,6 +186,7 @@
 }
 
 .metagent-binstep-chip:hover,
+.metagent-tickspace-chip:hover,
 .metagent-fee-chip:hover {
   color: #FFFFFF;
   background: rgba(255, 255, 255, 0.08);
@@ -191,6 +195,7 @@
 }
 
 .metagent-binstep-chip.active,
+.metagent-tickspace-chip.active,
 .metagent-fee-chip.active {
   color: var(--metagent-tertiary-soft, #FFA066);
   background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 14%, transparent);
@@ -199,11 +204,13 @@
 }
 
 .metagent-binstep-chip.has-pools,
+.metagent-tickspace-chip.has-pools,
 .metagent-fee-chip.has-pools {
   border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
 }
 
 .metagent-binstep-chip.is-disabled,
+.metagent-tickspace-chip.is-disabled,
 .metagent-fee-chip.is-disabled {
   opacity: 0.22;
   pointer-events: none;
@@ -216,6 +223,7 @@
 }
 
 .metagent-binstep-chip:disabled,
+.metagent-tickspace-chip:disabled,
 .metagent-fee-chip:disabled {
   pointer-events: none;
   cursor: not-allowed;
@@ -235,6 +243,7 @@
 }
 
 .metagent-binstep-chip:hover .metagent-checkbox-box,
+.metagent-tickspace-chip:hover .metagent-checkbox-box,
 .metagent-fee-chip:hover .metagent-checkbox-box {
   border-color: rgba(255, 255, 255, 0.45);
 }
@@ -246,6 +255,7 @@
 }
 
 .metagent-binstep-chip.is-disabled .metagent-checkbox-box,
+.metagent-tickspace-chip.is-disabled .metagent-checkbox-box,
 .metagent-fee-chip.is-disabled .metagent-checkbox-box {
   opacity: 0.25;
   border-color: rgba(255, 255, 255, 0.08);
@@ -256,12 +266,14 @@
   height: 7.5px;
 }
 
-.metagent-binstep-val {
+.metagent-binstep-val,
+.metagent-tickspace-val {
   line-height: normal;
   font-size: 9.5px;
 }
 
 .metagent-binstep-pool-dot,
+.metagent-tickspace-pool-dot,
 .metagent-fee-pool-dot {
   position: absolute;
   width: 3.5px;
@@ -272,7 +284,8 @@
   pointer-events: none;
 }
 
-.metagent-binstep-pool-dot {
+.metagent-binstep-pool-dot,
+.metagent-tickspace-pool-dot {
   top: 2.5px;
   right: 2.5px;
 }
@@ -653,6 +666,7 @@
 
 /* ── Preset emphasis (see the matching block in cards/emphasis.css; Apply's is in base.css) ── */
 .metagent-binstep-chip.active:not(:focus-visible),
+.metagent-tickspace-chip.active:not(:focus-visible),
 .metagent-fee-chip.active:not(:focus-visible),
 .metagent-preset-btn.active:not(:focus-visible) {
   outline: var(--metagent-ring, none);

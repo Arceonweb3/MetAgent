@@ -103,16 +103,32 @@
   flex-shrink: 0;
 }
 
-#metagent-widget .metagent-badge-dlmm {
+#metagent-widget .metagent-badge-dlmm,
+#metagent-widget .metagent-badge-v4 {
   color: var(--metagent-dlmm-text, var(--metagent-secondary-soft, #C4B5FD));
   background: color-mix(in srgb, var(--metagent-dlmm, var(--metagent-secondary, #8B5CF6)) 18%, transparent);
   border: 1px solid color-mix(in srgb, var(--metagent-dlmm, var(--metagent-secondary, #8B5CF6)) 32%, transparent);
 }
 
-#metagent-widget .metagent-badge-damm-v2 {
+#metagent-widget .metagent-badge-damm-v2,
+#metagent-widget .metagent-badge-v3 {
   color: var(--metagent-damm-text, #7DD3FC);
   background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 16%, transparent);
   border: 1px solid color-mix(in srgb, var(--metagent-damm, #38BDF8) 28%, transparent);
+}
+
+#metagent-widget .metagent-new-badge {
+  font-size: 6px;
+  font-weight: 800;
+  letter-spacing: 0.35px;
+  text-transform: uppercase;
+  color: #A7F3D0;
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  padding: 1px 3.5px;
+  border-radius: 2.5px;
+  line-height: 1;
+  flex-shrink: 0;
 }
 
 #metagent-widget .metagent-top-badge {
@@ -286,7 +302,8 @@
   border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 18%, transparent);
 }
 
-#metagent-widget .metagent-tile-binstep {
+#metagent-widget .metagent-tile-binstep,
+#metagent-widget .metagent-tile-tickspace {
   background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 3.5%, transparent);
   border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent);
 }
@@ -367,7 +384,8 @@
   font-weight: 800;
 }
 
-#metagent-widget .metagent-bin-color {
+#metagent-widget .metagent-bin-color,
+#metagent-widget .metagent-tick-color {
   color: var(--metagent-secondary-soft, #C4B5FD);
   font-weight: 800;
 }

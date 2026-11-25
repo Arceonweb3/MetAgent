@@ -55,6 +55,17 @@
       "outlineStyle": "none",
       "filter": "none"
     },
+    ".metagent-chain-badge": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "backgroundImage": "linear-gradient(135deg, rgba(153, 69, 255, 0.2), rgba(20, 241, 149, 0.14))",
+      "color": "rgb(216, 180, 254)",
+      "borderTopColor": "rgba(216, 180, 254, 0.42)",
+      "borderTopWidth": "1px",
+      "borderRadius": "3px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
     ".metagent-rug-pill": {
       "backgroundColor": "color(srgb 0.0627451 0.72549 0.505882 / 0.12)",
       "backgroundImage": "none",
@@ -196,6 +207,17 @@
       "borderTopColor": "rgba(255, 255, 255, 0.07)",
       "borderTopWidth": "1px",
       "borderRadius": "6px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
+    ".metagent-chain-badge": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "backgroundImage": "linear-gradient(135deg, rgba(153, 69, 255, 0.2), rgba(20, 241, 149, 0.14))",
+      "color": "rgb(216, 180, 254)",
+      "borderTopColor": "rgba(216, 180, 254, 0.42)",
+      "borderTopWidth": "1px",
+      "borderRadius": "3px",
       "boxShadow": "none",
       "outlineStyle": "none",
       "filter": "none"
@@ -345,6 +367,17 @@
       "outlineStyle": "none",
       "filter": "none"
     },
+    ".metagent-chain-badge": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "backgroundImage": "linear-gradient(135deg, rgba(153, 69, 255, 0.2), rgba(20, 241, 149, 0.14))",
+      "color": "rgb(216, 180, 254)",
+      "borderTopColor": "rgba(216, 180, 254, 0.42)",
+      "borderTopWidth": "1px",
+      "borderRadius": "3px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
     ".metagent-rug-pill": {
       "backgroundColor": "color(srgb 0.0627451 0.72549 0.505882 / 0.12)",
       "backgroundImage": "none",
@@ -486,6 +519,17 @@
       "borderTopColor": "rgba(255, 255, 255, 0.07)",
       "borderTopWidth": "1px",
       "borderRadius": "6px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
+    ".metagent-chain-badge": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "backgroundImage": "linear-gradient(135deg, rgba(153, 69, 255, 0.2), rgba(20, 241, 149, 0.14))",
+      "color": "rgb(216, 180, 254)",
+      "borderTopColor": "rgba(216, 180, 254, 0.42)",
+      "borderTopWidth": "1px",
+      "borderRadius": "3px",
       "boxShadow": "none",
       "outlineStyle": "none",
       "filter": "none"
@@ -635,6 +679,17 @@
       "outlineStyle": "none",
       "filter": "none"
     },
+    ".metagent-chain-badge": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "backgroundImage": "linear-gradient(135deg, rgba(153, 69, 255, 0.2), rgba(20, 241, 149, 0.14))",
+      "color": "rgb(216, 180, 254)",
+      "borderTopColor": "rgba(216, 180, 254, 0.42)",
+      "borderTopWidth": "1px",
+      "borderRadius": "3px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
     ".metagent-rug-pill": {
       "backgroundColor": "color(srgb 0.462745 0.913725 0.733333 / 0.12)",
       "backgroundImage": "none",
@@ -780,6 +835,17 @@
       "outlineStyle": "none",
       "filter": "none"
     },
+    ".metagent-chain-badge": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "backgroundImage": "linear-gradient(135deg, rgba(153, 69, 255, 0.2), rgba(20, 241, 149, 0.14))",
+      "color": "rgb(216, 180, 254)",
+      "borderTopColor": "rgba(216, 180, 254, 0.42)",
+      "borderTopWidth": "1px",
+      "borderRadius": "3px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
     ".metagent-rug-pill": {
       "backgroundColor": "color(srgb 0.0627451 0.72549 0.505882 / 0.12)",
       "backgroundImage": "none",
@@ -921,6 +987,17 @@
       "borderTopColor": "rgba(255, 255, 255, 0.07)",
       "borderTopWidth": "1px",
       "borderRadius": "6px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
+    ".metagent-chain-badge": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "backgroundImage": "linear-gradient(135deg, rgba(153, 69, 255, 0.2), rgba(20, 241, 149, 0.14))",
+      "color": "rgb(216, 180, 254)",
+      "borderTopColor": "rgba(216, 180, 254, 0.42)",
+      "borderTopWidth": "1px",
+      "borderRadius": "3px",
       "boxShadow": "none",
       "outlineStyle": "none",
       "filter": "none"

@@ -27,9 +27,10 @@ function setup() {
   M.renderNoPools = () => shown.push(0);
   M.setStatus = () => {};
   M.startAutoPoll = () => {};
-  M.state.currentMint = MINT;
+  M.state.currentChain = "solana";
+  M.state.currentAddr = MINT;
   const result = (...args) => M.normalizePoolsPayload(payload(...args));
-  const push = (data, requestedAddr = MINT) => M.receivePoolsPush({ type: M.MSG.POOLS_ENRICHED, requestedAddr, data });
+  const push = (data, requestedAddr = MINT, chain = "solana") => M.receivePoolsPush({ type: M.MSG.POOLS_ENRICHED, requestedAddr, chain, data });
   return { M, shown, result, push };
 }
 
@@ -86,7 +87,7 @@ test("a push under the open filter window waits until it closes; a token switch 
 
   M.state.isFilterMenuOpen = true;
   push(payload(6, 3));
-  M.state.currentMint = OTHER; // the user opened another token meanwhile
+  M.state.currentAddr = OTHER; // the user opened another token meanwhile
   M.state.isFilterMenuOpen = false;
   M.applyDeferredResult();
   assert.deepEqual(shown, [2]);
@@ -99,7 +100,8 @@ function pollSetup({ focused = true, pools = 3 } = {}) {
   const M = loadMetAgent([...CORE, "src/widget/status.js", "src/scan/controller.js"], {
     globals: { document: doc, setTimeout: (fn, ms) => { waits.push(ms); return waits.length; }, clearTimeout: () => {} },
   });
-  M.state.currentMint = MINT;
+  M.state.currentChain = "solana";
+  M.state.currentAddr = MINT;
   M.state.cachedAllPools = Array.from({ length: pools }, () => ({}));
   return { M, doc, waits };
 }

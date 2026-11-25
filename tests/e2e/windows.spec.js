@@ -513,6 +513,7 @@ const PRESET_SELECTORS = [
   ".metagent-title",
   "#metagent-btn-filter",
   ".metagent-token-bar",
+  ".metagent-chain-badge",
   ".metagent-rug-pill",
   ".metagent-pool-card.metagent-pool-top",
   ".metagent-pool-card:not(.metagent-pool-top)",

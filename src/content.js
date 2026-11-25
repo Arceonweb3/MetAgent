@@ -13,9 +13,11 @@ import { startTheme, stopTheme } from "./theme.js";
 import { state } from "./state.js";
 import { loadWidgetCorner, stopWidgetCornerWatch } from "./widget/position.js";
 import { loadEnabledChains, stopEnabledChainsWatch } from "./widget/chains-store.js";
+import { loadFilters, stopFiltersWatch } from "./widget/filters-store.js";
 import { loadSavedHotkeys } from "./widget/hotkey-store.js";
 import { createWidget, updateHeaderTooltips } from "./widget/shell.js";
 import { handleHotkey } from "./widget/hotkeys.js";
+import { renderPoolsView } from "./cards/render.js";
 import { filterWindow } from "./filter/events.js";
 import { stopChannelWatchers } from "./notifications/storage.js";
 import { applyDeferredResult, onWindowFocus, startAutoPoll, stopAutoPoll, scan } from "./scan/controller.js";
@@ -46,6 +48,7 @@ if (!window.__METAGENT_INJECTED__) {
     stopTheme();
     stopWidgetCornerWatch();
     stopEnabledChainsWatch();
+    stopFiltersWatch();
     stopChannelWatchers();
     stopOverlayWindows();
     stopHotkeyRecorder();
@@ -136,6 +139,11 @@ if (!window.__METAGENT_INJECTED__) {
     loadWidgetCorner(),
     loadEnabledChains(() => {
       if (state.widgetEl) scan();
+    }),
+    loadFilters(() => {
+      if (state.widgetEl && state.mode === "token" && state.currentAddr && !state.isFilterMenuOpen) {
+        renderPoolsView();
+      }
     }),
   ]).then(([collapsed]) => init(collapsed));
 }

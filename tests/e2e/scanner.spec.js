@@ -78,24 +78,33 @@ test.describe("scanner widget", () => {
     expect(tiles["BIN STEP"]).toBe("—");
   });
 
-  test("a token switch inside the SPA rescans and resets filters", async ({ context, page }) => {
+  test("a token switch inside the SPA rescans and keeps per-chain filters until Reset Filters", async ({ context, page, serviceWorker }) => {
     await mockApis(context, ALL);
     await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
     await waitForWidget(page);
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3);
+    await expect(inShadow(page, ".metagent-chain-badge")).toHaveText("SOL");
 
-    // Apply a filter: DAMM v2 only
+    // Apply a filter: DAMM v2 only (persisted for solana)
     await inShadow(page, "#metagent-btn-filter").click();
     await expect(inShadow(page, "#metagent-modal-overlay")).toBeVisible();
     await inShadow(page, "[data-group='poolType'] [data-val='damm']").first().click();
     await inShadow(page, "#metagent-btn-fapply").first().click();
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(1);
     await expect(inShadow(page, "#metagent-filter-dot")).toBeVisible();
+    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_filters"])).metagent_filters?.solana?.poolType).toBe("damm");
 
+    // Switching to another Solana token keeps the Solana DAMM v2 filter (OTHER only has DLMM -> 0 match)
     await page.evaluate((m) => window.go(`/solana/${m}`), OTHER.mint);
     await expect(inShadow(page, ".metagent-token-addr-label strong")).toHaveText("OTHER");
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(0);
+    await expect(inShadow(page, "#metagent-clear-filters")).toBeVisible();
+
+    // Clicking Reset Filters clears Solana's filter and reveals OTHER's DLMM pool
+    await inShadow(page, "#metagent-clear-filters").click();
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(1);
     await expect(inShadow(page, ".metagent-type-badge")).toHaveText("DLMM");
+    await expect(inShadow(page, "#metagent-filter-dot")).toBeHidden();
   });
 
   test("a token without pools offers the alert card and create links", async ({ context, page }) => {

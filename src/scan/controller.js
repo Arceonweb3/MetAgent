@@ -8,10 +8,10 @@
    ────────────────────────────────────────────────────────────── */
 
 import { isContextAlive, KEYS } from "../shared/protocol.js";
-import { isChainEnabled } from "../shared/chains.js";
+import { getChain, isChainEnabled, normalizeChainSlug } from "../shared/chains.js";
 import { extStorage } from "../shared/store.js";
 import { $ } from "../ui/shadow.js";
-import { state, resetFilterState } from "../state.js";
+import { state, setActiveChainFilter } from "../state.js";
 import { getEnabledChains } from "../widget/chains-store.js";
 import {
   extractAddressesFromURL,
@@ -26,7 +26,7 @@ import { renderPoolsView, renderNoPools, renderError } from "../cards/render.js"
 import { closeFilterModal } from "../filter/events.js";
 import { closeSettingsModal } from "../settings/window.js";
 import { closeNotificationsModal } from "../notifications/modal.js";
-import { normalizePoolsPayload, fetchAllMeteoraPools } from "./payload.js";
+import { normalizePoolsPayload, fetchAllPools } from "./payload.js";
 import { walletScan, leaveWalletMode } from "./wallet.js";
 
 const POLL_INTERVAL_MS = 1500;
@@ -49,18 +49,26 @@ export const scanHooks = {
   startAutoPoll: null,
 };
 
+function targetKey(chain, addr) {
+  if (!addr) return "";
+  const slug = normalizeChainSlug(chain) || "solana";
+  return `${slug}:${slug === "solana" ? addr : String(addr).toLowerCase()}`;
+}
+
 /* ── Results ─────────────────────────────────────────────────── */
 
-// Stores a fetchAllMeteoraPools() result in state and renders it (used by scan, polls and pushes)
-export function applyPoolsResult(result, requestedMint) {
+// Stores a fetchAllPools() result in state and renders it (used by scan, polls and pushes)
+export function applyPoolsResult(result, requestedAddr, requestedChain) {
   const s = state;
   // An update older than the data on screen (it arrived late, on another channel) is dropped,
   // and so is the same payload again (a poll answered from the 1.2s background cache)
   if (result.seq && result.seq <= s.lastPayloadSeq) return;
   if (result.seq) s.lastPayloadSeq = result.seq;
   s.deferredResult = null;
-  const { tokenMint, tokenSymbol, tokenName, pools, marketCap, rugCheck } = result;
-  s.currentTokenMint = tokenMint || requestedMint;
+  const { chain, tokenAddress, tokenSymbol, tokenName, pools, marketCap, rugCheck } = result;
+  const resolvedChain = normalizeChainSlug(chain || requestedChain || s.currentChain) || "solana";
+  s.currentChain = resolvedChain;
+  s.currentTokenAddr = tokenAddress || requestedAddr;
   s.currentTokenSymbol = tokenSymbol || s.currentTokenSymbol || null;
   s.currentTokenName = tokenName || s.currentTokenName || null;
   s.cachedAllPools = pools;
@@ -71,11 +79,14 @@ export function applyPoolsResult(result, requestedMint) {
     // A source didn't answer (timeout, 429, 5xx): "no pools" would be a guess, and its Create
     // links could lead to a duplicate pool. Polling goes on and replaces this once they answer.
     if (result.partial) {
-      renderError("DexScreener or Meteora didn't answer, so this token may still have pools.", { onRetry: retryScan });
+      const venueMsg = getChain(resolvedChain)?.venue === "delta"
+        ? "DexScreener or the RPC didn't answer, so this token may still have pools."
+        : "DexScreener or Meteora didn't answer, so this token may still have pools.";
+      renderError(venueMsg, { onRetry: retryScan });
       scanHooks.setStatus("Pool sources unavailable", "error");
       return;
     }
-    scanHooks.renderNoPools(s.currentTokenMint, s.currentTokenSymbol, s.currentTokenName);
+    scanHooks.renderNoPools(s.currentTokenAddr, s.currentTokenSymbol, s.currentTokenName, null, resolvedChain);
     scanHooks.setStatus("No pools", "idle");
     return;
   }
@@ -86,17 +97,19 @@ export function applyPoolsResult(result, requestedMint) {
 // A POOLS_ENRICHED push from the background: the fresh result after a cached answer
 export function receivePoolsPush(msg) {
   const s = state;
-  if (!msg?.data || !s.currentMint || msg.requestedAddr !== s.currentMint) return;
+  if (!msg?.data || !s.currentAddr) return;
+  const pushChain = msg.chain || msg.data?.chain || "solana";
+  if (targetKey(pushChain, msg.requestedAddr) !== targetKey(s.currentChain, s.currentAddr)) return;
   const result = normalizePoolsPayload(msg.data);
   if (!result) return;
   if (result.partial && result.pools.length < s.cachedAllPools.length) return;
   // Don't re-render under the open filter window: keep the update for when it closes
   if (s.isFilterMenuOpen) {
-    s.deferredResult = { result, mint: s.currentMint };
+    s.deferredResult = { result, addr: s.currentAddr, chain: s.currentChain };
     return;
   }
   logScanTiming(result);
-  applyPoolsResult(result, s.currentMint);
+  applyPoolsResult(result, s.currentAddr, s.currentChain);
   if (!s.autoPollTimer) scanHooks.startAutoPoll();
 }
 
@@ -105,9 +118,9 @@ export function applyDeferredResult() {
   const s = state;
   const deferred = s.deferredResult;
   s.deferredResult = null;
-  if (!deferred || deferred.mint !== s.currentMint) return;
+  if (!deferred || targetKey(deferred.chain, deferred.addr) !== targetKey(s.currentChain, s.currentAddr)) return;
   logScanTiming(deferred.result);
-  applyPoolsResult(deferred.result, s.currentMint);
+  applyPoolsResult(deferred.result, s.currentAddr, s.currentChain);
   if (!s.autoPollTimer) scanHooks.startAutoPoll();
 }
 
@@ -126,19 +139,21 @@ function logScanTiming(result) {
 // Silent background refresh of the active token (driven by the auto-poll below)
 async function refreshLive() {
   const s = state;
-  if (s.isScanning || s.isRefreshing || !s.currentMint) return;
+  if (s.isScanning || s.isRefreshing || !s.currentAddr) return;
 
   s.isRefreshing = true;
 
-  const targetAddr = s.currentMint;
+  const targetAddr = s.currentAddr;
+  const targetChain = s.currentChain || "solana";
+  const key = targetKey(targetChain, targetAddr);
   const urlAddr = extractAddressesFromURL()[0];
-  const addressKind = urlAddr === targetAddr
+  const addressKind = urlAddr && targetKey(targetChain, urlAddr) === key
     ? detectAddressKindFromURL(targetAddr)
-    : (s.currentTokenMint === targetAddr ? "mint" : "unknown");
+    : (s.currentTokenAddr && targetKey(targetChain, s.currentTokenAddr) === key ? "mint" : "unknown");
   try {
-    const result = await fetchAllMeteoraPools(targetAddr, { addressKind, fast: false });
+    const result = await fetchAllPools(targetAddr, { chain: targetChain, addressKind, fast: false });
     // Abort if user navigated to a different token while request was in-flight
-    if (targetAddr !== s.currentMint) return;
+    if (targetKey(s.currentChain, s.currentAddr) !== key) return;
 
     // A rate-limited or failed request returns fewer pools: keep showing the last good data
     if (result.partial && result.pools.length < s.cachedAllPools.length) {
@@ -146,7 +161,7 @@ async function refreshLive() {
     }
 
     s.pollFailures = 0;
-    applyPoolsResult(result, targetAddr);
+    applyPoolsResult(result, targetAddr, targetChain);
   } catch (err) {
     s.pollFailures = Math.min(s.pollFailures + 1, 4);
     console.warn("[MetAgent] Refresh failed:", err.message);
@@ -160,7 +175,7 @@ async function refreshLive() {
 
 function canAutoPoll() {
   const s = state;
-  return !s.isCollapsed && !document.hidden && !!s.currentMint;
+  return !s.isCollapsed && !document.hidden && !!s.currentAddr;
 }
 
 // Self-scheduling poll: the next refresh is only scheduled after the previous one finished,
@@ -235,23 +250,27 @@ export function toggleCollapse() {
 
 /* ── Scan (single-flight) ────────────────────────────────────── */
 
-// A new token (or leaving one): forget its data, filters and per-token choices
-function resetTokenSession({ closeAllModals = false } = {}) {
+// A new token (or leaving one): forget its data and per-token choices, and load the target chain's
+// persisted filter state instead of resetting filters on every token switch.
+function resetTokenSession({ closeAllModals = false, nextChain = null } = {}) {
   const s = state;
   stopAutoPoll();
   s.pollFailures = 0;
   s.notifyDraft = null;
-  s.currentTokenMint = null;
+  s.currentTokenAddr = null;
   s.currentTokenSymbol = null;
   s.currentTokenName = null;
   s.cachedAllPools = [];
   s.cachedMarketCap = null;
   s.cachedRugCheck = null;
-  s.rugGateDismissedMint = null;
+  s.rugGateDismissedKey = null;
   s.isRugDrawerOpen = false;
   s.lastPayloadSeq = 0;
   s.deferredResult = null;
-  resetFilterState();
+  if (nextChain) {
+    s.currentChain = normalizeChainSlug(nextChain) || "solana";
+    setActiveChainFilter(s.currentChain);
+  }
   syncFilterDot();
   if (s.isFilterMenuOpen) closeFilterModal();
   if (closeAllModals) {
@@ -260,9 +279,9 @@ function resetTokenSession({ closeAllModals = false } = {}) {
   }
 }
 
-// The error screen's Retry: a cleared currentMint makes scan() reset the token session and fetch again
+// The error screen's Retry: a cleared currentAddr makes scan() reset the token session and fetch again
 function retryScan() {
-  state.currentMint = null;
+  state.currentAddr = null;
   scan();
 }
 
@@ -274,7 +293,7 @@ function showWallet(wallet, { closeAllModals, navigated }) {
   scanGeneration++;
   s.isScanning = false;
   if (isNewWallet) {
-    s.currentMint = null;
+    s.currentAddr = null;
     resetTokenSession({ closeAllModals });
   }
   // Set before the widget is built, so it is never painted at the token views' size first
@@ -351,18 +370,24 @@ export async function scan({ closeAllModals = false, navigated = false, url } = 
     return;
   }
   if (s.mode === "wallet") leaveWalletMode();
-  const mint = target.type === "token" && target.chainKind === "sol" ? target.address : null;
+
+  // Phase 4 still fetches Solana data only; EVM token scanning is activated in Phase 5
+  const isScanTarget = target.type === "token" && target.chainKind === "sol";
+  const nextAddr = isScanTarget ? target.address : null;
+  const nextChain = isScanTarget ? (target.chain || "solana") : null;
+  const nextKey = targetKey(nextChain, nextAddr);
+  const curKey = targetKey(s.currentChain, s.currentAddr);
   let reopen = false;
 
-  // Switching or leaving a token: reset filters and cached pool data. Clearing currentMint
-  // also makes an in-flight scan drop its result (it no longer matches).
-  if (mint !== s.currentMint) {
+  // Switching or leaving a token: reset cached pool data and load target chain's persisted filters.
+  // Clearing currentAddr also makes an in-flight scan drop its result (it no longer matches).
+  if (nextKey !== curKey) {
     // Opening another token in this page: show it, even if the user folded the widget on the last one.
     // A page load keeps the saved collapsed state.
-    reopen = navigated && !!mint && s.isCollapsed && !s.autoCollapsed;
-    s.currentMint = null;
-    resetTokenSession({ closeAllModals });
-  } else if (mint && (s.isScanning || (s.cachedAllPools.length > 0 && s.widgetEl && $("metagent-content")?.firstChild))) {
+    reopen = navigated && !!nextAddr && s.isCollapsed && !s.autoCollapsed;
+    s.currentAddr = null;
+    resetTokenSession({ closeAllModals, nextChain });
+  } else if (nextAddr && (s.isScanning || (s.cachedAllPools.length > 0 && s.widgetEl && $("metagent-content")?.firstChild))) {
     // Same token: already being scanned, or already rendered with cached pools
     return;
   }
@@ -370,7 +395,7 @@ export async function scan({ closeAllModals = false, navigated = false, url } = 
   // A new scan replaces any scan still in flight (its result is dropped when it arrives)
   const gen = ++scanGeneration;
 
-  if (!mint) {
+  if (!nextAddr) {
     s.isScanning = false;
     if (s.widgetEl) {
       const otherChain = target.type === "unsupported" ? target.chain : null;
@@ -387,13 +412,15 @@ export async function scan({ closeAllModals = false, navigated = false, url } = 
   }
 
   s.isScanning = true;
-  s.currentMint = mint;
+  s.currentChain = nextChain;
+  s.currentAddr = nextAddr;
   s.scanStartedAt = performance.now();
   s.dexListingWaitUntil = Date.now() + DEX_LISTING_WAIT_MS;
 
   // Send the request first; building the widget and the skeleton happens while it travels
-  const request = fetchAllMeteoraPools(mint, {
-    addressKind: detectAddressKindFromURL(mint, href),
+  const request = fetchAllPools(nextAddr, {
+    chain: nextChain,
+    addressKind: target.kind || detectAddressKindFromURL(nextAddr, href),
     fast: true,
   });
 
@@ -420,14 +447,14 @@ export async function scan({ closeAllModals = false, navigated = false, url } = 
     const result = await request;
 
     // If user navigated away during fetch, ignore results
-    if (gen !== scanGeneration || mint !== s.currentMint) return;
+    if (gen !== scanGeneration || targetKey(s.currentChain, s.currentAddr) !== nextKey) return;
     logScanTiming(result);
 
-    applyPoolsResult(result, mint);
+    applyPoolsResult(result, nextAddr, nextChain);
     s.lastRefreshAt = Date.now();
     scanHooks.startAutoPoll();
   } catch (err) {
-    if (gen !== scanGeneration || mint !== s.currentMint) return;
+    if (gen !== scanGeneration || targetKey(s.currentChain, s.currentAddr) !== nextKey) return;
     console.error("[MetAgent] Scan error:", err);
     renderError(err.message || "Network error", { onRetry: retryScan });
     scanHooks.setStatus(err.message || "Network error", "error");
