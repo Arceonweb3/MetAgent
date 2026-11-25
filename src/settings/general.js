@@ -1,9 +1,9 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Settings Window: General pane
-   Colour preset (presets and painting in src/theme.js), window
-   corner (src/widget/position.js), public wallet address
-   (read-only use: token balances) and the settings backup
-   (export / import, file format in backup.js).
+   Colour preset (src/theme.js), window corner (src/widget/position.js),
+   Chains allowlist (src/widget/chains-store.js), public Solana & EVM
+   wallet addresses (read-only: token balances) and full settings
+   backup (export / import, file format in backup.js).
    ────────────────────────────────────────────────────────────── */
 
 import { h, WIDGET_CORNERS } from "../config.js";
@@ -13,17 +13,19 @@ import { themePresets, getThemeId, saveTheme } from "../theme.js";
 import { state } from "../state.js";
 import { saveHotkeys } from "../widget/hotkey-store.js";
 import { getWidgetCorner, saveWidgetCorner } from "../widget/position.js";
-import { getEnabledChains, setChainEnabled, requestEvmHostPermissions } from "../widget/chains-store.js";
+import { getEnabledChains, saveEnabledChains, setChainEnabled, requestEvmHostPermissions } from "../widget/chains-store.js";
+import { saveAllFilters } from "../widget/filters-store.js";
 import {
   getNotificationSettings, saveNotificationSettings,
   getDiscordSettings, saveDiscordSettings,
 } from "../notifications/storage.js";
-import { checkWallet } from "../quickfill/validate.js";
+import { checkWallet, checkEvmWallet } from "../quickfill/validate.js";
 import { settingsUi as sw } from "./window.js";
 import { backup } from "./backup.js";
 
 const local = {
-  walletNote: null,     // { text, kind } below the wallet field
+  walletNote: null,      // { text, kind } below the Solana wallet field
+  evmWalletNote: null,   // { text, kind } below the EVM wallet field
   importCandidate: null,
   importError: null,
 };
@@ -56,7 +58,6 @@ function renderTheme() {
       "data-theme": p.id,
       onclick: () => selectTheme(p.id),
     },
-      // Fixed preset constants, never user input
       h("span", { class: "metagent-sw-theme-stripe", "aria-hidden": "true" },
         h("span", { style: `background: ${p.primary}` }),
         h("span", { style: `background: ${p.secondary}` }),
@@ -97,7 +98,7 @@ function onThemeKey(e) {
   selectTheme(ids[next], { focus: true });
 }
 
-// ── Window position: a 2×2 radio group; arrows move across the grid like the corners on screen ──
+// ── Window position: a 2×2 radio group ──
 const CORNER_LABELS = {
   "top-left": "Top left",
   "top-right": "Top right",
@@ -147,7 +148,6 @@ function selectCorner(corner, { focus = false } = {}) {
   }
 }
 
-// Left/Right switch the side, Up/Down the edge, Home/End jump to the first/last corner
 function onCornerKey(e) {
   const at = e.target.dataset?.corner;
   if (!WIDGET_CORNERS.includes(at)) return;
@@ -195,35 +195,53 @@ function renderChains() {
   );
 }
 
-function renderWallet() {
-  const id = "metagent-sw-wallet";
-  const note = local.walletNote || {
+function renderWalletField({ id, label, placeholder, value, note, onChange }) {
+  const shown = note || {
     text: "Public address only. Never paste a private key or seed phrase.",
     kind: "hint",
   };
-  return card("Wallet", null,
-    h("div", { class: "metagent-sw-field" },
-      h("label", { class: "metagent-sw-label", for: id, text: "Wallet address (public)" }),
-      h("input", {
-        id,
-        class: "metagent-sw-input metagent-sw-input-mono",
-        type: "text",
-        spellcheck: "false",
-        autocomplete: "off",
-        placeholder: "Your public Solana address",
-        value: sw.qf.wallet,
-        "aria-describedby": `${id}-note`,
-        "aria-invalid": note.kind === "error" ? "true" : null,
-        onchange: onWalletChange,
-      }),
-      h("p", { id: `${id}-note`, class: note.kind === "error" ? "metagent-sw-error" : "metagent-sw-hint", text: note.text }),
-    ),
+  return h("div", { class: "metagent-sw-field" },
+    h("label", { class: "metagent-sw-label", for: id, text: label }),
+    h("input", {
+      id,
+      class: "metagent-sw-input metagent-sw-input-mono",
+      type: "text",
+      spellcheck: "false",
+      autocomplete: "off",
+      placeholder,
+      value,
+      "aria-describedby": `${id}-note`,
+      "aria-invalid": shown.kind === "error" ? "true" : null,
+      onchange: onChange,
+    }),
+    h("p", { id: `${id}-note`, class: shown.kind === "error" ? "metagent-sw-error" : "metagent-sw-hint", text: shown.text }),
   );
 }
 
-async function onWalletChange(e) {
+function renderWallets() {
+  return card("Wallets", "Read-only public addresses used by Quick Fill to calculate token % amounts.",
+    renderWalletField({
+      id: "metagent-sw-wallet",
+      label: "Solana wallet address (public)",
+      placeholder: "Your public Solana address",
+      value: sw.qf.wallet,
+      note: local.walletNote,
+      onChange: onSolanaWalletChange,
+    }),
+    renderWalletField({
+      id: "metagent-sw-wallet-evm",
+      label: "EVM wallet address (public)",
+      placeholder: "Your public 0x wallet address",
+      value: sw.qfDelta.wallet,
+      note: local.evmWalletNote,
+      onChange: onEvmWalletChange,
+    }),
+  );
+}
+
+async function onSolanaWalletChange(e) {
   const value = e.target.value.trim();
-  const error = checkWallet(value);
+  const error = checkWallet(value, "meteora");
   if (error) {
     // A pasted secret must not stay on screen, in the field or in storage. The message never echoes it.
     e.target.value = sw.qf.wallet;
@@ -234,6 +252,21 @@ async function onWalletChange(e) {
   const saved = await sw.saveQf((s) => ({ ...s, wallet: value }));
   if (!saved) return;
   local.walletNote = { text: value ? "Saved." : "Wallet removed.", kind: "hint" };
+  sw.render();
+}
+
+async function onEvmWalletChange(e) {
+  const value = e.target.value.trim();
+  const error = checkEvmWallet(value);
+  if (error) {
+    e.target.value = sw.qfDelta.wallet;
+    local.evmWalletNote = { text: error, kind: "error" };
+    sw.render();
+    return;
+  }
+  const saved = await sw.saveQfDelta((s) => ({ ...s, wallet: value }));
+  if (!saved) return;
+  local.evmWalletNote = { text: value ? "Saved." : "Wallet removed.", kind: "hint" };
   sw.render();
 }
 
@@ -253,8 +286,8 @@ function renderBackup() {
   ];
   if (local.importCandidate) {
     const question = local.importCandidate.hotkeys
-      ? `Replace all current strategies, the wallet, all hotkeys and your ${local.importCandidate.discord ? "Telegram and Discord" : "Telegram"} settings with this backup?`
-      : "This is an older Quick Fill backup. Replace all current strategies, strategy hotkeys and the wallet with it? Main window hotkeys, Telegram and Discord stay as they are.";
+      ? `Replace all current strategies, wallets, ${local.importCandidate.enabledChains ? "chains, filters, " : ""}hotkeys and your ${local.importCandidate.discord ? "Telegram and Discord" : "Telegram"} settings with this backup?`
+      : "This is an older Quick Fill backup. Replace all current Meteora strategies, strategy hotkeys and Solana wallet with it? Main window hotkeys, Delta settings, Telegram and Discord stay as they are.";
     parts.push(h("div", { class: "metagent-sw-confirm", role: "alert" },
       h("p", { text: question }),
       h("div", { class: "metagent-sw-row" },
@@ -271,13 +304,16 @@ function renderBackup() {
   }
   if (local.importError) parts.push(h("p", { class: "metagent-sw-error", role: "alert", text: local.importError }));
   parts.push(h("p", { class: "metagent-sw-hint", text: "The file contains your Telegram and Discord bot tokens. Don't share it or upload it anywhere." }));
-  return card("Backup", "Strategies, wallet, hotkeys, Telegram, Discord, colours and window position. Stored only in this browser. Filters and watchlist not included.", ...parts);
+  return card("Backup", "Strategies, wallets, chains, filters, hotkeys, Telegram, Discord, colours and window position. Stored only in this browser. Watchlist not included.", ...parts);
 }
 
 function exportBackup() {
   Promise.all([getNotificationSettings(), getDiscordSettings()]).then(([tg, dc]) => {
     const text = backup.build({
       quickfill: sw.qf,
+      quickfillDelta: sw.qfDelta,
+      enabledChains: getEnabledChains(),
+      filters: state.filtersByChain,
       hotkeys: state.hotkeys,
       telegram: { token: tg.token, chatId: tg.chatId, enabled: tg.enabled },
       discord: { token: dc.token, userId: dc.userId, enabled: dc.enabled },
@@ -297,7 +333,7 @@ function exportBackup() {
 
 function onImportFile(e) {
   const file = e.target.files?.[0];
-  e.target.value = ""; // Choosing the same file again still triggers change
+  e.target.value = "";
   if (!file) return;
   local.importCandidate = null;
   local.importError = null;
@@ -326,10 +362,20 @@ async function confirmImport() {
   local.importCandidate = null;
   const saved = await sw.saveQf(() => candidate.quickfill);
   if (saved) {
-    // Quick Fill is written first: if that fails, nothing else changes
+    let deltaStored = true;
+    if (candidate.quickfillDelta) {
+      deltaStored = !!(await sw.saveQfDelta(() => candidate.quickfillDelta));
+    }
+    let chainsStored = true;
+    if (candidate.enabledChains) {
+      chainsStored = await saveEnabledChains(candidate.enabledChains);
+    }
+    let filtersStored = true;
+    if (candidate.filters) {
+      filtersStored = await saveAllFilters(candidate.filters);
+    }
     let hotkeysStored = true;
     if (candidate.hotkeys) {
-      // The header tooltips follow through storage.onChanged (src/runtime/listeners.js)
       hotkeysStored = await saveHotkeys(candidate.hotkeys);
     }
     let telegramStored = true;
@@ -350,12 +396,17 @@ async function confirmImport() {
     }
     if (candidate.theme) await saveTheme(candidate.theme);
     if (candidate.corner) await saveWidgetCorner(candidate.corner);
-    sw.panes.hotkeys?.discardAll?.();
-    sw.panes.dlmm?.discardAll?.();
-    sw.panes.createDlmm?.discardAll?.();
-    sw.panes.createDamm?.discardAll?.();
-    sw.panes.damm?.discardAll?.();
-    const failed = [!hotkeysStored && "the main window hotkeys", !telegramStored && "the Telegram settings", !discordStored && "the Discord settings"].filter(Boolean);
+    for (const id of ["hotkeys", "dlmm", "createDlmm", "createDamm", "damm", "ladder", "createPool"]) {
+      sw.panes[id]?.discardAll?.();
+    }
+    const failed = [
+      !deltaStored && "Delta Quick Fill settings",
+      !chainsStored && "chain settings",
+      !filtersStored && "filter settings",
+      !hotkeysStored && "the main window hotkeys",
+      !telegramStored && "the Telegram settings",
+      !discordStored && "the Discord settings",
+    ].filter(Boolean);
     if (!failed.length) sw.setMessage("Backup restored.", "ok");
     else sw.setMessage(`Backup restored, but ${failed.join(", ").replace(/, ([^,]*)$/, " and $1")} couldn't be saved.`, "error");
   }
@@ -369,7 +420,7 @@ sw.panes.general = {
       renderTheme(),
       renderCorner(),
       renderChains(),
-      renderWallet(),
+      renderWallets(),
       renderBackup(),
     ];
   },
@@ -378,6 +429,7 @@ sw.panes.general = {
   },
   onLeave() {
     local.walletNote = null;
+    local.evmWalletNote = null;
     local.importError = null;
     local.importCandidate = null;
   },

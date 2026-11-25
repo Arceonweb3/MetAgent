@@ -1,20 +1,29 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent Quick Fill — Rules, Validation & Settings
+   MetAgent Quick Fill — Shared Rules, Validation & Strategy Union
    Pure logic (no DOM, no storage), covered by tests/quickfill.test.js.
-   Meteora's own inputs can't be trusted to reject bad values (it turns
-   -5 into 5), so nothing reaches the page without passing through here.
+   Strategy-kind union:
+     Meteora (Solana): dlmm, createDlmm, createDamm
+     Delta   (EVM):    ladder, createPool
    Amounts stay decimal strings: a JS number would lose precision.
    ────────────────────────────────────────────────────────────── */
 
 import { KEYS } from "../shared/protocol.js";
 import { MINTS } from "../shared/pools.js";
 import { isPublicKey, rawToDecimal } from "../shared/solana.js";
+import { isEvmAddress } from "../shared/evm.js";
 import { same as sameHotkey } from "../shared/hotkey.js";
 
 export const SETTINGS_KEY = KEYS.quickfill;
+export const DELTA_SETTINGS_KEY = KEYS.quickfillDelta;
 export const SETTINGS_VERSION = 1;
 export const EXPORT_FORMAT = "metagent-quickfill";
 
+export const WIDGET_ID = "metagent-qf";
+// Never look inside our own windows (Settings has look-alike labels such as "Base fee" and "50%").
+const OWN_UI = ".metagent-root, metagent-host";
+export const isOwnUi = (el) => !!el?.closest?.(OWN_UI);
+
+// ── Meteora constants ──
 export const SHAPES = ["Spot", "Curve", "Bid Ask"];
 const QUOTES = ["SOL", "USDC"];
 const DLMM_FEE_MODES = ["Quote", "Base + Quote"];
@@ -62,12 +71,29 @@ export function dammInitialFees(strategy) {
   return compoundingOnTime ? ["99"] : INITIAL_FEES;
 }
 
-// How many strategies each page can hold (it starts with one). Slot n uses hotkey n.
-export const MAX_STRATEGIES = { dlmm: 5, createDlmm: 3, createDamm: 3 };
-// Strategy hotkeys: one per slot of the page with the most strategies
+// ── Delta constants ──
+const DELTA_SHAPES = Object.freeze(["Spot", "Curve", "Bid-Ask"]);
+const DELTA_QUOTES = Object.freeze(["ETH", "USD"]);
+const DELTA_QUOTE_LABELS = Object.freeze({
+  ETH: "Native (ETH / BNB / HYPE)",
+  USD: "USD (USDG / USDC / USDT)",
+});
+const DELTA_CREATE_FEE_TIERS = Object.freeze(["0.05", "0.3", "1", "2", "3", "4"]);
+
+// How many strategies each workflow holds (starts with one). Slot n uses hotkey n.
+export const METEORA_STRATEGY_KINDS = Object.freeze(["dlmm", "createDlmm", "createDamm"]);
+export const DELTA_STRATEGY_KINDS = Object.freeze(["ladder", "createPool"]);
+export const MAX_STRATEGIES = Object.freeze({
+  dlmm: 5,
+  createDlmm: 3,
+  createDamm: 3,
+  ladder: 5,
+  createPool: 3,
+});
+// Strategy hotkeys: one shared set (Alt+1..5) for whichever site is active
 export const HOTKEY_SLOTS = Math.max(...Object.values(MAX_STRATEGIES));
 
-// ── Routes ──
+// ── Routes: Meteora ──
 export function parseRoute(pathname) {
   const path = String(pathname || "").replace(/\/+$/, "");
   const pool = /^\/(dlmm|dammv2)\/([1-9A-HJ-NP-Za-km-z]{32,44})$/.exec(path);
@@ -78,8 +104,41 @@ export function parseRoute(pathname) {
   return null;
 }
 
+// ── Routes: Delta Liquidity (deltaliquidity.app) ──
+const DELTA_PREFIX_TO_CHAIN = Object.freeze({
+  base: "base",
+  bnb: "bsc",
+  bsc: "bsc",
+  arc: "arc",
+  elysium: "elysium",
+});
+
+export function parseDeltaRoute(pathname, search = "") {
+  const path = String(pathname || "").replace(/\/+$/, "");
+  const params = new URLSearchParams(String(search || ""));
+
+  const tokenMatch = /^\/(?:(base|bnb|bsc|arc|elysium)\/)?pools\/(0x[0-9a-fA-F]{40})$/i.exec(path);
+  if (tokenMatch) {
+    const prefix = tokenMatch[1]?.toLowerCase() || "";
+    const chain = prefix ? DELTA_PREFIX_TO_CHAIN[prefix] : "robinhood";
+    const token = tokenMatch[2];
+    if (params.get("create") === "1") return { kind: "createPool", chain, token };
+    const mode = (params.get("mode") || "").toLowerCase();
+    if (mode === "limit" || mode === "swap") return { kind: "unsupported", reason: mode, chain, token };
+    const pool = params.get("v4pool") || params.get("pool") || null;
+    return { kind: "ladder", chain, token, pool };
+  }
+
+  if (/^\/(?:(?:base|bnb|bsc|arc|elysium)\/)?stakes(?:\/|$)/i.test(path)) {
+    return { kind: "unsupported", reason: "stakes" };
+  }
+
+  return null;
+}
+
 // ── Field validators: return an error message, or null when valid ──
 const PLAIN_NUMBER = /^\d+(\.\d+)?$/;
+const PLAIN_INTEGER = /^\d+$/;
 export const asText = (v) => (v === null || v === undefined ? "" : String(v).trim());
 
 function checkRange(value, min, max, maxDecimals) {
@@ -107,6 +166,22 @@ export function checkSolAmount(v) {
   return null;
 }
 
+function checkBins(v) {
+  const text = asText(v);
+  if (!PLAIN_INTEGER.test(text)) return "Enter a whole number, like 20";
+  const n = Number(text);
+  if (n < 1 || n > 100) return "Must be between 1 and 100";
+  return null;
+}
+
+function checkQuoteAmount(v) {
+  const text = asText(v);
+  if (!PLAIN_NUMBER.test(text)) return "Enter a plain number, like 0.05";
+  if ((text.split(".")[1] || "").length > 18) return "Use at most 18 decimals";
+  if (Number(text) > 10000000) return "That amount is too large";
+  return null;
+}
+
 function checkPriceOffset(v) {
   const text = asText(v);
   if (!/^[+-]?\d+(\.\d{1,2})?$/.test(text)) return "Enter a percentage, like -5 or 2.5";
@@ -116,12 +191,29 @@ function checkPriceOffset(v) {
 
 export const checkMint = (v) => (isPublicKey(asText(v)) ? null : "Not a valid token address");
 
-// Never echoes the value back: a pasted secret must not end up in a message or in storage
-export function checkWallet(v) {
+// Public EVM 0x wallet validator. Never echoes the input back: blocks 64-hex private keys and seed phrases.
+export function checkEvmWallet(v) {
   const text = asText(v);
   if (!text) return null;
-  if (text.length > 44 || text.startsWith("[")) {
-    return "This looks like a private key, so it was not saved. Only paste your public wallet address.";
+  if (
+    text.includes(" ") ||
+    text.startsWith("[") ||
+    /^(0x)?[0-9a-fA-F]{64}$/.test(text) ||
+    text.length > 42
+  ) {
+    return "This looks like a private key or seed phrase, so it was not saved. Only paste your public 0x wallet address.";
+  }
+  return isEvmAddress(text) ? null : "Not a valid EVM wallet address (0x…)";
+}
+
+// Venue-aware public wallet validator (default "meteora" = Solana; "delta" = EVM 0x).
+// Never echoes the value back: a pasted secret must never end up in a message or in storage.
+export function checkWallet(v, venue = "meteora") {
+  if (venue === "delta") return checkEvmWallet(v);
+  const text = asText(v);
+  if (!text) return null;
+  if (text.length > 44 || text.startsWith("[") || text.includes(" ")) {
+    return "This looks like a private key or seed phrase, so it was not saved. Only paste your public wallet address.";
   }
   return isPublicKey(text) ? null : "Not a valid Solana wallet address";
 }
@@ -135,8 +227,7 @@ function checkName(v) {
 const oneOf = (list) => (v) => (list.includes(v) ? null : "Choose an option");
 const isBool = (v) => (typeof v === "boolean" ? null : "Choose yes or no");
 
-// ── Strategies ──
-// Each validator returns { field: message }. An empty object means valid.
+// ── Strategies (all 5 kinds) ──
 const validators = {
   dlmm(s) {
     const errors = {
@@ -182,16 +273,42 @@ const validators = {
       dynamicFee: isBool(s.dynamicFee),
     };
   },
+  ladder(s) {
+    const errors = {
+      name: checkName(s.name),
+      shape: oneOf(DELTA_SHAPES)(s.shape),
+      bins: checkBins(s.bins),
+      quoteAmount: checkQuoteAmount(s.quoteAmount),
+      tokenPct: checkPercent(s.tokenPct),
+      rangeDown: checkRange(s.rangeDown, 0, 99, 2),
+      rangeUp: checkRange(s.rangeUp, 0, 2000, 2),
+      autoStart: isBool(s.autoStart),
+    };
+    if (!errors.rangeDown && !errors.rangeUp && Number(s.rangeDown) === 0 && Number(s.rangeUp) === 0) {
+      errors.rangeUp = "Bottom and top can't both be 0";
+    }
+    return errors;
+  },
+  createPool(s) {
+    return {
+      name: checkName(s.name),
+      quote: oneOf(DELTA_QUOTES)(s.quote),
+      feeTier: oneOf(DELTA_CREATE_FEE_TIERS)(s.feeTier),
+      priceOffset: checkPriceOffset(s.priceOffset),
+    };
+  },
 };
 
 export function validateStrategy(kind, strategy) {
-  const raw = validators[kind](strategy || {});
+  const fn = validators[kind];
+  if (!fn) return { kind: "Unknown strategy type" };
+  const raw = fn(strategy || {});
   const errors = {};
   for (const key of Object.keys(raw)) if (raw[key]) errors[key] = raw[key];
   return errors;
 }
 
-// Keeps the dependent fields valid after an edit, so a stale choice can't be saved
+// Keeps dependent fields valid after an edit, so a stale choice can't be saved
 export function reconcileStrategy(kind, strategy) {
   const s = { ...strategy };
   if (kind === "createDlmm" && !(DLMM_FEE_BIN_STEPS[s.baseFee] || []).includes(s.binStep)) s.binStep = "";
@@ -203,22 +320,20 @@ export function reconcileStrategy(kind, strategy) {
 }
 
 // ── Strategy forms ──
-// The fields a strategy form shows, in order, for the current draft. Some fields only appear
-// for certain choices (compounding %, scheduler type, initial fee), so the list depends on the draft.
-// type: text | select | check. `percent` shows select options as "50%".
 const textField = (name, label, hint) => ({ name, type: "text", label, hint: hint || "" });
-const selectField = (name, label, options, percent) => ({ name, type: "select", label, options, percent: !!percent });
-// wide: the field fills its whole row instead of half of it. description/warn: a note under the label
-const checkField = (name, label, wide, description, warn) => ({ name, type: "check", label, wide: !!wide, description: description || "", warn: !!warn });
+const selectField = (name, label, options, opts = false) => {
+  const { percent = false, labelOf = null } = typeof opts === "boolean" ? { percent: opts } : (opts || {});
+  return { name, type: "select", label, options, percent: !!percent, labelOf };
+};
+const checkField = (name, label, wide, description, warn) => ({
+  name, type: "check", label, wide: !!wide, description: description || "", warn: !!warn,
+});
 
 export const AUTO_START_LABEL = "Auto-submit";
 
 export function strategyFields(kind, d) {
   const draft = d || {};
-  // The name field caps itself at 24 characters (maxlength), so it needs no hint. Hints name the
-  // limits the validators above enforce, kept to one line under a half-width field.
   const fields = [textField("name", "Name")];
-  // Order is the form's: two per row, so related fields share a row (amounts, then the range)
   if (kind === "dlmm") {
     fields.push(
       selectField("shape", "Shape", SHAPES),
@@ -231,7 +346,7 @@ export function strategyFields(kind, d) {
   } else if (kind === "createDlmm") {
     fields.push(
       selectField("quote", "Quote token", QUOTES),
-      textField("priceOffset", "Price offset (%)"), // no hint: it would push the last row out of view; the error names the limits
+      textField("priceOffset", "Price offset (%)"),
       selectField("baseFee", "Base fee", DLMM_BASE_FEES, true),
       selectField("binStep", "Bin step", DLMM_FEE_BIN_STEPS[draft.baseFee] || []),
       selectField("feeMode", "Fee collection", DLMM_FEE_MODES),
@@ -251,39 +366,49 @@ export function strategyFields(kind, d) {
       selectField("feeTier", "Base fee", dammFeeTiers(draft.feeMode), true),
       checkField("dynamicFee", "Dynamic fee", true),
     );
+  } else if (kind === "ladder") {
+    fields.push(
+      selectField("shape", "Shape", DELTA_SHAPES),
+      textField("bins", "Bins", "1–100 (capped at 40 on Base, BNB, Arc & Elysium)"),
+      textField("quoteAmount", "Quote amount (Native / USD)"),
+      textField("tokenPct", "Token amount (%)", "% of wallet balance"),
+      textField("rangeDown", "Range below (%)", "0–99"),
+      textField("rangeUp", "Range above (%)", "0–2000"),
+      checkField("autoStart", AUTO_START_LABEL, true, "You still approve in your wallet.", true),
+    );
+  } else if (kind === "createPool") {
+    fields.push(
+      selectField("quote", "Quote token", DELTA_QUOTES, { labelOf: (v) => DELTA_QUOTE_LABELS[v] || v }),
+      selectField("feeTier", "Fee tier", DELTA_CREATE_FEE_TIERS, { percent: true }),
+      textField("priceOffset", "Starting price offset (%)", "-50 to +50 (optional)"),
+    );
   }
   return fields;
 }
 
-// ── Hotkeys ──
-// A hotkey without Alt or Ctrl/Cmd (a bare letter, or Shift + letter). Allowed, but it is skipped
-// while the cursor is in a text field (src/quickfill/hotkeys.js), so it can't eat typed characters.
+// ── Hotkeys (one shared strategy hotkey set for Meteora + Delta) ──
 export const isPlainHotkey = (hk) => !!hk && !hk.alt && !hk.ctrl;
 const PLAIN_KEY = /^(Key[A-Z]|Digit[0-9]|Numpad[0-9])$/;
 
-// The note shown under a plain hotkey in Settings, or null
 export const hotkeyNote = (hk) => (isPlainHotkey(hk) ? "No Alt or Ctrl/Cmd: it won't fire while you type in a field" : null);
 
-// Keys Meteora itself uses (/ search, Cmd+E swap, Alt+T notifications)
-// Whether a key can be a hotkey on any page (the main window's too), or why not
 export function checkKey(hk) {
   if (!hk || !/^[A-Za-z0-9]+$/.test(String(hk.code || ""))) return "Press a key";
-  // Tab, Enter, Space, arrows… alone would break using the page itself
   if (isPlainHotkey(hk) && !PLAIN_KEY.test(hk.code)) return "Without Alt or Ctrl/Cmd, use a letter or digit";
   return null;
 }
 
+// Reserves Meteora's own shortcuts (Cmd+E Swap, Alt+T notifications) and Delta's (Cmd+K Search)
 export function checkHotkey(hk, others) {
   const keyError = checkKey(hk);
   if (keyError) return keyError;
   if (hk.ctrl && !hk.alt && hk.code === "KeyE") return "Meteora uses this for Swap";
   if (hk.alt && !hk.ctrl && hk.code === "KeyT") return "Meteora uses this for notifications";
+  if (hk.ctrl && !hk.alt && hk.code === "KeyK") return "Delta uses this for Search";
   return (others || []).some((other) => sameHotkey(other, hk)) ? "Another strategy hotkey already uses this" : null;
 }
 
-// ── Pool sides ──
-// Which side is "the token" and which is SOL, by mint, so a flipped SOL-X pool fills correctly.
-// `trustedQuotes` is a Set of quote mints (SOL, USDC, ...).
+// ── Pool sides (Meteora) ──
 export function poolSides(info, trustedQuotes) {
   const { tokenX, tokenY } = info;
   const wsol = MINTS.WSOL;
@@ -299,26 +424,50 @@ export function poolSides(info, trustedQuotes) {
   return { tokenSide, solSide };
 }
 
-// ── Amounts ──
-// Applies a +/- % to a decimal price string without losing digits (prices can be 0.00000003... or integers like 1)
+// ── Deposit field picker (Delta) ──
+// Matches the pool's base `tokenSymbol` first so quote-vs-quote pairs (e.g. WETH/USDC) never swap.
+export function pickDepositFields(fields, tokenSymbol, quoteSymbols) {
+  const list = Array.isArray(fields) ? fields : [];
+  if (!list.length) return { quoteField: null, tokenField: null };
+  const matchOne = (candidates, symbols) => {
+    const wanted = (Array.isArray(symbols) ? symbols : [symbols]).filter(Boolean).map((s) => String(s).toUpperCase());
+    for (const sym of wanted) {
+      const hit = candidates.find((f) => {
+        const lbl = String(f?.label || "").toUpperCase();
+        return lbl === sym || lbl.startsWith(`${sym} `);
+      });
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const knownToken = tokenSymbol && String(tokenSymbol).toUpperCase() !== "TOKEN" ? tokenSymbol : null;
+  const matchedToken = knownToken ? matchOne(list, [knownToken]) : null;
+  if (matchedToken) {
+    const others = list.filter((f) => f !== matchedToken);
+    const quoteField = matchOne(others, quoteSymbols) || others[0] || null;
+    return { quoteField, tokenField: matchedToken };
+  }
+  const quoteField = matchOne(list, quoteSymbols) || list[1] || null;
+  const tokenField = list.find((f) => f !== quoteField) || (quoteField ? null : list[0] || null);
+  return { quoteField, tokenField };
+}
+
+// ── Amounts & range checks ──
 export function applyOffset(price, offset) {
   const text = String(price).replace(/,/g, "").trim();
   if (!PLAIN_NUMBER.test(text) || checkPriceOffset(offset)) return null;
   const decimals = (text.split(".")[1] || "").length;
   const scaled = BigInt(text.replace(".", ""));
-  const factor = BigInt(Math.round((100 + Number(offset)) * 100)); // 100% = 10000
+  const factor = BigInt(Math.round((100 + Number(offset)) * 100));
   return rawToDecimal((scaled * factor).toString(), decimals + 4);
 }
 
-// The price in Meteora's market-price button ("0.003256 SOL per JUP." → "0.003256"), or null.
-// It is exactly what the button enters into Initial Price (checked on the live page).
 export function marketPriceOf(text) {
   const match = /^([\d.,]+) \S+ per .+\.$/.exec(String(text || "").trim());
   const price = match ? match[1].replace(/,/g, "") : "";
   return PLAIN_NUMBER.test(price) && Number(price) > 0 ? price : null;
 }
 
-// Compares a filled amount ("12,345.50") with the wanted one ("12345.5")
 export function sameAmount(shown, wanted) {
   const clean = (v) => {
     const text = String(v).replace(/,/g, "").trim();
@@ -331,10 +480,20 @@ export function sameAmount(shown, wanted) {
   return clean(shown) === clean(wanted);
 }
 
-// A range value snaps to a bin, so "close" is correct: within 1.5 bins of the target, measured as a
-// price ratio (1000 became 991.84 on a pool with bin step 80: 0.94 bins). A 0.01 difference is the
-// page's rounding. Unknown bin step: 1% bins, so a fill stops with an error rather than keep a
-// range that is wrong (with fixed points, −3% counted as set while the field still showed 0%).
+// Delta accepts leading-dot decimals (".5" === "0.5") without matching bare "."
+export function sameDeltaAmount(shown, wanted) {
+  const clean = (v) => {
+    const text = String(v).replace(/,/g, "").trim();
+    if (!text) return "";
+    if (!/\d/.test(text)) return text;
+    const [whole, fraction = ""] = text.split(".");
+    const trimmedFraction = fraction.replace(/0+$/, "");
+    const trimmedWhole = whole.replace(/^0+(?=\d)/, "") || "0";
+    return trimmedFraction ? `${trimmedWhole}.${trimmedFraction}` : trimmedWhole;
+  };
+  return clean(shown) === clean(wanted);
+}
+
 const RANGE_SNAP_BINS = 1.5;
 
 export function rangeWithinSnap(shown, wanted, binStep) {
@@ -346,20 +505,28 @@ export function rangeWithinSnap(shown, wanted, binStep) {
   return Math.abs(Math.log((100 + n) / (100 + wanted))) <= RANGE_SNAP_BINS * Math.log1p(step / 10000);
 }
 
-// ── Safety ──
-// The runner must never submit, connect, swap or lock. Every click passes through this.
-const FORBIDDEN_EXACT = /^(create position|create pool|create|connect wallet|wallet not connected|add liquidity|add position|add|swap|deposit|withdraw|now|custom|max)$/i;
-const FORBIDDEN_ANYWHERE = /permanently lock|start time|go to pool|ape in|sign |confirm/i;
-
-export function isForbiddenControl(label) {
-  const text = String(label || "").replace(/\s+/g, " ").trim();
-  return FORBIDDEN_EXACT.test(text) || FORBIDDEN_ANYWHERE.test(text);
+export function rangeWithinSnapDelta(shown, wanted, tolerancePct = 2.0) {
+  const n = parseFloat(String(shown).replace(/[%,+\s]/g, ""));
+  if (!Number.isFinite(n) || !Number.isFinite(wanted)) return false;
+  if (Math.abs(n - wanted) <= 0.15) return true;
+  if (n <= -100 || wanted <= -100) return false;
+  const relDiff = Math.abs((100 + n) / (100 + wanted) - 1) * 100;
+  return relDiff <= tolerancePct;
 }
 
-// Auto-start (a strategy's opt-in, pool pages only): the one control besides safeClick's that may be
-// clicked, through dom.startPosition only. Exact labels of the position form's own submit button;
-// anything else, including a wallet, swap, lock or confirm control, is refused.
-const START_EXACT = /^(add liquidity|add position|create position|deposit)$/i;
+// ── Safety ──
+// Every non-submit click passes through dom.safeClick which refuses wallet, submit, swap, lock, and approval controls.
+const FORBIDDEN_EXACT_SHARED = /^(create position|build position|create pool|deploy pool|initialize pool|create|connect wallet|wallet not connected|add liquidity|add position|add|approve|swap|deposit|withdraw|claim|stake|unstake|now|max)$/i;
+const FORBIDDEN_ANYWHERE = /\b(permanently lock|start time|go to pool|ape in|confirm|sign|approve|execute|submit|allow|allowance|unlock|revoke|transfer|send)\b|sign /i;
+
+export function isForbiddenControl(label, venue = "meteora") {
+  const text = String(label || "").replace(/\s+/g, " ").trim();
+  if (venue !== "delta" && /^custom$/i.test(text)) return true; // Meteora start-time "Custom" (Delta allows V4 Custom fee)
+  return FORBIDDEN_EXACT_SHARED.test(text) || FORBIDDEN_ANYWHERE.test(text);
+}
+
+// Opt-in Auto-submit (pool / ladder pages only, never Create Pool): clicks only the exact position submit button.
+const START_EXACT = /^(add liquidity|add position|create position|build position|deposit)$/i;
 
 export function isStartControl(label) {
   const text = String(label || "").replace(/\s+/g, " ").trim();

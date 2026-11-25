@@ -12,9 +12,9 @@ import {
   isDiscordBotToken, isDiscordSnowflake,
 } from "./shared/protocol.js";
 import {
-  EVM_CHAIN_SLUGS, normalizeChainSlug, sanitizeEnabledChains, isChainEnabled,
+  EVM_CHAIN_SLUGS, normalizeChainSlug, isEvmChain, sanitizeEnabledChains, isChainEnabled,
 } from "./shared/chains.js";
-import { isEvmAddress, isV4PoolId } from "./shared/evm.js";
+import { ZERO_ADDRESS, isEvmAddress, isV4PoolId } from "./shared/evm.js";
 import { isAddressLike } from "./shared/pools.js";
 import { isPublicKey } from "./shared/solana.js";
 import { dropRpcOrigin } from "./bg/http.js";
@@ -22,7 +22,7 @@ import { sendToTab } from "./bg/tabs.js";
 import { servePools, discoverOnChainPools, fetchOnChainTokenSecurity } from "./bg/pools.js";
 import { sendDiscordTest } from "./bg/discord.js";
 import { checkWatchlist, sendTestAlert, dropSyncedTelegramSettings } from "./bg/alerts.js";
-import { walletBalance, quickFillPoolInfo } from "./bg/quickfill.js";
+import { walletBalance, quickFillPoolInfo, evmWalletBalance, evmTokenMeta } from "./bg/quickfill.js";
 import { parseWalletLpRequest, walletLpHistory, walletConfig } from "./bg/wallet.js";
 import { lpStrategies } from "./bg/strategy.js";
 import { lpBins } from "./bg/bins.js";
@@ -111,14 +111,46 @@ const handlers = new Map([
   }],
 
   [MSG.WALLET_BALANCE, (msg) => {
+    const hasChain = msg.chain != null && msg.chain !== "";
+    const chain = hasChain ? normalizeChainSlug(msg.chain) : "solana";
+    if (!chain) return { success: false, error: "Unsupported chain" };
+
+    const unavailable = { success: false, error: "RPC unavailable" };
+    if (isEvmChain(chain)) {
+      const token = msg.token || ZERO_ADDRESS;
+      if (!isEvmAddress(msg.wallet) || (token.toLowerCase() !== ZERO_ADDRESS && !isEvmAddress(token))) {
+        return { success: false, error: "Invalid address" };
+      }
+      return readEnabledChains().then((enabledChains) => {
+        if (!isChainEnabled(chain, enabledChains)) return { success: false, error: "Chain disabled" };
+        return evmWalletBalance(chain, msg.wallet, token).then(
+          (balance) => (balance ? { success: true, ...balance } : unavailable),
+          () => unavailable
+        );
+      });
+    }
+
     if (!isPublicKey(msg.wallet) || !isPublicKey(msg.mint)) {
       return { success: false, error: "Invalid address" };
     }
-    const unavailable = { success: false, error: "RPC unavailable" };
     return walletBalance(msg.wallet, msg.mint).then(
       (balance) => (balance ? { success: true, ...balance } : unavailable),
       () => unavailable
     );
+  }],
+
+  [MSG.TOKEN_META, (msg) => {
+    const chain = normalizeChainSlug(msg.chain);
+    if (!chain || !isEvmChain(chain) || !isEvmAddress(msg.token)) {
+      return { success: false, error: "Invalid token" };
+    }
+    return readEnabledChains().then((enabledChains) => {
+      if (!isChainEnabled(chain, enabledChains)) return { success: false, error: "Chain disabled" };
+      return evmTokenMeta(chain, msg.token).then(
+        (data) => (data ? { success: true, data } : { success: false, error: "Token metadata unavailable" }),
+        () => ({ success: false, error: "Token metadata unavailable" })
+      );
+    });
   }],
 
   [MSG.POOL_INFO, (msg) => {

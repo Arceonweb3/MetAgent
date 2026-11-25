@@ -36,7 +36,8 @@
     border-bottom: 1px solid var(--metagent-ui-line);
   }
 
-  .metagent-sw-nav-label {
+  .metagent-sw-nav-label,
+  .metagent-sw-nav-subhead {
     display: none;
   }
 

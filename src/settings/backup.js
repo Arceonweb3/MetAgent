@@ -1,13 +1,14 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Settings backup file
-   One JSON file with the Quick Fill settings (strategies, wallet,
-   strategy hotkeys), the main window hotkeys, the Telegram and
-   Discord settings, the colour preset and the window corner. Filters
-   and the watchlist are not part of it. Discord is optional on import
-   (files from before it leave Discord as it is).
-   Pure functions (no DOM, no storage), so the tests can load them.
-   Older Quick Fill-only files ("metagent-quickfill", version 1)
-   still import and leave hotkeys and Telegram untouched.
+   MetAgent — Settings backup file (v3)
+   One JSON file with both Quick Fill stores (Meteora + Delta,
+   including Solana and EVM public wallet addresses and shared
+   strategy hotkeys), the chain allowlist, per-chain pool filters,
+   main window hotkeys, Telegram and Discord settings, the colour
+   preset and the window corner. Watchlist is not part of it.
+   Pure functions (no DOM, no storage), so tests can load them.
+   Older MetAgent formats still import:
+     - metagent-quickfill v1 (Quick Fill only)
+     - metagent-backup v2    (leaves Delta QF, chains & filters as-is)
    Imported files are user-controlled: everything is checked, and
    error messages never echo a value from the file.
    ────────────────────────────────────────────────────────────── */
@@ -16,38 +17,44 @@ import {
   isTelegramBotToken, isTelegramChatId,
   isDiscordBotToken, isDiscordSnowflake,
 } from "../shared/protocol.js";
+import { SUPPORTED_CHAIN_SET, sanitizeEnabledChains } from "../shared/chains.js";
 import { fromStored, findConflicts } from "../shared/hotkey.js";
 import { WIDGET_CORNERS, DEFAULT_WIDGET_CORNER } from "../config.js";
 import { themePresets } from "../theme.js";
-import { defaultHotkeys } from "../state.js";
+import { defaultHotkeys, sanitizeFiltersByChain } from "../state.js";
 import { SETTINGS_VERSION, EXPORT_FORMAT, checkKey } from "../quickfill/validate.js";
-import { parseImport, checkImportedSettings } from "../quickfill/defaults.js";
+import {
+  parseImport, checkImportedSettings, checkImportedDeltaSettings,
+  defaultDeltaSettings, sanitizeDeltaSettings,
+} from "../quickfill/defaults.js";
 
 export const backup = {
   FORMAT: "metagent-backup",
-  VERSION: 2,
+  VERSION: 3,
   FILE_NAME: "metagent-backup.json",
 
-  // The colour preset is optional in the file: a missing or unknown id leaves the current one
   checkTheme(input) {
     return typeof input === "string" && themePresets.some((p) => p.id === input) ? input : null;
   },
 
-  // The window corner is optional too (src/widget/position.js)
   checkCorner(input) {
     return typeof input === "string" && WIDGET_CORNERS.includes(input) ? input : null;
   },
 
-  build({ quickfill, hotkeys, telegram, discord, theme, corner }) {
+  build({ quickfill, quickfillDelta, enabledChains, filters, hotkeys, telegram, discord, theme, corner }) {
     const main = {};
     for (const id of Object.keys(defaultHotkeys)) {
       const hk = hotkeys?.[id] || defaultHotkeys[id];
       main[id] = { code: hk.code, keyChar: hk.keyChar, alt: !!hk.alt, ctrl: !!hk.ctrl, shift: !!hk.shift };
     }
+    const delta = sanitizeDeltaSettings(quickfillDelta || defaultDeltaSettings());
     return JSON.stringify({
       format: backup.FORMAT,
       version: backup.VERSION,
       quickfill: { ...quickfill, version: SETTINGS_VERSION },
+      quickfillDelta: { ...delta, version: SETTINGS_VERSION },
+      enabledChains: sanitizeEnabledChains(enabledChains),
+      filters: sanitizeFiltersByChain(filters),
       hotkeys: main,
       telegram: {
         token: String(telegram?.token || "").trim(),
@@ -88,8 +95,6 @@ export const backup = {
     return { telegram: { token, chatId, enabled: input.enabled } };
   },
 
-  // Discord in a backup: missing in files from before Discord alerts (returns {}, nothing changes);
-  // present, it must be valid like Telegram. Empty token or user id is fine (not set up).
   checkDiscord(input) {
     if (input === undefined) return {};
     const invalid = { error: "This backup has invalid Discord settings." };
@@ -102,9 +107,27 @@ export const backup = {
     return { discord: { token, userId, enabled: input.enabled } };
   },
 
-  // All-or-nothing: returns { quickfill, hotkeys?, telegram?, discord?, theme?, corner? } or { error }.
-  // hotkeys/telegram are missing for an old Quick Fill-only file; discord for a file from before
-  // Discord alerts; theme and corner when the file has none or one this version doesn't know.
+  checkEnabledChains(input) {
+    if (input === undefined) return {};
+    const invalid = { error: "This backup has invalid chain settings." };
+    if (!input || typeof input !== "object" || Array.isArray(input)) return invalid;
+    for (const [k, v] of Object.entries(input)) {
+      if (!SUPPORTED_CHAIN_SET.has(k) || typeof v !== "boolean") return invalid;
+    }
+    return { enabledChains: sanitizeEnabledChains(input) };
+  },
+
+  checkFilters(input) {
+    if (input === undefined) return {};
+    const invalid = { error: "This backup has invalid filter settings." };
+    if (!input || typeof input !== "object" || Array.isArray(input)) return invalid;
+    for (const [k, v] of Object.entries(input)) {
+      if (!SUPPORTED_CHAIN_SET.has(k) || !v || typeof v !== "object" || Array.isArray(v)) return invalid;
+    }
+    return { filters: sanitizeFiltersByChain(input) };
+  },
+
+  // All-or-nothing: returns { quickfill, quickfillDelta?, enabledChains?, filters?, hotkeys?, telegram?, discord?, theme?, corner? } or { error }.
   parse(text) {
     let data;
     try {
@@ -117,11 +140,25 @@ export const backup = {
       return legacy.error ? legacy : { quickfill: legacy.settings };
     }
     if (!data || typeof data !== "object" || data.format !== backup.FORMAT) return { error: "This isn't a MetAgent backup." };
-    if (data.version !== backup.VERSION) return { error: "This backup is from an unsupported version." };
+    if (data.version !== 2 && data.version !== backup.VERSION) return { error: "This backup is from an unsupported version." };
     if (data.quickfill?.version !== SETTINGS_VERSION) return { error: "This backup has invalid Quick Fill settings." };
 
     const quickfill = checkImportedSettings(data.quickfill);
     if (quickfill.error) return quickfill;
+
+    let quickfillDelta = {};
+    if (data.version === 3) {
+      if (data.quickfillDelta?.version !== SETTINGS_VERSION) return { error: "This backup has invalid Delta Quick Fill settings." };
+      const checkedDelta = checkImportedDeltaSettings(data.quickfillDelta);
+      if (checkedDelta.error) return checkedDelta;
+      quickfillDelta = { quickfillDelta: checkedDelta.settings };
+    }
+
+    const enabledChains = data.version === 3 ? backup.checkEnabledChains(data.enabledChains) : {};
+    if (enabledChains.error) return enabledChains;
+    const filters = data.version === 3 ? backup.checkFilters(data.filters) : {};
+    if (filters.error) return filters;
+
     const hotkeys = backup.checkMainHotkeys(data.hotkeys);
     if (hotkeys.error) return hotkeys;
     const telegram = backup.checkTelegram(data.telegram);
@@ -132,6 +169,9 @@ export const backup = {
     const corner = backup.checkCorner(data.corner);
     return {
       quickfill: quickfill.settings,
+      ...quickfillDelta,
+      ...(enabledChains.enabledChains && { enabledChains: enabledChains.enabledChains }),
+      ...(filters.filters && { filters: filters.filters }),
       hotkeys: hotkeys.hotkeys,
       telegram: telegram.telegram,
       ...(discord.discord && { discord: discord.discord }),

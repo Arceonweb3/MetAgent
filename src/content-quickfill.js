@@ -1,31 +1,32 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent Quick Fill — Entry Point (bundled to dist/content-quickfill.js)
-   Runs on meteora.ag (app. and www.) only, separate from the pool scanner widget.
+   MetAgent Quick Fill — Meteora Entry Point (dist/content-quickfill.js)
+   Runs on meteora.ag (app. and www.) only, separate from the pool scanner.
    ────────────────────────────────────────────────────────────── */
 
 import { isContextAlive } from "./shared/protocol.js";
-import { startTheme } from "./theme.js";
-import { widget } from "./quickfill/widget.js";
+import { startTheme, stopTheme } from "./theme.js";
+import { createQuickFillWidget } from "./quickfill/widget.js";
 import { setupHotkeys } from "./quickfill/hotkeys.js";
+import { meteoraAdapter } from "./quickfill/meteora/adapter.js";
 
 if (!window.__METAGENT_QUICKFILL_INJECTED__) {
   window.__METAGENT_QUICKFILL_INJECTED__ = true;
   startTheme();
 
+  const widget = createQuickFillWidget(meteoraAdapter);
   const ROUTE_POLL_MS = 250;
   let lastHref = null;
   let routeTimer = null;
   let stopHotkeys = null;
 
-  // Meteora is a single-page app: links change the URL without loading a new page
   function checkRoute() {
-    // A copy left behind by an extension reload or update stops here (the new copy runs its own)
     if (!isContextAlive()) {
       clearInterval(routeTimer);
       routeTimer = null;
       window.removeEventListener("popstate", checkRoute);
       stopHotkeys?.();
       stopHotkeys = null;
+      stopTheme();
       widget.teardown();
       return;
     }
@@ -37,7 +38,7 @@ if (!window.__METAGENT_QUICKFILL_INJECTED__) {
 
   async function init() {
     await widget.loadSettings();
-    stopHotkeys = setupHotkeys();
+    stopHotkeys = setupHotkeys(widget);
     widget.watchSettings();
 
     const start = () => {
@@ -47,7 +48,6 @@ if (!window.__METAGENT_QUICKFILL_INJECTED__) {
       window.addEventListener("popstate", checkRoute);
     };
 
-    // Runs at document_start for speed, when the page body may not exist yet
     if (document.body) start();
     else document.addEventListener("DOMContentLoaded", start, { once: true });
   }

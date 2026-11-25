@@ -1,36 +1,19 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent Quick Fill — Form Fill Runner
+   MetAgent Quick Fill — Meteora Form Fill Runner
    Fills Meteora's forms step by step, waiting for each control. It
-   stops at the first failure and says which step failed. It only
-   fills: dom.safeClick refuses every submit, wallet and lock control,
-   so the user's wallet confirmation is always the last step.
-   Meteora rules the steps depend on:
-   - With Auto-Fill on, range and shape changes rewrite both amounts,
-     so a fill turns it off.
-   - Entering an amount resets the range a moment later, so the range
-     is set after the amounts and checked again.
-   - Time Scheduler with a 50% initial fee removes "Quote +
-     Compounding" (dammInitialFees), so fees are set before the
-     collection mode.
-   - Clicking a quote token, even the one already selected, clears
-     Initial Price; the market-price button fills it a moment after
-     the click, with exactly the price in the button's text.
-   - "Permanently lock" and Start Time are never touched.
-   Auto-start (opt-in per DLMM strategy, and for the DAMM v2 pool page;
-   never on create pages, never on the automatic fill on page load):
-   after the fill is read back, startPosition clicks the form's own
-   submit button through dom.startPosition. The wallet still asks.
-   After changing this file or selectors.js, test on the live site
-   with the unpacked extension: the page can't be mocked meaningfully.
+   stops at the first failure and says which step failed.
+   dom.safeClick refuses every submit, wallet and lock control;
+   dom.startPosition runs only when auto-start is opted in on a pool
+   page and triggered by user click/hotkey (never on create pages).
    ────────────────────────────────────────────────────────────── */
 
-import { ask as askBg, MSG, sleep } from "../shared/protocol.js";
-import { MINTS, TRUSTED_QUOTE_MINTS } from "../shared/pools.js";
-import { percentOfRaw, rawToDecimal } from "../shared/solana.js";
+import { ask as askBg, MSG, sleep } from "../../shared/protocol.js";
+import { MINTS, TRUSTED_QUOTE_MINTS } from "../../shared/pools.js";
+import { percentOfRaw, rawToDecimal } from "../../shared/solana.js";
 import {
   validateStrategy, checkDammPercent, poolSides, applyOffset,
   marketPriceOf, sameAmount, rangeWithinSnap, isStartControl,
-} from "./validate.js";
+} from "../validate.js";
 import { FillError, dom } from "./selectors.js";
 
 class Cancelled extends Error {}
@@ -39,12 +22,11 @@ const STEP_TIMEOUT_MS = 8000;
 const POLL_MS = 60;
 const DAMM_BALANCE_RETRY_MS = 500;
 const DAMM_BALANCE_WINDOW_MS = 15000;
-const START_WAIT_MS = 3000; // Meteora enables its submit button a moment after the amounts change
+const START_WAIT_MS = 3000;
 const QUOTE_MINTS = { SOL: MINTS.WSOL, USDC: MINTS.USDC };
 
 let currentRun = null;
 
-// A new run or a page change cancels whatever was still running
 export function cancelRun() {
   if (currentRun) currentRun.cancelled = true;
   currentRun = null;
@@ -72,12 +54,11 @@ async function waitFor(run, read, failMessage, timeoutMs = STEP_TIMEOUT_MS) {
   }
 }
 
-// ── Background requests ──
 async function ask(message) {
   try {
     return (await askBg(message)) || null;
   } catch {
-    return null; // The extension was reloaded or the background is unavailable
+    return null;
   }
 }
 
@@ -98,15 +79,12 @@ function requireWallet(settings) {
   return settings.wallet;
 }
 
-// The amount for a percentage of the wallet's balance, as a decimal string. "" when the balance is empty.
 function amountFromBalance(balance, percent, fallbackDecimals) {
   const decimals = balance.decimals ?? fallbackDecimals ?? 0;
   const raw = percentOfRaw(balance.raw, percent);
   return raw === "0" ? "" : rawToDecimal(raw, decimals);
 }
 
-// ── Form steps ──
-// Sets an amount and reads it back. The form can re-render while it loads, so it retries before failing.
 async function setAmount(run, getInput, value, stepName) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const input = await waitFor(run, getInput, `${stepName}: field not found`);
@@ -118,7 +96,6 @@ async function setAmount(run, getInput, value, stepName) {
   throw new FillError(`${stepName}: the page didn't accept the value`);
 }
 
-// Button groups (Yes/No, Spot/Curve/Bid Ask) expose no selected state, so these are clicked but not read back
 async function clickOption(run, label, text) {
   const button = await waitFor(run, () => {
     const found = dom.fieldButton(label, text);
@@ -142,7 +119,7 @@ async function chooseDropdown(run, label, optionText) {
 
   const option = dom.dropdownOptions(dom.dropdownTrigger(label)).find((b) => dom.textOf(b) === optionText);
   if (!option) {
-    dom.safeClick(dom.dropdownTrigger(label)); // Close the list again
+    dom.safeClick(dom.dropdownTrigger(label));
     throw new FillError(`${label}: ${optionText} isn't offered on this page`);
   }
   dom.safeClick(option);
@@ -153,9 +130,6 @@ function rangeIsApplied(label, percent, binStep) {
   return rangeWithinSnap(dom.rangeInput(label)?.value, percent, binStep);
 }
 
-// Entering an amount makes Meteora reset the range by itself a moment later (SOL only becomes
-// -42% / 0%), which can overwrite a value set too early. So both ends are set and re-checked
-// together until they hold.
 async function setRange(run, low, high, binStep) {
   const ends = [["Min Price", low], ["Max Price", high]];
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -196,8 +170,6 @@ async function selectBaseToken(run, mint) {
   }, "Base Token: selection didn't apply");
 }
 
-// Clicking a quote, even the one already selected, makes Meteora clear Initial Price, so a quote that
-// is already selected isn't clicked: a price the user typed stays.
 async function selectQuoteToken(run, quote) {
   const mint = QUOTE_MINTS[quote];
   const short = `${mint.slice(0, 4)}...${mint.slice(-4)}`;
@@ -211,12 +183,6 @@ async function selectQuoteToken(run, quote) {
   await waitFor(run, isSelected, `Quote Token: ${quote} didn't apply`, 4000);
 }
 
-/**
- * Initial Price from the page's market-price button (it is in the right quote unit), plus the offset.
- * The offset is applied to the price in the button's text, never to the field: the field changes a
- * moment after the click, so reading it right away can return the price that was there before.
- * Without a market price, a price the user typed is kept as is (no offset). Resolves { price, typed }.
- */
 async function setInitialPrice(run, quote, offset) {
   const getInput = () => {
     const found = dom.fieldInput("Initial Price");
@@ -239,14 +205,11 @@ async function setInitialPrice(run, quote, offset) {
   return { price: adjusted, typed: false };
 }
 
-// "price 0.0031 SOL", or for a price the user typed "your price 0.5 SOL (offset not applied)"
 function priceText({ price, typed }, quote, offset) {
   if (!typed) return `price ${price} ${quote}`;
   return `your price ${price} ${quote}${Number(offset) !== 0 ? " (offset not applied)" : ""}`;
 }
 
-// ── Page runners ──
-// Wrong-wallet warning. A warning only: Meteora shows a short address, so this compares its two ends.
 function walletWarning(settings) {
   const shown = dom.connectedWalletShort();
   if (!shown || !settings.wallet) return "";
@@ -259,9 +222,6 @@ function assertPoolForm() {
   if (!dom.createPositionTabActive()) throw new FillError("Open the Create Position tab first.");
 }
 
-// Auto-start: clicks the position form's submit button once the fill has been checked. It never starts
-// with the wrong wallet connected or an unticked risk box, and stops with the filled summary when
-// Meteora's button isn't ready, so the user can still check the form and start it by hand.
 async function startPosition(run, ctx, summary) {
   const notStarted = (why) => new FillError(`${summary} Not started: ${why}`);
   if (ctx.settings.wallet) {
@@ -306,7 +266,6 @@ async function fillDlmmPool(run, ctx, strategy) {
   await waitFor(run, () => dom.amountInputs().length >= 2 || !dom.createPositionTabActive(), "The form didn't load.");
   assertPoolForm();
 
-  // Auto-Fill would rewrite both amounts on every range or shape change
   const toggle = await waitFor(run, dom.autoFillToggle, "Auto-Fill: toggle not found");
   let autoFillNote = "";
   if (dom.autoFillIsOn(toggle)) {
@@ -315,7 +274,6 @@ async function fillDlmmPool(run, ctx, strategy) {
     autoFillNote = " Auto-Fill turned off.";
   }
 
-  // Amounts first, as the form expects
   await setAmount(run, () => dom.amountInputForSymbol(tokenSide.symbol), tokenAmount, tokenSide.symbol);
   let skippedSol = "";
   if (solSide) {
@@ -330,7 +288,6 @@ async function fillDlmmPool(run, ctx, strategy) {
   await clickOption(run, "Strategy", strategy.shape);
   await pause(run, 200);
 
-  // Everything must have survived the later steps
   await setRange(run, lowTarget, highTarget, info.binStep);
   const tokenInput = dom.amountInputForSymbol(tokenSide.symbol);
   if (!tokenInput || !sameAmount(tokenInput.value, tokenAmount)) throw new FillError(`${tokenSide.symbol}: the amount changed while filling`);
@@ -350,7 +307,6 @@ async function fillDammPool(run, ctx, { retryUntilFunded }) {
   const info = await poolInfo("damm", route.pool);
   const { tokenSide } = poolSides(info, TRUSTED_QUOTE_MINTS);
 
-  // Started before the form exists: on a fresh page this is usually done first
   let balance = await walletBalance(wallet, tokenSide.mint);
   let amount = amountFromBalance(balance, settings.dammPercent, tokenSide.decimals);
 
@@ -358,7 +314,6 @@ async function fillDammPool(run, ctx, { retryUntilFunded }) {
   await waitFor(run, () => getInput() || !dom.createPositionTabActive(), "The form didn't load.");
   assertPoolForm();
 
-  // Right after a buy the balance can still be 0 until the transaction lands
   if (!amount && retryUntilFunded) {
     ctx.setStatus(`Waiting for your ${tokenSide.symbol} to arrive...`, "working");
     const deadline = performance.now() + DAMM_BALANCE_WINDOW_MS;
@@ -367,9 +322,7 @@ async function fillDammPool(run, ctx, { retryUntilFunded }) {
       try {
         balance = await walletBalance(wallet, tokenSide.mint);
         amount = amountFromBalance(balance, settings.dammPercent, tokenSide.decimals);
-      } catch {
-        // One failed read shouldn't end the wait
-      }
+      } catch {}
     }
   }
   if (!amount) throw new FillError(`No ${tokenSide.symbol} in your wallet.`);
@@ -433,7 +386,6 @@ async function fillCreateDamm(run, ctx, strategy) {
     return found && !found.disabled ? found : null;
   }, baseAmount, "Base Token Amount");
 
-  // Fees before collection: the initial fee decides whether Quote + Compounding is offered at all
   await clickOption(run, "Base Fee Mode", strategy.feeMode);
   const usesScheduler = strategy.feeMode !== "Fixed";
   const usesInitialFee = strategy.feeMode === "Time Scheduler";
@@ -455,7 +407,6 @@ async function fillCreateDamm(run, ctx, strategy) {
 
   await clickOption(run, "Dynamic Fee", strategy.dynamicFee ? "Yes" : "No");
 
-  // Everything that can be read back must have survived the later steps
   if (compounding) {
     const shown = dom.fieldInput("Compounding Fee")?.value;
     if (shown !== `${strategy.compoundPct}%`) throw new FillError(`Compounding Fee: the page shows ${shown || "nothing"}`);
@@ -466,7 +417,6 @@ async function fillCreateDamm(run, ctx, strategy) {
   return `${strategy.name}: ${priceText(price, strategy.quote, "0")}, ${baseAmount || "no"} base tokens, ${strategy.feeMode} ${strategy.feeTier}%.${exists} Check it, then confirm yourself.`;
 }
 
-// ── Entry points ──
 async function execute(ctx, work, startMessage) {
   const run = startRun();
   ctx.setStatus(startMessage, "working");
@@ -476,7 +426,6 @@ async function execute(ctx, work, startMessage) {
     return true;
   } catch (e) {
     if (e instanceof Cancelled || run.cancelled) return false;
-    // Only our own messages reach the status line. Anything else is a bug or a page change.
     if (e instanceof FillError) ctx.setStatus(e.message, "error");
     else {
       console.warn("[MetAgent Quick Fill] Fill failed:", e);
@@ -488,13 +437,11 @@ async function execute(ctx, work, startMessage) {
   }
 }
 
-// Stored values are re-checked here, in case storage was edited outside the window
 function assertValid(kind, strategy) {
   const fields = Object.keys(validateStrategy(kind, strategy));
   if (fields.length) throw new FillError(`This strategy has an invalid value (${fields[0]}). Edit it first.`);
 }
 
-// start: the user pressed the hotkey or clicked (only then may auto-start run). Create pages never start.
 export function fillStrategy(ctx, slot, { start = false } = {}) {
   const { kind } = ctx.route;
   const key = { dlmmPool: "dlmm", createDlmm: "createDlmm", createDamm: "createDamm" }[kind];
@@ -509,7 +456,6 @@ export function fillStrategy(ctx, slot, { start = false } = {}) {
   }, `Filling "${strategy.name}"...`);
 }
 
-// start: as above. The automatic fill on page load never passes it.
 export function fillDamm(ctx, { retryUntilFunded = false, start = false } = {}) {
   const startAfter = start && ctx.settings.dammAutoStart === true;
   return execute(ctx, async (run) => {

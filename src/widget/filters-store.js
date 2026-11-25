@@ -67,3 +67,15 @@ export function resetAndSaveChainFilter(chain = state.currentChain) {
   return filtersStore.update((cur) => ({ ...sanitizeFiltersByChain(cur), [slug]: fresh }))
     .catch((e) => console.warn("[MetAgent] Could not reset filters:", e?.message || e));
 }
+
+export function saveAllFilters(filtersByChain) {
+  const clean = sanitizeFiltersByChain(filtersByChain);
+  applyLoadedFilters(clean);
+  return filtersStore.set(clean).then(
+    () => true,
+    (e) => {
+      console.warn("[MetAgent] Could not save filters:", e?.message || e);
+      return false;
+    }
+  );
+}

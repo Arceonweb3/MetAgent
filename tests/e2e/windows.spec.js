@@ -90,7 +90,7 @@ test.describe("windows", () => {
     await open(page, context);
     await page.keyboard.press("Alt+S");
     await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeVisible();
-    for (const tab of ["general", "hotkeys", "dlmm", "damm", "createDlmm", "createDamm"]) {
+    for (const tab of ["general", "hotkeys", "dlmm", "damm", "createDlmm", "createDamm", "ladder", "createPool"]) {
       await settingsTab(page, tab);
       await expect(inShadow(page, `#metagent-sw-panel-${tab}`)).toBeVisible();
     }

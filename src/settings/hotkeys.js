@@ -24,11 +24,11 @@ const MODIFIER = /^(Alt|Control|Shift|Meta|OS)(Left|Right)?$/;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
 const SLOT_USE = [
-  "DLMM strategy 1 · Create strategy 1 · DAMM v2 Fill",
-  "DLMM strategy 2 · Create strategy 2",
-  "DLMM strategy 3 · Create strategy 3",
-  "DLMM strategy 4",
-  "DLMM strategy 5",
+  "DLMM / Ladder 1 · Create 1 · DAMM v2 Fill",
+  "DLMM / Ladder 2 · Create 2",
+  "DLMM / Ladder 3 · Create 3",
+  "DLMM / Ladder 4",
+  "DLMM / Ladder 5",
 ];
 
 const local = {
@@ -188,8 +188,8 @@ function renderSlots() {
     );
   });
   return h("div", { class: "metagent-filter-card metagent-sw-card" },
-    h("h3", { class: "metagent-sw-card-title", text: "Strategies on Meteora" }),
-    h("p", { class: "metagent-sw-hint", text: "Shared by every Meteora page. A single letter or digit works too, but not while you type in a field." }),
+    h("h3", { class: "metagent-sw-card-title", text: "Quick Fill strategies" }),
+    h("p", { class: "metagent-sw-hint", text: "Shared across Meteora and Delta pages (strategy N on the current site). A single letter or digit works too, but not while you type in a field." }),
     h("div", { class: "metagent-hotkeys-list" }, rows),
   );
 }

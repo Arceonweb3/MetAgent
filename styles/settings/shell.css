@@ -153,6 +153,19 @@
   gap: 2px;
 }
 
+.metagent-sw-nav-subhead {
+  padding: 8px 10px 3px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: var(--metagent-ui-muted);
+}
+
+.metagent-sw-nav-subhead:first-child {
+  padding-top: 2px;
+}
+
 .metagent-sw-tab {
   display: flex;
   align-items: center;

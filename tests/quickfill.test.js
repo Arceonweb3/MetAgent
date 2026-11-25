@@ -94,7 +94,7 @@ test("DLMM strategy limits", () => {
 });
 
 test("every default strategy is valid", () => {
-  for (const kind of ["dlmm", "createDlmm", "createDamm"]) {
+  for (const kind of ["dlmm", "createDlmm", "createDamm", "ladder", "createPool"]) {
     for (const strategy of qf.defaultStrategies(kind)) {
       assert.deepEqual(clone(qf.validateStrategy(kind, strategy)), {}, `${kind}: ${strategy.name}`);
     }
@@ -197,14 +197,17 @@ test("sanitizeSettings handles missing or broken data", () => {
 });
 
 test("every page starts with one strategy and new slots are valid up to the maximum", () => {
-  const defaults = qf.defaultSettings();
+  const meteoraDefaults = qf.defaultSettings();
+  const deltaDefaults = qf.defaultDeltaSettings();
   for (const [kind, max] of Object.entries(qf.MAX_STRATEGIES)) {
+    const defaults = kind in meteoraDefaults ? meteoraDefaults : deltaDefaults;
     assert.equal(defaults[kind].length, 1, kind);
     for (let slot = 0; slot < max; slot++) {
       assert.deepEqual(clone(qf.validateStrategy(kind, qf.newStrategy(kind, slot))), {}, `${kind} ${slot}`);
     }
   }
   assert.equal(qf.newStrategy("dlmm", 2).name, "Strategy 3");
+  assert.equal(qf.newStrategy("ladder", 2).name, "Strategy 3");
 });
 
 test("addStrategy stops at the maximum and never repeats a name", () => {
@@ -537,4 +540,94 @@ test("createDamm invalid initialFee error message refers to initial fee, not bas
   const errors = qf.validateStrategy("createDamm", bad);
   assert.match(errors.initialFee, /initial fee/i);
   assert.doesNotMatch(errors.initialFee, /base fee/i);
+});
+
+// ── Delta Quick Fill (EVM) ──
+const EVM_TOK = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
+
+test("parseDeltaRoute identifies Ladder, Create Pool, and unsupported Delta routes across all 5 chains", () => {
+  assert.deepEqual(clone(qf.parseDeltaRoute(`/pools/${EVM_TOK}`, "")), { kind: "ladder", chain: "robinhood", token: EVM_TOK, pool: null });
+  assert.deepEqual(clone(qf.parseDeltaRoute(`/base/pools/${EVM_TOK}`, "?v4pool=0x1234")), { kind: "ladder", chain: "base", token: EVM_TOK, pool: "0x1234" });
+  assert.deepEqual(clone(qf.parseDeltaRoute(`/bnb/pools/${EVM_TOK}`, "?pool=0x5678")), { kind: "ladder", chain: "bsc", token: EVM_TOK, pool: "0x5678" });
+  assert.deepEqual(clone(qf.parseDeltaRoute(`/arc/pools/${EVM_TOK}`, "")), { kind: "ladder", chain: "arc", token: EVM_TOK, pool: null });
+  assert.deepEqual(clone(qf.parseDeltaRoute(`/elysium/pools/${EVM_TOK}`, "?v4pool=0xabcd")), { kind: "ladder", chain: "elysium", token: EVM_TOK, pool: "0xabcd" });
+  assert.deepEqual(clone(qf.parseDeltaRoute(`/pools/${EVM_TOK}`, "?create=1")), { kind: "createPool", chain: "robinhood", token: EVM_TOK });
+  assert.deepEqual(clone(qf.parseDeltaRoute(`/base/pools/${EVM_TOK}`, "?create=1")), { kind: "createPool", chain: "base", token: EVM_TOK });
+  assert.deepEqual(clone(qf.parseDeltaRoute(`/pools/${EVM_TOK}`, "?mode=limit")), { kind: "unsupported", reason: "limit", chain: "robinhood", token: EVM_TOK });
+  assert.deepEqual(clone(qf.parseDeltaRoute("/stakes", "")), { kind: "unsupported", reason: "stakes" });
+  assert.equal(qf.parseDeltaRoute("/pools", ""), null);
+});
+
+test("checkEvmWallet accepts 0x addresses and refuses EVM private keys & seed phrases without echoing", () => {
+  assert.equal(qf.checkEvmWallet(""), null);
+  assert.equal(qf.checkEvmWallet(EVM_TOK), null);
+  assert.equal(qf.checkWallet(EVM_TOK, "delta"), null);
+
+  const privKey = "0x" + "1a".repeat(32);
+  const errKey = qf.checkEvmWallet(privKey);
+  assert.ok(errKey);
+  assert.equal(errKey.includes(privKey), false);
+
+  const seed = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+  const errSeed = qf.checkEvmWallet(seed);
+  assert.ok(errSeed);
+  assert.equal(errSeed.includes("abandon"), false);
+
+  assert.ok(qf.checkEvmWallet(WSOL), "Solana address rejected as EVM wallet");
+});
+
+test("validateStrategy enforces Delta Ladder and Create Pool bounds and fields match validators", () => {
+  const def = qf.defaultDeltaSettings();
+  assert.deepEqual(clone(qf.validateStrategy("ladder", def.ladder[0])), {});
+  assert.deepEqual(clone(qf.validateStrategy("createPool", def.createPool[0])), {});
+
+  assert.ok(qf.validateStrategy("ladder", { ...def.ladder[0], rangeDown: "0", rangeUp: "0" }).rangeUp);
+  assert.ok(qf.validateStrategy("ladder", { ...def.ladder[0], bins: "0" }).bins);
+  assert.ok(qf.validateStrategy("ladder", { ...def.ladder[0], bins: "101" }).bins);
+  assert.ok(qf.validateStrategy("ladder", { ...def.ladder[0], bins: "12.5" }).bins);
+  assert.ok(qf.validateStrategy("createPool", { ...def.createPool[0], feeTier: "99" }).feeTier);
+
+  for (const kind of ["ladder", "createPool"]) {
+    const known = Object.keys(qf.defaultStrategies(kind)[0]);
+    for (const name of fieldNames(kind, def[kind][0])) assert.ok(known.includes(name), `${kind}.${name}`);
+  }
+});
+
+test("Delta click guards allow Custom V4 fee trigger while blocking submit/approve/sign/transfer", () => {
+  for (const label of [
+    "Create Position", "Build position", "Create Pool", "Connect Wallet",
+    "Approve", "Approve USDC", "Swap", "Withdraw", "Confirm",
+    "Sign", "Submit", "Set allowance", "Allow", "Unlock", "Revoke", "Transfer", "Send",
+  ]) {
+    assert.equal(qf.isForbiddenControl(label, "delta"), true, label);
+  }
+  for (const ok of ["Spot", "Curve", "Bid-Ask", "Custom", "0.3%", "ETH", "USDC"]) {
+    assert.equal(qf.isForbiddenControl(ok, "delta"), false, ok);
+  }
+  assert.equal(qf.isStartControl("Build position"), true);
+});
+
+test("sameDeltaAmount, rangeWithinSnapDelta, pickDepositFields and Delta hotkey collision", () => {
+  assert.equal(qf.sameDeltaAmount("0.5", ".5"), true);
+  assert.equal(qf.sameDeltaAmount(".50", "0.5"), true);
+  assert.equal(qf.sameDeltaAmount(".", "0"), false);
+
+  assert.equal(qf.rangeWithinSnapDelta("-10.5%", -10), true);
+  assert.equal(qf.rangeWithinSnapDelta("-25%", -10), false);
+
+  const wethField = { label: "WETH", input: "weth-in", off: false };
+  const usdcField = { label: "USDC", input: "usdc-in", off: false };
+  const both = qf.pickDepositFields([wethField, usdcField], "WETH", ["ETH", "WETH", "USDC"]);
+  assert.equal(both.tokenField, wethField);
+  assert.equal(both.quoteField, usdcField);
+
+  assert.ok(qf.checkHotkey({ code: "KeyK", alt: false, ctrl: true, shift: false }, []), "Delta Ctrl+K reserved");
+});
+
+test("qfDeltaStore sanitizes EVM wallet and strategies independently from Meteora store", async () => {
+  const { qf: q, data } = loadStore();
+  await q.qfDeltaStore.update((s) => ({ ...s, wallet: EVM_TOK }));
+  assert.equal(data[q.DELTA_SETTINGS_KEY].wallet, EVM_TOK);
+  await q.qfDeltaStore.update((s) => ({ ...s, wallet: "0x" + "aa".repeat(32) }));
+  assert.equal(data[q.DELTA_SETTINGS_KEY].wallet, "", "private key never reaches storage");
 });

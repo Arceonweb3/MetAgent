@@ -125,6 +125,11 @@
       "matches": ["https://app.meteora.ag/*", "https://www.meteora.ag/*", "https://meteora.ag/*"],
       "js": ["content-quickfill.js"],
       "run_at": "document_start"
+    },
+    {
+      "matches": ["https://deltaliquidity.app/*"],
+      "js": ["content-quickfill-delta.js"],
+      "run_at": "document_start"
     }
   ]
 }

@@ -1246,3 +1246,66 @@ test("multi-chain watchlist: checkWatchlist alerts Base EVM token, skips disable
   assert.equal(created.msg.address, EVM_TOK);
   assert.equal(created.msg.poolType, "Uniswap V4");
 });
+
+test("router: EVM WALLET_BALANCE and TOKEN_META validate addresses, respect allowlist, and read via Multicall3", async () => {
+  const WALLET_EVM = "0x1111111111111111111111111111111111111111";
+  // Multicall3 return for [balanceOf = 500_000_000 (6 dec), decimals = 6]
+  const balRet = makeWord(500_000_000n);
+  const decRet = makeWord(6n);
+  // ABI-encoded string "TKN"
+  const symRet = makeWord(32) + makeWord(3) + Buffer.from("TKN").toString("hex").padEnd(64, "0");
+  const packMc = (items) => {
+    const headSize = items.length * 32;
+    let body = "";
+    const offsets = [];
+    let cur = headSize;
+    for (const data of items) {
+      offsets.push(cur);
+      const byteLen = data.length / 2;
+      const entry = makeWord(1) + makeWord(64) + makeWord(byteLen) + data;
+      body += entry;
+      cur += entry.length / 2;
+    }
+    return "0x" + makeWord(32) + makeWord(items.length) + offsets.map((o) => makeWord(o)).join("") + body;
+  };
+  const balMc = packMc([balRet, decRet]);
+  const metaMc = packMc([symRet, decRet]);
+
+  const { M, send, net } = setup({
+    router: true,
+    local: { metagent_enabled_chains: { solana: true, base: true, bsc: false, robinhood: true, arc: true, elysium: true } },
+    routes: {
+      "base-rpc.publicnode.com": (_url, init) => {
+        const body = JSON.parse(init.body);
+        if (body.method === "eth_getBalance") return { json: { jsonrpc: "2.0", id: 1, result: "0xde0b6b3a7640000" } }; // 1 ETH
+        const data = body.params?.[0]?.data || "";
+        return { json: { jsonrpc: "2.0", id: 1, result: data.includes("70a08231") ? balMc : metaMc } };
+      },
+    },
+  });
+
+  // Invalid EVM private key rejected synchronously without network requests
+  const badKey = await send({ type: M.MSG.WALLET_BALANCE, chain: "base", wallet: "0x" + "ab".repeat(32), token: EVM_TOK });
+  assert.equal(badKey.keptOpen, false);
+  assert.equal(badKey.reply.success, false);
+  const badMeta = await send({ type: M.MSG.TOKEN_META, chain: "base", token: "not-hex" });
+  assert.equal(badMeta.keptOpen, false);
+  assert.equal(badMeta.reply.success, false);
+  assert.equal(net.calls.length, 0);
+
+  // Disabled chain blocked
+  const disabled = await send({ type: M.MSG.WALLET_BALANCE, chain: "bsc", wallet: WALLET_EVM, token: EVM_TOK });
+  assert.deepEqual(plain(disabled.reply), { success: false, error: "Chain disabled" });
+
+  // Native ETH balance
+  const nativeBal = await send({ type: M.MSG.WALLET_BALANCE, chain: "base", wallet: WALLET_EVM, token: "0x0000000000000000000000000000000000000000" });
+  assert.deepEqual(plain(nativeBal.reply), { success: true, raw: "1000000000000000000", decimals: 18 });
+
+  // ERC-20 balance
+  const ercBal = await send({ type: M.MSG.WALLET_BALANCE, chain: "base", wallet: WALLET_EVM, token: EVM_TOK });
+  assert.deepEqual(plain(ercBal.reply), { success: true, raw: "500000000", decimals: 6 });
+
+  // Token metadata (symbol + decimals)
+  const meta = await send({ type: M.MSG.TOKEN_META, chain: "base", token: EVM_TOK });
+  assert.deepEqual(plain(meta.reply), { success: true, data: { address: EVM_TOK, symbol: "TKN", decimals: 6 } });
+});
