@@ -50,7 +50,9 @@ export function rugGateHtml(rugCheck, totalCount, chain = "solana") {
 // One pool: header with the Trade button, then the 4x2 grid of metric tiles
 export function poolCardHtml(pool, isTop) {
   const isDelta = pool.venue === "delta" || pool.type === "Uniswap V4" || pool.type === "Uniswap V3";
-  const feeRateStr = formatFeeRate(pool.fee24hPct);
+  const feeRateStr = formatFeeRate(pool.fee24hPct, {
+    allowZero: isDelta && pool.feeTierPct != null && pool.tvl != null && pool.tvl >= 1,
+  });
   const feeUsdStr = formatUSD(pool.fee24h);
   const volStr = formatUSD(pool.volume24h);
   const tvlStr = formatUSD(pool.tvl);

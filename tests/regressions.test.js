@@ -112,3 +112,37 @@ test("verifyManifestAssets rejects invalid Chromium host_permissions schemes lik
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("poolCardHtml renders 0.00% Fees/TVL for verified 0%-fee Delta pools and '—' when fee tier or TVL is missing", () => {
+  const M = loadMetAgent([
+    "src/shared/chains.js", "src/shared/pools.js", "src/config.js",
+    "src/ui/icons.js", "src/formatters.js", "src/state.js", "src/cards/pool-card.js",
+  ]);
+  const base = {
+    venue: "delta",
+    chain: "robinhood",
+    type: "Uniswap V4",
+    name: "TEXEL / ETH",
+    address: "0x5e73f5892ef5cf4d553fe0cc9b109e884c3c2a52635bf6c4f1dceff9637fe932",
+    poolUrl: "https://deltaliquidity.app/pools/0x0ddcab9ae04bda0c87ecc1640636fa11e8e613e8",
+    volume24h: 387_545,
+    tvl: 85_251,
+    fee24h: 0,
+    fee24hPct: 0,
+    feeTierPct: 0,
+    tickSpacing: 200,
+    priceChange24h: 1.2,
+    priceGapPct: 0,
+    priceWarning: "none",
+    awaitingDexListing: false,
+  };
+  const zeroFeeHtml = String(M.poolCardHtml(base, true));
+  assert.match(zeroFeeHtml, /metagent-yield-color">0\.00%<\/span>/);
+  assert.match(zeroFeeHtml, /metagent-tick-color">200<\/span>/);
+
+  const unknownFeeHtml = String(M.poolCardHtml({ ...base, feeTierPct: null, fee24h: null, fee24hPct: null }, false));
+  assert.match(unknownFeeHtml, /metagent-yield-color">—<\/span>/);
+
+  const dustTvlHtml = String(M.poolCardHtml({ ...base, tvl: 0.5, fee24hPct: null }, false));
+  assert.match(dustTvlHtml, /metagent-yield-color">—<\/span>/);
+});
