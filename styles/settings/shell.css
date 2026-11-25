@@ -288,10 +288,10 @@
   gap: 8px;
 }
 
-/* ── Colour presets (General pane) ── */
+/* ── Colour presets (General pane — 4×2 grid on desktop, wraps on mobile) ── */
 .metagent-sw-theme-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
   gap: 8px;
 }
 

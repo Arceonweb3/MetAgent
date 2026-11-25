@@ -535,14 +535,14 @@ const PRESET_PROPS = [
   "filter",
 ];
 
-// Automates CLAUDE.md's per-preset computed-style parity rule across all 7 colour presets.
+// Automates CLAUDE.md's per-preset computed-style parity rule across all 8 colour presets.
 // Computed styles are OS-independent (no cross-platform font rasterization flake in CI).
 // For an intentional visual change, regenerate the baseline with:
 //   UPDATE_PRESET_BASELINE=1 npx playwright test tests/e2e/windows.spec.js -g "colour preset"
 test("computed styles and logos match baseline in every colour preset", async ({ context, page, serviceWorker }, testInfo) => {
   await open(page, context);
-  const themes = ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"];
-  const outlined = new Set(["amethyst", "blaze", "candy", "midnight"]);
+  const themes = ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight", "delta"];
+  const outlined = new Set(["amethyst", "blaze", "candy", "midnight", "delta"]);
   const snapshot = {};
 
   for (const theme of themes) {

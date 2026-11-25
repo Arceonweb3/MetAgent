@@ -54,13 +54,14 @@ export const themePresets = Object.freeze([
   { id: "jungle", name: "Jungle", primary: "#012B1D", secondary: "#01B36C", tertiary: "#FEB192" },
   { id: "crimson", name: "Crimson", primary: "#6D0317", secondary: "#E52150", tertiary: "#F4EB06" },
   { id: "midnight", name: "Midnight", primary: "#04183B", secondary: "#2C92E5", tertiary: "#ED1F9E" },
+  { id: "delta", name: "Delta", primary: "#18181B", secondary: "#2F7D5C", tertiary: "#36B985" },
 ].map(Object.freeze));
 
 // Status colours per preset: [base (fill/border/dot), text].
 // Green stays green, red stays red, amber stays amber; only the shade moves
-// away from the preset's colours. On green Jungle, "ok" is a light mint in
-// the secondary's own hue (not lime), so the window keeps one green family;
-// its lightness still sets it apart from the emerald.
+// away from the preset's colours. On green Jungle and Delta, "ok" is a light
+// mint in the emerald family, so the window keeps one green family while its
+// lightness sets it apart from the emerald.
 // Top Pool follows the tertiary, so warn avoids the tertiary's hue.
 const STATUS = Object.freeze({
   amethyst: { ok: ["#10B981", "#34D399"], warn: ["#FFF200", "#FFF68F"], danger: ["#F43F5E", "#FDA4AF"] },
@@ -69,6 +70,7 @@ const STATUS = Object.freeze({
   jungle: { ok: ["#76E9BB", "#A7F3D0"], warn: ["#F59E0B", "#FCD34D"], danger: ["#F43F5E", "#FDA4AF"] },
   crimson: { ok: ["#10B981", "#34D399"], warn: ["#FB923C", "#FDBA74"], danger: ["#FF8FA3", "#FFD6DE"] },
   midnight: { ok: ["#22C55E", "#4ADE80"], warn: ["#F59E0B", "#FCD34D"], danger: ["#FF4A33", "#FF9C8F"] },
+  delta: { ok: ["#76E9BB", "#A7F3D0"], warn: ["#F59E0B", "#FCD34D"], danger: ["#F43F5E", "#FDA4AF"] },
 });
 
 export const STATUS_ROLES = Object.freeze(["ok", "warn", "danger", "dlmm", "damm", "top"]);
@@ -77,11 +79,24 @@ export const STATUS_ROLES = Object.freeze(["ok", "warn", "danger", "dlmm", "damm
 // buttons (Default, Jungle and Crimson already read well without them).
 // The stylesheets read these as var(--metagent-ring, none) etc., so an unset
 // variable leaves a preset exactly as it was.
-const OUTLINED = new Set(["amethyst", "blaze", "candy", "midnight"]);
+const OUTLINED = new Set(["amethyst", "blaze", "candy", "midnight", "delta"]);
 const EMPHASIS = Object.freeze({
   "--metagent-ring": "1px solid color-mix(in srgb, currentColor 55%, transparent)",
   "--metagent-btn-ring": "1px solid rgba(0, 0, 0, 0.35)",
   "--metagent-lift": "drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55))",
+});
+
+// Low-saturation zinc surfaces + emerald top glow, set ONLY for the Delta preset so all other
+// presets keep styles/base.css's exact fallback literals.
+const DELTA_SURFACE = Object.freeze({
+  "--metagent-bg-s": "9%",
+  "--metagent-bg-text-s": "6%",
+  "--metagent-bg-muted-s": "5%",
+  "--metagent-bg-icon-s": "5%",
+  "--metagent-bg-glow-h": "155",
+  "--metagent-bg-glow-s": "36%",
+  "--metagent-bg-mid-s": "9%",
+  "--metagent-bg-end-s": "10%",
 });
 
 // Unknown or tampered ids fall back to the default preset
@@ -146,7 +161,7 @@ function glowOf(p) {
 // (sampled from design/logos/<Preset>.jpg), so it looks like light from the logo.
 const LOGO_GLOW_ROLE = Object.freeze({
   default: "tertiary", amethyst: "tertiary", blaze: "tertiary", crimson: "tertiary",
-  candy: "primary", jungle: "secondary", midnight: "secondary",
+  candy: "primary", jungle: "secondary", midnight: "secondary", delta: "tertiary",
 });
 // Default's glow: tertiary at 35% on its header. Other presets get the alpha that
 // gives the same perceived strength (OKLab distance from the header background),
@@ -169,7 +184,7 @@ function distance(a, b) {
 }
 // Approximate header colour behind the logo: dark, in the primary's hue
 function headerBg(p) {
-  const h = hue(p.primary) / 360, s = 0.5, l = 0.12;
+  const h = hue(p.primary) / 360, s = p.id === "delta" ? 0.08 : 0.5, l = 0.12;
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s, k = 2 * l - q;
   const ch = (t) => {
     t = (t + 1) % 1;
@@ -245,6 +260,7 @@ export function themeVars(id) {
     "--metagent-on-secondary": readableOn([s, deep, deeper]),
     "--metagent-on-tertiary": readableOn([t, accent]),
     "--metagent-logo-glow": `rgba(${toRgb(lg.colour).join(", ")}, ${lg.alpha})`,
+    ...(p.id === "delta" ? DELTA_SURFACE : {}),
     ...(OUTLINED.has(p.id) ? EMPHASIS : {}),
   });
   varsCache.set(p.id, vars);

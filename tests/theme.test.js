@@ -13,23 +13,25 @@ function fakeEl() {
   return { props, style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) } };
 }
 
-test("seven presets with the user's colours, default first", () => {
+test("eight presets with the user's colours, default first", () => {
   const ids = Array.from(M.themePresets, (p) => p.id);
-  assert.equal(ids.length, 7);
+  assert.equal(ids.length, 8);
   assert.equal(ids[0], "default");
-  assert.equal(new Set(ids).size, 7);
+  assert.equal(new Set(ids).size, 8);
   for (const p of M.themePresets) {
     for (const c of [p.primary, p.secondary, p.tertiary]) assert.match(c, HEX, `${p.id} ${c}`);
   }
   const m = M.findThemePreset("midnight");
   assert.deepEqual([m.primary, m.secondary, m.tertiary], ["#04183B", "#2C92E5", "#ED1F9E"]);
+  const d = M.findThemePreset("delta");
+  assert.deepEqual([d.primary, d.secondary, d.tertiary], ["#18181B", "#2F7D5C", "#36B985"]);
 });
 
 test("every preset has its own mascot logo, shipped and web-accessible; unknown ids get Default's", () => {
   const L = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/shared/store.js", "src/config.js", "src/theme.js"], { extApi: { runtime: { getURL: (p) => `ext://${p}` } } });
   assert.equal(L.themeLogo("nope"), L.themeLogo("default"));
   const logos = L.themePresets.map((p) => L.themeLogo(p.id));
-  assert.equal(new Set(logos).size, 7);
+  assert.equal(new Set(logos).size, 8);
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "src/manifest.json"), "utf8"));
   const accessible = manifest.web_accessible_resources.flatMap((r) => r.resources);
   for (const url of logos) {
@@ -64,19 +66,27 @@ test("default sets no variables, so the stylesheet fallbacks apply unchanged", (
 });
 
 // Outline/lift variables: only on the presets that need the extra definition
-const OUTLINED = ["amethyst", "blaze", "candy", "midnight"];
+const OUTLINED = ["amethyst", "blaze", "candy", "midnight", "delta"];
 const EMPHASIS_VARS = ["--metagent-ring", "--metagent-btn-ring", "--metagent-lift"];
+const DELTA_SURFACE_VARS = [
+  "--metagent-bg-s", "--metagent-bg-text-s", "--metagent-bg-muted-s", "--metagent-bg-icon-s",
+  "--metagent-bg-glow-h", "--metagent-bg-glow-s", "--metagent-bg-mid-s", "--metagent-bg-end-s",
+];
+const OPTIONAL_VARS = [...EMPHASIS_VARS, ...DELTA_SURFACE_VARS];
 
 test("every other preset sets the same complete set of valid variables", () => {
-  const names = Object.keys(M.themeVars("amethyst")).filter((k) => !EMPHASIS_VARS.includes(k)).sort();
+  const names = Object.keys(M.themeVars("amethyst")).filter((k) => !OPTIONAL_VARS.includes(k)).sort();
   assert.ok(names.includes("--metagent-secondary") && names.includes("--metagent-on-tertiary"));
   for (const p of M.themePresets.slice(1)) {
     const vars = M.themeVars(p.id);
-    assert.deepEqual(Object.keys(vars).filter((k) => !EMPHASIS_VARS.includes(k)).sort(), names);
+    assert.deepEqual(Object.keys(vars).filter((k) => !OPTIONAL_VARS.includes(k)).sort(), names);
+    for (const k of DELTA_SURFACE_VARS) {
+      assert.equal(k in vars, p.id === "delta", `${p.id} ${k}`);
+    }
     for (const [k, v] of Object.entries(vars)) {
       if (EMPHASIS_VARS.includes(k)) continue;
-      if (k === "--metagent-bg-h") assert.ok(+v >= 0 && +v < 360, `${p.id} hue ${v}`);
-      else if (k === "--metagent-bg-glow") assert.match(v, /^\d+(\.\d+)?%$/, `${p.id} glow ${v}`);
+      if (k === "--metagent-bg-h" || k === "--metagent-bg-glow-h") assert.ok(+v >= 0 && +v < 360, `${p.id} hue ${k}=${v}`);
+      else if (k === "--metagent-bg-glow" || DELTA_SURFACE_VARS.includes(k)) assert.match(v, /^\d+(\.\d+)?%$/, `${p.id} pct ${k}=${v}`);
       else if (k === "--metagent-logo-glow") assert.match(v, /^rgba\(/, `${p.id} logo glow ${v}`);
       else assert.match(v, HEX, `${p.id} ${k}`);
     }
@@ -176,11 +186,15 @@ const hueDist = (a, b) => {
   const d = Math.abs(hueSat(a).h - hueSat(b).h);
   return Math.min(d, 360 - d);
 };
-// Card background as the stylesheets draw it: hsl(bgH 50% 11%)
-function cardBg(h) {
-  const l = 0.11, s = 0.5, c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+// Card background as the stylesheets draw it: hsl(bgH bgS 11%)
+function cardBg(h, s = 0.5) {
+  const l = 0.11, c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
   const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
   return "#" + [r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+function lightness(hex) {
+  const [r, g, b] = rgbOf(hex);
+  return (Math.max(r, g, b) + Math.min(r, g, b)) / 2;
 }
 const BANDS = { ok: [80, 175], warn: [25, 60], danger: [335, 15] };
 const inBand = (h, [lo, hi]) => (lo <= hi ? h >= lo && h <= hi : h >= lo || h <= hi);
@@ -209,9 +223,11 @@ test("status colours keep their meaning (green ok, amber warn, red danger)", () 
 
 test("status text is readable on the preset's card background", () => {
   for (const p of M.themePresets.slice(1)) {
-    const bg = cardBg(+M.themeVars(p.id)["--metagent-bg-h"]);
+    const vars = M.themeVars(p.id);
+    const s = vars["--metagent-bg-s"] ? parseFloat(vars["--metagent-bg-s"]) / 100 : 0.5;
+    const bg = cardBg(+vars["--metagent-bg-h"], s);
     for (const r of M.STATUS_ROLES) {
-      const c = M.themeVars(p.id)[`--metagent-${r}-text`];
+      const c = vars[`--metagent-${r}-text`];
       assert.ok(M.themeContrast(c, bg) >= 4.5, `${p.id} ${r}-text ${c} on ${bg}`);
     }
   }
@@ -231,12 +247,20 @@ test("status colours stand out from the preset's own colours", () => {
 });
 
 test("status and type colours are distinct from each other", () => {
+  const deltaEmeraldRoles = new Set(["dlmm", "damm", "ok", "top"]);
   for (const p of M.themePresets.slice(1)) {
     for (const group of [["dlmm", "top"], ["damm", "top"], ["ok", "warn", "danger", "top"]]) {
       for (let i = 0; i < group.length; i++) {
         for (let j = i + 1; j < group.length; j++) {
-          const a = role(p, group[i]), b = role(p, group[j]);
-          assert.ok(hueDist(a, b) >= 20, `${p.id} ${group[i]} ${a} vs ${group[j]} ${b}`);
+          const rA = group[i], rB = group[j];
+          const a = role(p, rA), b = role(p, rB);
+          // Delta stays monochrome emerald across DLMM/V4, DAMM/V3, ok and TOP: check lightness separation there
+          if (p.id === "delta" && deltaEmeraldRoles.has(rA) && deltaEmeraldRoles.has(rB)) {
+            assert.ok(Math.abs(lightness(a) - lightness(b)) >= 0.12 && M.themeContrast(a, b) >= 1.35,
+              `${p.id} ${rA} ${a} vs ${rB} ${b} lightness/contrast separation`);
+          } else {
+            assert.ok(hueDist(a, b) >= 20, `${p.id} ${rA} ${a} vs ${rB} ${b}`);
+          }
         }
       }
     }
@@ -294,4 +318,26 @@ test("startTheme applies the saved preset and follows later changes; saveTheme s
   // Another tab saved something this version doesn't know: Default
   await fake.storage.local.set({ metagent_theme: "<b>neon</b>" });
   assert.equal(T.getThemeId(), "default");
+});
+
+test("stopTheme detaches the storage watcher so later storage writes are ignored", async () => {
+  const listeners = [];
+  const fake = fakeStorage({ metagent_theme: "delta" });
+  fake.storage.onChanged = {
+    addListener: (fn) => listeners.push(fn),
+    removeListener: (fn) => {
+      const idx = listeners.indexOf(fn);
+      if (idx >= 0) listeners.splice(idx, 1);
+    },
+  };
+  const T = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/shared/store.js", "src/config.js", "src/theme.js"], { extApi: { storage: fake.storage } });
+  T.startTheme();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(T.getThemeId(), "delta");
+  assert.equal(listeners.length, 1);
+
+  T.stopTheme();
+  assert.equal(listeners.length, 0);
+  await fake.storage.local.set({ metagent_theme: "blaze" });
+  assert.equal(T.getThemeId(), "delta", "detached watcher ignores subsequent updates");
 });

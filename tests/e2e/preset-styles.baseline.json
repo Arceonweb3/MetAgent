@@ -1090,5 +1090,161 @@
       "outlineStyle": "solid",
       "filter": "drop-shadow(rgba(0, 0, 0, 0.55) 0px 2px 4px)"
     }
+  },
+  "delta": {
+    "#metagent-widget": {
+      "backgroundColor": "rgb(18, 18, 22)",
+      "backgroundImage": "radial-gradient(at 50% -15%, rgb(20, 43, 34) 0%, rgb(25, 25, 29) 55%, rgb(13, 13, 16) 100%)",
+      "color": "rgb(243, 243, 244)",
+      "borderTopColor": "color(srgb 0.184314 0.490196 0.360784 / 0.32)",
+      "borderTopWidth": "1px",
+      "borderRadius": "10px",
+      "boxShadow": "rgba(0, 0, 0, 0.7) 0px 0px 0px 1px, rgba(0, 0, 0, 0.9) 0px 14px 38px -6px, rgba(0, 0, 0, 0.45) 0px 3px 10px 0px, color(srgb 0.184314 0.490196 0.360784 / 0.12) 0px 0px 28px 0px",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
+    "#metagent-header": {
+      "backgroundColor": "color(srgb 0.184314 0.490196 0.360784 / 0.08)",
+      "backgroundImage": "none",
+      "color": "rgb(243, 243, 244)",
+      "borderTopColor": "rgb(243, 243, 244)",
+      "borderTopWidth": "0px",
+      "borderRadius": "0px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
+    ".metagent-title": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "backgroundImage": "linear-gradient(95deg, rgb(47, 125, 92) 0%, rgb(94, 199, 157) 45%, rgb(54, 185, 133) 100%)",
+      "color": "rgb(243, 243, 244)",
+      "borderTopColor": "rgb(243, 243, 244)",
+      "borderTopWidth": "0px",
+      "borderRadius": "0px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
+    "#metagent-btn-filter": {
+      "backgroundColor": "rgba(255, 255, 255, 0.04)",
+      "backgroundImage": "none",
+      "color": "rgb(146, 146, 157)",
+      "borderTopColor": "rgba(255, 255, 255, 0.08)",
+      "borderTopWidth": "1px",
+      "borderRadius": "5px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
+    ".metagent-token-bar": {
+      "backgroundColor": "color(srgb 0.184314 0.490196 0.360784 / 0.05)",
+      "backgroundImage": "none",
+      "color": "rgb(243, 243, 244)",
+      "borderTopColor": "rgba(255, 255, 255, 0.07)",
+      "borderTopWidth": "1px",
+      "borderRadius": "6px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
+    ".metagent-chain-badge": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "backgroundImage": "linear-gradient(135deg, rgba(153, 69, 255, 0.2), rgba(20, 241, 149, 0.14))",
+      "color": "rgb(216, 180, 254)",
+      "borderTopColor": "rgba(216, 180, 254, 0.42)",
+      "borderTopWidth": "1px",
+      "borderRadius": "3px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
+    ".metagent-rug-pill": {
+      "backgroundColor": "color(srgb 0.462745 0.913725 0.733333 / 0.12)",
+      "backgroundImage": "none",
+      "color": "rgb(167, 243, 208)",
+      "borderTopColor": "color(srgb 0.462745 0.913726 0.733333 / 0.32)",
+      "borderTopWidth": "1px",
+      "borderRadius": "3px",
+      "boxShadow": "none",
+      "outlineStyle": "solid",
+      "filter": "none"
+    },
+    ".metagent-pool-card.metagent-pool-top": {
+      "backgroundColor": "rgba(17, 17, 48, 0.88)",
+      "backgroundImage": "none",
+      "color": "rgb(243, 243, 244)",
+      "borderTopColor": "color(srgb 0.211765 0.72549 0.521569 / 0.6)",
+      "borderTopWidth": "1px",
+      "borderRadius": "7px",
+      "boxShadow": "rgba(0, 0, 0, 0.5) 0px 5px 18px 0px, color(srgb 0.211765 0.72549 0.521569 / 0.24) 0px 0px 18px 0px",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
+    ".metagent-pool-card:not(.metagent-pool-top)": {
+      "backgroundColor": "rgba(17, 17, 48, 0.88)",
+      "backgroundImage": "none",
+      "color": "rgb(243, 243, 244)",
+      "borderTopColor": "color(srgb 0.184314 0.490196 0.360784 / 0.38)",
+      "borderTopWidth": "1px",
+      "borderRadius": "7px",
+      "boxShadow": "rgba(0, 0, 0, 0.5) 0px 5px 18px 0px, color(srgb 0.184314 0.490196 0.360784 / 0.12) 0px 0px 16px 0px",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
+    ".metagent-top-badge": {
+      "backgroundColor": "color(srgb 0.211765 0.72549 0.521569 / 0.16)",
+      "backgroundImage": "none",
+      "color": "rgb(134, 213, 182)",
+      "borderTopColor": "color(srgb 0.211765 0.72549 0.521569 / 0.35)",
+      "borderTopWidth": "1px",
+      "borderRadius": "2.5px",
+      "boxShadow": "none",
+      "outlineStyle": "solid",
+      "filter": "none"
+    },
+    ".metagent-badge-dlmm": {
+      "backgroundColor": "color(srgb 0.184314 0.490196 0.360784 / 0.18)",
+      "backgroundImage": "none",
+      "color": "rgb(161, 197, 182)",
+      "borderTopColor": "color(srgb 0.184314 0.490196 0.360784 / 0.32)",
+      "borderTopWidth": "1px",
+      "borderRadius": "2.5px",
+      "boxShadow": "none",
+      "outlineStyle": "solid",
+      "filter": "none"
+    },
+    ".metagent-badge-damm-v2": {
+      "backgroundColor": "color(srgb 0.67451 0.796079 0.745098 / 0.16)",
+      "backgroundImage": "none",
+      "color": "rgb(224, 236, 231)",
+      "borderTopColor": "color(srgb 0.67451 0.796078 0.745098 / 0.28)",
+      "borderTopWidth": "1px",
+      "borderRadius": "2.5px",
+      "boxShadow": "none",
+      "outlineStyle": "solid",
+      "filter": "none"
+    },
+    ".metagent-tile": {
+      "backgroundColor": "color(srgb 0.211765 0.72549 0.521569 / 0.035)",
+      "backgroundImage": "none",
+      "color": "rgb(243, 243, 244)",
+      "borderTopColor": "color(srgb 0.211765 0.72549 0.521569 / 0.18)",
+      "borderTopWidth": "1px",
+      "borderRadius": "4.5px",
+      "boxShadow": "none",
+      "outlineStyle": "none",
+      "filter": "none"
+    },
+    ".metagent-quick-trade": {
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "backgroundImage": "linear-gradient(135deg, rgb(54, 185, 133) 0%, rgb(94, 199, 157) 100%)",
+      "color": "rgb(11, 7, 24)",
+      "borderTopColor": "rgba(255, 255, 255, 0.22)",
+      "borderTopWidth": "1px",
+      "borderRadius": "7px",
+      "boxShadow": "rgba(255, 255, 255, 0.25) 0px 1px 0px 0px inset, color(srgb 0.211765 0.72549 0.521569 / 0.28) 0px 2px 6px 0px",
+      "outlineStyle": "solid",
+      "filter": "drop-shadow(rgba(0, 0, 0, 0.55) 0px 2px 4px)"
+    }
   }
 }
