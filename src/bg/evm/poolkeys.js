@@ -138,8 +138,9 @@ async function refreshIndex(chainSlug) {
  * @param {string} chainSlug
  * @param {string} poolId
  * @param {number} head
+ * @param {number} [maxChunks]
  */
-async function lookupPoolKey(chainSlug, poolId, head) {
+async function lookupPoolKey(chainSlug, poolId, head, maxChunks = MAX_HISTORY_CHUNKS) {
   const pm = evmContracts(chainSlug)?.v4PoolManager;
   const cfg = getChain(chainSlug)?.logsConfig;
   if (!pm || !cfg) return null;
@@ -147,7 +148,7 @@ async function lookupPoolKey(chainSlug, poolId, head) {
   const minBlock = cfg.fromBlock || 0;
 
   let to = head;
-  for (let i = 0; i < MAX_HISTORY_CHUNKS && to >= minBlock; i++) {
+  for (let i = 0; i < maxChunks && to >= minBlock; i++) {
     const from = Math.max(minBlock, to - maxRange + 1);
     const { logs } = await fetchLogsRange(
       chainSlug, { address: pm, topics: [TOPICS.V4_INITIALIZE, poolId] }, from, to, cfg
@@ -165,11 +166,14 @@ async function lookupPoolKey(chainSlug, poolId, head) {
  * Resolves the exact PoolKey (currencies, fee, tickSpacing, hooks) for each V4 pool id, from cache
  * where possible and otherwise from the chain's `Initialize` logs. Pool ids that stay unresolved are
  * absent from the result — callers must keep showing "—" for those rather than guessing.
+ * `maxChunks` and `maxLookups` bound the request budget: a token page must stay fast, so it asks
+ * for a shallow window on a few pools, while a wallet scan can afford to walk further back.
  * @param {string} chainSlug
  * @param {Iterable<string>} poolIds
+ * @param {{ maxChunks?: number, maxLookups?: number }} [opts]
  * @returns {Promise<Map<string, { poolId: string, currency0: string, currency1: string, fee: number, tickSpacing: number, hooks: string, dynamicFee: boolean }>>}
  */
-export async function v4PoolKeys(chainSlug, poolIds) {
+export async function v4PoolKeys(chainSlug, poolIds, { maxChunks = MAX_HISTORY_CHUNKS, maxLookups = Infinity } = {}) {
   /** @type {Map<string, any>} */
   const out = new Map();
   const chain = getChain(chainSlug);
@@ -192,10 +196,10 @@ export async function v4PoolKeys(chainSlug, poolIds) {
   const head = await logHead(chainSlug, cfg);
   if (head == null) return out;
 
-  if (historyChunkCount(cfg, head) <= MAX_HISTORY_CHUNKS) {
+  if (historyChunkCount(cfg, head) <= maxChunks) {
     // Exact: one filtered lookup per pool, sequentially through the chain's log gate.
-    for (const id of wanted) {
-      const key = await lookupPoolKey(chainSlug, id, head);
+    for (const id of wanted.slice(0, maxLookups)) {
+      const key = await lookupPoolKey(chainSlug, id, head, maxChunks);
       if (key) {
         remember(chainSlug, key);
         out.set(id, key);

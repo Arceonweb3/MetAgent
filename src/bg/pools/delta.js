@@ -83,6 +83,10 @@ function getEvmChain(slug) {
 // Every fee tier the chains' own V3 factories report as enabled via `feeAmountTickSpacing(fee)`.
 // Base additionally enables 0.02% (fee 200 -> tickSpacing 4); the other four chains expose only
 // the four standard tiers, where a probe for 200 simply finds no pool.
+// A token page's PoolKey budget: how far back one pool is looked up, and how many pools at all.
+const SCAN_POOLKEY_CHUNKS = 2;
+const SCAN_POOLKEY_LOOKUPS = 8;
+
 const V3_PROBE_FEES = [100, 200, 500, 3000, 10000];
 const V3_TICK_SPACING_BY_FEE = { 100: 1, 200: 4, 500: 10, 3000: 60, 10000: 200 };
 const V4_PROBE_TIERS = [
@@ -614,7 +618,12 @@ function startDeltaEnrichment(pairs, chainSlug) {
     toQuery,
     callSpecs,
     promise: callSpecs.length ? evmMulticall(chainSlug, callSpecs) : Promise.resolve([]),
-    poolKeys: v4Ids.length ? v4PoolKeys(chainSlug, v4Ids).catch(() => new Map()) : Promise.resolve(new Map()),
+    // Bounded on purpose: a token page must stay fast, and on a chain whose RPC serves one log
+    // query at a time an unbounded per-pool walk would starve the fee batch and trip rate limits.
+    poolKeys: v4Ids.length
+      ? v4PoolKeys(chainSlug, v4Ids, { maxChunks: SCAN_POOLKEY_CHUNKS, maxLookups: SCAN_POOLKEY_LOOKUPS })
+        .catch(() => new Map())
+      : Promise.resolve(new Map()),
   };
 }
 
@@ -659,6 +668,8 @@ function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta, poolKeys
     /** @type {string | null} */
     let hooks = null;
     let dynamicFee = false;
+    // A V4 pool reporting lpFee 0 that we could not prove a PoolKey for: the fee is unknown.
+    let unprovenZeroFee = false;
     let isRejected = false;
 
     if (mcResults && item.type === "Uniswap V3" && item.feeIdx != null && item.tsIdx != null) {
@@ -693,7 +704,14 @@ function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta, poolKeys
           ? Number((key.fee / 10000).toFixed(4))
           : null;
       } else if (decoded?.feeTierPct != null) {
-        feeTierPct = decoded.feeTierPct;
+        // slot0's lpFee reads 0 both for a genuinely 0%-fee pool and for one whose hook sets the
+        // fee per swap. Without the PoolKey the two are indistinguishable, so 0 stays unknown
+        // rather than being printed as a verified 0% with $0.00 of fees beside real volume.
+        if (decoded.lpFeePpm > 0) {
+          feeTierPct = decoded.feeTierPct;
+        } else {
+          unprovenZeroFee = true;
+        }
         tickSpacing = resolveV4TickSpacing(
           item.pair.pairAddress,
           item.pair.baseToken?.address,
@@ -714,7 +732,7 @@ function finishDeltaEnrichment(plan, rawMcResults, goPlusDexFees, meta, poolKeys
     const lowPair = item.pair.pairAddress.toLowerCase();
     // When the PoolKey proved the fee is the hook's to set or to keep, no fallback may invent one:
     // GoPlus's pool_fee and a cached tier would both read as a fact the chain does not support.
-    const feeUnknowable = feeTierPct == null && (dynamicFee || hookTakesFees(hooks));
+    const feeUnknowable = feeTierPct == null && (dynamicFee || unprovenZeroFee || hookTakesFees(hooks));
     if (feeTierPct == null && !feeUnknowable && goPlusDexFees && goPlusDexFees[lowPair] != null) {
       feeTierPct = goPlusDexFees[lowPair];
     }
