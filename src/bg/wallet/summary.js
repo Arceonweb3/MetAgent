@@ -5,11 +5,14 @@
    ────────────────────────────────────────────────────────────── */
 
 import { DLMM_API, DAMM_API, toFiniteNumber as num } from "../../shared/protocol.js";
+import { mapLimit } from "../http.js";
 import {
   FEE_LIST_SIZE, FEE_LIST_PAGES, DAMM_FEE_DAYS, DAY, MAX_DAYS,
   int, str, usdOf, solOf, unfiltered,
 } from "./request.js";
 import { fetchAnswer, get, frontier } from "./streams.js";
+
+const FEE_LIST_CONCURRENCY = 4;
 
 // A sum over rows; null when any row lacks the value, so a total is never shown short
 const addUp = (rows, value) => {
@@ -44,7 +47,12 @@ async function dlmmClosedTotals(q) {
   const pages = first.hasNext === true ? Math.ceil((num(first.totalCount) || 0) / size) : 1;
   if (first.hasNext === true && pages <= 1) throw new Error("No usable total");
   if (pages > FEE_LIST_PAGES) throw new Error("Too many pools to add up");
-  const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => fetchAnswer(url(i + 2))));
+  const rest = new Array(Math.max(0, pages - 1));
+  await mapLimit(
+    Array.from({ length: rest.length }, (_, i) => i),
+    FEE_LIST_CONCURRENCY,
+    async (i) => { rest[i] = await fetchAnswer(url(i + 2)); }
+  );
   const pools = new Map();
   for (const data of [first, ...rest]) {
     for (const item of Array.isArray(data.pools) ? data.pools : []) pools.set(str(item?.poolAddress), item);

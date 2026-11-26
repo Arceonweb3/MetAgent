@@ -75,7 +75,8 @@ export const KEYS = Object.freeze({
   widgetPos: "metagent_widget_pos",          // obsolete drag position: only removed (src/widget/position.js)
   widgetCorner: "metagent_widget_corner",
   widgetCollapsed: "metagent_widget_collapsed",
-  warmCache: "metagent_warm_cache",          // storage.session (background): recent results
+  warmCache: "metagent_warm_cache",          // storage.session (background): mints, pairs, security & seq
+  recentResults: "metagent_recent_results",  // storage.session (background): recent scan payloads (throttled)
   lpStrategies: "metagent_lp_strategies",    // storage.session (background): decoded LP strategies
   qfToken: "metagent_qf_token",              // meteora.ag's own sessionStorage (Quick Fill)
 });

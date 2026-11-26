@@ -110,6 +110,26 @@ export function decodeBinArray(bytes, poolKey) {
   return { index: Number(dv.getBigInt64(BIN_ARRAY.index, true)), bins };
 }
 
+// Decodes only the bins of a BinArray that `position` actually holds non-zero shares in
+function decodeBinArrayForPosition(bytes, poolKey, expectedIndex, position) {
+  if (!bytes || bytes.length < BIN_ARRAY.size || !hasDisc(bytes, BIN_ARRAY.disc)) return null;
+  if (poolKey && !sameKey(bytes, BIN_ARRAY.pair, poolKey)) return null;
+  const dv = view(bytes);
+  const index = Number(dv.getBigInt64(BIN_ARRAY.index, true));
+  if (index !== expectedIndex) return null;
+  const bins = new Array(BINS_PER_ARRAY);
+  const arrayStart = index * BINS_PER_ARRAY;
+  const startBin = Math.max(position.lower, arrayStart);
+  const endBin = Math.min(position.upper, arrayStart + BINS_PER_ARRAY - 1);
+  for (let id = startBin; id <= endBin; id++) {
+    if (position.shares[id - position.lower] === 0n) continue;
+    const offset = id - arrayStart;
+    const at = BIN_ARRAY.bins + offset * BIN_ARRAY.binSize;
+    bins[offset] = { x: u64(dv, at), y: u64(dv, at + 8), supply: u128(dv, at + 32) };
+  }
+  return { index, bins };
+}
+
 // { activeId, binStep } of an LbPair account
 function decodeLbPair(bytes) {
   if (!bytes || bytes.length < LB_PAIR.minSize || !hasDisc(bytes, LB_PAIR.disc)) return null;
@@ -172,11 +192,10 @@ async function readAccounts(addresses) {
 }
 
 async function arraysFor(pool, lower, upper) {
-  const list = [];
-  for (let index = binArrayIndex(lower); index <= binArrayIndex(upper); index++) {
-    list.push({ index, address: await binArrayAddress(pool, index) });
-  }
-  return list;
+  const start = binArrayIndex(lower);
+  const end = binArrayIndex(upper);
+  const indices = Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i);
+  return Promise.all(indices.map(async (index) => ({ index, address: await binArrayAddress(pool, index) })));
 }
 
 /**
@@ -216,11 +235,11 @@ export async function lpBins(positions) {
     };
   });
   const more = [];
-  for (const d of decoded) {
-    if (!d.position) continue;
+  await Promise.all(decoded.map(async (d) => {
+    if (!d.position) return;
     d.arrays = await arraysFor(d.p.pool, d.position.lower, d.position.upper);
     for (const a of d.arrays) if (!accounts.has(a.address)) more.push(a.address);
-  }
+  }));
   if (more.length) {
     const extra = await readAccounts([...new Set(more)]);
     if (extra) for (const [k, v] of extra) accounts.set(k, v);
@@ -232,8 +251,8 @@ export async function lpBins(positions) {
     if (d.position && d.pair && d.arrays.every((a) => accounts.has(a.address))) {
       const arrays = new Map();
       for (const a of d.arrays) {
-        const array = decodeBinArray(accounts.get(a.address), d.poolKey);
-        if (array && array.index === a.index) arrays.set(a.index, array);
+        const array = decodeBinArrayForPosition(accounts.get(a.address), d.poolKey, a.index, d.position);
+        if (array) arrays.set(a.index, array);
       }
       bins = positionBins(d.position, d.pair, arrays);
     }

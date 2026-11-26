@@ -143,30 +143,40 @@ function updateDock() {
   if (!ui.root) return false;
   const pill = ui.root.querySelector(".metagent-qf-pill");
   const swap = pill ? dom.swapButton() : null;
-  const left = swap ? swap.getBoundingClientRect().right + DOCK_GAP : 0;
-  const limit = swap?.parentElement?.lastElementChild?.getBoundingClientRect().left ?? 0;
-  const fits = left > DOCK_GAP && left + pill.offsetWidth + DOCK_GAP <= limit;
-  if (fits && swap) {
-    ui.root.dataset.dock = "swap";
-    ui.root.style.left = `${Math.round(left)}px`;
-    // Vertically centred between the footer's top border and its bottom edge
-    const footer = swap.closest("footer");
-    if (footer) {
-      const box = footer.getBoundingClientRect();
-      const top = box.top + footer.clientTop;
-      const gap = (box.bottom - top - pill.offsetHeight) / 2;
-      ui.root.style.bottom = `${Math.max(0, Math.round(window.innerHeight - box.bottom + gap))}px`;
-    }
-    // The expanded panel runs from the screen's left edge to the pill's right edge. Measured after
-    // docking, because the docked pill is narrower.
-    ui.root.style.setProperty("--metagent-qf-dock-left", ui.root.style.left);
-    ui.root.style.setProperty("--metagent-qf-dock-width", `${Math.round(pill.getBoundingClientRect().right)}px`);
-  } else {
+  if (!pill || !swap) {
     delete ui.root.dataset.dock;
     ui.root.style.left = "";
     ui.root.style.bottom = "";
+    return false;
   }
-  return fits;
+  // Batch all layout reads before any DOM/style writes to avoid forced synchronous reflow
+  const left = swap.getBoundingClientRect().right + DOCK_GAP;
+  const limit = swap.parentElement?.lastElementChild?.getBoundingClientRect().left ?? 0;
+  const pillWidth = pill.offsetWidth;
+  const fits = left > DOCK_GAP && left + pillWidth + DOCK_GAP <= limit;
+  if (!fits) {
+    delete ui.root.dataset.dock;
+    ui.root.style.left = "";
+    ui.root.style.bottom = "";
+    return false;
+  }
+  const footer = swap.closest("footer");
+  const footerBox = footer ? footer.getBoundingClientRect() : null;
+  const footerTop = footer && footerBox ? footerBox.top + footer.clientTop : 0;
+  const pillHeight = footerBox ? pill.offsetHeight : 0;
+  const roundedLeft = Math.round(left);
+
+  ui.root.dataset.dock = "swap";
+  ui.root.style.left = `${roundedLeft}px`;
+  if (footerBox) {
+    // Vertically centred between the footer's top border and its bottom edge
+    const gap = (footerBox.bottom - footerTop - pillHeight) / 2;
+    ui.root.style.bottom = `${Math.max(0, Math.round(window.innerHeight - footerBox.bottom + gap))}px`;
+  }
+  // The expanded panel runs from the screen's left edge to the pill's right edge
+  ui.root.style.setProperty("--metagent-qf-dock-left", `${roundedLeft}px`);
+  ui.root.style.setProperty("--metagent-qf-dock-width", `${roundedLeft + pillWidth}px`);
+  return true;
 }
 
 // Meteora's footer can appear after our first render

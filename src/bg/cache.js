@@ -38,11 +38,15 @@ export function createCache({ ttl = Infinity, max = Infinity, onChange = null } 
   };
 
   const cache = {
-    // The fresh value, or undefined
+    // The fresh value, or undefined (refreshes LRU recency on hit)
     get(key) {
       const entry = entries.get(key);
       if (!entry) return undefined;
-      if (entry.expiresAt > Date.now()) return entry.value;
+      if (entry.expiresAt > Date.now()) {
+        entries.delete(key);
+        entries.set(key, entry);
+        return entry.value;
+      }
       entries.delete(key);
       return undefined;
     },
@@ -55,7 +59,7 @@ export function createCache({ ttl = Infinity, max = Infinity, onChange = null } 
       const ms = ttlFor(value);
       entries.delete(key); // re-added at the end, so it is dropped last
       if (ms > 0) {
-        dropExpired();
+        if (entries.size >= max) dropExpired();
         entries.set(key, { value, expiresAt: Date.now() + ms });
         enforceMax();
       }
@@ -126,15 +130,22 @@ export function createCache({ ttl = Infinity, max = Infinity, onChange = null } 
       return out.slice(-limit);
     },
 
-    // Puts saved rows back. Expired rows and keys the cache already has are skipped.
+    // Puts saved rows back before any newer in-memory entries so restored rows never evict fresh ones.
     restore(rows) {
       if (!Array.isArray(rows)) return;
       const now = Date.now();
+      const existing = [...entries.entries()];
+      entries.clear();
       for (const [keys, value, savedExpiresAt] of rows) {
         const expiresAt = savedExpiresAt ?? Infinity;
         if (!Array.isArray(keys) || expiresAt <= now) continue;
-        for (const key of keys) if (!entries.has(key)) entries.set(key, { value, expiresAt });
+        for (const key of keys) entries.set(key, { value, expiresAt });
       }
+      for (const [key, entry] of existing) {
+        entries.delete(key);
+        entries.set(key, entry);
+      }
+      if (entries.size > max) dropExpired();
       enforceMax();
     },
   };

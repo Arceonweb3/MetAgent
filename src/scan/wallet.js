@@ -337,7 +337,8 @@ async function loadPage(page, { fresh = false, round = 0, readOn = round > 0 } =
     setStatus(v.error, "error");
   }
   paint();
-  if (reply?.success) {
+  // Skip strategy/bin RPC fetches on provisional pages that are immediately followed by another round
+  if (reply?.success && (reply.settled || !again)) {
     loadStrategies();
     loadBins();
   }

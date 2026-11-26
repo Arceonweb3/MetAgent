@@ -23,16 +23,33 @@ if (!window.__METAGENT_QUICKFILL_INJECTED__) {
   /** @type {(() => void) | null} */
   let onDomReady = null;
 
+  const startRoutePoll = () => {
+    if (tornDown || routeTimer != null || document.hidden) return;
+    routeTimer = setInterval(checkRoute, ROUTE_POLL_MS);
+  };
+  const stopRoutePoll = () => {
+    if (routeTimer != null) clearInterval(routeTimer);
+    routeTimer = null;
+  };
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      stopRoutePoll();
+    } else {
+      checkRoute();
+      startRoutePoll();
+    }
+  };
+
   function teardown() {
     if (tornDown) return;
     tornDown = true;
-    if (routeTimer != null) clearInterval(routeTimer);
-    routeTimer = null;
+    stopRoutePoll();
     if (onDomReady) {
       document.removeEventListener("DOMContentLoaded", onDomReady);
       onDomReady = null;
     }
     window.removeEventListener("popstate", checkRoute);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
     stopHotkeys?.();
     stopHotkeys = null;
     stopTheme();
@@ -69,8 +86,9 @@ if (!window.__METAGENT_QUICKFILL_INJECTED__) {
       }
       widget.mount();
       checkRoute();
-      routeTimer = setInterval(checkRoute, ROUTE_POLL_MS);
+      startRoutePoll();
       window.addEventListener("popstate", checkRoute);
+      document.addEventListener("visibilitychange", onVisibilityChange);
     };
 
     // Runs at document_start for speed, when the page body may not exist yet

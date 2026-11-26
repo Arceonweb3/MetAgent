@@ -127,7 +127,7 @@
   background: rgba(255, 255, 255, 0.04);
   color: var(--metagent-ui-icon);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   box-sizing: border-box;
   flex-shrink: 0;
 }
@@ -337,7 +337,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   line-height: normal;
   text-align: center;
   box-sizing: border-box;
@@ -364,7 +364,7 @@
   border-radius: 6px;
   cursor: pointer;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 40%, transparent);
-  transition: all 0.15s ease;
+  transition: box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
   letter-spacing: 0.25px;
   line-height: normal;
   text-align: center;

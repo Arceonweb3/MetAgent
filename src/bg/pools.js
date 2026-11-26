@@ -54,7 +54,8 @@ const pairMints = createCache({ max: 500, onChange: save });    // pair address 
 const mintSecurity = createCache({ ttl: (d) => (d.rpcFailed ? 30e3 : 5 * 60e3), max: 200, onChange: save });
 // Recent final results by address and by mint: shown at once when a token is opened again
 // (stale-while-revalidate). Incomplete results are never kept: the next poll should retry.
-const recentResults = createCache({ ttl: 60e3, max: 25, onChange: save });
+// Mirrored under its own throttled key (recentMirror) so 1.5s polls don't re-serialize the warm cache.
+const recentResults = createCache({ ttl: 60e3, max: 25 });
 // A final result from the last 1.2s is reused as is (live polls ask every 1.5s, sometimes from several tabs)
 const justSettled = createCache({ ttl: 1200, max: 50 });
 // Raw Meteora Data API pool details, shared by scans, alerts and Quick Fill. Fresh for 4s (fees and
@@ -70,25 +71,44 @@ const searchAnswers = createCache({ ttl: (answer) => (answer ? SEARCH_REUSE_MS :
 const seqCache = createCache({ max: 1 });
 let lastSeq = 0;
 
+function syncLastSeq() {
+  const savedSeq = seqCache.get("last");
+  if (typeof savedSeq === "number" && Number.isFinite(savedSeq)) {
+    lastSeq = Math.max(lastSeq, savedSeq);
+  }
+  for (const [, val] of recentResults.rows()) {
+    if (typeof val?.seq === "number" && Number.isFinite(val.seq)) {
+      lastSeq = Math.max(lastSeq, val.seq);
+    }
+  }
+}
+
 const warm = sessionMirror(KEYS.warmCache, {
   mints: { cache: knownMints },
   pairs: { cache: pairMints },
   mintSecurity: { cache: mintSecurity },
-  results: { cache: recentResults, rows: 10 }, // the large ones: only the newest
   seq: { cache: seqCache },
-}, {
-  onRestore() {
-    const savedSeq = seqCache.get("last");
-    if (typeof savedSeq === "number" && Number.isFinite(savedSeq)) {
-      lastSeq = Math.max(lastSeq, savedSeq);
-    }
-    for (const [, val] of recentResults.rows()) {
-      if (typeof val?.seq === "number" && Number.isFinite(val.seq)) {
-        lastSeq = Math.max(lastSeq, val.seq);
-      }
-    }
-  },
-});
+}, { onRestore: syncLastSeq });
+
+const RECENT_MIRROR_INTERVAL_MS = 15_000;
+let lastRecentMirrorAt = -Infinity;
+const recentMirror = sessionMirror(KEYS.recentResults, {
+  results: { cache: recentResults, rows: 10 }, // the large ones: only the newest
+}, { onRestore: syncLastSeq });
+
+function maybeMirrorRecent(isNew) {
+  const now = Date.now();
+  if (!isNew && now >= lastRecentMirrorAt && now - lastRecentMirrorAt < RECENT_MIRROR_INTERVAL_MS) return;
+  lastRecentMirrorAt = now;
+  recentMirror.save();
+}
+
+let cachesRestored = false;
+const cachesReady = Promise.all([warm.ready, recentMirror.ready]).finally(() => { cachesRestored = true; });
+const whenCachesReady = (fn) => {
+  if (cachesRestored) fn();
+  else cachesReady.then(fn);
+};
 
 const rememberMint = (addr) => {
   if (!knownMints.has(addr)) knownMints.set(addr, true);
@@ -235,7 +255,7 @@ function makePayload({ tokenMint, pairs, names, prices, rugTelemetry, partial })
  * check together. Resolves the final payload.
  */
 async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
-  await warm.ready;
+  await cachesReady;
   const meta = { failed: false };
   let tokenMint = addr;
   let allPairs = [];
@@ -409,9 +429,11 @@ export function getPools(addr, { addressKind = "unknown" } = {}) {
     (data) => {
       end();
       if (!data.partial) {
+        const isNew = !recentResults.has(addr) || (!!data.tokenMint && data.tokenMint !== addr && !recentResults.has(data.tokenMint));
         justSettled.set(addr, data);
         recentResults.set(addr, data);
         if (data.tokenMint && data.tokenMint !== addr) recentResults.set(data.tokenMint, data);
+        maybeMirrorRecent(isNew);
       }
       for (const fn of freshListeners) {
         Promise.resolve().then(() => fn(data)).catch((e) => console.warn("[MetAgent Background] Pool result listener failed:", e.message));
@@ -447,7 +469,7 @@ export function servePools(addr, { addressKind = "unknown", fast = true, tabId =
 
   return new Promise((reply) => {
     // After a service worker restart the saved caches are restored first (a few ms)
-    warm.whenReady(() => {
+    whenCachesReady(() => {
       const settled = justSettled.get(addr);
       if (settled) return reply(ok(settled));
 
@@ -468,7 +490,7 @@ export function servePools(addr, { addressKind = "unknown", fast = true, tabId =
  * DexScreener/Meteora search without running RPC safety checks, Phase 2 enrichment, or triggering alerts.
  */
 export async function fetchTokenMeta(mint) {
-  await warm.ready;
+  await cachesReady;
   const cached = recentResults.get(mint);
   if (cached && (cached.tokenSymbol || cached.tokenName)) {
     return { tokenSymbol: cached.tokenSymbol || "", tokenName: cached.tokenName || "", failed: false };

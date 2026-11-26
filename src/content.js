@@ -125,9 +125,9 @@ if (!window.__METAGENT_INJECTED__) {
     window.addEventListener("popstate", onPopstate);
     teardownFns.push(() => window.removeEventListener("popstate", onPopstate));
 
-    // Fallback for browsers without the Navigation API. Stops once the extension was reloaded
-    // (this copy is orphaned then; the live poll stops on its own too).
-    const urlPoll = setInterval(() => {
+    // Fallback for browsers without the Navigation API. Pauses while the tab is hidden and
+    // stops once the extension was reloaded (this copy is orphaned then).
+    const pollTick = () => {
       if (!isContextAlive()) {
         teardown();
         return;
@@ -135,8 +135,30 @@ if (!window.__METAGENT_INJECTED__) {
       // A page re-render can remove the shadow host: put it back, with the widget and windows inside
       if (state.widgetEl && !state.widgetEl.isConnected) shadowHost();
       onUrlMaybeChanged();
-    }, URL_POLL_MS);
-    teardownFns.push(() => clearInterval(urlPoll));
+    };
+    /** @type {ReturnType<typeof setInterval> | null} */
+    let urlPoll = null;
+    const startUrlPoll = () => {
+      if (urlPoll == null && !document.hidden) urlPoll = setInterval(pollTick, URL_POLL_MS);
+    };
+    const stopUrlPoll = () => {
+      if (urlPoll != null) clearInterval(urlPoll);
+      urlPoll = null;
+    };
+    const onUrlVisibility = () => {
+      if (document.hidden) {
+        stopUrlPoll();
+      } else {
+        pollTick();
+        startUrlPoll();
+      }
+    };
+    startUrlPoll();
+    document.addEventListener("visibilitychange", onUrlVisibility);
+    teardownFns.push(() => {
+      stopUrlPoll();
+      document.removeEventListener("visibilitychange", onUrlVisibility);
+    });
   }
 
   // Read the shared collapsed state and the window corner first; without them (storage failed)

@@ -23,7 +23,7 @@
   cursor: pointer;
   padding: 2px 6px;
   border-radius: 4px;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .metagent-watchlist-clear-btn:hover {
@@ -70,7 +70,7 @@
   font-size: 10.5px;
   font-weight: bold;
   line-height: 1;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
   flex-shrink: 0;
 }
 
@@ -92,7 +92,7 @@
   border-radius: 4px;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   user-select: none;
   line-height: 1;
 }

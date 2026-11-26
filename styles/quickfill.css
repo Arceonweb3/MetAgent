@@ -209,7 +209,7 @@
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--metagent-ui-line);
   border-radius: 5px;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .metagent-qf-icon-btn:hover {
@@ -244,7 +244,7 @@
   background: var(--metagent-ui-surface);
   border: 1px solid var(--metagent-ui-surface-border);
   border-radius: 6px;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .metagent-qf-strategy-run:hover {

@@ -39,10 +39,16 @@ const nativeValueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.proto
 const buttonsIn = (root) => [...root.querySelectorAll("button")];
 
 function findLabel(label) {
-  const matches = [...document.querySelectorAll("p, span, div, label, h1, h2, h3, h4")].filter((el) =>
-    el.children.length === 0 && el.textContent.trim() === label && isVisible(el) && outsideWidget(el)
-  );
-  return matches[0] || null;
+  const findIn = (root) => {
+    for (const el of root.querySelectorAll("p, span, div, label, h1, h2, h3, h4")) {
+      if (el.children.length === 0 && (el.textContent || "").trim() === label && outsideWidget(el) && isVisible(el)) {
+        return el;
+      }
+    }
+    return null;
+  };
+  const main = document.querySelector("main");
+  return (main && findIn(main)) || findIn(document);
 }
 
 // Walks up from a label to the nearest container that satisfies `test`
@@ -170,7 +176,9 @@ export const dom = {
   },
 
   totalBins() {
-    const match = /Total Bins:\s*([\d,]+)/.exec(document.body.innerText);
+    const form = dom.amountInputs()[0]?.closest("form");
+    const text = (form || document.querySelector("main") || document.body)?.textContent || "";
+    const match = /Total Bins:\s*([\d,]+)/.exec(text);
     return match ? match[1] : null;
   },
 
@@ -185,12 +193,17 @@ export const dom = {
   // Connected wallet as Meteora shows it in its header ("BE2L...p3eZ"). Null when not connected.
   connectedWalletShort() {
     const SHORT = /^[1-9A-HJ-NP-Za-km-z]{3,6}\.\.\.[1-9A-HJ-NP-Za-km-z]{3,6}$/;
-    const match = [...document.querySelectorAll("button *, button")].find((el) => {
-      if (el.children.length !== 0 || !SHORT.test(el.textContent.trim())) return false;
-      const r = el.getBoundingClientRect();
-      return r.height > 0 && r.top < 80 && outsideWidget(el);
-    });
-    return match ? match.textContent.trim() : null;
+    const findIn = (root) => {
+      for (const el of root.querySelectorAll("button *, button")) {
+        const text = (el.textContent || "").trim();
+        if (el.children.length !== 0 || !SHORT.test(text) || !outsideWidget(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.height > 0 && r.top < 80) return text;
+      }
+      return null;
+    };
+    const bar = document.querySelector("header, nav");
+    return (bar && findIn(bar)) || findIn(document);
   },
 
   // Meteora's footer Swap button. Only measured, to place the strategy window beside it.
@@ -206,7 +219,10 @@ export const dom = {
 
   tokenPickerTrigger(field) {
     if (!field) return null;
-    return [...field.querySelectorAll("*")].find((el) => getComputedStyle(el).cursor === "pointer" && !el.closest("button")) || null;
+    for (const el of field.querySelectorAll('[role="button"], [tabindex], [class*="cursor-pointer"]')) {
+      if (!el.closest("button")) return el;
+    }
+    return [...field.querySelectorAll("*")].find((el) => !el.closest("button") && getComputedStyle(el).cursor === "pointer") || null;
   },
 
   tokenDialogSearch: () => document.querySelector('[role="dialog"] input[placeholder*="Search by token"]'),
@@ -232,5 +248,5 @@ export const dom = {
     return buttonsIn(document).find((b) => outsideWidget(b) && re.test(textOf(b))) || null;
   },
 
-  poolAlreadyExists: () => /pool with these settings already exists/i.test(document.body.innerText),
+  poolAlreadyExists: () => /pool with these settings already exists/i.test((document.querySelector("main") || document.body)?.textContent || ""),
 };

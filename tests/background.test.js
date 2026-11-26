@@ -283,7 +283,7 @@ test("a pool the Data API doesn't know is asked again after 15s, not on every po
 test("after a service worker restart, the saved caches answer a recent token at once", async () => {
   const first = setup();
   await first.bg.getPools(MINT, { addressKind: "mint" });
-  await until(() => first.browser.data.session.metagent_warm_cache, "the session save (~1s)");
+  await until(() => first.browser.data.session.metagent_warm_cache && first.browser.data.session.metagent_recent_results, "the session saves (~1s)");
 
   // A new worker with the same storage.session
   const second = setup({ session: first.browser.data.session });
@@ -1229,4 +1229,53 @@ test("payload seq stays monotonic across SW restarts even if the system clock st
   second.tick(-3600_000);
   const p2 = await second.bg.getPools(MINT, { addressKind: "mint" });
   assert.ok(p2.seq > p1.seq, `expected seq ${p2.seq} > ${p1.seq} despite backward clock step`);
+});
+
+test("createCache uses LRU eviction and restore() never evicts newer in-memory entries", () => {
+  const { bg, tick } = setup();
+  const c = bg.createCache({ ttl: 10_000, max: 2 });
+  c.set("a", 1);
+  c.set("b", 2);
+  // Touch "a" so "b" becomes least-recently-used
+  assert.equal(c.get("a"), 1);
+  c.set("c", 3);
+  assert.equal(c.get("a"), 1, "recently read entry stays cached");
+  assert.equal(c.get("b"), undefined, "least-recently-used entry evicted");
+  assert.equal(c.get("c"), 3);
+
+  // Restore older rows into a full cache: fresh in-memory entries must win
+  const now = Date.now();
+  c.restore([[["old1"], 100, now + 5000], [["old2"], 200, now + 5000]]);
+  assert.equal(c.get("a"), 1, "fresh in-memory entry preserved after restore");
+  assert.equal(c.get("c"), 3, "fresh in-memory entry preserved after restore");
+  assert.equal(c.get("old1"), undefined, "older restored row does not evict newer entry");
+  assert.equal(c.get("old2"), undefined, "older restored row does not evict newer entry");
+
+  // Lazy expiry: expired entries are cleared once capacity is reached
+  tick(11_000);
+  c.set("d", 4);
+  assert.equal(c.get("d"), 4);
+  assert.equal(c.rows().length, 1);
+});
+
+test("repeat live polls of a cached token do not re-serialize metagent_warm_cache or recentResults every 1.5s", async () => {
+  const { bg, browser, tick } = setup();
+  let sessionWrites = 0;
+  const origSet = browser.api.storage.session.set;
+  browser.api.storage.session.set = async (obj) => {
+    sessionWrites++;
+    return origSet(obj);
+  };
+  await bg.getPools(MINT, { addressKind: "mint" });
+  await until(() => browser.data.session.metagent_warm_cache && browser.data.session.metagent_recent_results, "initial mirrors saved");
+  assert.equal(browser.data.session.metagent_warm_cache.results, undefined, "recentResults is separated from warmCache");
+  const writesAfterFirst = sessionWrites;
+
+  // Simulate 3 live polls 1.5s apart (4.5s total, well below the 15s recentResults mirror interval)
+  for (let i = 0; i < 3; i++) {
+    tick(1500);
+    await bg.getPools(MINT, { addressKind: "mint" });
+  }
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal(sessionWrites, writesAfterFirst, "no extra storage.session writes during 1.5s repeat polling");
 });
