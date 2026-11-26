@@ -301,6 +301,28 @@ test.describe("windows", () => {
     await expect(inShadow(page, "#metagent-tg-token")).toHaveValue(saved.metagent_tg_token);
   });
 
+  test("alerts: editing chat ID before saved Telegram token loads preserves the stored token", async ({ context, page, serviceWorker }) => {
+    const saved = { metagent_tg_token: "123456789:FAKE_saved_token_not_a_real_bot_00", metagent_tg_chat_id: "777" };
+    await storageSet(serviceWorker, saved);
+    await open(page, context);
+    // Open and immediately change chat ID before async storage.local.get populates token
+    await page.evaluate(() => {
+      const root = document.querySelector("metagent-host").shadowRoot;
+      root.getElementById("metagent-btn-notifications").click();
+      const chat = root.getElementById("metagent-tg-chatid");
+      chat.value = "888";
+      chat.dispatchEvent(new Event("input", { bubbles: true }));
+      chat.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await page.waitForTimeout(500);
+    expect(await storageGet(serviceWorker, Object.keys(saved))).toEqual({
+      metagent_tg_token: saved.metagent_tg_token,
+      metagent_tg_chat_id: "888",
+    });
+    await expect(inShadow(page, "#metagent-tg-token")).toHaveValue(saved.metagent_tg_token);
+    await expect(inShadow(page, "#metagent-tg-chatid")).toHaveValue("888");
+  });
+
   test("alerts: Telegram test goes to the mocked API and reports Delivered", async ({ context, page }) => {
     const apis = await mockApis(context, [T]);
     await page.goto(`https://dexscreener.com/solana/${T.mint}`);

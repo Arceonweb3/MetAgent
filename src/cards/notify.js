@@ -32,18 +32,23 @@ export function syncNotifyButtonState(pendingList) {
     );
 
     const isScheduled = !!scheduledItem;
-    const poolType = scheduledItem ? (scheduledItem.poolType || "all") : (notifyBtn.getAttribute("data-type") || "all");
+    const pillContainer = notifyBtn.closest(".metagent-notify-card") || $$(".metagent-notify-pills")[0];
+    const pills = pillContainer ? [...pillContainer.querySelectorAll("button.metagent-type-pill")] : [];
+    const allowed = pills.map((p) => p.getAttribute("data-type") || "all");
+    const defaultType = notifyBtn.getAttribute("data-default-type") || "all";
+    const currentAttr = notifyBtn.getAttribute("data-type") || defaultType;
+    const unscheduledType = allowed.length
+      ? (allowed.includes(currentAttr) ? currentAttr : defaultType)
+      : defaultType;
+    const poolType = scheduledItem ? (scheduledItem.poolType || "all") : unscheduledType;
     notifyBtn.setAttribute("data-type", poolType);
     notifyBtn.classList.toggle("is-scheduled", isScheduled);
     notifyBtn.disabled = false;
 
     // Synchronize selector pills in card
-    const pillContainer = notifyBtn.closest(".metagent-notify-card") || $$(".metagent-notify-pills")[0];
-    if (pillContainer) {
-      pillContainer.querySelectorAll("button.metagent-type-pill").forEach((pill) => {
-        const type = pill.getAttribute("data-type") || "all";
-        pill.classList.toggle("active", type === poolType);
-      });
+    for (const pill of pills) {
+      const type = pill.getAttribute("data-type") || "all";
+      pill.classList.toggle("active", type === poolType);
     }
 
     const typeLabel = NOTIFY_TYPE_LABELS[normalizeAlertTarget(poolType)];
@@ -85,7 +90,7 @@ function notifyCardHtml(tokenMint, tokenSymbol, tokenName, targets, { showTypes 
       ${showTypes ? html`<div class="metagent-notify-pills" role="radiogroup" aria-label="Notification pool type">
         ${targets.map((t) => html`<button type="button" class="metagent-type-pill${t === selected ? " active" : ""}" data-type="${t}">${NOTIFY_TYPE_LABELS[t]}</button>`)}
       </div>` : ""}
-      <button class="metagent-action-btn metagent-notify-btn" type="button" data-mint="${tokenMint}" data-symbol="${tokenSymbol}" data-name="${tokenName}" data-type="${selected}">
+      <button class="metagent-action-btn metagent-notify-btn" type="button" data-mint="${tokenMint}" data-symbol="${tokenSymbol}" data-name="${tokenName}" data-type="${selected}" data-default-type="${selected}">
         ${BUTTON_ICON("bell")}
         <span>Notify me (${NOTIFY_TYPE_LABELS[selected]})</span>
       </button>

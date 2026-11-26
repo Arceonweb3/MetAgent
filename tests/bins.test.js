@@ -199,3 +199,25 @@ test("positionBins guards 0 * Infinity -> NaN on empty X at extreme bin IDs and 
   binsNonZeroX[offset] = { x: 10n, y: 0n, supply: 1n };
   assert.equal(bg.positionBins(base, pair, new Map([[idx, { bins: binsNonZeroX }]])), null, "non-finite x * step^id returns null");
 });
+
+test("positionBins tolerates missing uninitialized BinArray for zero-share bins and rejects X underflow", () => {
+  const M = loadBackground();
+  const pool = LIVE_POOL;
+  // Bins 69 (array 0, share 1n) and 70 (array 1, share 0n — uninitialized array 1 missing from map)
+  const position = M.bg.decodePosition(new Uint8Array(positionBytes(M, pool, 69, [1n, 0n])));
+  const array0 = M.bg.decodeBinArray(new Uint8Array(binArrayBytes(M, pool, 0, { 69: { x: 0, y: 400, supply: 2 } })));
+  const out = M.bg.positionBins(position, { activeId: 69, binStep: 100 }, new Map([[0, array0]]));
+  same(out.bins, [[0, 200], [0, 0]], "missing BinArray for a zero-share bin does not fail the chart");
+
+  // Extreme negative bin ID where step^id underflows to 0 while x > 0: must return null instead of silent 0
+  const negId = -50000;
+  const negIdx = M.bg.binArrayIndex(negId);
+  const negOff = negId - negIdx * 70;
+  const negBins = [];
+  negBins[negOff] = { x: 10n, y: 0n, supply: 1n };
+  assert.equal(
+    M.bg.positionBins({ pool, lower: negId, upper: negId, shares: [1n] }, { activeId: negId, binStep: 200 }, new Map([[negIdx, { bins: negBins }]])),
+    null,
+    "underflowed x * step^id returns null"
+  );
+});

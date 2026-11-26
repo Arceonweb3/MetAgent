@@ -145,8 +145,9 @@ async function request(url, { method = "GET", body = null, headers = null, timeo
     let json;
     try {
       json = await res.json();
-    } catch {
-      json = undefined; // not JSON, or the timeout hit while reading it
+    } catch (err) {
+      if (controller.signal.aborted) throw err;
+      json = undefined; // not JSON
     }
     return { ok: res.ok, status: res.status, json };
   } finally {

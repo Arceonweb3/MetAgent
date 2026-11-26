@@ -1135,3 +1135,78 @@ test("broadcast skips tabs without an id instead of aborting delivery to later t
   assert.deepEqual(delivered, [1, 2]);
   assert.equal(browser.sent.length, 2);
 });
+
+test("repairQuotePrices rescales volume.h24 alongside price, liquidity, marketCap and fdv", () => {
+  const { bg } = setup();
+  const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const p = {
+    baseToken: { address: MINT, symbol: "TKN" },
+    quoteToken: { address: USDC, symbol: "USDC" },
+    priceUsd: "100",       // 100x too high (implied quote price $100 instead of $1)
+    priceNative: "1",
+    liquidity: { usd: 500_000 },
+    volume: { h24: 1_000_000 },
+    marketCap: 10_000_000,
+    fdv: 10_000_000,
+  };
+  bg.repairQuotePrices([p], MINT);
+  assert.equal(p._priceRepaired, true);
+  assert.ok(Math.abs(Number(p.priceUsd) - 1) < 1e-9);
+  assert.ok(Math.abs(p.liquidity.usd - 5000) < 1e-6);
+  assert.ok(Math.abs(p.volume.h24 - 10_000) < 1e-6);
+  assert.ok(Math.abs(p.marketCap - 100_000) < 1e-6);
+});
+
+test("searchPairs keeps missing fee24h as null instead of coercing to 0", () => {
+  const { bg } = setup();
+  const out = bg.searchPairs({
+    data: [{
+      address: DLMM_LISTED,
+      tvl: "1000",
+      fees: {},
+      pool_config: { bin_step: 80, base_fee_pct: 1 },
+      token_x: { address: MINT, symbol: "TKN" },
+      token_y: { address: SOL, symbol: "SOL" },
+    }],
+  }, "DLMM", MINT);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].pair._meteoraData.fee24h, null);
+});
+
+test("postJson rejects on timeout AbortError during res.json() instead of returning null", async () => {
+  const fetch = async (_url, init) => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    json: () => new Promise((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => {
+        const err = new Error("The operation was aborted");
+        err.name = "AbortError";
+        reject(err);
+      });
+    }),
+  });
+  const bg = loadBackground({ fetch }).bg;
+  await assert.rejects(
+    bg.postJson("https://api.telegram.org/bot123:abc/sendMessage", { a: 1 }, { timeout: 25 }),
+    (err) => err?.name === "AbortError"
+  );
+});
+
+test("unlabelled low-volume Meteora pools beyond top 6 are still verified instead of blindly rejected", async () => {
+  // 6 high-volume labelled DLMM pools + 1 low-volume unlabelled DAMM v2 pool (7th by volume)
+  const sixLabelled = Array.from({ length: 6 }, (_, i) =>
+    dexPair("meteora", ["DLMM"], `${i + 1}1111111111111111111111111111111111111111111`.slice(0, 44), { volume: { h24: 100_000 - i * 1000 } })
+  );
+  const { bg } = setup({
+    routes: {
+      "api.dexscreener.com/latest/dex/tokens/": { json: { pairs: [
+        ...sixLabelled,
+        dexPair("meteora", [], DAMM_UNLABELLED, { volume: { h24: 10 }, liquidity: { usd: 500 } }),
+      ] } },
+      "dlmm.datapi.meteora.ag/pools?query=": { json: { data: [] } },
+    },
+  });
+  const data = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.ok(addresses(data).includes(DAMM_UNLABELLED), "7th low-volume unlabelled pool was verified and kept");
+});

@@ -34,6 +34,8 @@ const POOL_TYPES = ["DLMM", "DAMM v2"];
 const SEARCH_PAGE_SIZE = 100;
 // Pools per scan whose exact details are fetched (highest volume first); the rest are estimated
 const DETAILED_POOLS = 6;
+// Extra unlabelled Meteora pools beyond DETAILED_POOLS still checked against Data API so they aren't blindly dropped
+const UNLABELLED_POOL_LIMIT = 6;
 // How long a Meteora search answer is reused. The search is the slowest request of a scan
 // (0.6–2.5s, ~180 KB per type) and live polls run every 1.5s, so most polls reuse it: Meteora's
 // TVL, fees and new pools refresh every 5s, DexScreener's price, volume and 24h change every poll.
@@ -152,9 +154,16 @@ async function enrichMeteoraPools(pairs, mint, { meta }) {
     p._meteoraData = type ? estimateMeteoraData(p, type) : { isRejected: true };
   };
 
-  for (const p of todo.slice(DETAILED_POOLS)) estimate(p, classifyPoolType(p));
+  const primary = todo.slice(0, DETAILED_POOLS);
+  const extraUnlabelled = [];
+  for (const p of todo.slice(DETAILED_POOLS)) {
+    const labelled = classifyPoolType(p);
+    if (labelled) estimate(p, labelled);
+    else if (extraUnlabelled.length < UNLABELLED_POOL_LIMIT) extraUnlabelled.push(p);
+    else estimate(p, null);
+  }
 
-  await Promise.allSettled(todo.slice(0, DETAILED_POOLS).map(async (p) => {
+  await Promise.allSettled([...primary, ...extraUnlabelled].map(async (p) => {
     const labelled = classifyPoolType(p);
     if (!isPublicKey(p.pairAddress)) return estimate(p, labelled);
     // An unlabelled pool is asked as both types at once
@@ -194,6 +203,7 @@ function makePayload({ tokenMint, pairs, names, prices, rugTelemetry, partial })
     allPairs: pairs.filter(isShownPool).map(copyPair),
     benchmarkPrice: prices.benchmarkPrice,
     marketCap: prices.marketCap,
+    solPrice: prices.solPrice ?? null,
     rugTelemetry,
     partial,
     seq: nextSeq(),

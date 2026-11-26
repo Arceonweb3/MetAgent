@@ -132,24 +132,39 @@ const wantsType = (notif, type) => {
 };
 
 // The pool that should alert this watchlist entry, from a scan's pools, or null.
+// Picks the highest-TVL matching pool (tie-breaking by 24h volume) so alerts don't link a dust pool.
 // Only pools paired with a trusted quote (SOL, USDC, …) count: the window hides the others by default
 // ("Verified quotes only") and offers "Notify me" as if they didn't exist, so they must not alert either.
 export function findAlertPool(notif, pairs) {
   if (!notif?.mint) return null;
+  /** @type {any} */
+  let best = null;
+  let bestTvl = -1;
+  let bestVol = -1;
+  /** @type {"DLMM" | "DAMM v2" | null} */
+  let bestType = null;
   for (const p of pairs || []) {
     if (!isShownPool(p) || !isTrustedQuotePool(p, notif.mint)) continue;
     const type = classifyPoolType(p);
     if (!wantsType(notif, type)) continue;
-    return {
-      address: p.pairAddress,
-      name: poolDisplayName(p, "Token", "SOL"),
-      type,
-      binStep: type === "DLMM" ? num(p._meteoraData?.binStep) : null,
-      baseFeePct: num(p._meteoraData?.baseFeePct),
-      url: meteoraPoolUrl(type, p.pairAddress),
-    };
+    const tvl = Math.max(num(p._meteoraData?.tvl) ?? 0, num(p.liquidity?.usd) ?? 0);
+    const vol = Math.max(0, num(p.volume?.h24) ?? 0);
+    if (!best || tvl > bestTvl || (tvl === bestTvl && vol > bestVol)) {
+      best = p;
+      bestTvl = tvl;
+      bestVol = vol;
+      bestType = type;
+    }
   }
-  return null;
+  if (!best || !bestType) return null;
+  return {
+    address: best.pairAddress,
+    name: poolDisplayName(best, "Token", "SOL"),
+    type: bestType,
+    binStep: bestType === "DLMM" ? num(best._meteoraData?.binStep) : null,
+    baseFeePct: num(best._meteoraData?.baseFeePct),
+    url: meteoraPoolUrl(bestType, best.pairAddress),
+  };
 }
 
 // "Bin Step: 80 · Base Fee: 1%" (DLMM) or "Base Fee: 0.25%"
@@ -264,11 +279,13 @@ async function getAlertChannels() {
 // ── Delivery ──
 
 // Adds the channels that delivered to the entry's `sent` (serialized + re-read first)
-function markSent(mint, channelIds) {
+function markSent(mint, channelIds, poolType) {
   return updateWatchlist((list) => {
     const entry = list.find((n) => isSameMint(n?.mint, mint));
     if (!entry) return false;
-    entry.sent = [...new Set([...(Array.isArray(entry.sent) ? entry.sent : []), ...channelIds])];
+    const prev = entry.sentForType && entry.sentForType !== poolType ? [] : (Array.isArray(entry.sent) ? entry.sent : []);
+    entry.sent = [...new Set([...prev, ...channelIds])];
+    entry.sentForType = poolType;
     return list;
   });
 }
@@ -289,7 +306,9 @@ async function alertWatchlistEntry(notif, pool, channels, rugInput) {
     const current = (await readWatchlist()).find((n) => isSameMint(n?.mint, notif.mint));
     if (!current || !wantsType(current, pool.type)) return false;
 
-    const sent = Array.isArray(current.sent) ? current.sent : [];
+    const sent = current.sentForType && current.sentForType !== pool.type
+      ? []
+      : (Array.isArray(current.sent) ? current.sent : []);
     const pending = channels.filter((c) => !sent.includes(c.id));
     if (pending.length) {
       await fillPoolParams(pool);
@@ -297,7 +316,7 @@ async function alertWatchlistEntry(notif, pool, channels, rugInput) {
       const failed = results.filter((r) => !r.res.ok);
       if (failed.length) {
         const delivered = results.filter((r) => r.res.ok).map((r) => r.channel.id);
-        if (delivered.length) await markSent(notif.mint, delivered);
+        if (delivered.length) await markSent(notif.mint, delivered, pool.type);
         alertRetryAt.set(key, Date.now() + Math.max(ALERT_RETRY_MS, ...failed.map((r) => r.res.retryAfterMs || 0)));
         // One tab hears about it (retries run every ~55s): the one that set the entry, if still open
         for (const { channel, res } of failed) {

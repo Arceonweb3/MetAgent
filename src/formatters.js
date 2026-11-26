@@ -26,6 +26,12 @@ export function formatFeeRate(pct) {
   return `${num.toFixed(2)}%`;
 }
 
+export function formatBaseFee(pct) {
+  const num = toFiniteNumber(pct);
+  if (num == null) return "—";
+  return `${Number(num.toFixed(4))}%`;
+}
+
 export function formatPctChange(val) {
   const raw = toFiniteNumber(val); // API values may arrive as strings
   if (raw == null) return "";

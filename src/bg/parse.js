@@ -9,7 +9,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { toFiniteNumber } from "../shared/protocol.js";
-import { STABLE_USD_MINTS_LOWER, TRUSTED_QUOTE_MINTS_LOWER, SOL_MINTS_LOWER, tokenUsdPrice } from "../shared/pools.js";
+import { STABLE_USD_MINTS_LOWER, TRUSTED_QUOTE_MINTS_LOWER, tokenUsdPrice, solUsdPriceFromPairs } from "../shared/pools.js";
 import { isPublicKey } from "../shared/solana.js";
 import { normalizeEpochMs } from "../shared/rugcheck.js";
 
@@ -137,7 +137,7 @@ export function searchPairs(answer, type, mint) {
         // Built from the Meteora search, not listed by DexScreener: `priceUsd` is Meteora's own
         // pool price, so normalizePair must not treat it as a DexScreener snapshot
         _fromMeteoraSearch: true,
-        _meteoraData: { ...exact, fee24h: exact.fee24h ?? 0, tvl },
+        _meteoraData: { ...exact, tvl },
       },
     });
   }
@@ -300,6 +300,8 @@ export function repairQuotePrices(pairs, mint) {
     p.priceUsd = String(priceUsd * scale);
     const liqUsd = p.liquidity ? num(p.liquidity.usd) : null;
     if (p.liquidity && liqUsd != null) p.liquidity = { ...p.liquidity, usd: liqUsd * scale };
+    const vol24 = p.volume ? num(p.volume.h24) : null;
+    if (p.volume && vol24 != null) p.volume = { ...p.volume, h24: vol24 * scale };
     const mc = num(p.marketCap);
     if (mc != null) p.marketCap = mc * scale;
     const fdv = num(p.fdv);
@@ -314,22 +316,12 @@ export function repairQuotePrices(pairs, mint) {
  * Pool price gaps on the cards are measured against it. Run repairQuotePrices on `pairs` first.
  */
 export function benchmark(pairs, mint) {
-  if (!pairs || pairs.length === 0) return { benchmarkPrice: null, marketCap: null };
+  if (!pairs || pairs.length === 0) return { benchmarkPrice: null, marketCap: null, solPrice: null };
   let benchmarkPrice = null;
   let marketCap = null;
 
   // SOL's USD price from any SOL pair, for pairs that only quote a price in SOL
-  /** @type {number | null} */
-  let solPrice = null;
-  for (const p of pairs) {
-    if (!SOL_MINTS_LOWER.has((p?.quoteToken?.address || "").toLowerCase())) continue;
-    const usd = parseFloat(p.priceUsd);
-    const native = parseFloat(p.priceNative);
-    if (Number.isFinite(usd) && usd > 0 && Number.isFinite(native) && native > 0) {
-      solPrice = usd / native;
-      break;
-    }
-  }
+  const solPrice = solUsdPriceFromPairs(pairs);
 
   const scored = [];
   for (const p of pairs) {
@@ -384,5 +376,5 @@ export function benchmark(pairs, mint) {
     const withMc = pairs.find((p) => (p.marketCap != null && p.marketCap > 0) || (p.fdv != null && p.fdv > 0));
     if (withMc) marketCap = withMc.marketCap || withMc.fdv || null;
   }
-  return { benchmarkPrice, marketCap };
+  return { benchmarkPrice, marketCap, solPrice };
 }

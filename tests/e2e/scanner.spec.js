@@ -109,6 +109,33 @@ test.describe("scanner widget", () => {
     for (const href of links) expect(href).toContain(`metagent_mint=${NO_POOLS.mint}`);
   });
 
+  test("unscheduling a 'Both' watch on a single-missing-type bar resets data-type to the missing type", async ({ context, page, serviceWorker }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${OTHER.mint}`);
+    await waitForWidget(page);
+    const btn = inShadow(page, ".metagent-missing-pool-bar .metagent-notify-btn");
+    await expect(btn).toBeVisible();
+    await expect(btn).toHaveAttribute("data-type", "damm");
+
+    // Simulate the token already being watched for "all" (e.g. watched before DLMM launched)
+    await storageSet(serviceWorker, {
+      metagent_pending_notifs: [{ mint: OTHER.mint, symbol: "OTHER", name: "OTHER", poolType: "all", addedAt: Date.now() }],
+    });
+    await expect(btn).toContainText("Scheduled (Both)");
+    await expect(btn).toHaveAttribute("data-type", "all");
+
+    // Unschedule: button must revert to the missing type ("damm"), not stay stuck on "all"
+    await btn.click();
+    await expect(btn).toContainText("Notify me (DAMM v2)");
+    await expect(btn).toHaveAttribute("data-type", "damm");
+
+    // Re-schedule: stores "damm" instead of "all"
+    await btn.click();
+    await expect(btn).toContainText("Scheduled (DAMM v2)");
+    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_pending_notifs"])).metagent_pending_notifs?.[0]?.poolType).toBe("damm");
+    expect(page.metagentErrors).toEqual([]);
+  });
+
   test("the rug gate hides pools of a token with an active freeze authority", async ({ context, page }) => {
     await mockApis(context, ALL);
     await page.goto(`https://dexscreener.com/solana/${DANGER.mint}`);

@@ -1171,3 +1171,52 @@ test("lpStrategies RPC limiter never exceeds RPC_CONCURRENCY (6) under concurren
   assert.ok(peak <= 6, `peak RPC concurrency was ${peak}, expected <= 6`);
   assert.ok(peak >= 1);
 });
+
+test("lpStrategies keys cache by closed/wantPrice and marks failed candle lookups retry instead of caching forever", async () => {
+  const pos = key(205);
+  const pool = key(206);
+  let failCandles = true;
+  let candleCalls = 0;
+  const fetch = async (url, init) => {
+    if (url.includes("/historical")) {
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ events: [] }) };
+    }
+    if (url.includes("/ohlcv")) {
+      candleCalls++;
+      if (failCandles) return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) };
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({
+        data: [{ timestamp: 1_799_999_700, open: 2, high: 2, low: 2, close: 2 }],
+      }) };
+    }
+    const body = JSON.parse(init.body);
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ jsonrpc: "2.0", id: body.id, result: null }) };
+  };
+  const bg = loadBackground({ fetch }).bg;
+
+  // 1. First ask without price -> cached under closed=1, wantPrice=0
+  const noPrice = (await bg.lpStrategies([{ address: pos, closed: true, price: null }]))[pos];
+  assert.equal(noPrice.entryPrice, null);
+  assert.equal(candleCalls, 0);
+
+  // 2. Ask WITH price while candles endpoint fails -> must NOT reuse no-price entry, and must set retry: true
+  const priceReq = { pool, createdAt: 1_800_000_000, binStep: 80 };
+  const failedPrice = (await bg.lpStrategies([{ address: pos, closed: true, price: priceReq }]))[pos];
+  assert.equal(candleCalls, 1);
+  assert.equal(failedPrice.retry, true);
+  assert.equal(failedPrice.entryPrice, null);
+
+  // 3. Candles recover -> retry succeeds and returns entryPrice (was not cached forever!)
+  failCandles = false;
+  const okPrice = (await bg.lpStrategies([{ address: pos, closed: true, price: priceReq }]))[pos];
+  assert.equal(candleCalls, 2);
+  assert.equal(okPrice.retry, false);
+  assert.equal(okPrice.entryPrice, 2);
+});
+
+test("walletRequestFilter clamps boundary dates (1970-01-01 / 2096-10-02) within [0, 4e9] in any timezone", () => {
+  const { bg } = loadBackground();
+  const minRange = M.walletRequestFilter({ token: "", range: "custom", from: "1970-01-01", to: "2096-10-02" });
+  assert.ok(minRange.from >= 0 && minRange.from <= 4e9);
+  assert.ok(minRange.to >= 0 && minRange.to <= 4e9);
+  assert.ok(bg.parseWalletLpRequest({ wallet: WALLET, page: 1, filter: minRange }), "boundary dates pass backend validation");
+});

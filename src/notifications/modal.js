@@ -103,10 +103,11 @@ export function showAlertsNote(text, { error = false, ms = 1500 } = {}) {
 }
 
 // True once a channel's fields show what storage holds. A new window starts with empty fields, so
-// until then closing must not save them: that would overwrite the stored token and id.
+// until then untouched fields must not be saved: that would overwrite stored credentials.
 let fieldsLoaded = { tg: false, dc: false };
-// Tracks whether the user already edited a channel since the modal opened (prevents async load clobbering)
-let fieldsDirty = { tg: false, dc: false };
+// Per-field dirty tracking since modal opened so slow storage loads populate untouched fields
+// without clobbering user edits, and early saves write only the fields the user actually edited.
+let dirtyFields = { tg: new Set(), dc: new Set() };
 // Setup or How to, per channel (kept while the page is open)
 const views = { tg: "setup", dc: "setup" };
 let activeSwitchTab = null;
@@ -150,25 +151,35 @@ function wireChannel(overlayEl, prefix) {
   const save = (showNotice = false) => {
     ch.cancelAutoSave();
     const values = ch.read();
-    updateChip(prefix, values);
-    ch.save(values).then((ok) => {
+    // Before storage has loaded, only persist fields the user explicitly edited so unloaded inputs can't wipe credentials
+    let toSave = values;
+    if (!fieldsLoaded[prefix]) {
+      const edited = dirtyFields[prefix];
+      if (!edited.size) return;
+      toSave = {};
+      for (const field of edited) toSave[field] = values[field];
+    } else {
+      updateChip(prefix, values);
+    }
+    ch.save(toSave).then((ok) => {
       if (!showNotice) return;
       if (ok) showAlertsNote("Saved ✓");
       else showAlertsNote("Couldn't save. Reload the page and try again.", { error: true, ms: 8000 });
     });
   };
-  const debouncedSave = () => {
-    fieldsDirty[prefix] = true;
+  const debouncedSave = (field) => {
+    dirtyFields[prefix].add(field);
     ch.cancelAutoSave();
     autoSaveTimer = setTimeout(() => save(true), 350);
   };
 
-  for (const input of Object.values(inputs)) {
-    input?.addEventListener("input", debouncedSave);
-    input?.addEventListener("change", () => { fieldsDirty[prefix] = true; save(true); });
+  for (const [key, field] of Object.entries(ch.fields)) {
+    const input = inputs[key];
+    input?.addEventListener("input", () => debouncedSave(field));
+    input?.addEventListener("change", () => { dirtyFields[prefix].add(field); save(true); });
     input?.addEventListener("blur", () => { if (fieldsLoaded[prefix]) save(false); });
   }
-  enabledEl?.addEventListener("change", () => { fieldsDirty[prefix] = true; save(true); });
+  enabledEl?.addEventListener("change", () => { dirtyFields[prefix].add("enabled"); save(true); });
 
   // Show/hide the token
   const tokenEl = inputs.token;
@@ -213,7 +224,7 @@ function wireChannel(overlayEl, prefix) {
 function buildNotificationsWindow(overlayEl) {
   overlayEl.replaceChildren(notificationsWindowCard());
   fieldsLoaded = { tg: false, dc: false };
-  fieldsDirty = { tg: false, dc: false };
+  dirtyFields = { tg: new Set(), dc: new Set() };
 
   overlayEl.querySelector("#metagent-close-notifications")?.addEventListener("click", () => closeNotificationsModal());
   // Done (closing saves the settings)
@@ -263,23 +274,23 @@ function switchNotifTab(name) {
 
 // Loads both channels' saved settings and the watchlist into an open window
 function loadNotificationsData() {
-  fieldsDirty = { tg: false, dc: false };
+  dirtyFields = { tg: new Set(), dc: new Set() };
   for (const [prefix, ch] of Object.entries(CHANNELS)) {
     ch.get().then((res) => {
-      // If the user already typed before storage answered, never clobber their edits
-      if (fieldsDirty[prefix]) {
-        if (res.fromStorage) fieldsLoaded[prefix] = true;
-        return;
-      }
+      const edited = dirtyFields[prefix];
+      // Populate every field the user hasn't already edited while storage was loading
       for (const [key, field] of Object.entries(ch.fields)) {
+        if (edited.has(field)) continue;
         const input = $(`metagent-${prefix}-${key}`);
         if (input) input.value = res[field];
       }
-      const enabledInput = $(`metagent-${prefix}-enabled`);
-      if (enabledInput) enabledInput.checked = res.enabled;
+      if (!edited.has("enabled")) {
+        const enabledInput = $(`metagent-${prefix}-enabled`);
+        if (enabledInput) enabledInput.checked = res.enabled;
+      }
       // A failed read showed the defaults, not what is stored: still not safe to save on close
       if (res.fromStorage) fieldsLoaded[prefix] = true;
-      updateChip(prefix, res);
+      updateChip(prefix, ch.read ? ch.read() : res);
     });
   }
   watchlist.load().then(renderWatchlist);

@@ -53,7 +53,9 @@ export function walletRequestFilter(f, now = Date.now()) {
     const day = (value, endOfDay) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return null;
       const ms = new Date(`${value}T${endOfDay ? "23:59:59" : "00:00:00"}`).getTime();
-      return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+      if (!Number.isFinite(ms)) return null;
+      // Clamp to the background's accepted [0, 4e9] window so local timezones at 1970-01-01 / 2096-10-02 stay valid
+      return Math.max(0, Math.min(4e9, Math.floor(ms / 1000)));
     };
     out.from = day(f.from, false);
     out.to = day(f.to, true);

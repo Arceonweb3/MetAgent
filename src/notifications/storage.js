@@ -159,7 +159,12 @@ export const watchlist = {
     return change((list) => {
       const item = findWatchlistItem(list, mint);
       if (!item) return NO_CHANGE;
-      item.poolType = normalizeAlertTarget(poolType);
+      const next = normalizeAlertTarget(poolType);
+      if (item.poolType !== next) {
+        item.poolType = next;
+        delete item.sent;
+        delete item.sentForType;
+      }
     });
   },
 

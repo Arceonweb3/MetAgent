@@ -180,6 +180,28 @@ export function getMissingPoolTypes(pools) {
 }
 
 /**
+ * Derives SOL's USD price from any SOL-quoted pair in `pairs`, or null if none can tell us.
+ * @param {any[]} pairs
+ * @returns {number | null}
+ */
+export function solUsdPriceFromPairs(pairs) {
+  for (const p of pairs || []) {
+    if (SOL_MINTS_LOWER.has((p?.quoteToken?.address || "").toLowerCase())) {
+      const usd = parseFloat(p.priceUsd);
+      const native = parseFloat(p.priceNative);
+      if (Number.isFinite(usd) && usd > 0 && Number.isFinite(native) && native > 0) {
+        return usd / native;
+      }
+    }
+    const md = p?._meteoraData;
+    if (md?.quoteUsd > 0 && SOL_MINTS_LOWER.has(String(md.quoteMint || "").toLowerCase())) {
+      return Number(md.quoteUsd);
+    }
+  }
+  return null;
+}
+
+/**
  * USD price of the watched token as quoted by a pair, or null when the pair can't tell us.
  * @param {any} pair
  * @param {string | null | undefined} tokenMint

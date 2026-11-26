@@ -287,6 +287,7 @@ function onImportFile(e) {
 
 async function confirmImport() {
   const candidate = local.importCandidate;
+  if (!candidate) return;
   local.importCandidate = null;
   const saved = await sw.saveQf(() => candidate.quickfill);
   if (saved) {

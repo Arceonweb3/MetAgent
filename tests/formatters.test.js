@@ -60,6 +60,15 @@ test("formatUSD handles rounding boundaries without $1000.00 or $1000.00K, and f
   assert.equal(M.formatPctChange(-0.02), `<span class="metagent-green">+0.0%</span>`);
 });
 
+test("formatBaseFee rounds floating-point noise and shows dash for missing values", () => {
+  assert.equal(M.formatBaseFee(0.25000000000000006), "0.25%");
+  assert.equal(M.formatBaseFee(1.0), "1%");
+  assert.equal(M.formatBaseFee(0), "0%");
+  assert.equal(M.formatBaseFee(null), "—");
+  assert.equal(M.formatBaseFee(undefined), "—");
+  assert.equal(M.formatBaseFee(""), "—");
+});
+
 test("formatters reject empty strings and non-finite values cleanly", () => {
   assert.equal(M.formatUSD(""), "—");
   assert.equal(M.formatUSD(Infinity), "—");

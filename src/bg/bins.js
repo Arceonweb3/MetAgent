@@ -133,19 +133,23 @@ export function positionBins(position, pair, arrays) {
   const step = 1 + pair.binStep / 10000;
   const bins = [];
   for (let i = 0; i < position.shares.length; i++) {
+    const share = position.shares[i];
+    if (share === 0n) {
+      bins.push([0, 0]);
+      continue;
+    }
     const id = position.lower + i;
     const index = binArrayIndex(id);
     const bin = arrays.get(index)?.bins[id - index * BINS_PER_ARRAY];
     if (!bin) return null;
-    const share = position.shares[i];
-    if (share === 0n || bin.supply === 0n) {
+    if (bin.supply === 0n) {
       bins.push([0, 0]);
       continue;
     }
     const x = Number((share * bin.x) / bin.supply);
     const y = Number((share * bin.y) / bin.supply);
     const xVal = x > 0 ? x * Math.pow(step, id) : 0;
-    if (!Number.isFinite(xVal) || !Number.isFinite(y)) return null;
+    if ((x > 0 && !(xVal > 0)) || !Number.isFinite(xVal) || !Number.isFinite(y)) return null;
     bins.push([xVal, y]);
   }
   return { lowerBinId: position.lower, upperBinId: position.upper, activeBinId: pair.activeId, bins };

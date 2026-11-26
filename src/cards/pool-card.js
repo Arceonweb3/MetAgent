@@ -5,7 +5,7 @@
 
 import { html, rawHtml } from "../config.js";
 import { iconHtml } from "../ui/icons.js";
-import { formatFeeRate, formatUSD, formatPctChange } from "../formatters.js";
+import { formatFeeRate, formatBaseFee, formatUSD, formatPctChange } from "../formatters.js";
 import { poolWaitsForDexListing } from "../state.js";
 
 // A data box's value: while it is still on its way, a shimmer instead of the "—" for "unknown"
@@ -111,7 +111,7 @@ export function poolCardHtml(pool, isTop) {
         <!-- Row 2: Architecture & Market Dynamics -->
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">BASE FEE</span>
-          <span class="metagent-tile-val">${pool.feeTierPct != null ? `${pool.feeTierPct}%` : "—"}</span>
+          <span class="metagent-tile-val">${formatBaseFee(pool.feeTierPct)}</span>
         </div>
         <div class="metagent-tile metagent-tile-binstep">
           <span class="metagent-tile-lbl">BIN STEP</span>

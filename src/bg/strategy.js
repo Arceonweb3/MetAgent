@@ -320,7 +320,9 @@ export function priceAtFromCandles(rows, at, binStep) {
 
 async function priceAtOpen({ pool, createdAt, binStep }) {
   const url = `${DLMM_API}/pools/${pool}/ohlcv?timeframe=5m&start_time=${createdAt - CANDLE_LOOKBACK_SEC}&end_time=${createdAt + CANDLE_SEC}`;
-  const data = await fetchJson(url, { timeout: TIMEOUTS.walletLp });
+  const meta = { failed: false };
+  const data = await fetchJson(url, { timeout: TIMEOUTS.walletLp, meta });
+  if (meta.failed) throw new Error("Candle lookup failed");
   return priceAtFromCandles(Array.isArray(data) ? data : data?.data, createdAt, binStep);
 }
 
@@ -336,20 +338,23 @@ async function strategyOf(position, closed, price) {
     usdX: Number(e.amountXUsd) || 0,
     usdY: Number(e.amountYUsd) || 0,
   })));
-  // Kept for good only when the position is closed and every transaction was read
-  const final = closed && failed === 0;
   // The price the position was opened at: the active bin of its first deposit, known only when
   // that deposit is among those read (events are newest first)
   const first = events.length && events.length <= newest.length ? adds[adds.length - 1] : null;
   const entryBin = first?.shapes.find((sh) => Number.isInteger(sh.activeId))?.activeId ?? null;
   // Without it, the pool's price at the opening, when the view asks (no X was deposited, so the
   // deposits name no price)
-  const atOpen = entryBin == null && price ? await priceAtOpen(price).catch(() => null) : null;
+  let priceFailed = false;
+  const atOpen = entryBin == null && price
+    ? await priceAtOpen(price).catch(() => { priceFailed = true; return null; })
+    : null;
   const entryPrice = atOpen?.price ?? null;
   const entryExact = atOpen ? atOpen.exact : null;
   const result = combineShapes(adds, events.length);
-  // retry: a transaction failed to load (RPC rate limit, timeout), so the label or entry may be missing
-  const retry = failed > 0;
+  // retry: a transaction or candle request failed to load (rate limit, timeout), so don't cache permanently
+  const retry = failed > 0 || priceFailed;
+  // Kept for good only when the position is closed and every required read succeeded
+  const final = closed && !retry;
   const entry = { entryBin, entryPrice, entryExact };
   return result ? { ...result, ...entry, closed: final, retry } : { label: null, mix: [], adds: events.length, read: 0, ...entry, closed: final, retry };
 }
@@ -367,8 +372,9 @@ export function lpStrategies(positions) {
   return new Promise((resolve) => mirror.whenReady(resolve)).then(async () => {
     const entries = await Promise.all(positions.map(async ({ address, closed, price = null }) => {
       try {
-        // "3|": results with entryBin and entryPrice (older ones kept in the session lack them)
-        const result = await strategies.load(`3|${address}`, () => strategyOf(address, closed, price));
+        // "4|": includes closed and wantPrice in key so open/closed or price-less lookups never collide
+        const key = `4|${address}|${closed ? 1 : 0}|${price ? 1 : 0}`;
+        const result = await strategies.load(key, () => strategyOf(address, closed, price));
         return [address, result];
       } catch {
         return [address, null];

@@ -90,6 +90,17 @@ test("saving unchanged Telegram settings writes nothing", async () => {
   assert.equal(fake.data[TG.chat], "43");
 });
 
+test("watchlist.setTarget clears delivered channel state (`sent`) when target changes", async () => {
+  const fake = fakeStorage({ [KEY]: [{ mint: "A", symbol: "AAA", poolType: "dlmm", sent: ["telegram"], sentForType: "DLMM" }] });
+  const M = loadMetAgent(FILES, { extApi: fake });
+  await M.watchlist.setTarget("A", "dlmm");
+  assert.deepEqual(fake.data[KEY][0].sent, ["telegram"], "same target preserves sent");
+  await M.watchlist.setTarget("A", "damm");
+  assert.equal(fake.data[KEY][0].poolType, "damm");
+  assert.equal(fake.data[KEY][0].sent, undefined, "changing target clears sent");
+  assert.equal(fake.data[KEY][0].sentForType, undefined);
+});
+
 test("a Telegram change from another tab doesn't stop this tab from writing the old value back", async () => {
   const fake = fakeStorage({ [TG.token]: "1:a", [TG.chat]: "777", [TG.enabled]: true });
   const M = loadMetAgent(FILES, { extApi: fake });

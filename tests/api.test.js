@@ -691,3 +691,26 @@ test("base-fee filter matches rounded fee tiers consistently with chip grid", ()
     M.state.filterState = prevFilter;
   }
 });
+
+test("normalizePoolsPayload forwards solPrice so SOL-only pools without priceUsd still get a USD price", () => {
+  const res = M.normalizePoolsPayload({
+    tokenMint: MINT,
+    benchmarkPrice: 0.2,
+    solPrice: 200,
+    allPairs: [{
+      chainId: "solana",
+      dexId: "meteora",
+      labels: ["DLMM"],
+      pairAddress: "SolOnlyPool11111111111111111111111111111111",
+      baseToken: { address: MINT, symbol: "TKN" },
+      quoteToken: { address: SOL, symbol: "SOL" },
+      priceUsd: null,
+      priceNative: "0.001",
+      volume: { h24: 1000 },
+      liquidity: { usd: 5000 },
+    }],
+  });
+  assert.equal(res.pools.length, 1);
+  assert.ok(Math.abs(res.pools[0].price - 0.2) < 1e-9);
+  assert.equal(res.pools[0].priceWarning, "none");
+});

@@ -7,7 +7,7 @@
 
 import { ask, MSG, SCAN_REPLY_TIMEOUT_MS } from "../shared/protocol.js";
 import {
-  classifyPoolType, tokenUsdPrice, isTrustedQuotePool,
+  classifyPoolType, tokenUsdPrice, solUsdPriceFromPairs, isTrustedQuotePool,
   poolDisplayName, meteoraPoolUrl, isShownPool,
 } from "../shared/pools.js";
 import { evaluateTokenRugRisk } from "../shared/rugcheck.js";
@@ -25,7 +25,7 @@ export async function fetchPoolsViaBackground(addr, opts = {}) {
   return res.data;
 }
 
-export function normalizePair(p, tokenMint, benchmarkPrice) {
+export function normalizePair(p, tokenMint, benchmarkPrice, solPrice = null) {
   // Only shown pools get here (normalizePoolsPayload filters with isShownPool), so the type is known
   const poolType = classifyPoolType(p);
   const meteoraData = p._meteoraData || {};
@@ -52,7 +52,7 @@ export function normalizePair(p, tokenMint, benchmarkPrice) {
   // Annualized APR: (24h fee rate * 365)
   const aprAnnual = fee24hPct != null ? fee24hPct * 365 : null;
   const binStep = meteoraData.binStep ?? null;
-  const price = tokenUsdPrice(p, tokenMint);
+  const price = tokenUsdPrice(p, tokenMint, solPrice);
 
   // Detect price gap / dislocation vs token's market benchmark price.
   // Reconciles Cloudflare cache lag during heavy influx when Meteora's live active-bin price
@@ -152,8 +152,9 @@ export function normalizePoolsPayload(res) {
   // type (DLMM or DAMM v2), and a pool MetAgent doesn't show (DAMM v1, rejected) never renders
   const meteoraPairs = allPairs.filter(isShownPool);
 
-  // Benchmark price and market cap are computed by the background (benchmark, src/bg/parse.js)
-  const pools = meteoraPairs.map((p) => normalizePair(p, tokenMint, benchmarkPrice));
+  // Benchmark price, market cap and SOL price are computed by the background (benchmark, src/bg/parse.js)
+  const solPrice = (res.solPrice > 0 ? res.solPrice : null) ?? solUsdPriceFromPairs(allPairs);
+  const pools = meteoraPairs.map((p) => normalizePair(p, tokenMint, benchmarkPrice, solPrice));
   const rugCheck = evaluateTokenRugRisk({
     ...(rawTelemetry || {}),
     mint: tokenMint,

@@ -96,6 +96,15 @@ test("the Telegram alert escapes HTML in token-chosen text, preserves backslashe
   assert.equal(replyMarkup.inline_keyboard[0][0].url, `https://app.meteora.ag/dlmm/${DLMM_POOL}?referral_code=9AY32DUVFD`);
 });
 
+test("findAlertPool picks the highest-TVL matching pool instead of the first dust pool", () => {
+  const DUST_POOL = "DustPooL11111111111111111111111111111111111";
+  const REAL_POOL = DLMM_POOL;
+  const dust = { ...pair(DUST_POOL, ["DLMM"], { tvl: 2 }), liquidity: { usd: 2 }, volume: { h24: 1 } };
+  const deep = { ...pair(REAL_POOL, ["DLMM"], { tvl: 85_000 }), liquidity: { usd: 85_000 }, volume: { h24: 50_000 } };
+  const found = bg.findAlertPool({ mint: MINT, poolType: "dlmm" }, [dust, deep]);
+  assert.equal(found.address, REAL_POOL);
+});
+
 test("the Telegram alert's rug line says when the check didn't run", () => {
   const pool = bg.findAlertPool({ mint: MINT }, [dlmm({ binStep: 80, baseFeePct: 1 })]);
   const line = (rugInput) => bg.buildPoolAlertMessage({ mint: MINT }, pool, rugInput).text.split("\n").find((l) => /Rug Check|HIGH RISK|Caution/.test(l));
