@@ -147,14 +147,20 @@ export function strategyFieldRenderers({ kind, local, edit }) {
       })),
     );
 
-    // Focus leaving the open list (a click elsewhere, Tab away) closes it. Checked a tick later, once
-    // the focus has landed, so the re-render keeps it where it went.
+    // Focus leaving the open list (a click elsewhere, Tab away) closes it in place without a full
+    // re-render, so a mousedown→click on Save, tabs, or another control isn't lost mid-click.
     const onFocusOut = (e) => {
       const box = e.currentTarget;
       setTimeout(() => {
         if (local.openSelect !== field.name || box.contains(activeElement())) return;
         local.openSelect = null;
-        sw.render();
+        box.querySelector(".metagent-sw-select-list")?.remove();
+        const trigger = box.querySelector(".metagent-sw-select-trigger");
+        if (trigger) {
+          trigger.setAttribute("aria-expanded", "false");
+          const arrow = trigger.querySelector(".metagent-sw-select-arrow");
+          if (arrow) arrow.textContent = "▼";
+        }
       }, 0);
     };
 
@@ -171,8 +177,10 @@ export function strategyFieldRenderers({ kind, local, edit }) {
           "aria-invalid": error ? "true" : null,
           disabled: field.options.length === 0,
           onclick: () => {
-            local.openSelect = isOpen ? null : field.name;
+            const opening = local.openSelect !== field.name;
+            local.openSelect = opening ? field.name : null;
             sw.render();
+            if (!opening) return;
             const trigger = $(id);
             placeSelectList(trigger); // Before focus, which would scroll the pane to a list still placed below
             const selected = trigger?.parentElement.querySelector('[aria-selected="true"]') || trigger?.parentElement.querySelector('[role="option"]');

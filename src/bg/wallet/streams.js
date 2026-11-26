@@ -247,7 +247,11 @@ async function fetchDlmmOpenPools(q) {
   // More pages than are read (or more, with no usable total): the open positions are incomplete
   if (first.hasNext === true && (totalPages > OPEN_POOL_PAGES || pages <= 1)) q.scanCapped = true;
   if (first.hasNext === true && pages > 1) {
-    lists.push(...await Promise.all(Array.from({ length: pages - 1 }, (_, i) => get(q, url(i + 2)))));
+    const rest = await Promise.allSettled(Array.from({ length: pages - 1 }, (_, i) => get(q, url(i + 2))));
+    for (const a of rest) {
+      if (a.status === "fulfilled") lists.push(a.value);
+      else q.failed.add("DLMM");
+    }
   }
   const metas = lists.flatMap((d) => (Array.isArray(d.pools) ? d.pools : [])).map(dlmmPoolMeta)
     .filter((meta) => isPublicKey(meta.pool) && poolMatches(baseTokenOf(meta.x, meta.y), meta.pool, f));

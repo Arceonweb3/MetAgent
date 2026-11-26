@@ -1119,3 +1119,19 @@ test("a pool address matching Meteora search query is not mistaken for a mint or
   assert.ok(addresses(data).includes(POOL_ADDR));
   assert.equal(urls(net, `/pairs/solana/${POOL_ADDR}`), 1);
 });
+
+test("broadcast skips tabs without an id instead of aborting delivery to later tabs", async () => {
+  const delivered = [];
+  const { bg, browser } = setup({ tabs: [{ id: 1, metagent: true }, { id: 2, metagent: true }] });
+  browser.api.tabs.query = async () => [{ id: undefined }, { id: 1 }, { id: 2 }];
+  const orig = browser.api.tabs.sendMessage;
+  browser.api.tabs.sendMessage = (id, msg) => {
+    if (id == null) throw new TypeError("Invalid tabId");
+    delivered.push(id);
+    return orig(id, msg);
+  };
+  bg.sendToTab(null, { type: "TEST_BROADCAST" });
+  await until(() => delivered.length === 2, "broadcast reaches both valid tabs");
+  assert.deepEqual(delivered, [1, 2]);
+  assert.equal(browser.sent.length, 2);
+});

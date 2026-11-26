@@ -229,7 +229,7 @@ async function countSummary(seq) {
   let errors = 0;
   v.summaryStopped = false;
   for (let round = 0; ; round++) {
-    if (gone() || !v.summary || v.summary.complete) return;
+    if (gone() || !v.summary || v.summary.complete || v.summary.countable === false) return;
     if (round >= MAX_COUNT_ROUNDS) return stop();
     let next = null;
     try {
@@ -268,13 +268,19 @@ async function loadPage(page, { fresh = false, round = 0, readOn = round > 0 } =
   const v = s.walletView;
   const wallet = s.wallet;
   if (!v || !wallet) return;
-  // Already loaded for good: just show it
+  // Already loaded for good: cancel any in-flight load and show it
   if (!fresh && v.pages[page]?.settled) {
+    const seq = ++v.seq;
+    const cached = v.pages[page];
+    v.loading = false;
+    v.progress = null;
     v.page = page;
     v.error = null;
+    setStatus(cached.failed?.length ? `${cached.failed.join(" and ")} data unavailable` : "Active", cached.failed?.length ? "error" : "success");
     paint();
     loadStrategies();
     loadBins();
+    if (v.summary && !v.summary.complete && v.summary.countable !== false && !v.summaryStopped) countSummary(seq);
     return;
   }
   const seq = ++v.seq;
@@ -336,7 +342,7 @@ async function loadPage(page, { fresh = false, round = 0, readOn = round > 0 } =
     const wait = Math.min(reply.waitMs || 0, MAX_WAIT_MS);
     if (wait > 0) scheduleRetry(() => { if (s.walletView === v && s.wallet === wallet && seq === v.seq) loadPage(page, { round: round + 1 }); }, wait);
     else loadPage(page, { round: round + 1 });
-  } else if (reply?.success && !reply.summary?.complete) {
+  } else if (reply?.success && !reply.summary?.complete && reply.summary?.countable !== false) {
     countSummary(seq);
   }
 }

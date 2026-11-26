@@ -11,7 +11,7 @@ import {
   readTelegramSettings, readDiscordSettings, isSameMint,
 } from "../shared/protocol.js";
 import { normalizeAlertTarget } from "../shared/pools.js";
-import { extStorage, createStore } from "../shared/store.js";
+import { extStorage, createStore, NO_CHANGE } from "../shared/store.js";
 
 const channelStoppers = [];
 
@@ -158,7 +158,7 @@ export const watchlist = {
   setTarget(mint, poolType) {
     return change((list) => {
       const item = findWatchlistItem(list, mint);
-      if (!item) return false;
+      if (!item) return NO_CHANGE;
       item.poolType = normalizeAlertTarget(poolType);
     });
   },
@@ -167,7 +167,7 @@ export const watchlist = {
   fillMeta(mint, { symbol, name }) {
     return change((list) => {
       const item = findWatchlistItem(list, mint);
-      if (!item || !((!item.symbol && symbol) || (!item.name && name))) return false;
+      if (!item || !((!item.symbol && symbol) || (!item.name && name))) return NO_CHANGE;
       item.symbol = item.symbol || symbol;
       item.name = item.name || name;
     });

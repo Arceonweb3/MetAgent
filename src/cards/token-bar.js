@@ -220,8 +220,9 @@ export function bindTokenBarEvents(tokenMint, onDrawerToggle) {
   });
 
   onClickOnce($("metagent-copy-mint"), () => {
-    if (!tokenMint) return;
-    copyText(tokenMint, {
+    const mint = state.currentTokenMint || state.cachedAllPools?.[0]?._tokenMint || state.currentMint || tokenMint;
+    if (!mint) return;
+    copyText(mint, {
       el: $("metagent-copy-mint"),
       show: (el) => { setHtml(el, html`<strong>Copied!</strong>`); },
       ms: 1200,

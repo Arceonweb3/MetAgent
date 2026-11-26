@@ -71,3 +71,26 @@ test("matches compares modifiers exactly and the key by code or character", () =
   assert.equal(hotkey.matches({ code: "Digit2", key: "2", metaKey: true }, { ...slot, alt: false, ctrl: true }), true);
   assert.equal(hotkey.matches({ code: "KeyA" }, null), false);
 });
+
+test("non-QWERTY layouts: a letter hotkey fires on only one physical key, and recording keeps the layout's letter", () => {
+  // German QWERTZ: physical KeyY types "z" and physical KeyZ types "y"
+  const recordedZ = hotkey.fromEvent({ code: "KeyY", key: "z", altKey: false, ctrlKey: true, metaKey: false, shiftKey: false });
+  assert.equal(recordedZ.keyChar, "Z");
+  assert.equal(recordedZ.label, "Ctrl + Z");
+  const restoredZ = hotkey.fromStored(recordedZ);
+  assert.equal(restoredZ.keyChar, "Z");
+  assert.equal(restoredZ.label, "Ctrl + Z");
+
+  // Pressing Z (KeyY / "z") fires Ctrl+Z; pressing Y (KeyZ / "y") does NOT
+  assert.equal(hotkey.matches({ code: "KeyY", key: "z", ctrlKey: true }, restoredZ), true);
+  assert.equal(hotkey.matches({ code: "KeyZ", key: "y", ctrlKey: true }, restoredZ), false);
+
+  // Conversely, a default Ctrl+Y ({ code: "KeyY", keyChar: "Y" }) fires on Y (KeyZ / "y"), NOT on Z (KeyY / "z")
+  const defaultY = hotkey.fromStored({ code: "KeyY", ctrl: true });
+  assert.equal(hotkey.matches({ code: "KeyZ", key: "y", ctrlKey: true }, defaultY), true);
+  assert.equal(hotkey.matches({ code: "KeyY", key: "z", ctrlKey: true }, defaultY), false);
+
+  // macOS Alt+M mangles e.key to "µ" (non-ASCII-letter): still falls back to code
+  const altM = hotkey.fromStored({ code: "KeyM", alt: true });
+  assert.equal(hotkey.matches({ code: "KeyM", key: "µ", altKey: true }, altM), true);
+});

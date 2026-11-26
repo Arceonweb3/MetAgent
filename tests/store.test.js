@@ -26,15 +26,25 @@ test("createStore: sanitize runs on read and before every write", async () => {
   assert.equal(fake.data.n, 0, "an invalid value never reaches storage");
 });
 
-test("createStore: false writes nothing; a throwing change doesn't block later ones", async () => {
+test("createStore: NO_CHANGE writes nothing; set(false) stores false; a throwing change doesn't block later ones", async () => {
   const { store, fake } = counter(3);
+  const M = loadMetAgent(["src/shared/store.js"], { extApi: fake });
   let writes = 0;
   const set = fake.storage.local.set;
   fake.storage.local.set = (...args) => { writes++; set(...args); };
-  assert.equal(await store.update(() => false), 3);
+  assert.equal(await store.update(() => M.NO_CHANGE), 3);
   assert.equal(writes, 0);
   await assert.rejects(store.update(() => { throw new Error("boom"); }));
   assert.equal(await store.update((n) => n + 1), 4);
+
+  // Boolean store: store.set(false) must actually persist false, not act as a no-op sentinel
+  const boolFake = fakeStorage({ flag: true });
+  const MB = loadMetAgent(["src/shared/store.js"], { extApi: boolFake });
+  const flagStore = MB.createStore("flag", { sanitize: (v) => (typeof v === "boolean" ? v : true) });
+  assert.equal(await flagStore.load(), true);
+  assert.equal(await flagStore.set(false), false);
+  assert.equal(boolFake.data.flag, false);
+  assert.equal(await flagStore.load(), false);
 });
 
 test("createStore: load falls back to the default when storage is gone; watch sees every change", async () => {

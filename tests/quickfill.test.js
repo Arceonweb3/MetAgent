@@ -538,3 +538,32 @@ test("createDamm invalid initialFee error message refers to initial fee, not bas
   assert.match(errors.initialFee, /initial fee/i);
   assert.doesNotMatch(errors.initialFee, /base fee/i);
 });
+
+test("sanitizeSettings preserves valid later hotkeys and never seats a duplicate fallback", () => {
+  const defaults = qf.defaultSettings();
+  // Slot 0 is corrupt while slot 1 explicitly owns Alt+1 (slot 0's default): slot 1 must keep Alt+1
+  const sanitized = qf.sanitizeSettings({
+    hotkeys: [
+      "corrupt",
+      defaults.hotkeys[0],
+      defaults.hotkeys[1],
+      defaults.hotkeys[2],
+      defaults.hotkeys[3],
+    ],
+  });
+  assert.equal(sanitized.hotkeys[1].code, "Digit1");
+  const labels = sanitized.hotkeys.map((hk) => hk.label);
+  assert.equal(new Set(labels).size, labels.length, `expected unique hotkeys, got ${labels.join(", ")}`);
+  // Numpad1 clashes with Digit1 (both keyChar "1") -> deduplicated without seating a duplicate
+  const numpadClash = qf.sanitizeSettings({
+    hotkeys: [
+      { code: "Digit1", alt: true },
+      { code: "Numpad1", alt: true },
+      { code: "Digit2", alt: true },
+      { code: "Digit3", alt: true },
+      { code: "Digit4", alt: true },
+    ],
+  });
+  const numpadChars = numpadClash.hotkeys.map((hk) => hk.label);
+  assert.equal(new Set(numpadChars).size, numpadChars.length, `expected unique hotkeys, got ${numpadChars.join(", ")}`);
+});

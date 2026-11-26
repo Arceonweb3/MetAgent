@@ -169,6 +169,11 @@ test.describe("windows", () => {
     await page.keyboard.press("Escape");
     await expect(list).toHaveCount(0);
     await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeVisible();
+    // Clicking a tab while a dropdown is open must switch tabs immediately (not swallow the click)
+    await trigger.click();
+    await expect(list).toBeVisible();
+    await inShadow(page, "#metagent-sw-tab-damm").click();
+    await expect(inShadow(page, "#metagent-sw-panel-damm")).toBeVisible();
   });
 
   // axiom.trade set pointer-events: none on the host mid-use: clicks fell through to the page for good

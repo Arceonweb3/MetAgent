@@ -122,11 +122,15 @@ function countProgress(q) {
 export async function summaryOf(q) {
   const list = q.positions;
   const field = (key) => addUp(list, (p) => p[key]);
-  // A closed list cut at the scan cap isn't the whole range: counting (countAll) reads it on
-  const complete = frontier(q) === -Infinity && !q.dlmmListCapped && !q.dammCapped;
+  // A closed list cut at the scan cap isn't the whole range: counting (countAll) reads it on.
+  // An open list cut at scanCapped is also incomplete, though countAll cannot read more open pages.
+  const countable = frontier(q) !== -Infinity || q.dlmmListCapped || q.dammCapped;
+  const complete = !countable && !q.scanCapped;
   const out = {
     status: q.filter.status,
     complete,
+    countable,
+    capped: q.scanCapped,
     count: list.length,
     pnlUsd: field("pnlUsd"),
     pnlSol: field("pnlSol"),
@@ -138,8 +142,8 @@ export async function summaryOf(q) {
     valueSol: q.filter.status === "open" ? field("valueSol") : null,
     inRange: list.filter((p) => p.inRange === true).length,
     rangeKnown: list.filter((p) => p.inRange != null).length,
-    winsUsd: list.some((p) => p.pnlUsd != null) ? list.filter((p) => p.pnlUsd > 0).length : null,
-    winsSol: list.some((p) => p.pnlSol != null) ? list.filter((p) => p.pnlSol > 0).length : null,
+    winsUsd: list.length > 0 && list.every((p) => p.pnlUsd != null) ? list.filter((p) => p.pnlUsd > 0).length : null,
+    winsSol: list.length > 0 && list.every((p) => p.pnlSol != null) ? list.filter((p) => p.pnlSol > 0).length : null,
     emptyHidden: q.emptyHidden,
     progress: countProgress(q),
   };

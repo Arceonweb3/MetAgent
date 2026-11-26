@@ -9,14 +9,24 @@ import { extApi } from "../shared/protocol.js";
 
 function broadcast(msg) {
   extApi.tabs.query({}).then((tabs) => {
-    for (const t of tabs) extApi.tabs.sendMessage(t.id, msg).catch(() => {});
+    for (const t of tabs) {
+      if (t?.id == null) continue;
+      try {
+        Promise.resolve(extApi.tabs.sendMessage(t.id, msg)).catch(() => {});
+      } catch {}
+    }
   }).catch(() => {});
 }
 
 // Messages one tab, or every tab when the tab is unknown
 export function sendToTab(tabId, msg) {
-  if (tabId != null) extApi.tabs.sendMessage(tabId, msg).catch(() => {});
-  else broadcast(msg);
+  if (tabId != null) {
+    try {
+      Promise.resolve(extApi.tabs.sendMessage(tabId, msg)).catch(() => {});
+    } catch {}
+  } else {
+    broadcast(msg);
+  }
 }
 
 /**

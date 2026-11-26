@@ -170,7 +170,7 @@ export function renderPoolsView() {
 
   // Option B: Bypass protective rug warning gate for the active token
   onClickOnce($("metagent-rug-bypass"), () => {
-    state.rugGateDismissedMint = resolvedMint;
+    state.rugGateDismissedMint = state.currentTokenMint || state.cachedAllPools?.[0]?._tokenMint || state.currentMint;
     renderPoolsView();
   });
 

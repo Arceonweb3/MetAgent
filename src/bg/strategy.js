@@ -272,13 +272,17 @@ const mirror = sessionMirror(KEYS.lpStrategies, {
 let running = 0;
 const waiting = [];
 async function limited(fn) {
-  if (running >= RPC_CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
-  running++;
+  if (running >= RPC_CONCURRENCY) {
+    await new Promise((resolve) => waiting.push(resolve));
+  } else {
+    running++;
+  }
   try {
     return await fn();
   } finally {
-    running--;
-    waiting.shift()?.();
+    const next = waiting.shift();
+    if (next) next(); // hand slot directly to next waiter so running never drops below cap early
+    else running--;
   }
 }
 

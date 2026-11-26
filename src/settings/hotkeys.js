@@ -11,7 +11,7 @@
    The two groups never run on the same page, so they may share keys.
    ────────────────────────────────────────────────────────────── */
 
-import { fromEvent, label as hotkeyLabel, findConflicts } from "../shared/hotkey.js";
+import { fromEvent, fromStored, findConflicts } from "../shared/hotkey.js";
 import { h } from "../config.js";
 import { $ } from "../ui/shadow.js";
 import { defaultHotkeys, state } from "../state.js";
@@ -77,10 +77,10 @@ function onRecordKeyDown(e) {
       local.main[rec.id] = { ...local.main[rec.id], ...pressed };
     }
   } else {
-    // Slots match by code only (Meteora's layout may differ), so they store no key character
-    const hk = { ...pressed, keyChar: "", label: hotkeyLabel({ ...pressed, keyChar: "" }) };
+    // Normalize through fromStored so conflict checks, dirty state, and saved values agree (e.g. Numpad1 vs Digit1)
+    const hk = fromStored(pressed);
     const others = local.slots.filter((_, i) => i !== rec.id);
-    const error = checkHotkey(hk, others);
+    const error = hk ? checkHotkey(hk, others) : "Press a key";
     if (error) local.slotErrors[rec.id] = error;
     else {
       delete local.slotErrors[rec.id];
@@ -197,6 +197,12 @@ function renderSlots() {
 async function save() {
   const conflicts = findConflicts(local.main);
   if (Object.keys(conflicts).length) return;
+  const slotConflict = local.slots.some((hk, i) => checkHotkey(hk, local.slots.filter((_, j) => j !== i)));
+  if (slotConflict) {
+    sw.message = { text: "Resolve the strategy hotkey conflicts first.", kind: "error" };
+    sw.render();
+    return;
+  }
   setRecording(null);
   const slots = clone(local.slots);
   const result = await sw.saveQf((s) => ({ ...s, hotkeys: slots }));

@@ -11,7 +11,11 @@ import {
   asText, checkWallet, checkDammPercent, validateStrategy, checkHotkey,
 } from "./validate.js";
 
-const defaultHotkey = (n) => ({ code: `Digit${n}`, keyChar: String(n), alt: true, ctrl: false, shift: false, label: `Alt + ${n}` });
+const defaultHotkey = (n) => fromStored({ code: `Digit${n}`, alt: true });
+
+// Extra non-conflicting fallback pool so sanitizeSettings can never seat a duplicate hotkey
+const EXTRA_HOTKEY_FALLBACKS = [6, 7, 8, 9, 0].map((n) => fromStored({ code: `Digit${n}`, alt: true }))
+  .concat([1, 2, 3, 4, 5].map((n) => fromStored({ code: `Digit${n}`, alt: true, shift: true })));
 
 // ── Defaults ──
 export function defaultStrategies(kind) {
@@ -103,16 +107,25 @@ export function sanitizeSettings(input) {
   }
 
   if (Array.isArray(input.hotkeys)) {
+    // Pass 1: preserve valid, non-conflicting user hotkeys in their own slots first so an earlier
+    // invalid slot's fallback can't steal a valid hotkey from a later slot.
     const accepted = [];
-    out.hotkeys = defaults.hotkeys.map((fallback, i) => {
+    const resolved = defaults.hotkeys.map((_, i) => {
       const hk = fromStored(input.hotkeys[i]);
-      let chosen = hk && !checkHotkey(hk, accepted) ? hk : null;
-      if (!chosen) {
-        // Avoid duplicating a default that an earlier slot already claimed
-        chosen = !checkHotkey(fallback, accepted)
-          ? fallback
-          : (defaults.hotkeys.find((cand) => !checkHotkey(cand, accepted)) || fallback);
+      if (hk && !checkHotkey(hk, accepted)) {
+        accepted.push(hk);
+        return hk;
       }
+      return null;
+    });
+    // Pass 2: fill invalid/duplicate slots from defaults + extra fallbacks without ever duplicating.
+    const fallbacks = [...defaults.hotkeys, ...EXTRA_HOTKEY_FALLBACKS];
+    out.hotkeys = resolved.map((hk, i) => {
+      if (hk) return hk;
+      const fallback = defaults.hotkeys[i];
+      const chosen = !checkHotkey(fallback, accepted)
+        ? fallback
+        : fallbacks.find((cand) => !checkHotkey(cand, accepted));
       accepted.push(chosen);
       return chosen;
     });

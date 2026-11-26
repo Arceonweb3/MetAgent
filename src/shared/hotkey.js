@@ -9,10 +9,13 @@
 const KEY_CHAR = /^[^\u0000-\u001f<>&"']{1,12}$/;
 const KEY_CODE = /^[A-Za-z0-9]{1,32}$/;
 
-// Character shown for a key: KeyM → "M", Digit1/Numpad1 → "1", otherwise the given character
+// Character shown for a key: KeyM → "M" (or the layout's Latin letter on non-QWERTY), Digit1/Numpad1 → "1", otherwise the given character
 export function keyChar(code, rawKeyChar) {
   code = String(code || "");
-  if (code.startsWith("Key")) return code.slice(3).toUpperCase();
+  if (code.startsWith("Key")) {
+    if (typeof rawKeyChar === "string" && /^[A-Za-z]$/.test(rawKeyChar)) return rawKeyChar.toUpperCase();
+    return code.slice(3).toUpperCase();
+  }
   if (code.startsWith("Digit")) return code.slice(5);
   if (code.startsWith("Numpad")) return code.slice(6);
   return typeof rawKeyChar === "string" && KEY_CHAR.test(rawKeyChar) ? rawKeyChar.toUpperCase() : "";
@@ -75,6 +78,11 @@ export function matches(e, hk) {
   const eCode = e.code ? e.code.toUpperCase() : "";
   const eKey = e.key ? e.key.toUpperCase() : "";
   const hkChar = hk.keyChar ? hk.keyChar.toUpperCase() : "";
+  // On non-QWERTY layouts, when e.key gives an unambiguous Latin letter (not mangled by macOS
+  // Option), match letter hotkeys by that letter alone so two physical keys can't fire one hotkey.
+  if (/^[A-Z]$/.test(eKey) && /^[A-Z]$/.test(hkChar) && hk.code.startsWith("Key")) {
+    return eKey === hkChar;
+  }
   return (!!eCode && eCode === hk.code.toUpperCase()) || (!!eKey && eKey === hkChar);
 }
 

@@ -109,7 +109,7 @@ export function rangeShort(f) {
 // "counting… 37%" while the summary is read on (progress: closed pools read / listed), "partial" once
 // counting stopped early
 export function countingText(s, stopped) {
-  if (stopped) return "partial";
+  if (stopped || (s.capped && s.countable === false)) return "partial";
   const p = s.progress;
   return p?.total ? `counting… ${Math.min(99, Math.floor((p.done / p.total) * 100))}%` : "counting…";
 }

@@ -1114,3 +1114,60 @@ test("cached closed pools cost 0 requests and do not burn the per-reply budget",
   const narrowed = await page(1, { status: "closed", from: T - 30000 }, { countAll: true });
   assert.equal(narrowed.summary.complete, true, "cached pools should not consume the request budget");
 });
+
+test("fetchDlmmOpenPools keeps surviving pages when a later open-pool page fails", async () => {
+  const { page } = walletBackground({ manyOpenPools: true, failOnce: ["page=2"] });
+  const res = await page(1, { status: "open" });
+  assert.ok(addrs(res).includes("dlmm-open"), "page 1 open DLMM position is preserved");
+  assert.ok(Array.from(res.failed).includes("DLMM"), "failed page marks DLMM incomplete");
+});
+
+test("summary.complete is false when open positions hit scanCapped (and countable is false)", async () => {
+  const { page } = walletBackground({ manyOpenPools: true });
+  const res = await page(1, { status: "open" });
+  assert.equal(res.scanCapped, true);
+  assert.equal(res.summary.complete, false);
+  assert.equal(res.summary.capped, true);
+  assert.equal(res.summary.countable, false);
+});
+
+test("winsSol is null when some positions lack SOL PnL instead of counting them as losses", async () => {
+  const dammPool = key(98);
+  const withSol = { ...dammRow("damm-mixed-with-sol", { createdAt: T - 900, closedAt: T - 200 }), pool_address: dammPool, pnl_sol: 0.05 };
+  const withoutSol = { ...dammRow("damm-mixed-no-sol", { createdAt: T - 900, closedAt: T - 250 }), pool_address: dammPool, pnl_sol: null };
+  const { page } = walletBackground({ extraDammClosed: [withSol, withoutSol] });
+  const res = await page(1, { status: "closed", token: dammPool });
+  assert.equal(res.summary.count, 2);
+  assert.equal(res.summary.winsSol, null, "mixed known/unknown SOL PnL must not count unknown as losses");
+  assert.equal(res.summary.winsUsd, 2, "USD PnL is known for every row");
+});
+
+test("lpStrategies RPC limiter never exceeds RPC_CONCURRENCY (6) under concurrent load", async () => {
+  let inFlight = 0;
+  let peak = 0;
+  const sigs = Array.from({ length: 12 }, (_, i) => `sig${i}`);
+  const posA = key(201);
+  const posB = key(202);
+  const fetch = async (url, init) => {
+    if (url.includes("/historical")) {
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({
+        events: sigs.map((signature) => ({ eventType: "add", signature, amountXUsd: "10", amountYUsd: "10" })),
+      }) };
+    }
+    inFlight++;
+    if (inFlight > peak) peak = inFlight;
+    await new Promise((r) => setTimeout(r, 8));
+    inFlight--;
+    const body = JSON.parse(init.body);
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({
+      jsonrpc: "2.0", id: body.id, result: { transaction: { message: { instructions: [] } }, meta: { innerInstructions: [] } },
+    }) };
+  };
+  const bg = loadBackground({ fetch }).bg;
+  await bg.lpStrategies([
+    { address: posA, closed: false },
+    { address: posB, closed: false },
+  ]);
+  assert.ok(peak <= 6, `peak RPC concurrency was ${peak}, expected <= 6`);
+  assert.ok(peak >= 1);
+});

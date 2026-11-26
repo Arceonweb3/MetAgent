@@ -22,6 +22,8 @@ export const extStorage = Object.freeze({
   remove: (keys) => call("remove", keys),
 });
 
+export const NO_CHANGE = Symbol.for("metagent.store.no_change");
+
 export function createStore(key, { sanitize }) {
   let queue = Promise.resolve();
   const read = async () => sanitize((await call("get", [key]))?.[key]);
@@ -41,16 +43,16 @@ export function createStore(key, { sanitize }) {
 
     /**
      * Runs after this store's earlier updates finished, on a fresh read. mutate(current) returns
-     * the new value, or changes `current` in place and returns nothing, or returns false to change
-     * nothing (nothing is written). Resolves the value now stored; rejects when storage fails or
-     * mutate throws (later updates still run).
+     * the new value, or changes `current` in place and returns undefined, or returns NO_CHANGE to
+     * change nothing (nothing is written). Resolves the value now stored; rejects when storage
+     * fails or mutate throws (later updates still run).
      */
     update(mutate) {
       const run = queue.then(async () => {
         const current = await read();
         const next = mutate(current);
-        if (next === false) return current;
-        const clean = sanitize(next == null ? current : next);
+        if (next === NO_CHANGE) return current;
+        const clean = sanitize(next === undefined ? current : next);
         await call("set", { [key]: clean });
         return clean;
       });
