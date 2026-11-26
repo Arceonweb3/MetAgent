@@ -9,6 +9,7 @@
    controls for them are in strategy-fields.js.
    ────────────────────────────────────────────────────────────── */
 
+import { deepEqual } from "../shared/protocol.js";
 import { h } from "../config.js";
 import { $ } from "../ui/shadow.js";
 import { icon } from "../ui/icons.js";
@@ -32,8 +33,6 @@ const PAGES = {
   },
 };
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
 function strategyPane(kind) {
   const page = PAGES[kind];
   /** @type {{ slot: number, drafts: any[], errors: any[], openSelect: string | null, armedDelete: number | null }} */
@@ -49,7 +48,7 @@ function strategyPane(kind) {
 
   const saved = (slot) => sw.qf[kind][slot];
   const draftOf = (slot) => local.drafts[slot] || saved(slot);
-  const isSlotDirty = (slot) => !!local.drafts[slot] && !same(local.drafts[slot], saved(slot));
+  const isSlotDirty = (slot) => !!local.drafts[slot] && !deepEqual(local.drafts[slot], saved(slot));
 
   function edit(field, value) {
     const slot = local.slot;
@@ -259,7 +258,7 @@ function strategyPane(kind) {
     render() {
       if (local.slot >= sw.qf[kind].length) local.slot = 0;
       // A draft equal to the saved value (also after another tab saved the same) isn't a change
-      local.drafts = local.drafts.map((d, i) => (d && !same(d, saved(i)) ? d : null));
+      local.drafts = local.drafts.map((d, i) => (d && !deepEqual(d, saved(i)) ? d : null));
       // The intro heads the slot list, so the form starts at the top of the pane
       return [
         h("div", { class: "metagent-sw-split" },

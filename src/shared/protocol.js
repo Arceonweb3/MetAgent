@@ -72,7 +72,7 @@ export const KEYS = Object.freeze({
   hotkeys: "metagent_hotkeys",
   theme: "metagent_theme",
   quickfill: "metagent_quickfill",
-  widgetPos: "metagent_widget_pos",          // obsolete drag position: only removed (src/widget/position.js)
+  widgetPos: "metagent_widget_pos",          // obsolete drag position: removed on install/update (src/background.js)
   widgetCorner: "metagent_widget_corner",
   widgetCollapsed: "metagent_widget_collapsed",
   warmCache: "metagent_warm_cache",          // storage.session (background): mints, pairs, security & seq
@@ -86,10 +86,13 @@ export const URL_PARAMS = Object.freeze({
   mint: "metagent_mint",                     // on Meteora's create-pool pages: the token Quick Fill enters
 });
 
-// Shared API endpoints & program ids
+// Shared API endpoints, pool types & time constants
 export const DLMM_API = "https://dlmm.datapi.meteora.ag";
 export const DAMM_API = "https://damm-v2.datapi.meteora.ag";
 export const DLMM_PROGRAM = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
+export const POOL_TYPES = Object.freeze(["DLMM", "DAMM v2"]);
+export const POOL_TYPE_BY_KEY = Object.freeze({ dlmm: "DLMM", damm: "DAMM v2" });
+export const DAY_SEC = 86400;
 
 // Reply timeouts (ms): must outlast the background's slowest path (checked in tests/background.test.js)
 export const SCAN_REPLY_TIMEOUT_MS = 20000;
@@ -109,6 +112,23 @@ export function toFiniteNumber(v) {
   if (v == null || v === "" || typeof v === "boolean" || typeof v === "object") return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
+}
+
+// Rounds a base-fee percentage to 4 decimal places (strips float noise), or null if non-finite
+export function roundBaseFee(pct) {
+  const n = toFiniteNumber(pct);
+  return n == null ? null : Number(n.toFixed(4));
+}
+
+// Structural equality for plain JSON-like objects/arrays (avoids JSON.stringify key-order sensitivity)
+export function deepEqual(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) return a.length === b.length && a.every((v, i) => deepEqual(v, b[i]));
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && deepEqual(a[k], b[k]));
 }
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

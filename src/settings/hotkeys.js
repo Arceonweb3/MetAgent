@@ -11,6 +11,7 @@
    The two groups never run on the same page, so they may share keys.
    ────────────────────────────────────────────────────────────── */
 
+import { deepEqual } from "../shared/protocol.js";
 import { fromEvent, fromStored, findConflicts } from "../shared/hotkey.js";
 import { h } from "../config.js";
 import { $ } from "../ui/shadow.js";
@@ -21,7 +22,7 @@ import { defaultSettings } from "../quickfill/defaults.js";
 import { settingsUi as sw, closeSettingsModal } from "./window.js";
 
 const MODIFIER = /^(Alt|Control|Shift|Meta|OS)(Left|Right)?$/;
-const clone = (v) => JSON.parse(JSON.stringify(v));
+const clone = (v) => structuredClone(v);
 
 const SLOT_USE = [
   "DLMM strategy 1 · Create strategy 1 · DAMM v2 Fill",
@@ -51,7 +52,7 @@ function initDrafts() {
 
 function isDirty() {
   if (!local.main || !sw.qf) return false;
-  return JSON.stringify(local.main) !== JSON.stringify(savedMain()) || JSON.stringify(local.slots) !== JSON.stringify(sw.qf.hotkeys);
+  return !deepEqual(local.main, savedMain()) || !deepEqual(local.slots, sw.qf.hotkeys);
 }
 
 // Capture phase on window, so the key never reaches the page or the global dispatcher while recording

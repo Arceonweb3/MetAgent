@@ -25,7 +25,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { ask as askBg, MSG, sleep } from "../shared/protocol.js";
-import { MINTS, TRUSTED_QUOTE_MINTS } from "../shared/pools.js";
+import { MINTS } from "../shared/pools.js";
 import { percentOfRaw, rawToDecimal } from "../shared/solana.js";
 import {
   validateStrategy, checkDammPercent, poolSides, applyOffset,
@@ -296,7 +296,7 @@ async function startPosition(run, ctx, summary) {
 async function fillDlmmPool(run, ctx, strategy) {
   const { settings, route } = ctx;
   const info = await poolInfo("dlmm", route.pool);
-  const { tokenSide, solSide } = poolSides(info, TRUSTED_QUOTE_MINTS);
+  const { tokenSide, solSide } = poolSides(info);
 
   let tokenAmount = "";
   if (Number(strategy.tokenPct) > 0) {
@@ -355,7 +355,7 @@ async function fillDammPool(run, ctx, { retryUntilFunded }) {
   const { settings, route } = ctx;
   const wallet = requireWallet(settings);
   const info = await poolInfo("damm", route.pool);
-  const { tokenSide } = poolSides(info, TRUSTED_QUOTE_MINTS);
+  const { tokenSide } = poolSides(info);
 
   // Started before the form exists: on a fresh page this is usually done first
   let balance = await walletBalance(wallet, tokenSide.mint);

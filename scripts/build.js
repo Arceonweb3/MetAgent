@@ -128,7 +128,45 @@ export async function buildExtension({ outDir = path.join(ROOT, "dist"), watch =
       }],
     });
     await ctx.watch();
-    if (!silent) console.log(`[MetAgent] Watching src/ → ${path.relative(ROOT, outDir)}/`);
+    const watchers = [];
+    let staticTimer = null;
+    const syncStatic = () => {
+      if (staticTimer) clearTimeout(staticTimer);
+      staticTimer = setTimeout(() => {
+        staticTimer = null;
+        try {
+          copyStaticAssets(outDir);
+          verifyManifestAssets(outDir);
+          if (!silent) console.log(`[MetAgent] Synced static assets → ${path.relative(ROOT, outDir) || outDir}/`);
+        } catch (err) {
+          console.error(`[MetAgent] ${err.message}`);
+        }
+      }, 100);
+    };
+    const watchTree = (target) => {
+      if (!fs.existsSync(target)) return;
+      try {
+        watchers.push(fs.watch(target, { recursive: true }, syncStatic));
+      } catch {
+        watchers.push(fs.watch(target, syncStatic));
+        if (fs.statSync(target).isDirectory()) {
+          for (const entry of fs.readdirSync(target, { withFileTypes: true })) {
+            if (entry.isDirectory()) watchTree(path.join(target, entry.name));
+          }
+        }
+      }
+    };
+    for (const dir of STATIC_DIRS) watchTree(path.join(ROOT, dir));
+    for (const [srcRel] of STATIC_FILES) watchTree(path.join(ROOT, srcRel));
+    const origDispose = ctx.dispose.bind(ctx);
+    ctx.dispose = async () => {
+      if (staticTimer) clearTimeout(staticTimer);
+      for (const w of watchers) {
+        try { w.close(); } catch {}
+      }
+      return origDispose();
+    };
+    if (!silent) console.log(`[MetAgent] Watching src/, styles/, icons/, manifest → ${path.relative(ROOT, outDir)}/`);
     return ctx;
   }
 

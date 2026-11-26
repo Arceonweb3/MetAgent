@@ -9,6 +9,7 @@
    names and imported files are user-controlled.
    ────────────────────────────────────────────────────────────── */
 
+import { deepEqual } from "../shared/protocol.js";
 import { h } from "../config.js";
 import { $, activeElement } from "../ui/shadow.js";
 import { icon } from "../ui/icons.js";
@@ -65,17 +66,6 @@ function applyMessage(el) {
   el.className = `metagent-sw-message${sw.message ? ` metagent-sw-message-${sw.message.kind}` : ""}`;
 }
 
-// Structural equality for Quick Fill settings objects (avoids JSON.stringify key-order sensitivity)
-function sameSettings(a, b) {
-  if (Object.is(a, b)) return true;
-  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  if (Array.isArray(a)) return a.length === b.length && a.every((v, i) => sameSettings(v, b[i]));
-  const ka = Object.keys(a);
-  const kb = Object.keys(b);
-  return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && sameSettings(a[k], b[k]));
-}
-
 /** @type {(() => void) | null} */
 let unwatchQf = null;
 let ownSaves = 0;
@@ -120,7 +110,7 @@ async function ensureLoaded() {
           pendingWatchRender = true;
           return;
         }
-        if (lastRenderedQf && sameSettings(next, lastRenderedQf)) return;
+        if (lastRenderedQf && deepEqual(next, lastRenderedQf)) return;
         sw.render();
       });
     });

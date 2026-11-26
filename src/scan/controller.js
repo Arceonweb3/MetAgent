@@ -165,7 +165,8 @@ function canAutoPoll() {
 
 // Self-scheduling poll: the next refresh is only scheduled after the previous one finished,
 // so requests never overlap. Every 1.5s with pools (3s without), 4× that while the window isn't
-// focused; failures double the wait up to 4 times: 1.5s → 3s → 6s → 12s → 24s.
+// focused (6s / 12s); failures double the wait up to 4 times (16× base: up to 24s / 48s focused,
+// 96s / 192s unfocused).
 // document.hasFocus() stays true while focus is in one of the page's iframes (DexScreener's chart).
 export function startAutoPoll(delay) {
   stopAutoPoll();

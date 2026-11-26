@@ -70,7 +70,7 @@ export function dropRpcOrigin() {
 // PublicNode usually answers in ~60ms; mainnet-beta is only asked too if it hasn't after this long
 const RPC_HEDGE_MS = 350;
 
-// Host -> time (ms) before which it isn't asked again, after an HTTP 429
+// Host -> time (ms) before which it isn't asked again, after an HTTP 429 (or RPC 403)
 const pausedUntil = new Map();
 const hostOf = (url) => new URL(url).host;
 const isPaused = (url) => (pausedUntil.get(hostOf(url)) || 0) > Date.now();

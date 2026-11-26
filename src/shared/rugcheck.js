@@ -6,6 +6,7 @@
    Keep free of DOM and window-only globals.
    ────────────────────────────────────────────────────────────── */
 
+import { toFiniteNumber } from "./protocol.js";
 import { MINTS } from "./pools.js";
 import { PROGRAMS } from "./solana.js";
 
@@ -195,8 +196,8 @@ export function parseMintAccountRpc(rpcValue, currentEpoch = null) {
 
 // Normalize epoch timestamps that may arrive in seconds or milliseconds
 export function normalizeEpochMs(ts) {
-  const n = Number(ts);
-  if (!Number.isFinite(n) || n <= 0) return null;
+  const n = toFiniteNumber(ts);
+  if (n == null || n <= 0) return null;
   return n > 1e12 ? n : n * 1000;
 }
 
@@ -209,17 +210,16 @@ export function evaluateTokenRugRisk(input = {}) {
   const mintMeta = input.mintMeta || null;
   const rpcFailed = !!(mintMeta && mintMeta.rpcFailed);
 
-  const holders = input.holders != null && input.holders !== "" && Number.isFinite(Number(input.holders))
-    ? Math.max(0, Math.round(Number(input.holders)))
-    : null;
-  const fdvUsd = input.fdvUsd != null && input.fdvUsd !== "" && Number.isFinite(Number(input.fdvUsd)) && Number(input.fdvUsd) >= 0
-    ? Number(input.fdvUsd)
-    : null;
+  const rawHolders = toFiniteNumber(input.holders);
+  const holders = rawHolders != null ? Math.max(0, Math.round(rawHolders)) : null;
+  const rawFdv = toFiniteNumber(input.fdvUsd);
+  const fdvUsd = rawFdv != null && rawFdv >= 0 ? rawFdv : null;
 
   /** @type {number | null} */
   let ageHours = null;
-  if (input.poolAgeHours != null && Number.isFinite(Number(input.poolAgeHours))) {
-    ageHours = Math.max(0, Number(input.poolAgeHours));
+  const rawAge = toFiniteNumber(input.poolAgeHours);
+  if (rawAge != null) {
+    ageHours = Math.max(0, rawAge);
   } else {
     const createdMs = normalizeEpochMs(input.createdAtMs);
     const nowMs = input.nowMs != null ? Number(input.nowMs) : Date.now();
@@ -272,10 +272,9 @@ export function evaluateTokenRugRisk(input = {}) {
   // 2. Token-2022 Transfer Fee trap check (> 7.5% hard block; > 0% informational)
   // Both the currently enforced fee and any pending scheduled fee are checked so neither
   // an active honeypot dropping to 0% nor a 0% token scheduling a rug fee can look clean.
-  const transferFeePct = mintMeta?.exists ? (Number(mintMeta.transferFeePct) || 0) : 0;
-  const pendingTransferFeePct = mintMeta?.exists && mintMeta.pendingTransferFeePct != null && Number.isFinite(Number(mintMeta.pendingTransferFeePct))
-    ? Math.max(0, Number(mintMeta.pendingTransferFeePct))
-    : null;
+  const transferFeePct = mintMeta?.exists ? (toFiniteNumber(mintMeta.transferFeePct) ?? 0) : 0;
+  const rawPendingFee = mintMeta?.exists ? toFiniteNumber(mintMeta.pendingTransferFeePct) : null;
+  const pendingTransferFeePct = rawPendingFee != null ? Math.max(0, rawPendingFee) : null;
   const pendingTransferFeeEpoch = pendingTransferFeePct != null && Number.isInteger(mintMeta?.pendingTransferFeeEpoch)
     ? mintMeta.pendingTransferFeeEpoch
     : null;

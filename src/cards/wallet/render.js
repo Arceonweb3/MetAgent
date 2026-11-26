@@ -5,7 +5,7 @@
 
 import { WALLET_LP_PER_PAGE } from "../../shared/protocol.js";
 import { html } from "../../config.js";
-import { truncateAddr } from "../../formatters.js";
+import { truncateAddr, formatBaseFee } from "../../formatters.js";
 import { iconHtml } from "../../ui/icons.js";
 import {
   RANGES, STATUSES, UNITS, HINT,
@@ -27,7 +27,7 @@ function factsText(p, unit) {
     ? `In ${money(inUnit(p, "deposit", unit), unit)} → out ${money(inUnit(p, "withdraw", unit), unit)}`
     : `In ${money(inUnit(p, "deposit", unit), unit)} → now ${money(inUnit(p, "value", unit), unit)}`;
   const pool = p.type === "DLMM"
-    ? `bin ${p.binStep ?? "—"} · ${p.baseFeePct != null ? `${Number(p.baseFeePct.toFixed(4))}%` : "—"}`
+    ? `bin ${p.binStep ?? "—"} · ${formatBaseFee(p.baseFeePct)}`
     : "";
   return [size, `Fees ${money(inUnit(p, "fees", unit), unit)}`, pool].filter(Boolean).join(" · ");
 }

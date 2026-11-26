@@ -9,7 +9,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { toFiniteNumber } from "../shared/protocol.js";
-import { STABLE_USD_MINTS_LOWER, TRUSTED_QUOTE_MINTS_LOWER, tokenUsdPrice, solUsdPriceFromPairs } from "../shared/pools.js";
+import { STABLE_USD_MINTS_LOWER, baseTokenOf, tokenUsdPrice, solUsdPriceFromPairs } from "../shared/pools.js";
 import { isPublicKey } from "../shared/solana.js";
 import { normalizeEpochMs } from "../shared/rugcheck.js";
 
@@ -226,10 +226,9 @@ export function tokenNames(pairs, mint) {
 export function targetMintOfPair(answer) {
   const pair = answer?.pair || answer?.pairs?.[0] || null;
   if (!pair) return { pair: null, mint: null };
-  const isQuoteAsset = (t) => TRUSTED_QUOTE_MINTS_LOWER.has(String(t?.address || "").toLowerCase());
-  const target = isQuoteAsset(pair.baseToken) && !isQuoteAsset(pair.quoteToken) && pair.quoteToken?.address
-    ? pair.quoteToken
-    : pair.baseToken;
+  const base = { mint: pair.baseToken?.address, raw: pair.baseToken };
+  const quote = pair.quoteToken?.address ? { mint: pair.quoteToken.address, raw: pair.quoteToken } : null;
+  const target = quote ? baseTokenOf(base, quote).raw : pair.baseToken;
   return { pair, mint: isPublicKey(target?.address) ? target.address : null };
 }
 

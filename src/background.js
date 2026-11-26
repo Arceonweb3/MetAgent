@@ -20,7 +20,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import {
-  extApi, MSG, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID, isTelegramBotToken, isTelegramChatId,
+  extApi, KEYS, MSG, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID, isTelegramBotToken, isTelegramChatId,
   isDiscordBotToken, isDiscordSnowflake,
 } from "./shared/protocol.js";
 import { isAddressLike } from "./shared/pools.js";
@@ -207,3 +207,8 @@ extApi.alarms.onAlarm.addListener((alarm) => {
 
 // ── Start-up clean-up: the Telegram settings older versions kept in browser sync ──
 dropSyncedTelegramSettings();
+
+// ── Install/update clean-up: drop obsolete drag position key from pre-corner versions ──
+extApi.runtime?.onInstalled?.addListener?.(() => {
+  extApi.storage?.local?.remove?.(KEYS.widgetPos)?.catch?.(() => {});
+});

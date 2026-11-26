@@ -80,7 +80,7 @@ export function loadMetAgent(files, { url = "https://example.com/", extApi = nul
     console, setTimeout, clearTimeout, setInterval, clearInterval,
     addEventListener: noop, removeEventListener: noop,
     URL, URLSearchParams, AbortController, Promise, TextEncoder, TextDecoder,
-    atob, btoa, performance, crypto: globalThis.crypto,
+    atob, btoa, performance, crypto: globalThis.crypto, structuredClone,
     ...globals,
   };
   sandbox.window = sandbox;
@@ -102,7 +102,7 @@ export function loadBackground({ fetch = null, extApi = null, now = null, router
   const sandbox = {
     console, setTimeout, clearTimeout, setInterval, clearInterval,
     URL, URLSearchParams, AbortController, Promise, TextEncoder, TextDecoder,
-    atob, btoa, performance, crypto: globalThis.crypto, fetch,
+    atob, btoa, performance, crypto: globalThis.crypto, structuredClone, fetch,
     ...globals,
   };
   sandbox.self = sandbox;

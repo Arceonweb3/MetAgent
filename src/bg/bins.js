@@ -21,7 +21,6 @@
    ────────────────────────────────────────────────────────────── */
 
 import { DLMM_PROGRAM, LP_BINS_MAX_WIDTH } from "../shared/protocol.js";
-export { LP_BINS_MAX_WIDTH };
 import { base58Decode, findProgramAddress } from "../shared/solana.js";
 import { rpc } from "./http.js";
 import { createCache } from "./cache.js";

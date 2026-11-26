@@ -13,7 +13,7 @@
    (src/bg/alerts.js checks it against the watchlist).
    ────────────────────────────────────────────────────────────── */
 
-import { KEYS, MSG, DLMM_API, DAMM_API } from "../shared/protocol.js";
+import { KEYS, MSG, DLMM_API, DAMM_API, POOL_TYPES } from "../shared/protocol.js";
 import { isMeteoraDex, isDammV1, isSupportedMeteoraPair, classifyPoolType, isShownPool } from "../shared/pools.js";
 import { isPublicKey } from "../shared/solana.js";
 import { parseMintAccountRpc, needsTransferFeeEpoch, NO_MINT_ACCOUNT } from "../shared/rugcheck.js";
@@ -27,7 +27,6 @@ import {
 
 const DEXSCREENER = "https://api.dexscreener.com/latest/dex";
 const DATAPI = { "DLMM": DLMM_API, "DAMM v2": DAMM_API };
-const POOL_TYPES = ["DLMM", "DAMM v2"];
 // Pools per Meteora `pools?query=<mint>` search. The API sorts by TVL, and many $0 pools tie, so their
 // order changes between requests: a page that cuts off inside that tail returns a different set each poll
 // (an empty SOL pool appearing and disappearing made the "missing DAMM v2" bar flicker). Ask for all of them.
@@ -281,7 +280,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
       })
     ));
 
-  // The RPC safety check is started here but not awaited: pools are shown before it answers
+  // Started in Round 1 so it overlaps DexScreener/Meteora, then awaited alongside Phase 2 before returning the payload
   /** @type {{ current: { mint: string, promise: Promise<any> } | null }} */
   const mintCheck = { current: null };
   const startMintCheck = (mint) => {
@@ -452,7 +451,7 @@ export function getPools(addr, { addressKind = "unknown" } = {}) {
 /**
  * Answers a widget's FETCH_POOLS request. Resolves the reply ({ success, data } or { success: false, error }).
  *   fast false (the silent 1.5s polls): only the final result.
- *   fast true: a result that just settled (<2ms); else a recent one marked `stale`, refreshed and
+ *   fast true: a result that just settled (within 1.2s); else a recent one marked `stale`, refreshed and
  *   pushed to the tab; else the final result, so the window fills in all at once behind its skeleton.
  */
 export function servePools(addr, { addressKind = "unknown", fast = true, tabId = null } = {}) {

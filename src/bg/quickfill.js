@@ -6,12 +6,11 @@
    with isPublicKey first.
    ────────────────────────────────────────────────────────────── */
 
+import { POOL_TYPE_BY_KEY } from "../shared/protocol.js";
 import { deriveTokenAccounts, parseTokenAccounts } from "../shared/solana.js";
 import { TIMEOUTS, rpc } from "./http.js";
 import { createCache } from "./cache.js";
 import { datapiPool } from "./pools.js";
-
-const POOL_TYPES = { dlmm: "DLMM", damm: "DAMM v2" };
 
 /**
  * A wallet's balance of one token, read from its derived token accounts (normal and Token-2022).
@@ -36,7 +35,7 @@ const poolTokens = createCache({ ttl: (data) => (data ? 60e3 : 0), max: 50 });
  */
 export function quickFillPoolInfo(kind, pool) {
   return poolTokens.load(`${kind}:${pool}`, async () => {
-    const info = await datapiPool(POOL_TYPES[kind], pool, { timeout: TIMEOUTS.quickFillPool, retryMiss: true })
+    const info = await datapiPool(POOL_TYPE_BY_KEY[kind], pool, { timeout: TIMEOUTS.quickFillPool, retryMiss: true })
       .catch(() => null);
     if (!info?.token_x?.address || !info?.token_y?.address) return null;
     const side = (t) => ({ mint: t.address, symbol: t.symbol, decimals: t.decimals, verified: !!t.is_verified });

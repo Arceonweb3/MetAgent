@@ -813,7 +813,7 @@ test("FETCH_LP_BINS refuses positions it can't check, before any request", async
   const type = M.MSG.FETCH_LP_BINS;
   const good = { address: "2aH4dWmt6iiFB3AtFFLvSxeQTfNfvyx5LQ4eQsjWTK3u", pool: "7qZPiJ2Lvwh9DV9gUBH2EwConBE3RUrAvGRjpN8vTjtT", lowerBinId: 1, upperBinId: 2 };
   const bad = [[], [{ ...good, pool: "not-a-key" }], [{ ...good, lowerBinId: 1.5 }], [{ ...good, upperBinId: 0 }],
-    [{ ...good, upperBinId: 1 + M.bg.LP_BINS_MAX_WIDTH }], Array.from({ length: 21 }, () => good)];
+    [{ ...good, upperBinId: 1 + M.LP_BINS_MAX_WIDTH }], Array.from({ length: 21 }, () => good)];
   for (const positions of bad) {
     assert.deepEqual(structuredClone((await send({ type, positions })).reply), { success: false, error: "Invalid positions" });
   }

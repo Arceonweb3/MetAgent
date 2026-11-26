@@ -3,7 +3,10 @@
    Numeric, price, percentage, and address formatters
    ────────────────────────────────────────────────────────────── */
 
-import { toFiniteNumber } from "./shared/protocol.js";
+import { toFiniteNumber, roundBaseFee } from "./shared/protocol.js";
+
+// Normalizes tiny near-zero values to 0 so formatted percentages never display "-0.0%"
+export const cleanZero = (val, eps = 0.05) => (Math.abs(val) < eps ? 0 : val);
 
 export function formatUSD(val) {
   const num = toFiniteNumber(val);
@@ -27,15 +30,15 @@ export function formatFeeRate(pct) {
 }
 
 export function formatBaseFee(pct) {
-  const num = toFiniteNumber(pct);
+  const num = roundBaseFee(pct);
   if (num == null) return "—";
-  return `${Number(num.toFixed(4))}%`;
+  return `${num}%`;
 }
 
 export function formatPctChange(val) {
   const raw = toFiniteNumber(val); // API values may arrive as strings
   if (raw == null) return "";
-  const pct = Math.abs(raw) < 0.05 ? 0 : raw; // avoid "-0.0%"
+  const pct = cleanZero(raw);
   const sign = pct >= 0 ? "+" : "";
   const cls = pct >= 0 ? "metagent-green" : "metagent-red";
   return `<span class="${cls}">${sign}${pct.toFixed(1)}%</span>`;

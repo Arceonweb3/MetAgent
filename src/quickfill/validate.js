@@ -7,7 +7,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { KEYS } from "../shared/protocol.js";
-import { MINTS } from "../shared/pools.js";
+import { MINTS, baseTokenOf } from "../shared/pools.js";
 import { isPublicKey, rawToDecimal } from "../shared/solana.js";
 import { same as sameHotkey } from "../shared/hotkey.js";
 
@@ -284,20 +284,22 @@ export function checkHotkey(hk, others) {
 
 // ── Pool sides ──
 // Which side is "the token" and which is SOL, by mint, so a flipped SOL-X pool fills correctly.
-// `trustedQuotes` is a Set of quote mints (SOL, USDC, ...).
-export function poolSides(info, trustedQuotes) {
+// `trustedQuotes` (optional) overrides the default baseTokenOf quote ranking in tests.
+/**
+ * @param {any} info
+ * @param {Set<string> | null} [trustedQuotes]
+ */
+export function poolSides(info, trustedQuotes = null) {
   const { tokenX, tokenY } = info;
   const wsol = MINTS.WSOL;
   const solSide = tokenX.mint === wsol ? tokenX : tokenY.mint === wsol ? tokenY : null;
-  let tokenSide;
-  if (solSide) {
-    tokenSide = solSide === tokenX ? tokenY : tokenX;
-  } else {
+  if (solSide) return { tokenSide: solSide === tokenX ? tokenY : tokenX, solSide };
+  if (trustedQuotes) {
     const xIsQuote = trustedQuotes.has(tokenX.mint);
     const yIsQuote = trustedQuotes.has(tokenY.mint);
-    tokenSide = xIsQuote && !yIsQuote ? tokenY : tokenX;
+    return { tokenSide: xIsQuote && !yIsQuote ? tokenY : tokenX, solSide: null };
   }
-  return { tokenSide, solSide };
+  return { tokenSide: baseTokenOf(tokenX, tokenY), solSide: null };
 }
 
 // ── Amounts ──

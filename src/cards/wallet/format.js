@@ -6,7 +6,7 @@
 
 import { SYMBOL_RE, WALLET_LP_MAX_PAGE } from "../../shared/protocol.js";
 import { isPublicKey } from "../../shared/solana.js";
-import { formatUSD } from "../../formatters.js";
+import { formatUSD, cleanZero } from "../../formatters.js";
 
 export const RANGES = [
   ["24h", "24H", "the last 24 hours"],
@@ -89,7 +89,10 @@ export function parseWalletDay(text, now = new Date()) {
 // "YYYY-MM-DD" as the fields show it: "15.11.2026"
 export const walletDayText = (value) => (value ? value.split("-").reverse().join(".") : "");
 export const shortDay = (value) => (value ? new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "");
-export const rangePct = (v) => (Math.abs(v) < 0.05 ? "0%" : `${v < 0 ? "−" : "+"}${Math.abs(v) >= 100 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}%`);
+export const rangePct = (v) => {
+  const c = cleanZero(v);
+  return c === 0 ? "0%" : `${c < 0 ? "−" : "+"}${Math.abs(c) >= 100 ? Math.abs(c).toFixed(0) : Math.abs(c).toFixed(1)}%`;
+};
 
 // The search box's value as a filter term: "" (none), the text (valid), or null (invalid)
 export function tokenInput(value) {

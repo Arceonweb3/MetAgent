@@ -6,11 +6,12 @@
    it. A top corner anchors the top edge, so collapsing folds the
    widget up; a bottom corner anchors the bottom edge, so it folds
    down. Nothing is placed with inline pixel offsets.
-   Old saved drag spots (metagent_widget_pos) are dropped on load.
+   Old saved drag spots (metagent_widget_pos) are dropped on
+   install/update in src/background.js.
    ────────────────────────────────────────────────────────────── */
 
 import { KEYS } from "../shared/protocol.js";
-import { createStore, extStorage } from "../shared/store.js";
+import { createStore } from "../shared/store.js";
 import { WIDGET_CORNERS, DEFAULT_WIDGET_CORNER } from "../config.js";
 import { state } from "../state.js";
 
@@ -53,9 +54,4 @@ export function loadWidgetCorner() {
 export function stopWidgetCornerWatch() {
   try { stopCornerWatch?.(); } catch {}
   stopCornerWatch = null;
-}
-
-// Spots saved while dragging still existed would mean nothing now: drop them
-export function restoreWidgetPosition() {
-  extStorage.remove(KEYS.widgetPos).catch(() => {});
 }

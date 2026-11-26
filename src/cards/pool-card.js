@@ -5,7 +5,7 @@
 
 import { html, rawHtml } from "../config.js";
 import { iconHtml } from "../ui/icons.js";
-import { formatFeeRate, formatBaseFee, formatUSD, formatPctChange } from "../formatters.js";
+import { formatFeeRate, formatBaseFee, formatUSD, formatPctChange, cleanZero } from "../formatters.js";
 import { poolWaitsForDexListing } from "../state.js";
 
 // A data box's value: while it is still on its way, a shimmer instead of the "—" for "unknown"
@@ -52,9 +52,7 @@ export function poolCardHtml(pool, isTop) {
 
   const waitingForDex = poolWaitsForDexListing(pool);
   const badgeSlug = pool.type.toLowerCase().replace(/\s+/g, "-");
-  const cleanGap = pool.priceGapPct != null
-    ? (Math.abs(pool.priceGapPct) < 0.05 ? 0 : pool.priceGapPct)
-    : null;
+  const cleanGap = pool.priceGapPct != null ? cleanZero(pool.priceGapPct) : null;
   const gapSign = cleanGap != null && cleanGap > 0 ? "+" : "";
   const gapStr = cleanGap != null ? `${gapSign}${cleanGap.toFixed(1)}%` : "—";
 

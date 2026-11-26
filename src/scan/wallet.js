@@ -17,13 +17,12 @@
    walletScan when the URL is a wallet page.
    ────────────────────────────────────────────────────────────── */
 
-import { ask, MSG, WALLET_LP_REPLY_TIMEOUT_MS, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID, sleep } from "../shared/protocol.js";
+import { ask, MSG, WALLET_LP_REPLY_TIMEOUT_MS, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID, DAY_SEC, deepEqual, sleep } from "../shared/protocol.js";
 import { state, newWalletView } from "../state.js";
 import { setStatus } from "../widget/status.js";
 import { renderWalletView, paintWalletProgress, paintWalletView, clearWalletFrameTimers } from "../cards/wallet.js";
 
-const DAY = 86400;
-const WALLET_RANGE_SECONDS = Object.freeze({ "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "90d": 90 * DAY });
+const WALLET_RANGE_SECONDS = Object.freeze({ "24h": DAY_SEC, "7d": 7 * DAY_SEC, "30d": 30 * DAY_SEC, "90d": 90 * DAY_SEC });
 
 // Pending strategy / bin / page retry timers so refresh, filter change or leaving cancels them all
 const retryTimers = new Set();
@@ -321,7 +320,6 @@ async function loadPage(page, { fresh = false, round = 0, readOn = round > 0 } =
       setStatus(reply.failed?.length ? `${reply.failed.join(" and ")} data unavailable` : "Active", reply.failed?.length ? "error" : "success");
     }
     loadPage(reply.lastPage);
-    if (last?.settled && !reply.summary?.complete) countSummary(v.seq);
     return;
   }
   // Cut short: show what is known and read on (the background's query continues where it stopped)
@@ -364,7 +362,7 @@ export function receiveWalletProgress(msg) {
 function setFilter(filter) {
   const v = state.walletView;
   if (!v) return;
-  if (JSON.stringify(filter) === JSON.stringify(v.filter)) return;
+  if (deepEqual(filter, v.filter)) return;
   clearRetryTimers();
   v.epoch++;
   v.filter = { ...filter };

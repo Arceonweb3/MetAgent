@@ -13,7 +13,7 @@ import { shadowHost, UI_STYLES, $ } from "../ui/shadow.js";
 import { iconHtml } from "../ui/icons.js";
 import { paintTheme, themeLogo } from "../theme.js";
 import { defaultHotkeys, state } from "../state.js";
-import { getWidgetCorner, applyWidgetCorner, restoreWidgetPosition } from "./position.js";
+import { getWidgetCorner, applyWidgetCorner } from "./position.js";
 import { createFilterModal, toggleFilterModal } from "../filter/events.js";
 import { createSettingsModal, toggleSettingsModal } from "../settings/window.js";
 import { createNotificationsModal, toggleNotificationsModal } from "../notifications/modal.js";
@@ -89,7 +89,6 @@ export function createWidget() {
   state.widgetEl = el;
 
   // Re-created widgets keep the shared collapsed state
-  restoreWidgetPosition();
   if (state.isCollapsed) paintCollapsed(true);
 
   // The modals are built when the browser is idle, so they don't delay the first scan.

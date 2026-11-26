@@ -13,7 +13,7 @@
 
 import {
   extApi, KEYS, MSG, TELEGRAM_KEYS, DISCORD_KEYS,
-  readTelegramSettings, readDiscordSettings,
+  readTelegramSettings, readDiscordSettings, roundBaseFee,
   isSameMint, isTelegramBotToken, isTelegramChatId, isDiscordBotToken, isDiscordSnowflake,
 } from "../shared/protocol.js";
 import {
@@ -262,9 +262,9 @@ export function formatAlertPoolParams(pool) {
   if (pool.type === "DLMM" && binStep != null) {
     parts.push(`Bin Step: ${Math.round(binStep)}`);
   }
-  const baseFee = num(pool.baseFeePct);
+  const baseFee = roundBaseFee(pool.baseFeePct);
   if (baseFee != null) {
-    parts.push(`Base Fee: ${Number(baseFee.toFixed(4))}%`);
+    parts.push(`Base Fee: ${baseFee}%`);
   }
   return parts.join(" · ");
 }

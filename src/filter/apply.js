@@ -4,6 +4,7 @@
    window (markup, events, sync) only edits filterState.
    ────────────────────────────────────────────────────────────── */
 
+import { roundBaseFee } from "../shared/protocol.js";
 import { state } from "../state.js";
 import { poolsForFilterType } from "./chips.js";
 
@@ -27,8 +28,11 @@ export function getFilteredAndSortedPools() {
 
   // Filter by base fee tier(s) - multi-select
   if (filterState.baseFees && filterState.baseFees.length > 0 && !filterState.baseFees.includes("all")) {
-    const allowedBaseFees = new Set(filterState.baseFees.map((v) => Number(parseFloat(v).toFixed(4))));
-    list = list.filter((p) => p.feeTierPct != null && Number.isFinite(Number(p.feeTierPct)) && allowedBaseFees.has(Number(parseFloat(p.feeTierPct).toFixed(4))));
+    const allowedBaseFees = new Set(filterState.baseFees.map((v) => roundBaseFee(v)).filter((v) => v != null));
+    list = list.filter((p) => {
+      const fee = roundBaseFee(p.feeTierPct);
+      return fee != null && allowedBaseFees.has(fee);
+    });
   }
 
   // Filter by minimum volume

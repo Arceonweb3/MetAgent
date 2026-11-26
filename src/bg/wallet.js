@@ -24,6 +24,7 @@ function newQuery(wallet, filter, gen) {
     wallet, filter, gen,
     startedAt: nowSec(),    // anchors default closed-range start_time so caching & pagination stay consistent
     started: false,
+    poolOnly: false,
     onProgress: null,
     positions: [],          // matching positions, any order (sorted when a page is read)
     emptyHidden: 0,         // matching open positions left out because they are empty (isEmptyLp)

@@ -114,7 +114,7 @@ export const state = {
   notifyDraft: null,     // { mint, type }: alert type picked in the notify card but not saved yet
   filterState: cloneFilterState(defaultFilterState),
   draftFilterState: cloneFilterState(defaultFilterState),
-  hotkeys: JSON.parse(JSON.stringify(defaultHotkeys)),
+  hotkeys: structuredClone(defaultHotkeys),
 };
 
 // The wallet view's state for a newly opened wallet.

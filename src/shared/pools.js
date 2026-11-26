@@ -187,15 +187,16 @@ export function getMissingPoolTypes(pools) {
 export function solUsdPriceFromPairs(pairs) {
   for (const p of pairs || []) {
     if (SOL_MINTS_LOWER.has((p?.quoteToken?.address || "").toLowerCase())) {
-      const usd = parseFloat(p.priceUsd);
-      const native = parseFloat(p.priceNative);
-      if (Number.isFinite(usd) && usd > 0 && Number.isFinite(native) && native > 0) {
+      const usd = toFiniteNumber(p.priceUsd);
+      const native = toFiniteNumber(p.priceNative);
+      if (usd != null && usd > 0 && native != null && native > 0) {
         return usd / native;
       }
     }
     const md = p?._meteoraData;
-    if (md?.quoteUsd > 0 && SOL_MINTS_LOWER.has(String(md.quoteMint || "").toLowerCase())) {
-      return Number(md.quoteUsd);
+    const quoteUsd = toFiniteNumber(md?.quoteUsd);
+    if (quoteUsd != null && quoteUsd > 0 && SOL_MINTS_LOWER.has(String(md?.quoteMint || "").toLowerCase())) {
+      return quoteUsd;
     }
   }
   return null;
@@ -208,34 +209,35 @@ export function solUsdPriceFromPairs(pairs) {
  * @param {number | null} [solPriceUsd]
  */
 export function tokenUsdPrice(pair, tokenMint, solPriceUsd = null) {
-  const liveMeteoraPrice = parseFloat(pair?._meteoraData?.poolUsdPrice);
-  if (Number.isFinite(liveMeteoraPrice) && liveMeteoraPrice > 0) {
+  const liveMeteoraPrice = toFiniteNumber(pair?._meteoraData?.poolUsdPrice);
+  if (liveMeteoraPrice != null && liveMeteoraPrice > 0) {
     return liveMeteoraPrice;
   }
   const baseAddr = (pair?.baseToken?.address || "").toLowerCase();
   const quoteAddr = (pair?.quoteToken?.address || "").toLowerCase();
   const target = String(tokenMint || pair?._tokenMint || "").toLowerCase();
 
-  const priceUsd = parseFloat(pair?.priceUsd);
-  const priceNative = parseFloat(pair?.priceNative);
+  const priceUsd = toFiniteNumber(pair?.priceUsd);
+  const priceNative = toFiniteNumber(pair?.priceNative);
+  const solUsd = toFiniteNumber(solPriceUsd);
 
   if (!target || baseAddr === target) {
-    if (Number.isFinite(priceUsd) && priceUsd > 0) {
+    if (priceUsd != null && priceUsd > 0) {
       return priceUsd;
     }
-    if (Number.isFinite(priceNative) && priceNative > 0) {
+    if (priceNative != null && priceNative > 0) {
       if (STABLE_USD_MINTS_LOWER.has(quoteAddr)) {
         return priceNative;
       }
-      if (SOL_MINTS_LOWER.has(quoteAddr) && solPriceUsd != null && Number.isFinite(solPriceUsd) && solPriceUsd > 0) {
-        return priceNative * solPriceUsd;
+      if (SOL_MINTS_LOWER.has(quoteAddr) && solUsd != null && solUsd > 0) {
+        return priceNative * solUsd;
       }
     }
     return null;
   }
 
   if (quoteAddr === target) {
-    if (Number.isFinite(priceUsd) && priceUsd > 0 && Number.isFinite(priceNative) && priceNative > 0) {
+    if (priceUsd != null && priceUsd > 0 && priceNative != null && priceNative > 0) {
       return priceUsd / priceNative;
     }
   }

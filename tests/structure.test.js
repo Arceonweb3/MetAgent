@@ -52,7 +52,7 @@ function browserContext(url) {
   const ValueElement = class { get value() { return ""; } set value(v) {} };
   const sandbox = {
     console, URL, URLSearchParams, AbortController, Promise, TextEncoder, TextDecoder,
-    atob, btoa, performance, crypto: globalThis.crypto,
+    atob, btoa, performance, crypto: globalThis.crypto, structuredClone,
     setTimeout: timer, clearTimeout: noop, setInterval: timer, clearInterval: noop,
     requestAnimationFrame: timer, cancelAnimationFrame: noop, requestIdleCallback: timer, cancelIdleCallback: noop,
     addEventListener: noop, removeEventListener: noop,

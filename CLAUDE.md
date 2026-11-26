@@ -6,8 +6,8 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox 121+). It reads 
 
 ## Develop and test
 
-- **ES modules + esbuild** (`"type": "module"`, zero runtime dependencies). `scripts/build.js` bundles the 3 entrypoints (`src/background.js`, `src/content.js`, `src/content-quickfill.js`) into unminified IIFE files in `dist/` and copies `src/manifest.json` (as `dist/manifest.json`), `styles/`, `icons/` and docs. `package.json` holds `esbuild`, Playwright (with axe) and `typescript` (`checkJs` on `src/shared/` and `src/bg/`) as dev dependencies. End users install the pre-built release `.zip` with zero Node/build requirement.
-- `npm run build` builds `dist/` (~20ms); `npm run watch` rebuilds on edits; `npm run typecheck` runs `tsc --noEmit` (`tsconfig.json`, capped at `src/shared/` and `src/bg/`).
+- **ES modules + esbuild** (`"type": "module"`, zero runtime dependencies). `scripts/build.js` bundles the 3 entrypoints (`src/background.js`, `src/content.js`, `src/content-quickfill.js`) into unminified IIFE files in `dist/` and copies `src/manifest.json` (as `dist/manifest.json`), `styles/`, `icons/` and docs. `package.json` holds `esbuild`, Playwright (with axe) and `typescript` (`checkJs` across `src/**/*.js`) as dev dependencies. End users install the pre-built release `.zip` with zero Node/build requirement.
+- `npm run build` builds `dist/` (~20ms); `npm run watch` rebuilds `src/` and re-copies `styles/`, `icons/`, and `src/manifest.json` on edits; `npm run typecheck` runs `tsc --noEmit` across all of `src/**/*.js` (`tsconfig.json`).
 - `npm test` (Node 22+, `node:test`; `tests/load.js` bundles requested ESM modules with `esbuild.buildSync` into isolated `vm` sandboxes). One file: `node --test tests/api.test.js`. One test: `node --test --test-name-pattern="normalizePair" tests/`.
 - E2E (`tests/e2e/`, Playwright loads the built `dist/` extension into Chromium): `npm run test:e2e` (builds `dist/`, runs mocked APIs on desktop + 375px + per-preset computed-style baseline assertions in `tests/e2e/preset-styles.baseline.json`), `npm run test:e2e:live` (real APIs + live `app.meteora.ag` Quick Fill selector checks across DLMM/DAMM v2 pool and create pages, Telegram/Discord mocked), `npm run test:e2e:perf` (numbers in `test-results/perf.json`). First run: `npx playwright install chromium`. Known bugs are `test.fail(...)` with a reason: remove it with the fix.
 - CI: `.github/workflows/ci.yml` runs typecheck, unit tests, build, `web-ext lint`, deterministic packaging, and mocked E2E on push/PR; `.github/workflows/live-canary.yml` runs `test:e2e:live` nightly.
@@ -38,7 +38,7 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox 121+). It reads 
 - A new host to fetch from needs an entry in `src/manifest.json` `host_permissions`.
 - Storage keys start with `metagent_`.
 - Stored values the pages read and write go through `createStore(key, { sanitize })` (`src/shared/store.js`). Never `get`/`set` a store's key directly. Exceptions: Telegram and Discord settings (plain `storage.local` keys, `src/notifications/storage.js`; never `storage.sync`, they move between browsers only through the backup file), widget position and collapsed state (plain keys).
-- Every watchlist change in the pages goes through `watchlist` (`src/notifications/storage.js`).
+- Every watchlist change in the pages goes through `watchlist` (`src/notifications/storage.js`), which routes writes to the background single writer (`MSG.WATCHLIST_MUTATE`).
 
 **Quick Fill**
 - It only fills, except for auto-start: an opt-in (off by default) per DLMM pool strategy (`autoStart`) and for the DAMM v2 pool page (`dammAutoStart`). Only after a hotkey or click (never on the DAMM page-load fill), never on create pages, it clicks the position form's own submit button, and the user's wallet still has to approve.

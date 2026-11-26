@@ -3,6 +3,7 @@
    Sets every chip, label, slider and checkbox from the draft
    ────────────────────────────────────────────────────────────── */
 
+import { roundBaseFee } from "../shared/protocol.js";
 import { html, setHtml } from "../config.js";
 import { $, $$, activeElement } from "../ui/shadow.js";
 import { state } from "../state.js";
@@ -27,7 +28,7 @@ export function pruneDraftFilterState() {
     draftFilterState.binSteps = pruneMultiSelect(draftFilterState.binSteps, (v) => binSet.has(Number(v)));
   }
   if (isDammV2 || isDlmm) {
-    const feeSet = new Set(scopedPools.filter((p) => p.feeTierPct != null && !isNaN(p.feeTierPct)).map((p) => Number(parseFloat(p.feeTierPct).toFixed(4))));
+    const feeSet = new Set(scopedPools.map((p) => roundBaseFee(p.feeTierPct)).filter((v) => v != null));
     draftFilterState.baseFees = pruneMultiSelect(draftFilterState.baseFees, (v) => feeSet.has(Number(v)));
   }
 }
@@ -92,7 +93,7 @@ export function updateFilterModalUI() {
       kind: "fee",
       attr: "data-basefee",
       standard: [0.01, 0.02, 0.03, 0.04, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.8, 1, 1.5, 2, 3, 5],
-      poolValues: scopedPools.filter((p) => p.feeTierPct != null && !isNaN(p.feeTierPct)).map((p) => Number(parseFloat(p.feeTierPct).toFixed(4))),
+      poolValues: scopedPools.map((p) => roundBaseFee(p.feeTierPct)).filter((v) => v != null),
       selected: draftFilterState.baseFees,
       restrict: isDammV2 || isDlmm,
       suffix: "%",

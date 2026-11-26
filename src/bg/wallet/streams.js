@@ -144,8 +144,8 @@ async function fetchDlmmPoolList(q) {
   const rest = [];
   for (let page = 2; page <= last; page++) rest.push(page);
   // A page that fails doesn't throw away the ones that arrived: DLMM is reported as incomplete
-  const answers = await Promise.allSettled(rest.map((page) => get(q, url(page))));
-  for (const a of answers) {
+  const settled = await Promise.allSettled(rest.map((page) => get(q, url(page))));
+  for (const a of settled) {
     if (a.status === "fulfilled") takePoolList(q, Array.isArray(a.value?.pools) ? a.value.pools : []);
     else q.failed.add("DLMM");
   }
@@ -213,7 +213,7 @@ async function fetchDammClosed(q) {
     q.dammCapped = true;
     return 1;
   }
-  q.dammPages++;
+  const page = ++q.dammPages;
   let url = `${DAMM_API}/wallets/${q.wallet}/closed_positions?limit=${DAMM_PAGE_SIZE}&start_time=${dammClosedStart(q)}`;
   if (q.poolOnly) url += `&pool=${q.filter.token}`;
   if (q.dammCursor) url += `&next_cursor=${encodeURIComponent(q.dammCursor)}`;
@@ -227,7 +227,7 @@ async function fetchDammClosed(q) {
     else q.dammBound = Math.min(...list.map(lpSortKey));
   } catch {
     q.dammPages--;
-    if (!again(q, `damm|${q.dammPages}`, DAMM_API)) {
+    if (!again(q, `damm|${page}`, DAMM_API)) {
       q.failed.add("DAMM v2");
       q.dammDone = true;
     }

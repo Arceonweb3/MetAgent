@@ -5,7 +5,7 @@
 
 import {
   WALLET_LP_PER_PAGE, WALLET_LP_MAX_PAGE, WALLET_LP_MAX_HIDDEN,
-  SYMBOL_RE, toFiniteNumber as num,
+  DAY_SEC, SYMBOL_RE, toFiniteNumber as num,
 } from "../../shared/protocol.js";
 import { isPublicKey } from "../../shared/solana.js";
 
@@ -26,7 +26,7 @@ export const ROUND_MS = 20000;         // one reply reads at most this long (the
 export const FEE_LIST_SIZE = 1000;     // /portfolio and DAMM v2 closed_positions accept it (checked 20 Nov 2026)
 export const FEE_LIST_PAGES = 20;
 export const DAMM_FEE_DAYS = 1000;     // covers DAMM v2's whole life (its start_time window is ~1500 days)
-export const DAY = 86400;
+export const DAY = DAY_SEC;
 export const MAX_DAYS = 365;           // DLMM's days_back maximum; DAMM v2 is asked for the same span
 const STATUSES = new Set(["all", "open", "closed"]);
 
