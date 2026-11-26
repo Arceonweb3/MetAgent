@@ -1,0 +1,24 @@
+# gitleaks false positives, allowlisted by exact fingerprint
+# (commit : file : rule : line). Scoped this narrowly on purpose: any new
+# finding, including one on the same rule or in the same file, still blocks
+# the push.
+#
+# All three sit in the removed Delta/EVM commits (reverted in a855d40), in
+# files that no longer exist in the tree. Each was verified by reading the
+# line, not by trusting the rule:
+#
+#   1 + 2  `poolKeys: v4PoolKeys(chainSlug, v4Ids, ...)` — a function call
+#          with no string literal at all. The `generic-api-key` rule matched
+#          the identifier `poolKeys:` plus the entropy of the code after it.
+#
+#   3      `const token = "0xaa5751ff...081fc"` — a public ERC-20 contract
+#          address on Robinhood Chain, used as a test fixture. "token" here
+#          means token contract, not auth token; the variable name is what
+#          tripped the rule. On-chain addresses are public by deployment.
+#
+# No credential of any kind is involved. MetAgent ships zero secrets: it has
+# no API keys, and the only addresses it stores are public wallet addresses.
+
+8382299861599fed1c5075f6316ff17ad3637961:src/bg/pools/delta.js:generic-api-key:623
+3e83742852f57e4065de33b8c2f5a4256a868964:src/bg/pools/delta.js:generic-api-key:569
+3e83742852f57e4065de33b8c2f5a4256a868964:tests/evm.test.js:generic-api-key:411
