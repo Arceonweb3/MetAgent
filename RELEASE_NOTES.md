@@ -1,5 +1,32 @@
 # Release Notes
 
+## [v1.6.0] - 2026-11-26
+
+**Download**: `MetAgent-v1.6.0.zip` from the GitHub release (install steps in the README).
+
+### 🔒 Rug Check & Safety
+- **Token-2022 drainer extensions are now detected**: The rug check reads three more mint extensions that a honeypot can hide behind — `permanentDelegate` (a third party that can move your tokens at will), `defaultAccountState: frozen` (new accounts start frozen, so buyers cannot sell) and `transferHook` (an arbitrary program runs on every transfer). Each one is a hard danger flag; previously a mint carrying them could still be shown as **Safe**.
+- **One blacklisted pool is now enough to warn you**: The danger flag used to fire only when *every* matched pool was blacklisted, so a single clean dust pool silenced the warning. Any blacklisted pool now raises it, and the pool itself carries a **BLACKLISTED** badge on its card.
+- **Quick Fill auto-start checks both sides**: On a DLMM pool, opt-in auto-start verified only the token amount before pressing the pool's own start button; it now reads the SOL amount back as well. On DAMM v2 it waits for the risk checkbox to actually flip to checked instead of assuming it did.
+- **Token names can no longer break Telegram alerts**: Alerts moved to Telegram's HTML parse mode with full escaping, so a token with `\`, `_` or `*` in its name is delivered instead of being rejected; a plain-text retry covers anything the parser still refuses.
+- **Pool addresses can't be mistaken for mints**: A Meteora search hit is only treated as "this token has pools" when the hit actually contains the mint, so a pool address can no longer be remembered as a token and produce a false "No Meteora pools".
+
+### 🐛 Fixes
+- **"Show Pools Anyway"** applied to the previously scanned token when the button was reused; it now always reads the current mint.
+- **Hotkeys**: `Numpad1` vs `Digit1` conflicts were missed and then silently replaced on save; conflicts are now caught and reported, and a duplicate is never seated.
+- **Settings**: clicks on Save and the tabs were swallowed when a dropdown closed, custom date ranges in Wallet history were rejected in some timezones, a fast double-click on Import no longer throws, and a slow-loading Alerts window can no longer overwrite a stored Telegram or Discord credential.
+- **Wallet history**: one failed page no longer discards all open DLMM pools, returning to a settled page is not repainted by a late reply, positions with unknown PnL are no longer counted as losses, and a capped scan is no longer reported as complete.
+- **Pools and alerts**: an alert now links the highest-TVL match instead of the first (which could be a dust pool), SOL-only pools show a price again, unlabelled low-volume Meteora pools past the first six no longer vanish, an unknown 24h fee shows "—" instead of `0`, 24h volume is rescaled with the other quote-repaired numbers, and the base fee on a pool card is rounded like it is everywhere else.
+
+### ⚡ Performance
+- Scan results are no longer re-serialized into session storage every 1.5s, the background caches became LRU with a lazy expiry sweep, the 150ms/250ms UI timers pause in hidden tabs, Quick Fill's page queries are scoped instead of scanning the whole document, bin fetches and PDA derivation run in parallel, and ~22 CSS rules dropped `transition: all` for explicit properties.
+
+### 🏗️ Architecture
+- The service worker is now the single writer for the watchlist (no more lost updates or duplicate alerts from two contexts), teardown stops every timer, observer and watcher both bundles start, pool cards are patched by key so opening the rug drawer no longer rebuilds the list, watchlist metadata backfill is bounded and retried, and `npm run typecheck` now covers all of `src/`.
+
+### 🎨 Visual
+- **Apply button contrast**: `.metagent-wallet-apply` no longer hardcodes white text, so the label stays readable on the light-accent presets. This is the one deliberate pixel change in this release; all other presets are unchanged.
+
 ## [v1.5.1] - 2026-11-26
 
 **Download**: `MetAgent-v1.5.1.zip` from the GitHub release (install steps in the README).
