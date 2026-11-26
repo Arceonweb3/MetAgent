@@ -21,7 +21,7 @@ test("isValidSolanaAddress rejects non-Base58 characters (0, O, I, l)", () => {
   assert.equal(M.isValidSolanaAddress("lGCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr"), false);
 });
 
-test("isValidSolanaAddress rejects system programs, short strings and EVM addresses", () => {
+test("isValidSolanaAddress rejects system programs, short strings and foreign-chain addresses", () => {
   assert.equal(M.isValidSolanaAddress("11111111111111111111111111111111"), false);
   assert.equal(M.isValidSolanaAddress("abc"), false);
   assert.equal(M.isValidSolanaAddress("0x52908400098527886E0F7030069857D2E4169EE7"), false);
@@ -135,16 +135,16 @@ test("extractAddressesFromURL ignores Birdeye pages for other chains", () => {
 
 test("extractAddressesFromURL finds nothing on a known site's wallet, profile or other-chain page", () => {
   const WALLET = "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1";
-  // An EVM address without zeros: its "x…" part looks like base58 to a generic URL scan
-  const EVM = "0x9d1E9d4a7Bf3eAc5c8F2e7dB8a6cF3e1B2a4c5D6";
+  // A foreign-chain address without zeros: its "x…" part looks like base58 to a generic URL scan
+  const FOREIGN = "0x9d1E9d4a7Bf3eAc5c8F2e7dB8a6cF3e1B2a4c5D6";
   for (const url of [
     `https://gmgn.ai/sol/address/${WALLET}`,
-    `https://gmgn.ai/bsc/token/${EVM}`,
-    `https://birdeye.so/token/${EVM}?chain=ethereum`,
+    `https://gmgn.ai/bsc/token/${FOREIGN}`,
+    `https://birdeye.so/token/${FOREIGN}?chain=ethereum`,
     `https://birdeye.so/profile/${WALLET}`,
     `https://solscan.io/account/${WALLET}`,
     `https://axiom.trade/portfolio?wallet=${WALLET}`,
-    `https://www.dextools.io/app/en/ether/pair-explorer/${EVM}`,
+    `https://www.dextools.io/app/en/ether/pair-explorer/${FOREIGN}`,
   ]) {
     assert.deepEqual([...M.extractAddressesFromURL(url)], [], url);
   }
