@@ -15,6 +15,7 @@ import { isFilterActive } from "../state.js";
 // ("Auto-refresh failing: …", "Telegram error: …") is its tooltip and accessible description.
 const STATUS_LABELS = { loading: "", success: "Active", idle: "Idle", error: "Error" };
 let statusBase = { text: "", type: "idle" };
+/** @type {ReturnType<typeof setTimeout> | null} */
 let statusFlashTimer = null;
 
 function paintStatus(type, detail) {
@@ -36,14 +37,14 @@ function paintStatus(type, detail) {
 
 // type: "loading" | "success" | "idle" | "error"; text: the detail, shown as the pill's tooltip
 export function setStatus(text, type = "idle") {
-  clearTimeout(statusFlashTimer);
+  if (statusFlashTimer != null) clearTimeout(statusFlashTimer);
   statusBase = { text, type };
   paintStatus(type, text);
 }
 
 // Short-lived error for a failed user action: shows "Error" (detail as tooltip), then the previous state
 export function flashStatusError(detail, ms = 2500) {
-  clearTimeout(statusFlashTimer);
+  if (statusFlashTimer != null) clearTimeout(statusFlashTimer);
   paintStatus("error", detail);
   statusFlashTimer = setTimeout(() => paintStatus(statusBase.type, statusBase.text), ms);
 }
@@ -67,21 +68,27 @@ export function syncFilterDot() {
 // One shared title blinker, so overlapping alerts can't stack timers or lose the page title.
 // The page may rename itself meanwhile (an in-page navigation): that newer title is the one to keep.
 const BLINK_TITLE = "(1) Pool Found!";
+/** @type {ReturnType<typeof setInterval> | null} */
 let blinkTimer = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
 let blinkAutoStopTimer = null;
+/** @type {(() => void) | null} */
+let stopBlinkFn = null;
 
 export function startTitleBlink() {
   if (blinkTimer) return;
   let pageTitle = document.title;
   let blinkCount = 0;
   const stop = () => {
-    clearInterval(blinkTimer);
+    if (blinkTimer != null) clearInterval(blinkTimer);
     blinkTimer = null;
-    clearTimeout(blinkAutoStopTimer);
+    if (blinkAutoStopTimer != null) clearTimeout(blinkAutoStopTimer);
     blinkAutoStopTimer = null;
+    if (stopBlinkFn === stop) stopBlinkFn = null;
     if (document.title === BLINK_TITLE) document.title = pageTitle;
     document.removeEventListener("click", stop);
   };
+  stopBlinkFn = stop;
   document.addEventListener("click", stop);
   // Stop after 5 seconds if already in active tab
   if (!document.hidden) blinkAutoStopTimer = setTimeout(() => { if (blinkTimer) stop(); }, 5000);
@@ -91,4 +98,10 @@ export function startTitleBlink() {
     blinkCount++;
     if (blinkCount > 50) stop();
   }, 800);
+}
+
+export function stopStatusTimers() {
+  if (statusFlashTimer != null) clearTimeout(statusFlashTimer);
+  statusFlashTimer = null;
+  stopBlinkFn?.();
 }

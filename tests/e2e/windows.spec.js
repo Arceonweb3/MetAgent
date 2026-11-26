@@ -176,6 +176,33 @@ test.describe("windows", () => {
     await expect(inShadow(page, "#metagent-sw-panel-damm")).toBeVisible();
   });
 
+  test("settings: in-group edits and tab switches reuse header, nav, and footer DOM nodes", async ({ context, page }) => {
+    await open(page, context);
+    await page.keyboard.press("Alt+S");
+    await settingsTab(page, "dlmm");
+    await page.evaluate(() => {
+      const root = document.querySelector("metagent-host").shadowRoot;
+      root.querySelector("#metagent-settings-overlay .metagent-modal-header").__keep = "header";
+      root.querySelector("#metagent-settings-overlay .metagent-sw-nav").__keep = "nav";
+      root.querySelector("#metagent-settings-overlay .metagent-sw-footer").__keep = "footer";
+    });
+    await inShadow(page, "#metagent-sw-tab-damm").click();
+    await expect(inShadow(page, "#metagent-sw-panel-damm")).toBeVisible();
+    await expect(inShadow(page, "#metagent-sw-damm-autofill")).toBeChecked();
+    await inShadow(page, "label[for='metagent-sw-damm-autofill']").click();
+    await expect(inShadow(page, "#metagent-sw-damm-autofill")).not.toBeChecked();
+    const kept = await page.evaluate(() => {
+      const root = document.querySelector("metagent-host").shadowRoot;
+      return [
+        root.querySelector("#metagent-settings-overlay .metagent-modal-header")?.__keep ?? null,
+        root.querySelector("#metagent-settings-overlay .metagent-sw-nav")?.__keep ?? null,
+        root.querySelector("#metagent-settings-overlay .metagent-sw-footer")?.__keep ?? null,
+      ];
+    });
+    expect(kept).toEqual(["header", "nav", "footer"]);
+    expect(page.metagentErrors).toEqual([]);
+  });
+
   // axiom.trade set pointer-events: none on the host mid-use: clicks fell through to the page for good
   test("the page can't make MetAgent click-through by restyling its host", async ({ context, page }) => {
     await open(page, context);

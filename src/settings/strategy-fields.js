@@ -9,7 +9,7 @@ import { $, activeElement } from "../ui/shadow.js";
 import { settingsUi as sw } from "./window.js";
 
 // A labelled on/off switch, optionally with a description under the label (warn: amber description)
-export function switchRow({ id, label, description, warn, checked, onChange, wide }) {
+export function switchRow({ id, label, description = "", warn = false, checked, onChange, wide = false }) {
   const text = h("span", { class: "metagent-sw-label metagent-sw-label-inline", text: label });
   return h("div", { class: `metagent-sw-field metagent-sw-field-check${wide ? " metagent-sw-field-wide" : ""}` },
     h("label", { class: "metagent-sw-switch-row", for: id },

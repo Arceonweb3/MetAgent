@@ -30,8 +30,12 @@ export function flashLabel(el, show, ms = 1400) {
   }, ms);
 }
 
-// Copies text to the clipboard. On success, `el` (optional) shows `show` for `ms` (see flashLabel);
-// on failure the status pill flashes an error. Resolves to true when copied.
+/**
+ * Copies text to the clipboard. On success, `el` (optional) shows `show` for `ms` (see flashLabel);
+ * on failure the status pill flashes an error. Resolves to true when copied.
+ * @param {string} text
+ * @param {{ el?: any, show?: any, ms?: number }} [options]
+ */
 export function copyText(text, { el, show, ms } = {}) {
   const fail = () => {
     flashStatusError("Could not copy to clipboard");

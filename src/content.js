@@ -8,16 +8,19 @@
 import { KEYS, isContextAlive } from "./shared/protocol.js";
 import { extStorage } from "./shared/store.js";
 import { removeStaleHosts, shadowHost } from "./ui/shadow.js";
-import { stopOverlayWindows } from "./ui/window.js";
+import { setWindowHotkeyHandler, stopOverlayWindows } from "./ui/window.js";
 import { startTheme, stopTheme } from "./theme.js";
 import { state } from "./state.js";
 import { loadWidgetCorner, stopWidgetCornerWatch } from "./widget/position.js";
 import { loadSavedHotkeys } from "./widget/hotkey-store.js";
-import { createWidget, updateHeaderTooltips } from "./widget/shell.js";
+import { createWidget, updateHeaderTooltips, cancelModalIdle } from "./widget/shell.js";
+import { stopStatusTimers } from "./widget/status.js";
 import { handleHotkey } from "./widget/hotkeys.js";
 import { filterWindow } from "./filter/events.js";
 import { stopChannelWatchers } from "./notifications/storage.js";
-import { applyDeferredResult, onWindowFocus, startAutoPoll, stopAutoPoll, scan } from "./scan/controller.js";
+import { stopNotificationsModal } from "./notifications/modal.js";
+import { stopSettingsModal } from "./settings/window.js";
+import { applyDeferredResult, onWindowFocus, startAutoPoll, stopAutoPoll, stopScanController, scan } from "./scan/controller.js";
 import { listenToExtension } from "./runtime/listeners.js";
 
 // Side-effect imports: register Settings panes on settingsUi.panes
@@ -27,9 +30,14 @@ import "./settings/damm-pane.js";
 import { stopHotkeyRecorder } from "./settings/hotkeys.js";
 
 // Prevent double-injection within the same JS execution realm.
-// This must run before the DOM cleanup below, or a second injection would remove the live widget.
+// This must run before the DOM cleanup and cross-bundle hooks below, or a second injection would interfere.
 if (!window.__METAGENT_INJECTED__) {
   window.__METAGENT_INJECTED__ = true;
+
+  // Shared across bundles so Quick Fill on meteora.ag pauses its own hotkeys while Settings or hotkey recording is open
+  globalThis.__METAGENT_STATE__ = state;
+  // Overlay windows forward non-Escape keys to handleHotkey via this callback
+  setWindowHotkeyHandler(handleHotkey);
 
   // Remove windows left behind by an older copy of the script (e.g. after the extension was reloaded)
   removeStaleHosts();
@@ -41,7 +49,11 @@ if (!window.__METAGENT_INJECTED__) {
   let teardownFns = [];
 
   function teardown() {
-    stopAutoPoll();
+    stopScanController();
+    stopStatusTimers();
+    cancelModalIdle();
+    stopNotificationsModal();
+    stopSettingsModal();
     stopTheme();
     stopWidgetCornerWatch();
     stopChannelWatchers();
@@ -53,6 +65,7 @@ if (!window.__METAGENT_INJECTED__) {
     teardownFns = [];
     state.widgetEl?.remove();
     state.widgetEl = null;
+    if (globalThis.__METAGENT_STATE__ === state) delete globalThis.__METAGENT_STATE__;
   }
 
   function init(startCollapsed) {
@@ -116,7 +129,6 @@ if (!window.__METAGENT_INJECTED__) {
     // (this copy is orphaned then; the live poll stops on its own too).
     const urlPoll = setInterval(() => {
       if (!isContextAlive()) {
-        clearInterval(urlPoll);
         teardown();
         return;
       }
@@ -124,6 +136,7 @@ if (!window.__METAGENT_INJECTED__) {
       if (state.widgetEl && !state.widgetEl.isConnected) shadowHost();
       onUrlMaybeChanged();
     }, URL_POLL_MS);
+    teardownFns.push(() => clearInterval(urlPoll));
   }
 
   // Read the shared collapsed state and the window corner first; without them (storage failed)

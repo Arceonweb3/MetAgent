@@ -26,7 +26,7 @@ export function toggleMultiSelectValue(list, val) {
   return next.length > 0 ? next : ["all"];
 }
 
-function pruneMultiSelect(list, isValidFn) {
+export function pruneMultiSelect(list, isValidFn) {
   if (!Array.isArray(list) || list.includes("all")) return list;
   const valid = list.filter(isValidFn);
   return valid.length > 0 ? valid : ["all"];
@@ -38,8 +38,7 @@ export function paintRatioSliderBg(el, val) {
 }
 
 // One multi-select chip grid (bin steps or base fees): "All", the standard values and every value
-// the token's pools use, with a dot on values that have pools. restrict: values without a pool are
-// disabled and dropped from the selection. Returns the (possibly pruned) selection.
+// the token's pools use, with a dot on values that have pools. Pure renderer: never mutates state.
 export function renderChipGrid(container, { kind, attr, standard, poolValues, selected, restrict, suffix = "" }) {
   const values = new Set(standard);
   const counts = new Map();
@@ -47,7 +46,6 @@ export function renderChipGrid(container, { kind, attr, standard, poolValues, se
     values.add(v);
     counts.set(v, (counts.get(v) || 0) + 1);
   }
-  if (restrict) selected = pruneMultiSelect(selected, (v) => (counts.get(Number(v)) || 0) > 0);
 
   const cur = selected || ["all"];
   cur.forEach((v) => {
@@ -78,5 +76,4 @@ export function renderChipGrid(container, { kind, attr, standard, poolValues, se
       `;
   });
   setHtml(container, html`${allChip}${valueChips}`);
-  return selected;
 }

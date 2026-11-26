@@ -4,7 +4,7 @@
    item removal, clear all, and async token metadata resolution.
    ────────────────────────────────────────────────────────────── */
 
-import { MSG, ask } from "../shared/protocol.js";
+import { MSG, ask, isContextAlive } from "../shared/protocol.js";
 import { NOTIFY_TYPE_LABELS, normalizeAlertTarget } from "../shared/pools.js";
 import { h, html, setHtml } from "../config.js";
 import { truncateAddr } from "../formatters.js";
@@ -13,8 +13,41 @@ import { icon, iconHtml } from "../ui/icons.js";
 import { copyText } from "../ui/helpers.js";
 import { watchlist } from "./storage.js";
 
-// Remember mints we already tried resolving metadata for so missing-metadata tokens don't re-fetch every render
-const metaAttempted = new Set();
+// Bounded metadata backfill: only mints that resolved cleanly stay in metaDone so transient
+// errors can retry later, while metaInFlight prevents duplicate concurrent lookups.
+const META_CONCURRENCY = 2;
+const metaDone = new Set();
+const metaInFlight = new Set();
+const metaQueue = [];
+let metaRunning = 0;
+
+function drainMetaQueue() {
+  while (metaRunning < META_CONCURRENCY && metaQueue.length > 0) {
+    if (!isContextAlive()) {
+      metaQueue.length = 0;
+      return;
+    }
+    const mint = metaQueue.shift();
+    if (!mint || metaDone.has(mint) || metaInFlight.has(mint)) continue;
+    metaInFlight.add(mint);
+    metaRunning++;
+    ask({ type: MSG.FETCH_TOKEN_META, mint })
+      .then((resp) => {
+        if (resp?.success) {
+          if (resp.tokenSymbol || resp.tokenName) {
+            watchlist.fillMeta(mint, { symbol: resp.tokenSymbol, name: resp.tokenName });
+          }
+          // Only suppress further retries this session when the lookup actually succeeded
+          if (!resp.failed) metaDone.add(mint);
+        }
+      }, () => {})
+      .finally(() => {
+        metaInFlight.delete(mint);
+        metaRunning--;
+        drainMetaQueue();
+      });
+  }
+}
 
 // Render active watchlist items in the Watchlist tab pane
 export function renderWatchlist(pending) {
@@ -116,15 +149,10 @@ export function renderWatchlist(pending) {
     });
   });
 
-  // Asynchronously resolve missing ticker/name for older entries (once per mint per session)
-  const missing = items.filter((item) => !item.symbol && !item.name && !metaAttempted.has(item.mint));
+  // Asynchronously resolve missing ticker/name with bounded concurrency (never triggers alerts)
+  const missing = items.filter((item) => !item.symbol && !item.name && !metaDone.has(item.mint) && !metaInFlight.has(item.mint));
   for (const item of missing) {
-    metaAttempted.add(item.mint);
-    // fast:false = one fresh final answer: no cached reply, nothing pushed to this tab later
-    ask({ type: MSG.FETCH_POOLS, address: item.mint, addressKind: "mint", fast: false }).then((resp) => {
-      if (resp?.success && (resp.data?.tokenSymbol || resp.data?.tokenName)) {
-        watchlist.fillMeta(item.mint, { symbol: resp.data.tokenSymbol, name: resp.data.tokenName });
-      }
-    }, () => {});
+    if (!metaQueue.includes(item.mint)) metaQueue.push(item.mint);
   }
+  drainMetaQueue();
 }

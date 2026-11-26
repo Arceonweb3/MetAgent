@@ -6,7 +6,31 @@
 import { html, setHtml } from "../config.js";
 import { $, $$, activeElement } from "../ui/shadow.js";
 import { state } from "../state.js";
-import { poolsForFilterType, paintRatioSliderBg, renderChipGrid } from "./chips.js";
+import { poolsForFilterType, pruneMultiSelect, paintRatioSliderBg, renderChipGrid } from "./chips.js";
+
+function scopedPoolsForDraft(draftFilterState, cachedAllPools) {
+  const quotePools = draftFilterState.onlyTrustedQuotes ? cachedAllPools.filter((p) => p.isTrustedQuote) : cachedAllPools;
+  return poolsForFilterType(quotePools, draftFilterState.poolType);
+}
+
+// Explicitly prunes draft binSteps/baseFees when the pool scope narrows (open, poolType, quote toggle),
+// keeping updateFilterModalUI() side-effect free.
+export function pruneDraftFilterState() {
+  const { draftFilterState, cachedAllPools } = state;
+  const isDammV2 = draftFilterState.poolType === "damm";
+  const isDlmm = draftFilterState.poolType === "dlmm";
+  const scopedPools = scopedPoolsForDraft(draftFilterState, cachedAllPools);
+  if (isDammV2) {
+    draftFilterState.binSteps = ["all"];
+  } else if (isDlmm) {
+    const binSet = new Set(scopedPools.filter((p) => p.binStep != null && !isNaN(p.binStep)).map((p) => Number(p.binStep)));
+    draftFilterState.binSteps = pruneMultiSelect(draftFilterState.binSteps, (v) => binSet.has(Number(v)));
+  }
+  if (isDammV2 || isDlmm) {
+    const feeSet = new Set(scopedPools.filter((p) => p.feeTierPct != null && !isNaN(p.feeTierPct)).map((p) => Number(parseFloat(p.feeTierPct).toFixed(4))));
+    draftFilterState.baseFees = pruneMultiSelect(draftFilterState.baseFees, (v) => feeSet.has(Number(v)));
+  }
+}
 
 export function updateFilterModalUI() {
   const overlay = $("metagent-modal-overlay");
@@ -17,8 +41,7 @@ export function updateFilterModalUI() {
   const isDammV2 = draftFilterState.poolType === "damm";
   const isDlmm = draftFilterState.poolType === "dlmm";
   // Apply draft quote filter first so chip indicators, disabled states, and match counts stay consistent
-  const quotePools = draftFilterState.onlyTrustedQuotes ? cachedAllPools.filter((p) => p.isTrustedQuote) : cachedAllPools;
-  const scopedPools = poolsForFilterType(quotePools, draftFilterState.poolType);
+  const scopedPools = scopedPoolsForDraft(draftFilterState, cachedAllPools);
 
   const binStepCard = $("metagent-binstep-card");
   if (binStepCard) {
@@ -33,7 +56,7 @@ export function updateFilterModalUI() {
   // Bin steps (DLMM only): 5-column checkbox tiles + live pool indicators
   const binChipsContainer = $("metagent-chips-binstep");
   if (binChipsContainer) {
-    draftFilterState.binSteps = renderChipGrid(binChipsContainer, {
+    renderChipGrid(binChipsContainer, {
       kind: "binstep",
       attr: "data-binstep",
       standard: [10, 20, 25, 50, 80, 100, 125, 200, 400],
@@ -65,7 +88,7 @@ export function updateFilterModalUI() {
   // Base fees: Meteora's standard DLMM tiers + the token's own
   const baseFeeContainer = $("metagent-chips-basefee");
   if (baseFeeContainer) {
-    draftFilterState.baseFees = renderChipGrid(baseFeeContainer, {
+    renderChipGrid(baseFeeContainer, {
       kind: "fee",
       attr: "data-basefee",
       standard: [0.01, 0.02, 0.03, 0.04, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.8, 1, 1.5, 2, 3, 5],

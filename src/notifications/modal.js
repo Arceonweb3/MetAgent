@@ -7,7 +7,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import {
-  MSG, tell, isTelegramBotToken, isTelegramChatId,
+  MSG, ask, isTelegramBotToken, isTelegramChatId,
   isDiscordBotToken, isDiscordSnowflake,
 } from "../shared/protocol.js";
 import { html, setHtml } from "../config.js";
@@ -15,6 +15,7 @@ import { $ } from "../ui/shadow.js";
 import { flashLabel, bindTablistKeys } from "../ui/helpers.js";
 import { overlayWindow } from "../ui/window.js";
 import { state } from "../state.js";
+import { flashStatusError } from "../widget/status.js";
 import {
   getNotificationSettings, saveNotificationSettings,
   getDiscordSettings, saveDiscordSettings, watchlist,
@@ -27,6 +28,7 @@ import { NOTIF_SECTIONS, notificationsWindowCard } from "./markup.js";
 const CHANNELS = {
   tg: {
     id: "telegram",
+    label: "Telegram",
     fields: { token: "token", chatid: "chatId" },
     get: () => getNotificationSettings(),
     save: (s) => saveNotificationSettings(s),
@@ -38,11 +40,12 @@ const CHANNELS = {
       if (!isTelegramChatId(s.chatId)) return { key: "chatid", error: "Enter a numeric chat ID or @channel username." };
       return null;
     },
-    test: (s) => tell({ type: MSG.TEST_TELEGRAM, tgToken: s.token, tgChat: s.chatId }),
+    test: (s) => ask({ type: MSG.TEST_TELEGRAM, tgToken: s.token, tgChat: s.chatId }, { timeoutMs: 15000 }),
     sendingMs: 10000,
   },
   dc: {
     id: "discord",
+    label: "Discord",
     fields: { token: "token", userid: "userId" },
     get: () => getDiscordSettings(),
     save: (s) => saveDiscordSettings(s),
@@ -54,7 +57,7 @@ const CHANNELS = {
       if (!isDiscordSnowflake(s.userId)) return { key: "userid", error: "Your user ID is 17–20 digits." };
       return null;
     },
-    test: (s) => tell({ type: MSG.TEST_DISCORD, dcToken: s.token, dcUserId: s.userId }),
+    test: (s) => ask({ type: MSG.TEST_DISCORD, dcToken: s.token, dcUserId: s.userId }, { timeoutMs: 30000 }),
     sendingMs: 25000, // the first test of a bot also logs it in to Discord's Gateway
   },
 };
@@ -76,13 +79,14 @@ function updateChip(prefix, settings) {
 }
 
 // Shows a short result label on a channel's Test button ("telegram" | "discord"), then restores it
-export function flashTestButton(channel, label, ms = 2500) {
+function flashTestButton(channel, label, ms = 2500) {
   flashLabel($(`metagent-btn-test-${channel}`), label, ms);
 }
 
 // The footer note of the alerts window: "Saved automatically ✓" at rest, a short confirmation after a
 // save, or a channel problem (why a test failed, missing credentials) for a few seconds
 const SAVED_NOTE = "Saved automatically ✓";
+/** @type {ReturnType<typeof setTimeout> | null} */
 let noteTimer = null;
 let errorUntil = 0; // a problem stays readable until then
 
@@ -97,7 +101,7 @@ export function showAlertsNote(text, { error = false, ms = 1500 } = {}) {
     note.classList.toggle("is-error", isError);
     setHtml(note, html`<span class="metagent-autosave-dot"></span><span>${t}</span>`);
   };
-  clearTimeout(noteTimer);
+  if (noteTimer != null) clearTimeout(noteTimer);
   paint(text, error);
   noteTimer = setTimeout(() => paint(SAVED_NOTE, false), ms);
 }
@@ -110,6 +114,7 @@ let fieldsLoaded = { tg: false, dc: false };
 let dirtyFields = { tg: new Set(), dc: new Set() };
 // Setup or How to, per channel (kept while the page is open)
 const views = { tg: "setup", dc: "setup" };
+/** @type {((name: string) => void) | null} */
 let activeSwitchTab = null;
 
 // The token field is a text field masked with CSS: a password field makes the browser offer to
@@ -142,9 +147,10 @@ function wireChannel(overlayEl, prefix) {
     return out;
   };
 
+  /** @type {ReturnType<typeof setTimeout> | null} */
   let autoSaveTimer = null;
   ch.cancelAutoSave = () => {
-    clearTimeout(autoSaveTimer);
+    if (autoSaveTimer != null) clearTimeout(autoSaveTimer);
     autoSaveTimer = null;
   };
 
@@ -215,8 +221,25 @@ function wireChannel(overlayEl, prefix) {
       return;
     }
     save(true);
-    ch.test(values);
     flashTestButton(ch.id, "Sending…", ch.sendingMs);
+    ch.test(values).then(
+      (res) => {
+        if (res?.ok) {
+          flashTestButton(ch.id, "Delivered ✓");
+          return;
+        }
+        const err = res?.error || `Unknown ${ch.label} Error`;
+        flashStatusError(`${ch.label} error: ${err}`, 5000);
+        showAlertsNote(`${ch.label}: ${err}`, { error: true, ms: 8000 });
+        flashTestButton(ch.id, "Failed ✕");
+      },
+      (err) => {
+        const msg = err?.message || "No answer from MetAgent's background";
+        flashStatusError(`${ch.label} error: ${msg}`, 5000);
+        showAlertsNote(`${ch.label}: ${msg}`, { error: true, ms: 8000 });
+        flashTestButton(ch.id, "Failed ✕");
+      }
+    );
   });
 }
 
@@ -319,3 +342,10 @@ const notificationsWindow = overlayWindow({
 export const createNotificationsModal = () => notificationsWindow.create();
 export const closeNotificationsModal = () => notificationsWindow.close();
 export const toggleNotificationsModal = (tab) => notificationsWindow.toggle(tab);
+export function stopNotificationsModal() {
+  if (noteTimer != null) clearTimeout(noteTimer);
+  noteTimer = null;
+  errorUntil = 0;
+  for (const ch of Object.values(CHANNELS)) ch.cancelAutoSave?.();
+  if (notificationsWindow.isOpen()) notificationsWindow.close({ restoreFocus: false, instant: true });
+}

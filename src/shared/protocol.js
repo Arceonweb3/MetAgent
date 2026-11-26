@@ -39,11 +39,13 @@ export function tell(message) {
 export const MSG = Object.freeze({
   // content → background
   FETCH_POOLS: "METAGENT_FETCH_POOLS",             // { address, addressKind, fast } → { success, data: PoolsPayload }
+  FETCH_TOKEN_META: "metagent_fetch_token_meta",   // { mint } → { success, tokenSymbol, tokenName, failed }
   PING: "METAGENT_PING",                           // keeps the service worker awake → { alive }
   GET_TAB_ID: "get_tab_id",                        // → { tabId }
   CHECK_NOW: "check_now",                          // runs the watchlist check right away
-  TEST_TELEGRAM: "test_telegram_notification",     // { tgToken, tgChat } → answered with TG_SUCCESS / TG_ERROR
-  TEST_DISCORD: "metagent_test_discord",           // { dcToken, dcUserId } → answered with DC_SUCCESS / DC_ERROR
+  WATCHLIST_MUTATE: "metagent_watchlist_mutate",   // { op, ... } → { ok, list, added? }
+  TEST_TELEGRAM: "test_telegram_notification",     // { tgToken, tgChat } → { ok, error? }
+  TEST_DISCORD: "metagent_test_discord",           // { dcToken, dcUserId } → { ok, error? }
   WALLET_BALANCE: "METAGENT_WALLET_BALANCE",       // Quick Fill: { wallet, mint } → { success, ...balance }
   POOL_INFO: "METAGENT_POOL_INFO",                 // Quick Fill: { kind, pool } → { success, data }
   FETCH_WALLET_LP: "METAGENT_FETCH_WALLET_LP",     // { wallet, page, filter, fresh, readOn, countAll } → WalletLpReply
@@ -53,15 +55,13 @@ export const MSG = Object.freeze({
   WALLET_LP_PROGRESS: "metagent_wallet_lp_progress", // { wallet, done, total }
   POOLS_ENRICHED: "metagent_pools_enriched",       // { requestedAddr, data: PoolsPayload }
   POOL_CREATED: "metagent_pool_created",           // { mint, poolType, poolUrl } → { shown: true }
-  TG_SUCCESS: "metagent_tg_success",
-  TG_ERROR: "metagent_tg_error",                   // { error, source?: "alert" } → { shown: true }
-  DC_SUCCESS: "metagent_dc_success",
-  DC_ERROR: "metagent_dc_error",                   // { error, source?: "alert" } → { shown: true }
+  TG_ERROR: "metagent_tg_error",                   // { error, source: "alert" } → { shown: true }
+  DC_ERROR: "metagent_dc_error",                   // { error, source: "alert" } → { shown: true }
 });
 
 // Extension storage keys (storage.local unless noted)
 export const KEYS = Object.freeze({
-  watchlist: "metagent_pending_notifs",      // local only; the page writes through watchlist store
+  watchlist: "metagent_pending_notifs",      // local only; background is the single writer (WATCHLIST_MUTATE)
   tgToken: "metagent_tg_token",              // Telegram: local only (moves between browsers via backup)
   tgChatId: "metagent_tg_chat_id",
   tgEnabled: "metagent_tg_enabled",

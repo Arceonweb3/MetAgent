@@ -123,9 +123,9 @@ export function sanitizeSettings(input) {
     out.hotkeys = resolved.map((hk, i) => {
       if (hk) return hk;
       const fallback = defaults.hotkeys[i];
-      const chosen = !checkHotkey(fallback, accepted)
+      const chosen = (!checkHotkey(fallback, accepted)
         ? fallback
-        : fallbacks.find((cand) => !checkHotkey(cand, accepted));
+        : fallbacks.find((cand) => !checkHotkey(cand, accepted))) || fallback;
       accepted.push(chosen);
       return chosen;
     });

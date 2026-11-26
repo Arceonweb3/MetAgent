@@ -7,11 +7,10 @@
    ────────────────────────────────────────────────────────────── */
 
 import {
-  extApi, KEYS, TELEGRAM_KEYS, DISCORD_KEYS,
+  extApi, KEYS, MSG, TELEGRAM_KEYS, DISCORD_KEYS, ask,
   readTelegramSettings, readDiscordSettings, isSameMint,
 } from "../shared/protocol.js";
-import { normalizeAlertTarget } from "../shared/pools.js";
-import { extStorage, createStore, NO_CHANGE } from "../shared/store.js";
+import { extStorage, createStore } from "../shared/store.js";
 
 const channelStoppers = [];
 
@@ -20,7 +19,9 @@ const channelStoppers = [];
 // own saves, and by changes from any tab or the background (onChanged). Autosave, blur and close
 // skip the write when every field already matches it. Null until the first read: then every save writes.
 function channelStorage({ name, fields, keys, read }) {
+  /** @type {Record<string, any> | null} */
   let stored = null;
+  /** @type {((changes: any, area: any) => void) | null} */
   let listener = null;
 
   function ensureListener() {
@@ -51,8 +52,9 @@ function channelStorage({ name, fields, keys, read }) {
     async save(settings) {
       ensureListener();
       const toSave = toStorage(settings);
-      if (stored && Object.entries(toSave).every(([key, value]) => stored[key] === value)) return true;
-      if (stored) stored = { ...stored, ...toSave };
+      const snapshot = stored;
+      if (snapshot && Object.entries(toSave).every(([key, value]) => snapshot[key] === value)) return true;
+      if (snapshot) stored = { ...snapshot, ...toSave };
       try {
         await extStorage.set(toSave);
         return true;
@@ -105,10 +107,10 @@ export const saveDiscordSettings = discord.save;
 export const getDiscordSettings = discord.get;
 
 // ── Watchlist (pending pool alerts) ──
-// `metagent_pending_notifs` in storage.local, through createStore. Every change the page makes
-// goes through watchlist below (queued read-modify-write, so quick clicks can't overwrite each
-// other). The background writes it too when an alert went out (src/bg/alerts.js re-reads before writing).
-// Open views refresh from watchlist.watch (src/runtime/listeners.js).
+// `metagent_pending_notifs` in storage.local: the background service worker is the single writer
+// (MSG.WATCHLIST_MUTATE → src/bg/alerts.js `watchlistQueue`), so content scripts and background
+// alert deliveries can never race or overwrite each other. Content scripts read and observe
+// changes via createStore (src/runtime/listeners.js).
 
 export function findWatchlistItem(list, mint) {
   return (list || []).find((p) => isSameMint(p.mint, mint));
@@ -118,11 +120,17 @@ export function findWatchlistItem(list, mint) {
 const sanitizeWatchlist = (value) => (Array.isArray(value) ? value.filter((item) => item && typeof item === "object" && typeof item.mint === "string") : []);
 const store = createStore(KEYS.watchlist, { sanitize: sanitizeWatchlist });
 
-// Resolves the list after the change, or null when storage failed (the failure is logged)
-const change = (mutate) => store.update(mutate).catch((e) => {
-  console.warn("[MetAgent] Watchlist update failed:", e.message);
-  return null;
-});
+async function mutate(payload) {
+  try {
+    const res = await ask({ type: MSG.WATCHLIST_MUTATE, ...payload });
+    if (res?.ok && Array.isArray(res.list)) return res;
+    console.warn("[MetAgent] Watchlist update failed:", res?.error || "No reply");
+    return null;
+  } catch (e) {
+    console.warn("[MetAgent] Watchlist update failed:", e?.message || e);
+    return null;
+  }
+}
 
 export const watchlist = {
   // The current list (never rejects)
@@ -135,54 +143,28 @@ export const watchlist = {
   // Resolves { list, added }, or null when storage failed.
   toggle({ mint, symbol, name, poolType, tabId }) {
     if (!mint) return Promise.resolve(null);
-    let added = false;
-    return change((list) => {
-      const idx = list.findIndex((item) => isSameMint(item.mint, mint));
-      if (idx !== -1) {
-        list.splice(idx, 1);
-        return;
-      }
-      added = true;
-      list.push({
-        mint,
-        symbol: symbol || "",
-        name: name || "",
-        poolType: normalizeAlertTarget(poolType),
-        addedAt: Date.now(),
-        tabId: tabId ?? null,
-      });
-    }).then((list) => list && { list, added });
+    return mutate({ op: "toggle", mint, symbol, name, poolType, tabId })
+      .then((res) => (res ? { list: res.list, added: !!res.added } : null));
   },
 
   // Changes which pool type the alert waits for ("all" | "dlmm" | "damm"). Resolves the list.
   setTarget(mint, poolType) {
-    return change((list) => {
-      const item = findWatchlistItem(list, mint);
-      if (!item) return NO_CHANGE;
-      const next = normalizeAlertTarget(poolType);
-      if (item.poolType !== next) {
-        item.poolType = next;
-        delete item.sent;
-        delete item.sentForType;
-      }
-    });
+    if (!mint) return Promise.resolve(null);
+    return mutate({ op: "setTarget", mint, poolType }).then((res) => (res ? res.list : null));
   },
 
   // Fills a missing symbol / name (never overwrites one that is already there)
   fillMeta(mint, { symbol, name }) {
-    return change((list) => {
-      const item = findWatchlistItem(list, mint);
-      if (!item || !((!item.symbol && symbol) || (!item.name && name))) return NO_CHANGE;
-      item.symbol = item.symbol || symbol;
-      item.name = item.name || name;
-    });
+    if (!mint) return Promise.resolve(null);
+    return mutate({ op: "fillMeta", mint, symbol, name }).then((res) => (res ? res.list : null));
   },
 
   remove(mint) {
-    return change((list) => list.filter((item) => !isSameMint(item.mint, mint)));
+    if (!mint) return Promise.resolve(null);
+    return mutate({ op: "remove", mint }).then((res) => (res ? res.list : null));
   },
 
   clear() {
-    return change(() => []);
+    return mutate({ op: "clear" }).then((res) => (res ? res.list : null));
   },
 };

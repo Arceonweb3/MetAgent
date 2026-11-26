@@ -38,6 +38,7 @@ const tabOf = (id) => TABS.find((t) => t.id === id) || TABS[0];
 const tabsIn = (group) => TABS.filter((t) => t.group === group);
 const isTabDirty = (id) => settingsUi.panes[id]?.isDirty?.() || false;
 
+/** @type {any} */
 export const settingsUi = {
   tab: "general",
   qf: null,            // last saved Quick Fill settings (sanitized)
@@ -64,16 +65,44 @@ function applyMessage(el) {
   el.className = `metagent-sw-message${sw.message ? ` metagent-sw-message-${sw.message.kind}` : ""}`;
 }
 
+// Structural equality for Quick Fill settings objects (avoids JSON.stringify key-order sensitivity)
+function sameSettings(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) return a.length === b.length && a.every((v, i) => sameSettings(v, b[i]));
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && sameSettings(a[k], b[k]));
+}
+
+/** @type {(() => void) | null} */
+let unwatchQf = null;
+let ownSaves = 0;
+let pendingWatchRender = false;
+/** @type {any} */
+let lastRenderedQf = null;
+
 // Saves through the shared store and reports a storage failure in the footer.
+// Coalesces our own storage.onChanged notification so panes that render after saveQf never double-render,
+// while panes that rely on watch (damm-pane switches) still get one render via microtask.
 // Resolves with the saved settings, or null when saving failed.
 sw.saveQf = async function(mutate) {
+  ownSaves++;
   try {
     sw.qf = await qfStore.update(mutate);
+    if (pendingWatchRender) {
+      queueMicrotask(() => {
+        if (pendingWatchRender && state.isSettingsOpen) sw.render();
+      });
+    }
     return sw.qf;
   } catch (e) {
     console.warn("[MetAgent] Could not save Quick Fill settings:", e.message);
     sw.setMessage("Couldn't save. Reload the page and try again.", "error");
     return null;
+  } finally {
+    ownSaves--;
   }
 };
 
@@ -83,9 +112,16 @@ async function ensureLoaded() {
     sw.loading = qfStore.load().then((settings) => {
       sw.qf = settings;
       // Saves from other tabs (or this window) keep the view current
-      qfStore.watch((next) => {
+      unwatchQf?.();
+      unwatchQf = qfStore.watch((next) => {
         sw.qf = next;
-        if (state.isSettingsOpen) sw.render();
+        if (!state.isSettingsOpen) return;
+        if (ownSaves > 0) {
+          pendingWatchRender = true;
+          return;
+        }
+        if (lastRenderedQf && sameSettings(next, lastRenderedQf)) return;
+        sw.render();
       });
     });
   }
@@ -93,38 +129,33 @@ async function ensureLoaded() {
 }
 
 // ── Build ──
-// Fills the overlay (created by overlayWindow); sw.render() draws the card's content
+// Builds the persistent frame (header, nav rail, pane container, footer) once; sw.render() updates
+// only the active pane, footer actions/message, title, and nav state without rebuilding the whole card.
+/** @type {any} */
+let titleEl = null;
+/** @type {any} */
+let navEl = null;
+/** @type {any} */
+let paneEl = null;
+/** @type {any} */
+let msgEl = null;
+/** @type {any} */
+let actionsEl = null;
+/** @type {string | null} */
+let renderedGroup = null;
+
 function build(overlay) {
   sw.root = overlay;
-  sw.card = h("div", { class: "metagent-modal-card metagent-settings-card", "aria-labelledby": "metagent-sw-title" });
-  overlay.append(sw.card);
-  return sw.card;
-}
+  renderedGroup = null;
+  titleEl = h("h2", { id: "metagent-sw-title", class: "metagent-modal-title" });
+  navEl = h("nav", { class: "metagent-sw-nav", "aria-label": "Settings" });
+  paneEl = h("section", { class: "metagent-sw-pane", role: "tabpanel" });
+  msgEl = h("p", { class: "metagent-sw-message", role: "status", "aria-live": "polite" });
+  actionsEl = h("div", { class: "metagent-sw-actions" });
 
-// ── Render ──
-// Re-renders the whole window. Focus and caret survive by element id.
-sw.render = function() {
-  if (!sw.card) return;
-  const active = activeElement();
-  const focusId = sw.card.contains(active) ? active.id : null;
-  const caret = focusId && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
-  const paneScroll = sw.card.querySelector(".metagent-sw-pane")?.scrollTop || 0;
-
-  const pane = sw.panes[sw.tab];
-  // Only the render that opens the window or a tab animates; an edit redraws the pane in place
-  const enter = sw.enterPending;
-  sw.enterPending = false;
-  const footer = h("div", { class: "metagent-modal-footer metagent-sw-footer" },
-    h("p", { class: "metagent-sw-message", role: "status", "aria-live": "polite" }),
-    h("div", { class: "metagent-sw-actions" }, sw.qf && pane?.actions ? pane.actions() : []),
-  );
-  applyMessage(footer.querySelector(".metagent-sw-message"));
-
-  sw.card.replaceChildren(
+  sw.card = h("div", { class: "metagent-modal-card metagent-settings-card", "aria-labelledby": "metagent-sw-title" },
     h("div", { class: "metagent-modal-header" },
-      h("div", { class: "metagent-modal-title-wrap" },
-        h("h2", { id: "metagent-sw-title", class: "metagent-modal-title", text: tabOf(sw.tab).label }),
-      ),
+      h("div", { class: "metagent-modal-title-wrap" }, titleEl),
       h("button", {
         type: "button",
         id: "metagent-sw-close",
@@ -133,28 +164,72 @@ sw.render = function() {
         onclick: () => closeSettingsModal(),
       }, icon("close", { size: 8 })),
     ),
-    h("div", { class: "metagent-sw-layout" },
-      renderNav(),
-      h("section", {
-        id: `metagent-sw-panel-${sw.tab}`,
-        class: `metagent-sw-pane${enter ? " metagent-stagger" : ""}`,
-        role: "tabpanel",
-        "aria-labelledby": `metagent-sw-tab-${sw.tab}`,
-      }, sw.qf && pane ? pane.render() : h("p", { class: "metagent-sw-hint", text: "Loading…" })),
-    ),
-    footer,
+    h("div", { class: "metagent-sw-layout" }, navEl, paneEl),
+    h("div", { class: "metagent-modal-footer metagent-sw-footer" }, msgEl, actionsEl),
   );
+  overlay.append(sw.card);
+  return sw.card;
+}
 
-  const paneEl = sw.card.querySelector(".metagent-sw-pane");
-  if (paneEl) paneEl.scrollTop = paneScroll;
-  // On narrow screens the tabs scroll sideways: keep the current one visible
-  const nav = sw.card.querySelector(".metagent-sw-tabs");
-  const activeTab = nav?.querySelector(".metagent-sw-tab.active");
-  if (nav && activeTab && nav.scrollWidth > nav.clientWidth) {
-    const offset = activeTab.getBoundingClientRect().left - nav.getBoundingClientRect().left;
-    nav.scrollLeft += offset - (nav.clientWidth - activeTab.offsetWidth) / 2;
+const toNodes = (val) => (Array.isArray(val) ? val : [val]).flat(Infinity).filter(Boolean);
+
+// ── Render ──
+// Updates the open section, footer, and nav state in place. Focus and caret survive by element id.
+sw.render = function() {
+  if (!sw.card || !paneEl) return;
+  pendingWatchRender = false;
+  lastRenderedQf = sw.qf ? structuredClone(sw.qf) : null;
+
+  const active = activeElement();
+  const focusId = sw.card.contains(active) ? active.id : null;
+  const caret = focusId && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
+  const paneScroll = paneEl.scrollTop || 0;
+
+  const currentTab = tabOf(sw.tab);
+  const pane = sw.panes[sw.tab];
+  // Only the render that opens the window or switches a tab animates; an edit redraws the pane in place
+  const enter = sw.enterPending;
+  sw.enterPending = false;
+
+  if (titleEl) titleEl.textContent = currentTab.label;
+
+  // Rebuild nav only when first rendered or when switching between General and Quick Fill groups
+  if (renderedGroup !== currentTab.group) {
+    navEl.replaceChildren(...buildNavContents(currentTab.group));
+    renderedGroup = currentTab.group;
+  } else {
+    updateNavState(currentTab.group);
   }
-  if (focusId) {
+
+  const paneContent = toNodes(sw.qf && pane ? pane.render() : h("p", { class: "metagent-sw-hint", text: "Loading…" }));
+  if (enter) {
+    const freshPane = h("section", {
+      id: `metagent-sw-panel-${sw.tab}`,
+      class: "metagent-sw-pane metagent-stagger",
+      role: "tabpanel",
+      "aria-labelledby": `metagent-sw-tab-${sw.tab}`,
+    }, paneContent);
+    paneEl.replaceWith(freshPane);
+    paneEl = freshPane;
+  } else {
+    paneEl.id = `metagent-sw-panel-${sw.tab}`;
+    paneEl.className = "metagent-sw-pane";
+    paneEl.setAttribute("aria-labelledby", `metagent-sw-tab-${sw.tab}`);
+    paneEl.replaceChildren(...paneContent);
+  }
+
+  applyMessage(msgEl);
+  actionsEl.replaceChildren(...toNodes(sw.qf && pane?.actions ? pane.actions() : []));
+
+  paneEl.scrollTop = paneScroll;
+  // On narrow screens the tabs scroll sideways: keep the current one visible
+  const navList = navEl.querySelector(".metagent-sw-tabs");
+  const activeTab = navList?.querySelector(".metagent-sw-tab.active");
+  if (navList && activeTab && navList.scrollWidth > navList.clientWidth) {
+    const offset = activeTab.getBoundingClientRect().left - navList.getBoundingClientRect().left;
+    navList.scrollLeft += offset - (navList.clientWidth - activeTab.offsetWidth) / 2;
+  }
+  if (focusId && activeElement()?.id !== focusId) {
     const el = $(focusId);
     if (el) {
       el.focus({ preventScroll: true });
@@ -167,9 +242,7 @@ sw.render = function() {
 
 const dirtyDot = () => h("span", { class: "metagent-sw-dirty-dot", "aria-label": "Unsaved changes" });
 
-function renderNav() {
-  const group = tabOf(sw.tab).group;
-
+function buildNavContents(group) {
   // Segmented control: picks the group, opens its first section
   const seg = h("div", { class: "metagent-sw-seg", role: "group", "aria-label": "Settings groups" },
     GROUPS.map((g) => {
@@ -180,7 +253,7 @@ function renderNav() {
         class: `metagent-sw-seg-btn${current ? " active" : ""}`,
         "aria-pressed": current ? "true" : "false",
         onclick: () => {
-          if (!current) sw.goTo(tabsIn(g.id)[0].id);
+          if (tabOf(sw.tab).group !== g.id) sw.goTo(tabsIn(g.id)[0].id);
         },
       },
         h("span", { text: g.label }),
@@ -219,17 +292,37 @@ function renderNav() {
     (id) => $(`metagent-sw-tab-${id}`)?.focus(),
   );
 
-  return h("nav", { class: "metagent-sw-nav", "aria-label": "Settings" },
+  return [
     h("div", { class: "metagent-sw-nav-label", text: versionLabel("Settings") }),
     seg,
     list,
-  );
+  ];
+}
+
+function updateNavState(group) {
+  for (const tab of tabsIn(group)) {
+    const btn = navEl.querySelector(`#metagent-sw-tab-${tab.id}`);
+    if (!btn) continue;
+    const selected = tab.id === sw.tab;
+    btn.classList.toggle("active", selected);
+    btn.setAttribute("aria-selected", selected ? "true" : "false");
+    btn.tabIndex = selected ? 0 : -1;
+  }
+  sw.refreshNavDirty();
 }
 
 // Updates the unsaved dots in the navigation without a full render (keeps typing smooth)
 sw.refreshNavDirty = function() {
   if (!sw.card) return;
   const group = tabOf(sw.tab).group;
+  for (const g of GROUPS) {
+    const segBtn = sw.card.querySelector(`#metagent-sw-seg-${g.id}`);
+    if (!segBtn) continue;
+    const dot = segBtn.querySelector(".metagent-sw-dirty-dot");
+    const dirty = g.id !== group && tabsIn(g.id).some((t) => isTabDirty(t.id));
+    if (dirty && !dot) segBtn.append(dirtyDot());
+    if (!dirty && dot) dot.remove();
+  }
   for (const tab of tabsIn(group)) {
     const label = sw.card.querySelector(`#metagent-sw-tab-${tab.id} .metagent-sw-tab-label`);
     if (!label) continue;
@@ -292,4 +385,13 @@ export const closeSettingsModal = () => settingsWindow.close();
 export function toggleSettingsModal() {
   if (settingsWindow.isOpen()) settingsWindow.close();
   else openSettingsModal();
+}
+export function stopSettingsModal() {
+  try { unwatchQf?.(); } catch {}
+  unwatchQf = null;
+  sw.loading = null;
+  pendingWatchRender = false;
+  lastRenderedQf = null;
+  renderedGroup = null;
+  if (settingsWindow.isOpen()) settingsWindow.close({ restoreFocus: false, instant: true });
 }

@@ -295,3 +295,24 @@ test("startTheme applies the saved preset and follows later changes; saveTheme s
   await fake.storage.local.set({ metagent_theme: "<b>neon</b>" });
   assert.equal(T.getThemeId(), "default");
 });
+
+test("startTheme / stopTheme are reference-counted across co-resident bundles", async () => {
+  const fake = fakeStorage({ metagent_theme: "jungle" });
+  let removes = 0;
+  fake.storage.onChanged.removeListener = (fn) => {
+    removes++;
+  };
+  const T = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/shared/store.js", "src/config.js", "src/theme.js"], { extApi: { storage: fake.storage } });
+  T.startTheme(); // bundle 1 (Quick Fill)
+  T.startTheme(); // bundle 2 (Scanner)
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(T.getThemeId(), "jungle");
+
+  T.stopTheme(); // bundle 2 tears down: listener must remain active for bundle 1
+  assert.equal(removes, 0);
+  await fake.storage.local.set({ metagent_theme: "crimson" });
+  assert.equal(T.getThemeId(), "crimson");
+
+  T.stopTheme(); // bundle 1 tears down: now listener is removed
+  assert.equal(removes, 1);
+});

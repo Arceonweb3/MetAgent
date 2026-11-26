@@ -4,7 +4,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { isContextAlive } from "./shared/protocol.js";
-import { startTheme } from "./theme.js";
+import { startTheme, stopTheme } from "./theme.js";
 import { widget } from "./quickfill/widget.js";
 import { setupHotkeys } from "./quickfill/hotkeys.js";
 
@@ -13,20 +13,37 @@ if (!window.__METAGENT_QUICKFILL_INJECTED__) {
   startTheme();
 
   const ROUTE_POLL_MS = 250;
+  /** @type {string | null} */
   let lastHref = null;
+  /** @type {ReturnType<typeof setInterval> | null} */
   let routeTimer = null;
+  /** @type {(() => void) | null} */
   let stopHotkeys = null;
+  let tornDown = false;
+  /** @type {(() => void) | null} */
+  let onDomReady = null;
+
+  function teardown() {
+    if (tornDown) return;
+    tornDown = true;
+    if (routeTimer != null) clearInterval(routeTimer);
+    routeTimer = null;
+    if (onDomReady) {
+      document.removeEventListener("DOMContentLoaded", onDomReady);
+      onDomReady = null;
+    }
+    window.removeEventListener("popstate", checkRoute);
+    stopHotkeys?.();
+    stopHotkeys = null;
+    stopTheme();
+    widget.teardown();
+  }
 
   // Meteora is a single-page app: links change the URL without loading a new page
   function checkRoute() {
     // A copy left behind by an extension reload or update stops here (the new copy runs its own)
     if (!isContextAlive()) {
-      clearInterval(routeTimer);
-      routeTimer = null;
-      window.removeEventListener("popstate", checkRoute);
-      stopHotkeys?.();
-      stopHotkeys = null;
-      widget.teardown();
+      teardown();
       return;
     }
     widget.keepAttached();
@@ -37,10 +54,19 @@ if (!window.__METAGENT_QUICKFILL_INJECTED__) {
 
   async function init() {
     await widget.loadSettings();
+    if (tornDown || !isContextAlive()) {
+      teardown();
+      return;
+    }
     stopHotkeys = setupHotkeys();
     widget.watchSettings();
 
     const start = () => {
+      onDomReady = null;
+      if (tornDown || !isContextAlive()) {
+        teardown();
+        return;
+      }
       widget.mount();
       checkRoute();
       routeTimer = setInterval(checkRoute, ROUTE_POLL_MS);
@@ -49,7 +75,10 @@ if (!window.__METAGENT_QUICKFILL_INJECTED__) {
 
     // Runs at document_start for speed, when the page body may not exist yet
     if (document.body) start();
-    else document.addEventListener("DOMContentLoaded", start, { once: true });
+    else {
+      onDomReady = start;
+      document.addEventListener("DOMContentLoaded", onDomReady, { once: true });
+    }
   }
 
   init();

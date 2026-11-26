@@ -79,10 +79,17 @@ export function setHtml(el, safe) {
   el.innerHTML = safe.markup; // safe: only SafeHtml reaches this line
 }
 
-// Builds an element with DOM calls only. Text goes through textContent, so user or stored
-// values (strategy names, imported files) can never become markup.
-// { class, text, value, checked, onX: handler, other: attribute }; false/null/undefined props are skipped.
+/**
+ * Builds an element with DOM calls only. Text goes through textContent, so user or stored
+ * values (strategy names, imported files) can never become markup.
+ * { class, text, value, checked, onX: handler, other: attribute }; false/null/undefined props are skipped.
+ * @param {string} tag
+ * @param {Record<string, any> | null} [props]
+ * @param {...any} children
+ * @returns {any}
+ */
 export function h(tag, props, ...children) {
+  /** @type {any} */
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(props || {})) {
     if (value === undefined || value === null || value === false) continue;

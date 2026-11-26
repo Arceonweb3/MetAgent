@@ -40,7 +40,7 @@ const step = (n, ...children) => h("li", { class: "metagent-guide-step-row" },
  * fields: [{ key, label, placeholder, masked?, link }] (input id `metagent-<prefix>-<key>`);
  * link: { text, href } opens a page, { text, guide: true } opens How to.
  */
-function channelPane({ id, prefix, name, icon: channelIcon, intro, fields, guide, guideNote }) {
+function channelPane({ id, prefix, name, icon: channelIcon, intro, fields, guide, guideNote = "" }) {
   const fieldRow = (field) => {
     const inputId = `metagent-${prefix}-${field.key}`;
     const link = field.link.guide

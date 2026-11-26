@@ -7,7 +7,6 @@
 
 import { matches as matchesHotkey } from "../shared/hotkey.js";
 import { activeElement } from "../ui/shadow.js";
-import { setWindowHotkeyHandler } from "../ui/window.js";
 import { copyText } from "../ui/helpers.js";
 import { defaultHotkeys, state, isRugGateBlocking } from "../state.js";
 import { flashStatusError } from "./status.js";
@@ -121,6 +120,3 @@ export function handleHotkey(e) {
   if (openPoolHotkey(hk.openTop2Pool, 1)) return;
   openPoolHotkey(hk.openTop3Pool, 2);
 }
-
-// Overlay windows forward non-Escape keys to handleHotkey via this callback
-setWindowHotkeyHandler(handleHotkey);

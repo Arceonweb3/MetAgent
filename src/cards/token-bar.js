@@ -134,7 +134,7 @@ function renderRugDrawerHtml(rugCheck) {
   ];
 
   return html`
-    <div class="metagent-rug-drawer" id="metagent-rug-drawer">
+    <div class="metagent-rug-drawer" id="metagent-rug-drawer" data-patch-key="rug-drawer">
       <div class="metagent-rug-grid">
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">FREEZE AUTH</span>
@@ -166,10 +166,13 @@ function renderRugDrawerHtml(rugCheck) {
   `;
 }
 
+/**
+ * @param {{ tokenMint: string, tokenSymbol: string, rugCheck: any, isRugDrawerOpen: boolean, marketCap: number | null, poolCount?: number | null }} opts
+ */
 export function renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap, poolCount = null }) {
   const mintShort = truncateAddr(tokenMint);
   return html`
-    <div class="metagent-token-bar">
+    <div class="metagent-token-bar" data-patch-key="token-bar">
       <button type="button" class="metagent-token-addr" id="metagent-copy-mint" aria-label="Copy token address">
         <span class="metagent-token-addr-label">${tokenSymbol ? html`<strong>${tokenSymbol}</strong><span>·</span>` : ""}<span>${mintShort}</span></span>
         ${iconHtml("copy", { size: 9, className: "metagent-token-copy-icon" })}
@@ -187,7 +190,7 @@ export function renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDraw
 export function renderTokenRugBannerHtml(rugCheck, { showRelock = false } = {}) {
   if (rugCheck?.status === "danger") {
     return html`
-      <div class="metagent-warning-banner metagent-warning-severe metagent-token-rug-banner" role="status">
+      <div class="metagent-warning-banner metagent-warning-severe metagent-token-rug-banner" data-patch-key="rug-banner" role="status">
         <span class="metagent-warning-level">High Risk</span>
         <span class="metagent-rug-banner-text">${rugCheck.hardFlags.map((f) => f.short).join(" · ")}</span>
         ${showRelock ? html`<button type="button" class="metagent-rug-relock-btn" id="metagent-rug-relock">Hide</button>` : ""}
@@ -196,7 +199,7 @@ export function renderTokenRugBannerHtml(rugCheck, { showRelock = false } = {}) 
   }
   if (rugCheck?.status === "caution") {
     return html`
-      <div class="metagent-warning-banner metagent-warning-mild metagent-token-rug-banner" role="status">
+      <div class="metagent-warning-banner metagent-warning-mild metagent-token-rug-banner" data-patch-key="rug-banner" role="status">
         <span class="metagent-warning-level">Caution</span>
         <span class="metagent-rug-banner-text">${rugCheck.cautionFlags.map((f) => f.short).join(" · ")}</span>
       </div>

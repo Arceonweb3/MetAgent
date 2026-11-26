@@ -1,12 +1,48 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadMetAgent, fakeStorage, CORE } from "./load.js";
+import { loadMetAgent, loadBackground, fakeStorage, CORE } from "./load.js";
 
 const FILES = [...CORE, "src/notifications/storage.js"];
 const KEY = "metagent_pending_notifs";
 
+// Wires content-script extApi.runtime.sendMessage to the real background router sharing fake.storage.local
+function fakeWatchlistApi(initial = {}) {
+  const fake = fakeStorage(initial);
+  let onMessage = null;
+  const noopEvent = { addListener() {} };
+  const bgApi = {
+    storage: {
+      local: fake.storage.local,
+      sync: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+      session: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+      onChanged: fake.storage.onChanged,
+    },
+    runtime: { onMessage: { addListener: (fn) => { onMessage = fn; } } },
+    action: { onClicked: noopEvent },
+    alarms: { get: async () => ({}), create() {}, onAlarm: noopEvent },
+    tabs: { query: async () => [], sendMessage: async () => ({}) },
+  };
+  loadBackground({ extApi: bgApi, router: true });
+  fake.runtime = {
+    id: "test",
+    sendMessage(msg) {
+      return new Promise((resolve) => {
+        let settled = false;
+        const respond = (reply) => {
+          if (settled) return;
+          settled = true;
+          resolve(reply);
+        };
+        const keptOpen = onMessage(msg, { tab: { id: 1 } }, respond);
+        if (keptOpen !== true && !settled) resolve(undefined);
+      });
+    },
+  };
+  return fake;
+}
+
 test("quick watchlist changes don't overwrite each other", async () => {
-  const fake = fakeStorage({ [KEY]: [] });
+  const fake = fakeWatchlistApi({ [KEY]: [] });
   const M = loadMetAgent(FILES, { extApi: fake });
   const mints = Array.from({ length: 20 }, (_, i) => `mint${i}`);
   await Promise.all(mints.map((mint) => M.watchlist.toggle({ mint })));
@@ -21,7 +57,7 @@ test("findWatchlistItem matches mints in any case", () => {
 });
 
 test("watchlist.toggle adds a token, and removes it on the second call", async () => {
-  const fake = fakeStorage({ [KEY]: [] });
+  const fake = fakeWatchlistApi({ [KEY]: [] });
   const M = loadMetAgent(FILES, { extApi: fake });
 
   const first = await M.watchlist.toggle({ mint: "MintA", symbol: "AAA", poolType: "damm_v2", tabId: 3 });
@@ -38,7 +74,7 @@ test("watchlist.toggle adds a token, and removes it on the second call", async (
 });
 
 test("watchlist.setTarget, fillMeta, remove and clear change only what they name", async () => {
-  const fake = fakeStorage({ [KEY]: [
+  const fake = fakeWatchlistApi({ [KEY]: [
     { mint: "A", symbol: "", name: "Kept", poolType: "all" },
     { mint: "B", symbol: "BBB", name: "", poolType: "dlmm" },
   ] });
@@ -62,10 +98,13 @@ test("watchlist.setTarget, fillMeta, remove and clear change only what they name
 });
 
 test("broken watchlist entries in storage are dropped, and load never fails", async () => {
-  const fake = fakeStorage({ [KEY]: [{ mint: "A" }, null, "x", { symbol: "no mint" }, { mint: 5 }] });
+  const fake = fakeWatchlistApi({ [KEY]: [{ mint: "A" }, null, "x", { symbol: "no mint" }, { mint: 5 }] });
   const M = loadMetAgent(FILES, { extApi: fake });
   assert.deepEqual(Array.from(await M.watchlist.load(), (n) => n.mint), ["A"]);
-  const offline = loadMetAgent(FILES, { extApi: { storage: { local: { get() { throw new Error("context invalidated"); } } } } });
+  const offline = loadMetAgent(FILES, { extApi: {
+    storage: { local: { get() { throw new Error("context invalidated"); } } },
+    runtime: { sendMessage() { throw new Error("context invalidated"); } },
+  } });
   assert.deepEqual(Array.from(await offline.watchlist.load()), []);
   assert.equal(await offline.watchlist.remove("A"), null, "a failed change resolves null instead of throwing");
 });
@@ -91,7 +130,7 @@ test("saving unchanged Telegram settings writes nothing", async () => {
 });
 
 test("watchlist.setTarget clears delivered channel state (`sent`) when target changes", async () => {
-  const fake = fakeStorage({ [KEY]: [{ mint: "A", symbol: "AAA", poolType: "dlmm", sent: ["telegram"], sentForType: "DLMM" }] });
+  const fake = fakeWatchlistApi({ [KEY]: [{ mint: "A", symbol: "AAA", poolType: "dlmm", sent: ["telegram"], sentForType: "DLMM" }] });
   const M = loadMetAgent(FILES, { extApi: fake });
   await M.watchlist.setTarget("A", "dlmm");
   assert.deepEqual(fake.data[KEY][0].sent, ["telegram"], "same target preserves sent");

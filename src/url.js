@@ -50,7 +50,8 @@ export function extractWalletFromURL(href = window.location.href) {
   if (!loc) return null;
   const host = loc.hostname;
   const path = loc.pathname;
-  let wallet = null;
+  /** @type {string | undefined} */
+  let wallet;
   if (onHost(host, "gmgn.ai")) wallet = path.match(/^\/sol\/address\/(?:[A-Za-z0-9]+_)?([1-9A-HJ-NP-Za-km-z]{32,44})(?:\/|$)/)?.[1];
   else if (onHost(host, "pump.fun")) wallet = path.match(/^\/profile\/([1-9A-HJ-NP-Za-km-z]{32,44})(?:\/|$)/)?.[1];
   else if (onHost(host, "solscan.io")) wallet = path.match(/^\/account\/([1-9A-HJ-NP-Za-km-z]{32,44})(?:\/|$)/)?.[1];
@@ -89,6 +90,7 @@ const PUMP_PROFILE_HEADERS = [
  * screen after an in-page navigation, is never read.
  */
 export function walletFromPumpProfile(doc, name) {
+  /** @type {Element | null} */
   let band = null;
   for (const sel of PUMP_PROFILE_HEADERS) {
     band = doc.querySelector(sel);

@@ -40,21 +40,108 @@ const waitingForRetry = (mint) => (alertRetryAt.get(mint.toLowerCase()) || 0) > 
 async function readWatchlist() {
   const res = await extApi.storage.local.get([KEYS.watchlist]);
   const list = res?.[KEYS.watchlist];
-  return Array.isArray(list) ? list : [];
+  return Array.isArray(list) ? list.filter((item) => item && typeof item === "object" && typeof item.mint === "string") : [];
 }
 
-// Serializes background watchlist read-modify-write mutations so concurrent alert deliveries
-// (WATCH_SCANS_AT_ONCE = 3) never overwrite each other's removals or `sent` updates.
+// Serializes every watchlist read-modify-write mutation (both background alert updates and
+// content-script edits via WATCHLIST_MUTATE) so concurrent changes never overwrite each other.
 let watchlistQueue = Promise.resolve();
 function updateWatchlist(mutate) {
   const run = watchlistQueue.then(async () => {
     const list = await readWatchlist();
     const next = mutate(list);
-    if (next === false) return;
-    await extApi.storage.local.set({ [KEYS.watchlist]: next ?? list });
+    if (next === false) return list;
+    const saved = next ?? list;
+    await extApi.storage.local.set({ [KEYS.watchlist]: saved });
+    return saved;
   });
   watchlistQueue = run.catch(() => {});
   return run;
+}
+
+/**
+ * Single-writer entrypoint for content-script watchlist edits (MSG.WATCHLIST_MUTATE).
+ * Serialized through `watchlistQueue` alongside alert deliveries and retry backoff state.
+ * @param {any} msg
+ * @param {number | null | undefined} [senderTabId]
+ */
+export async function mutateWatchlist(msg, senderTabId = null) {
+  const op = msg?.op;
+  try {
+    if (op === "toggle") {
+      const mint = typeof msg.mint === "string" ? msg.mint : "";
+      if (!mint) return { ok: false, error: "Invalid mint" };
+      let added = false;
+      const list = await updateWatchlist((items) => {
+        const idx = items.findIndex((item) => isSameMint(item.mint, mint));
+        alertRetryAt.delete(mint.toLowerCase());
+        if (idx !== -1) {
+          items.splice(idx, 1);
+          return items;
+        }
+        added = true;
+        items.push({
+          mint,
+          symbol: typeof msg.symbol === "string" ? msg.symbol : "",
+          name: typeof msg.name === "string" ? msg.name : "",
+          poolType: normalizeAlertTarget(msg.poolType),
+          addedAt: Date.now(),
+          tabId: msg.tabId ?? senderTabId ?? null,
+        });
+        return items;
+      });
+      return { ok: true, list, added };
+    }
+    if (op === "setTarget") {
+      const mint = typeof msg.mint === "string" ? msg.mint : "";
+      if (!mint) return { ok: false, error: "Invalid mint" };
+      const list = await updateWatchlist((items) => {
+        const item = items.find((n) => isSameMint(n.mint, mint));
+        if (!item) return false;
+        const next = normalizeAlertTarget(msg.poolType);
+        if (item.poolType === next) return false;
+        item.poolType = next;
+        delete item.sent;
+        delete item.sentForType;
+        alertRetryAt.delete(mint.toLowerCase());
+        return items;
+      });
+      return { ok: true, list };
+    }
+    if (op === "fillMeta") {
+      const mint = typeof msg.mint === "string" ? msg.mint : "";
+      const symbol = typeof msg.symbol === "string" ? msg.symbol : "";
+      const name = typeof msg.name === "string" ? msg.name : "";
+      if (!mint) return { ok: false, error: "Invalid mint" };
+      const list = await updateWatchlist((items) => {
+        const item = items.find((n) => isSameMint(n.mint, mint));
+        if (!item || !((!item.symbol && symbol) || (!item.name && name))) return false;
+        item.symbol = item.symbol || symbol;
+        item.name = item.name || name;
+        return items;
+      });
+      return { ok: true, list };
+    }
+    if (op === "remove") {
+      const mint = typeof msg.mint === "string" ? msg.mint : "";
+      if (!mint) return { ok: false, error: "Invalid mint" };
+      const list = await updateWatchlist((items) => {
+        alertRetryAt.delete(mint.toLowerCase());
+        return items.filter((item) => !isSameMint(item.mint, mint));
+      });
+      return { ok: true, list };
+    }
+    if (op === "clear") {
+      const list = await updateWatchlist(() => {
+        alertRetryAt.clear();
+        return [];
+      });
+      return { ok: true, list };
+    }
+    return { ok: false, error: "Unknown watchlist operation" };
+  } catch (e) {
+    return { ok: false, error: e?.message || "Watchlist update failed" };
+  }
 }
 
 // Older versions also wrote the Telegram settings to storage.sync (browser account sync).

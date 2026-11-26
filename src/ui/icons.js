@@ -57,7 +57,11 @@ const ICONS = {
   tick: { viewBox: "0 0 12 12", sw: 2.2, body: '<path d="M2.5 6.5L4.5 8.5L9.5 3.5" class="metagent-tick-path" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
 };
 
-// size in px; strokeWidth overrides the icon's default; className is a fixed class from a stylesheet
+/**
+ * size in px; strokeWidth overrides the icon's default; className is a fixed class from a stylesheet
+ * @param {string} name
+ * @param {{ size?: number, strokeWidth?: number, className?: string }} [options]
+ */
 export function iconHtml(name, { size = 12, strokeWidth, className } = {}) {
   const item = ICONS[name];
   const body = item.body.replaceAll("{sw}", String(strokeWidth ?? item.sw));
@@ -73,4 +77,8 @@ export function svg(markup) {
   return t.content.firstElementChild;
 }
 
+/**
+ * @param {string} name
+ * @param {{ size?: number, strokeWidth?: number, className?: string }} [options]
+ */
 export const icon = (name, options) => svg(iconHtml(name, options));

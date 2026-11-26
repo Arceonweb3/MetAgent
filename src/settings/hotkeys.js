@@ -31,6 +31,7 @@ const SLOT_USE = [
   "DLMM strategy 5",
 ];
 
+/** @type {{ main: any, slots: any, recording: { group: string, id: any } | null, mainErrors: Record<string, any>, slotErrors: Record<string, any> }} */
 const local = {
   main: null,       // draft of the main window hotkeys
   slots: null,      // draft of the 5 strategy hotkeys

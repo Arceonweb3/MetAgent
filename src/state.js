@@ -40,6 +40,45 @@ export function cloneFilterState(fs = defaultFilterState) {
   };
 }
 
+/**
+ * @type {{
+ *   tabId: number | null,
+ *   mode: string,
+ *   wallet: string | null,
+ *   walletView: any,
+ *   currentMint: string | null,
+ *   currentTokenMint: string | null,
+ *   currentTokenSymbol: string | null,
+ *   currentTokenName: string | null,
+ *   cachedAllPools: any[],
+ *   cachedMarketCap: number | null,
+ *   cachedRugCheck: any,
+ *   dexListingWaitUntil: number,
+ *   scanStartedAt: number,
+ *   rugGateDismissedMint: string | null,
+ *   isRugDrawerOpen: boolean,
+ *   widgetEl: HTMLElement | null,
+ *   widgetCorner: string | null,
+ *   isCollapsed: boolean,
+ *   autoCollapsed: boolean,
+ *   isFilterMenuOpen: boolean,
+ *   isSettingsOpen: boolean,
+ *   isNotificationsOpen: boolean,
+ *   notificationsActiveTab: string | null,
+ *   isRecordingHotkey: string | null,
+ *   isScanning: boolean,
+ *   isRefreshing: boolean,
+ *   autoPollTimer: ReturnType<typeof setTimeout> | null,
+ *   pollFailures: number,
+ *   lastRefreshAt: number,
+ *   lastPayloadSeq: number,
+ *   deferredResult: { result: any, mint: string } | null,
+ *   notifyDraft: { mint: string, type: string } | null,
+ *   filterState: typeof defaultFilterState,
+ *   draftFilterState: typeof defaultFilterState,
+ *   hotkeys: Record<string, any>,
+ * }}
+ */
 export const state = {
   tabId: null,           // this tab's id (asked once from the background), scopes alerts to the tab that set them
   mode: "token",         // "token": a token's pools | "wallet": a wallet's LP history (src/scan/wallet.js)
@@ -78,12 +117,10 @@ export const state = {
   hotkeys: JSON.parse(JSON.stringify(defaultHotkeys)),
 };
 
-// Shared across bundles so Quick Fill on meteora.ag pauses its own hotkeys while Settings or hotkey recording is open
-globalThis.__METAGENT_STATE__ = state;
-
 // The wallet view's state for a newly opened wallet.
 // filter.status: "open" | "closed" (the background also takes "all"); filter.range: "all" | "24h" | "7d" | "30d" | "90d" | "custom";
 // filter.from / filter.to: "YYYY-MM-DD" (custom range only, either may be empty)
+/** @returns {any} */
 export function newWalletView() {
   return {
     // hide: tokens hidden from the list, [{ term (address or ticker), label (what its chip shows) }]
@@ -109,19 +146,25 @@ export function newWalletView() {
   };
 }
 
+const isDefaultMulti = (cur, def) => {
+  if (!Array.isArray(cur) || cur.length === 0) return true;
+  return cur.length === def.length && cur.every((v, i) => v === def[i]);
+};
+
 export function isFilterActive() {
   const fs = state.filterState;
+  const d = defaultFilterState;
   return (
-    fs.poolType !== "all" ||
-    (!fs.binSteps.includes("all") && fs.binSteps.length > 0) ||
-    (!fs.baseFees.includes("all") && fs.baseFees.length > 0) ||
-    fs.minVolume > 0 ||
-    fs.minFeeTvlRatio > 0 ||
-    fs.onlyWithTvl ||
-    fs.hideGapped ||
-    !fs.onlyTrustedQuotes ||
-    fs.sortBy !== "volume" ||
-    fs.topN !== 3
+    fs.poolType !== d.poolType ||
+    !isDefaultMulti(fs.binSteps, d.binSteps) ||
+    !isDefaultMulti(fs.baseFees, d.baseFees) ||
+    fs.minVolume !== d.minVolume ||
+    fs.minFeeTvlRatio !== d.minFeeTvlRatio ||
+    fs.onlyWithTvl !== d.onlyWithTvl ||
+    fs.hideGapped !== d.hideGapped ||
+    fs.onlyTrustedQuotes !== d.onlyTrustedQuotes ||
+    fs.sortBy !== d.sortBy ||
+    fs.topN !== d.topN
   );
 }
 

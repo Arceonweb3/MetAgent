@@ -16,7 +16,7 @@ import { updateHeaderTooltips } from "../widget/shell.js";
 import { syncNotifyButtonState } from "../cards/notify.js";
 import { watchlist } from "../notifications/storage.js";
 import { renderWatchlist } from "../notifications/watchlist.js";
-import { flashTestButton, showAlertsNote } from "../notifications/modal.js";
+import { showAlertsNote } from "../notifications/modal.js";
 import { receiveWalletProgress } from "../scan/wallet.js";
 import { receivePoolsPush, setCollapsed } from "../scan/controller.js";
 
@@ -41,24 +41,15 @@ function onMessage(msg, _, sendResponse) {
       sendResponse?.({ shown: true });
       return false;
     case MSG.TG_ERROR:
-      // The pill shows "Error" with the reason as its tooltip; the alerts window shows it in its footer
+      // Background watchlist alert failure: pill shows "Error", alerts window footer shows the reason
       flashStatusError(`Telegram error: ${msg.error}`, 5000);
       showAlertsNote(`Telegram: ${msg.error}`, { error: true, ms: 8000 });
-      // A failed background alert isn't a result of the Test button
-      if (msg.source !== "alert") flashTestButton("telegram", "Failed ✕");
       sendResponse?.({ shown: true });
-      return false;
-    case MSG.TG_SUCCESS:
-      flashTestButton("telegram", "Delivered ✓");
       return false;
     case MSG.DC_ERROR:
       flashStatusError(`Discord error: ${msg.error}`, 5000);
       showAlertsNote(`Discord: ${msg.error}`, { error: true, ms: 8000 });
-      if (msg.source !== "alert") flashTestButton("discord", "Failed ✕");
       sendResponse?.({ shown: true });
-      return false;
-    case MSG.DC_SUCCESS:
-      flashTestButton("discord", "Delivered ✓");
       return false;
     default:
       return false;

@@ -121,7 +121,7 @@ export function missingPoolCardHtml(tokenMint, tokenSymbol, tokenName) {
 // [Notify me (DLMM)] [Create DLMM], visible without scrolling past the pool cards
 export function missingPoolBarHtml(tokenMint, tokenSymbol, tokenName, missingType) {
   return html`
-    <div class="metagent-missing-pool-bar">
+    <div class="metagent-missing-pool-bar" data-patch-key="missing-bar">
       ${notifyCardHtml(tokenMint, tokenSymbol, tokenName, [missingType], { showTypes: false })}
       ${createPoolLinksHtml([missingType], tokenMint)}
     </div>

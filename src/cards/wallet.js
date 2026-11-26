@@ -26,12 +26,14 @@ export { formatDuration, parseWalletDay, walletDayText, walletBinBars, walletPag
 
 // After a row's hide button: the position of that row, so the focus can go to the row that takes its
 // place once the list has reloaded (instead of jumping to the top)
+/** @type {number | null} */
 let rowFocusAfterHide = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
 let activeDebounce = null;
 const TOKEN_DEBOUNCE_MS = 400;
 
 export function clearWalletFrameTimers() {
-  clearTimeout(activeDebounce);
+  if (activeDebounce != null) clearTimeout(activeDebounce);
   activeDebounce = null;
 }
 

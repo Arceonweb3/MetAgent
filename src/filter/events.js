@@ -9,7 +9,7 @@ import { overlayWindow } from "../ui/window.js";
 import { renderPoolsView } from "../cards/render.js";
 import { toggleMultiSelectValue, paintRatioSliderBg } from "./chips.js";
 import { filterWindowCard } from "./markup.js";
-import { updateFilterModalUI } from "./sync.js";
+import { pruneDraftFilterState, updateFilterModalUI } from "./sync.js";
 
 // Fills the filter window's overlay (created by overlayWindow) and returns its card
 function buildFilterWindow(modalEl) {
@@ -39,8 +39,7 @@ function buildFilterWindow(modalEl) {
           state.draftFilterState.topN = val === "all" ? 999 : parseInt(val, 10);
         } else if (groupName === "poolType") {
           state.draftFilterState.poolType = val;
-          if (val === "damm") state.draftFilterState.binSteps = ["all"];
-          // updateFilterModalUI() prunes binSteps / baseFees to the scoped pools via renderChipGrid
+          pruneDraftFilterState();
         } else {
           state.draftFilterState[groupName] = val;
         }
@@ -105,6 +104,7 @@ function buildFilterWindow(modalEl) {
   for (const [id, field] of [["metagent-chk-tvl", "onlyWithTvl"], ["metagent-chk-gapped", "hideGapped"], ["metagent-chk-quotes", "onlyTrustedQuotes"]]) {
     modalEl.querySelector(`#${id}`)?.addEventListener("change", (e) => {
       state.draftFilterState[field] = e.target.checked;
+      if (field === "onlyTrustedQuotes") pruneDraftFilterState();
       updateFilterModalUI();
     });
   }
@@ -121,6 +121,7 @@ export const filterWindow = overlayWindow({
   build: buildFilterWindow,
   onOpen() {
     state.draftFilterState = cloneFilterState(state.filterState);
+    pruneDraftFilterState();
     updateFilterModalUI();
   },
   onClose() {

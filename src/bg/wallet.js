@@ -105,6 +105,7 @@ function pageOf(q, page) {
  * readOn: the view asks again for a page cut short (settled: false), so the query continues.
  * countAll: the summary isn't complete yet; read on toward the end of the history (one more
  * round of requests), so the view can ask until it is.
+ * @param {{ wallet: string, page: number, filter: any, fresh?: boolean, readOn?: boolean, countAll?: boolean, onProgress?: ((p: { done: number, total: number }) => void) | null }} opts
  */
 export async function walletLpHistory({ wallet, page, filter, fresh, readOn = false, countAll = false, onProgress = null }) {
   if (fresh) generations.set(wallet, (generations.get(wallet) || 0) + 1);

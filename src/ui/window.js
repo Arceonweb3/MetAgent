@@ -18,6 +18,7 @@ import { state } from "../state.js";
 const windows = [];
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
+/** @type {((e: KeyboardEvent) => void) | null} */
 let hotkeyHandler = null;
 export function setWindowHotkeyHandler(fn) {
   hotkeyHandler = fn;
@@ -38,6 +39,10 @@ function ensureEscapeListener() {
   window.addEventListener("keydown", onWindowEscape);
 }
 export function stopOverlayWindows() {
+  for (const w of windows) {
+    try { w.destroy?.(); } catch {}
+  }
+  hotkeyHandler = null;
   if (!escapeBound || typeof window === "undefined") return;
   window.removeEventListener("keydown", onWindowEscape);
   escapeBound = false;
@@ -65,9 +70,13 @@ function isVisibleFocusable(el) {
  * so this window never has to call into it.
  */
 export function overlayWindow(opts) {
+  /** @type {any} */
   let overlay = null;
+  /** @type {any} */
   let card = null;
+  /** @type {any} */
   let lastFocus = null;
+  /** @type {Array<() => void>} */
   const closeListeners = [];
   let exitRun = 0; // Raised by every open and close, so an exit that was overtaken doesn't hide the window
 
@@ -83,7 +92,7 @@ export function overlayWindow(opts) {
     const run = ++exitRun;
     overlay.classList.add("metagent-modal-closing");
     // Only these two elements: a child can run forever (the pulsing hotkey recorder)
-    const exits = [overlay, card].flatMap((el) => el.getAnimations?.() || []);
+    const exits = [overlay, card].filter(Boolean).flatMap((el) => el.getAnimations?.() || []);
     Promise.allSettled(exits.map((a) => a.finished)).then(() => {
       if (run === exitRun) hide();
     });
@@ -170,6 +179,15 @@ export function overlayWindow(opts) {
     // fn() runs every time the window closes, after opts.onClose
     addCloseListener(fn) {
       closeListeners.push(fn);
+    },
+
+    destroy() {
+      if (win.isOpen()) win.close({ restoreFocus: false, instant: true });
+      else hide();
+      overlay?.remove();
+      overlay = null;
+      card = null;
+      lastFocus = null;
     },
   };
 

@@ -41,11 +41,12 @@ let pollGeneration = 0;
 let scanGeneration = 0;
 
 // Hook table so unit tests can stub UI/poll side effects without global namespace patching
+/** @type {{ renderPoolsView: typeof renderPoolsView, renderNoPools: typeof renderNoPools, setStatus: typeof setStatus, startAutoPoll: (delay?: number) => void }} */
 export const scanHooks = {
   renderPoolsView,
   renderNoPools,
   setStatus,
-  startAutoPoll: null,
+  startAutoPoll: () => {},
 };
 
 /* ── Results ─────────────────────────────────────────────────── */
@@ -140,7 +141,7 @@ async function refreshLive() {
     if (targetAddr !== s.currentMint) return;
 
     // A rate-limited or failed request returns fewer pools: keep showing the last good data
-    if (result.partial && result.pools.length < s.cachedAllPools.length) {
+    if (!result || (result.partial && result.pools.length < s.cachedAllPools.length)) {
       throw new Error("Incomplete data (rate limited or offline)");
     }
 
@@ -202,6 +203,14 @@ export function stopAutoPoll() {
     clearTimeout(state.autoPollTimer);
     state.autoPollTimer = null;
   }
+}
+
+export function stopScanController() {
+  stopAutoPoll();
+  scanGeneration++;
+  state.isScanning = false;
+  stopProfileWatch?.();
+  leaveWalletMode();
 }
 
 /* ── Collapse ────────────────────────────────────────────────── */
@@ -294,6 +303,7 @@ function showWallet(wallet, { closeAllModals, navigated }) {
 // page until it shows the wallet, then scan again. One watch at a time (every scan() stops it,
 // so leaving the page ends it too); gives up after a while.
 const PUMP_PROFILE_WAIT_MS = 15000;
+/** @type {(() => void) | null} */
 let stopProfileWatch = null;
 function watchPumpProfile(name, { navigated, url }) {
   stopProfileWatch?.();
@@ -301,6 +311,7 @@ function watchPumpProfile(name, { navigated, url }) {
   if (!root) return;
   const schedule = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
   const cancel = typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : clearTimeout;
+  /** @type {number | null} */
   let frameId = null;
   const check = () => {
     frameId = null;
@@ -331,10 +342,13 @@ function watchPumpProfile(name, { navigated, url }) {
   observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["alt"] });
 }
 
-// closeAllModals: also close settings/notifications when the token changes (URL navigation).
-// navigated: the URL changed inside the page (not the first scan after a page load).
-// url: the address to scan (the Navigation API knows it before window.location changes).
-export async function scan({ closeAllModals = false, navigated = false, url } = {}) {
+/**
+ * closeAllModals: also close settings/notifications when the token changes (URL navigation).
+ * navigated: the URL changed inside the page (not the first scan after a page load).
+ * url: the address to scan (the Navigation API knows it before window.location changes).
+ * @param {{ closeAllModals?: boolean, navigated?: boolean, url?: string }} [opts]
+ */
+export async function scan({ closeAllModals = false, navigated = false, url = undefined } = {}) {
   const s = state;
   const href = url || window.location.href;
   stopProfileWatch?.();

@@ -20,6 +20,7 @@ import { checkWallet } from "../quickfill/validate.js";
 import { settingsUi as sw } from "./window.js";
 import { backup } from "./backup.js";
 
+/** @type {{ walletNote: { text: string, kind: string } | null, importCandidate: any, importError: string | null }} */
 const local = {
   walletNote: null,     // { text, kind } below the wallet field
   importCandidate: null,
@@ -85,6 +86,7 @@ function onThemeKey(e) {
   const ids = themePresets.map((p) => p.id);
   const at = ids.indexOf(e.target.dataset?.theme);
   if (at < 0) return;
+  /** @type {number | null} */
   let next = null;
   if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (at + 1) % ids.length;
   else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (at - 1 + ids.length) % ids.length;
@@ -153,7 +155,7 @@ function onCornerKey(e) {
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") side = side === "left" ? "right" : "left";
   else if (e.key === "ArrowUp" || e.key === "ArrowDown") edge = edge === "top" ? "bottom" : "top";
   else if (e.key === "Home") [edge, side] = WIDGET_CORNERS[0].split("-");
-  else if (e.key === "End") [edge, side] = WIDGET_CORNERS.at(-1).split("-");
+  else if (e.key === "End") [edge, side] = (WIDGET_CORNERS.at(-1) || "bottom-right").split("-");
   else return;
   e.preventDefault();
   selectCorner(`${edge}-${side}`, { focus: true });

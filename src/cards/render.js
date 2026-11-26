@@ -14,8 +14,9 @@ import { notifyTargetsFor, missingPoolCardHtml, missingPoolBarHtml, bindNotifyCa
 import { renderTokenBarHtml, renderTokenRugBannerHtml, onClickOnce, bindTokenBarEvents } from "./token-bar.js";
 import { rugGateHtml, poolCardHtml } from "./pool-card.js";
 
-// Replaces only the top-level blocks (token bar, each card, notify bar) whose markup changed. Unchanged
-// blocks keep their DOM, so a live refresh doesn't reset hover, focus or copy feedback on them.
+// Replaces only the top-level blocks (token bar, rug drawer, each card, notify bar) whose markup changed,
+// matched by stable `data-patch-key`. Opening/closing the rug drawer or reordering pools keeps unchanged
+// pool card DOM nodes untouched so hover, focus, and copy feedback are preserved.
 function patchContent(container, view) {
   const tpl = document.createElement("template");
   setHtml(tpl, view);
@@ -23,16 +24,35 @@ function patchContent(container, view) {
   for (const node of Array.from(container.childNodes)) {
     if (node.nodeType !== 1) node.remove();
   }
-  const prev = Array.from(container.children);
-  next.forEach((el, i) => {
+  const prevByKey = new Map();
+  for (const old of Array.from(container.children)) {
+    const key = old._metagentKey;
+    if (key && !prevByKey.has(key)) prevByKey.set(key, old);
+  }
+  const desired = next.map((el, i) => {
+    const key = el.getAttribute("data-patch-key") || el.id || `idx:${i}`;
     const markup = el.outerHTML; // read only: compared with the block on screen
-    const old = prev[i];
-    if (old && old._metagentHtml === markup) return;
+    const old = prevByKey.get(key);
+    if (old && old._metagentHtml === markup) {
+      prevByKey.delete(key);
+      return old;
+    }
+    el._metagentKey = key;
     el._metagentHtml = markup;
-    if (old) old.replaceWith(el);
-    else container.appendChild(el);
+    return el;
   });
-  for (let i = next.length; i < prev.length; i++) prev[i].remove();
+  const keep = new Set(desired);
+  for (const old of Array.from(container.children)) {
+    if (!keep.has(old)) old.remove();
+  }
+  let cursor = container.firstElementChild;
+  for (const node of desired) {
+    if (node === cursor) {
+      cursor = cursor.nextElementSibling;
+    } else {
+      container.insertBefore(node, cursor);
+    }
+  }
 }
 
 export function renderNoPools(mint, symbol, name, otherChain) {
@@ -119,6 +139,7 @@ export function renderPoolsView() {
   const isRugDrawerOpen = !!state.isRugDrawerOpen;
   const isGated = isRugGateBlocking();
 
+  /** @type {any[]} */
   const parts = [renderTokenBarHtml({
     tokenMint: resolvedMint,
     tokenSymbol,
@@ -135,7 +156,7 @@ export function renderPoolsView() {
 
     if (displayPools.length === 0) {
       parts.push(html`
-        <div class="metagent-empty">
+        <div class="metagent-empty" data-patch-key="empty">
           <p class="metagent-empty-title">No pools match current filters</p>
           <p class="metagent-empty-sub">Try changing pool type or disabling filters</p>
           <button class="metagent-action-btn" id="metagent-clear-filters">Reset Filters</button>
@@ -188,7 +209,8 @@ export function renderPoolsView() {
 }
 
 // onRetry: what the Retry button does (the scan passes it in; this view never calls back into the scan itself)
-export function renderError(err, { onRetry } = {}) {
+/** @param {any} err @param {{ onRetry?: (() => void) | null }} [opts] */
+export function renderError(err, { onRetry = null } = {}) {
   const content = $("metagent-content");
   if (!content) return;
   const view = html`

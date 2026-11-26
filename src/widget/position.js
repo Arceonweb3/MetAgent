@@ -23,8 +23,9 @@ export const getWidgetCorner = () => state.widgetCorner || DEFAULT_WIDGET_CORNER
 
 // Puts the widget in `corner` (also the one on screen when no widget is given)
 export function applyWidgetCorner(corner, widget = state.widgetEl) {
-  state.widgetCorner = sanitizeCorner(corner);
-  if (widget) widget.dataset.corner = state.widgetCorner;
+  const next = sanitizeCorner(corner);
+  state.widgetCorner = next;
+  if (widget) widget.dataset.corner = next;
 }
 
 // Moves the widget at once and saves the choice; other tabs follow through watch
@@ -34,6 +35,7 @@ export function saveWidgetCorner(corner) {
     .catch((e) => console.warn("[MetAgent] Could not save the window position:", e.message));
 }
 
+/** @type {(() => void) | null} */
 let stopCornerWatch = null;
 
 // Reads the saved corner before the widget is built (so it never appears in the wrong corner

@@ -19,6 +19,17 @@ import { createSettingsModal, toggleSettingsModal } from "../settings/window.js"
 import { createNotificationsModal, toggleNotificationsModal } from "../notifications/modal.js";
 
 const skeletonTiles = Array(8).fill(html`<span class="metagent-skel metagent-skel-tile"></span>`);
+/** @type {number | null} */
+let modalIdleId = null;
+let modalIdleIsRic = false;
+
+export function cancelModalIdle() {
+  if (modalIdleId == null) return;
+  if (modalIdleIsRic && typeof cancelIdleCallback === "function") cancelIdleCallback(modalIdleId);
+  else clearTimeout(modalIdleId);
+  modalIdleId = null;
+  modalIdleIsRic = false;
+}
 
 export function createWidget() {
   const root = shadowHost(UI_STYLES.scanner);
@@ -84,12 +95,21 @@ export function createWidget() {
   // The modals are built when the browser is idle, so they don't delay the first scan.
   // Opening one before that builds it on demand (see the open*Modal functions).
   const buildModals = () => {
+    modalIdleId = null;
+    modalIdleIsRic = false;
+    if (!state.widgetEl?.isConnected) return;
     if (!$("metagent-modal-overlay")) createFilterModal();
     if (!$("metagent-settings-overlay")) createSettingsModal();
     if (!$("metagent-notifications-overlay")) createNotificationsModal();
   };
-  if (typeof requestIdleCallback === "function") requestIdleCallback(buildModals, { timeout: 2000 });
-  else setTimeout(buildModals, 300);
+  cancelModalIdle();
+  if (typeof requestIdleCallback === "function") {
+    modalIdleIsRic = true;
+    modalIdleId = requestIdleCallback(buildModals, { timeout: 2000 });
+  } else {
+    modalIdleIsRic = false;
+    modalIdleId = setTimeout(buildModals, 300);
+  }
 
   // Attach header action listeners
   $("metagent-btn-notifications")?.addEventListener("click", () => toggleNotificationsModal());

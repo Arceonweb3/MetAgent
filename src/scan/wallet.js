@@ -45,6 +45,7 @@ function clearRetryTimers() {
 // The view's filter as the background takes it: { token, exclude, status, from, to } in unix seconds (local dates)
 export function walletRequestFilter(f, now = Date.now()) {
   const exclude = (f.hide || []).map((h) => h.term);
+  /** @type {{ token: string, exclude: string[], status: string, from: number | null, to: number | null, showEmpty: boolean }} */
   const out = { token: f.token || "", exclude, status: f.status || "open", from: null, to: null, showEmpty: f.showEmpty === true };
   const seconds = WALLET_RANGE_SECONDS[f.range];
   if (seconds) {
@@ -233,6 +234,7 @@ async function countSummary(seq) {
   for (let round = 0; ; round++) {
     if (gone() || !v.summary || v.summary.complete || v.summary.countable === false) return;
     if (round >= MAX_COUNT_ROUNDS) return stop();
+    /** @type {any} */
     let next = null;
     try {
       next = await ask({

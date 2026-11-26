@@ -66,11 +66,28 @@ const datapiPools = createCache({ ttl: (info) => (info ? 4e3 : 15e3), max: 200 }
 // a failed search is asked again by the next poll.
 const searchAnswers = createCache({ ttl: (answer) => (answer ? SEARCH_REUSE_MS : 0), max: 50 });
 
+// High-water mark of emitted payload seq numbers, persisted so a clock step-back across SW restarts never moves seq backwards
+const seqCache = createCache({ max: 1 });
+let lastSeq = 0;
+
 const warm = sessionMirror(KEYS.warmCache, {
   mints: { cache: knownMints },
   pairs: { cache: pairMints },
   mintSecurity: { cache: mintSecurity },
   results: { cache: recentResults, rows: 10 }, // the large ones: only the newest
+  seq: { cache: seqCache },
+}, {
+  onRestore() {
+    const savedSeq = seqCache.get("last");
+    if (typeof savedSeq === "number" && Number.isFinite(savedSeq)) {
+      lastSeq = Math.max(lastSeq, savedSeq);
+    }
+    for (const [, val] of recentResults.rows()) {
+      if (typeof val?.seq === "number" && Number.isFinite(val.seq)) {
+        lastSeq = Math.max(lastSeq, val.seq);
+      }
+    }
+  },
 });
 
 const rememberMint = (addr) => {
@@ -186,10 +203,13 @@ async function enrichMeteoraPools(pairs, mint, { meta }) {
 }
 
 // Payloads carry an increasing number so the content script can drop one that arrives after a newer
-// one (a FETCH_POOLS reply and a POOLS_ENRICHED push travel on different channels). Time-based, so it
-// keeps increasing across service worker restarts.
-let lastSeq = 0;
-const nextSeq = () => (lastSeq = Math.max(Date.now(), lastSeq + 1));
+// one (a FETCH_POOLS reply and a POOLS_ENRICHED push travel on different channels). Seeded from
+// Date.now() and persisted in session storage so it stays monotonic even if the clock steps back.
+const nextSeq = () => {
+  lastSeq = Math.max(Date.now(), lastSeq + 1);
+  seqCache.set("last", lastSeq);
+  return lastSeq;
+};
 
 // A copy, so a cached payload never shares objects with a later scan's pairs
 const copyPair = (p) => (p._meteoraData ? { ...p, _meteoraData: { ...p._meteoraData } } : { ...p });
@@ -420,7 +440,7 @@ export function servePools(addr, { addressKind = "unknown", fast = true, tabId =
     return { success: false, error: err?.message || "Failed to fetch pools" };
   };
   const push = (data) => {
-    if (data) sendToTab(tabId, { type: MSG.POOLS_ENRICHED, requestedAddr: addr, data });
+    if (data && tabId != null) sendToTab(tabId, { type: MSG.POOLS_ENRICHED, requestedAddr: addr, data });
   };
 
   if (!fast) return getPools(addr, { addressKind }).then(ok, fail);
@@ -441,4 +461,44 @@ export function servePools(addr, { addressKind = "unknown", fast = true, tabId =
       getPools(addr, { addressKind }).then((data) => reply(ok(data)), (err) => reply(fail(err)));
     });
   });
+}
+
+/**
+ * Lightweight token metadata lookup for watchlist backfill: reads symbol/name from recentResults or
+ * DexScreener/Meteora search without running RPC safety checks, Phase 2 enrichment, or triggering alerts.
+ */
+export async function fetchTokenMeta(mint) {
+  await warm.ready;
+  const cached = recentResults.get(mint);
+  if (cached && (cached.tokenSymbol || cached.tokenName)) {
+    return { tokenSymbol: cached.tokenSymbol || "", tokenName: cached.tokenName || "", failed: false };
+  }
+  const meta = { failed: false };
+  const tokens = await fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: TIMEOUTS.dexscreener, meta });
+  const pairs = Array.isArray(tokens?.pairs) ? tokens.pairs : [];
+  let names = tokenNames(pairs, mint);
+  if (!names.tokenSymbol && !names.tokenName) {
+    const searchPairsAll = [];
+    const answers = await Promise.all(POOL_TYPES.map((type) =>
+      searchAnswers.load(`${type}:${mint}`, async () => {
+        const searchMeta = { failed: false };
+        const url = `${DATAPI[type]}/pools?query=${encodeURIComponent(mint)}&page_size=${SEARCH_PAGE_SIZE}`;
+        const answer = await fetchJson(url, { timeout: TIMEOUTS.meteoraSearch, meta: searchMeta });
+        if (searchMeta.failed) throw FETCH_FAILED;
+        return answer;
+      }).catch(() => {
+        meta.failed = true;
+        return null;
+      })
+    ));
+    POOL_TYPES.forEach((type, i) => {
+      for (const { pair } of searchPairs(answers[i], type, mint)) searchPairsAll.push(pair);
+    });
+    names = tokenNames(searchPairsAll, mint);
+  }
+  return {
+    tokenSymbol: names.tokenSymbol || "",
+    tokenName: names.tokenName || "",
+    failed: meta.failed && !names.tokenSymbol && !names.tokenName,
+  };
 }

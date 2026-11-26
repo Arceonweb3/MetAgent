@@ -27,9 +27,9 @@ import { isAddressLike } from "./shared/pools.js";
 import { isPublicKey } from "./shared/solana.js";
 import { dropRpcOrigin } from "./bg/http.js";
 import { sendToTab } from "./bg/tabs.js";
-import { servePools } from "./bg/pools.js";
+import { servePools, fetchTokenMeta } from "./bg/pools.js";
 import { sendDiscordTest } from "./bg/discord.js";
-import { checkWatchlist, sendTestAlert, dropSyncedTelegramSettings } from "./bg/alerts.js";
+import { checkWatchlist, sendTestAlert, dropSyncedTelegramSettings, mutateWatchlist } from "./bg/alerts.js";
 import { walletBalance, quickFillPoolInfo } from "./bg/quickfill.js";
 import { parseWalletLpRequest, walletLpHistory, walletConfig } from "./bg/wallet.js";
 import { lpStrategies } from "./bg/strategy.js";
@@ -64,6 +64,16 @@ const handlers = new Map([
 
   [MSG.CHECK_NOW, () => {
     bg.checkWatchlist();
+  }],
+
+  [MSG.WATCHLIST_MUTATE, (msg, sender) => mutateWatchlist(msg, sender.tab?.id)],
+
+  [MSG.FETCH_TOKEN_META, (msg) => {
+    if (!isPublicKey(msg.mint)) return { success: false, error: "Invalid token address" };
+    return fetchTokenMeta(msg.mint).then(
+      (meta) => ({ success: true, ...meta }),
+      () => ({ success: false, failed: true, error: "Token metadata lookup failed" })
+    );
   }],
 
   [MSG.FETCH_POOLS, (msg, sender) => {
@@ -132,28 +142,22 @@ const handlers = new Map([
       .then((bins) => ({ success: true, bins }));
   }],
 
-  [MSG.TEST_TELEGRAM, (msg, sender) => {
+  [MSG.TEST_TELEGRAM, (msg) => {
     const token = typeof msg.tgToken === "string" ? msg.tgToken.trim() : "";
     const chatId = typeof msg.tgChat === "string" ? msg.tgChat.trim() : "";
-    // The result goes back only to the tab whose Test button was pressed.
-    const tabId = sender.tab?.id;
-    const reply = (res) => sendToTab(tabId, res.ok ? { type: MSG.TG_SUCCESS } : { type: MSG.TG_ERROR, error: res.error });
     // Validate format before touching api.telegram.org
-    if (!isTelegramBotToken(token)) return void reply({ ok: false, error: "That isn't a Telegram bot token" });
-    if (!isTelegramChatId(chatId)) return void reply({ ok: false, error: "Check the chat ID (a number or @channel)" });
-    sendTestAlert(token, chatId).then(reply);
+    if (!isTelegramBotToken(token)) return { ok: false, error: "That isn't a Telegram bot token" };
+    if (!isTelegramChatId(chatId)) return { ok: false, error: "Check the chat ID (a number or @channel)" };
+    return sendTestAlert(token, chatId);
   }],
 
-  [MSG.TEST_DISCORD, (msg, sender) => {
+  [MSG.TEST_DISCORD, (msg) => {
     const token = typeof msg.dcToken === "string" ? msg.dcToken.trim() : "";
     const userId = typeof msg.dcUserId === "string" ? msg.dcUserId.trim() : "";
-    // Like the Telegram test: the result goes back only to the tab whose Test button was pressed
-    const tabId = sender.tab?.id;
-    const reply = (res) => sendToTab(tabId, res.ok ? { type: MSG.DC_SUCCESS } : { type: MSG.DC_ERROR, error: res.error });
     // The page checks the shapes too; nothing malformed reaches Discord
-    if (!isDiscordBotToken(token)) return void reply({ ok: false, error: "That isn't a Discord bot token" });
-    if (!isDiscordSnowflake(userId)) return void reply({ ok: false, error: "The user ID is 17–20 digits" });
-    sendDiscordTest(token, userId).then(reply);
+    if (!isDiscordBotToken(token)) return { ok: false, error: "That isn't a Discord bot token" };
+    if (!isDiscordSnowflake(userId)) return { ok: false, error: "The user ID is 17–20 digits" };
+    return sendDiscordTest(token, userId);
   }],
 ]);
 
@@ -163,7 +167,7 @@ extApi.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const handler = handlers.get(msg?.type);
   if (!handler) return false;
   const reply = handler(msg, sender);
-  if (reply instanceof Promise) {
+  if (reply && typeof reply.then === "function") {
     reply.then(sendResponse, (err) => {
       console.error("[MetAgent Background] Request failed:", err);
       sendResponse({ success: false, error: "Request failed" });

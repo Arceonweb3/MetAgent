@@ -60,17 +60,21 @@ const HOST_STYLE = {
 const LEGACY_WINDOWS = "#metagent-widget, #metagent-qf, [id^='metagent-'][class~='metagent-modal-overlay']";
 
 function createShadowSingleton() {
+  /** @type {HTMLElement | null} */
   let host = null;
+  /** @type {ShadowRoot | null} */
   let root = null;
   const linked = new Set();
   let ready = Promise.resolve();
 
+  /** @type {string | null} */
   let hostVisibility = null; // Set by addSheet while sheets load
   let ownCss = ""; // The host's inline style as MetAgent last wrote it
   let guardCount = 0;
   let guardWindowStart = 0;
 
   function writeHostStyle() {
+    if (!host) return;
     host.removeAttribute("style");
     const style = hostVisibility ? { ...HOST_STYLE, visibility: hostVisibility } : HOST_STYLE;
     for (const [name, value] of Object.entries(style)) host.style.setProperty(name, value, "important");
@@ -87,7 +91,9 @@ function createShadowSingleton() {
   // Put it back whenever it differs from what MetAgent wrote, rate-limited so a page with a
   // competing observer can't trap the tab in an infinite rewrite loop.
   function guardHost() {
+    if (!host) return;
     new MutationObserver(() => {
+      if (!host) return;
       const needsStyle = host.style.cssText !== ownCss;
       const needsInert = host.hasAttribute("inert");
       const needsHidden = host.hasAttribute("hidden");
@@ -113,11 +119,12 @@ function createShadowSingleton() {
 
   // One <link> per sheet. Hides the host until every sheet asked for so far has loaded (or failed).
   function addSheet(file) {
-    if (linked.has(file)) return;
+    if (!root || linked.has(file)) return;
     linked.add(file);
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = extApi.runtime.getURL(file);
+    /** @type {Promise<void>} */
     const loaded = new Promise((resolve) => {
       const timer = setTimeout(resolve, SHEET_TIMEOUT_MS);
       const done = () => { clearTimeout(timer); resolve(); };
@@ -138,11 +145,12 @@ function createShadowSingleton() {
 
   // The shadow root, created on first use. A host the page removed (an SPA re-rendering
   // <body>) is attached again, with everything inside it still in place.
+  /** @param {string[]} [styles] @returns {ShadowRoot} */
   function shadowHost(styles = []) {
     if (!host) createHost();
-    if (!host.isConnected) (document.body || document.documentElement).appendChild(host);
+    if (host && !host.isConnected) (document.body || document.documentElement).appendChild(host);
     styles.forEach(addSheet);
-    return root;
+    return /** @type {ShadowRoot} */ (root);
   }
 
   const shadowReady = () => ready;
@@ -154,7 +162,9 @@ function createShadowSingleton() {
     document.querySelectorAll(LEGACY_WINDOWS).forEach((el) => el.remove());
   }
 
+  /** @type {(id: string) => any} */
   const $ = (id) => root?.getElementById(id) ?? null;
+  /** @type {(selector: string) => any[]} */
   const $$ = (selector) => (root ? [...root.querySelectorAll(selector)] : []);
 
   // document.activeElement is the host while focus is inside the root: follow it in

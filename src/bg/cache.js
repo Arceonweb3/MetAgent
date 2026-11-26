@@ -67,6 +67,13 @@ export function createCache({ ttl = Infinity, max = Infinity, onChange = null } 
       if (entries.delete(key)) onChange?.();
     },
 
+    clear() {
+      if (entries.size) {
+        entries.clear();
+        onChange?.();
+      }
+    },
+
     /**
      * Resolves the fresh value, or joins a load of the same key that is still running, or
      * starts loader(key) and keeps what it resolves. A rejected load keeps nothing.
@@ -141,8 +148,11 @@ export function createCache({ ttl = Infinity, max = Infinity, onChange = null } 
  *   ready         a promise that resolves once the saved rows are back in the caches
  *   whenReady(fn) runs fn right away when ready (always, except just after a worker restart)
  *   save()        saves all parts about 1s later; calls in between share that save
+ * @param {string} storageKey
+ * @param {Record<string, { cache: any, rows?: number }>} parts
+ * @param {{ onRestore?: (() => void) | null }} [options]
  */
-export function sessionMirror(storageKey, parts) {
+export function sessionMirror(storageKey, parts, { onRestore = null } = {}) {
   const store = extApi?.storage?.session || null;
   let restored = !store;
   /** @type {ReturnType<typeof setTimeout> | null} */
@@ -152,6 +162,7 @@ export function sessionMirror(storageKey, parts) {
         .then((res) => {
           const saved = res?.[storageKey] || {};
           for (const [name, { cache }] of Object.entries(parts)) cache.restore(saved[name]);
+          onRestore?.();
         })
         .catch(() => {})
         .finally(() => { restored = true; })

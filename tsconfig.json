@@ -15,7 +15,6 @@
   },
   "include": [
     "types/**/*.d.ts",
-    "src/shared/**/*.js",
-    "src/bg/**/*.js"
+    "src/**/*.js"
   ]
 }

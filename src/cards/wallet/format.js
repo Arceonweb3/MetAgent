@@ -124,6 +124,7 @@ export function walletPageNumbers(page, pages) {
   if (end <= 1) return [];
   const hi = Math.min(end, Math.max(2, page - 1) + 3);
   const lo = Math.max(2, hi - 3);
+  /** @type {Array<number | null>} */
   const numbers = [1];
   if (lo > 2) numbers.push(null);
   for (let n = lo; n <= hi; n++) numbers.push(n);

@@ -11,6 +11,7 @@ import { AUTO_START_LABEL, checkDammPercent } from "../quickfill/validate.js";
 import { settingsUi as sw } from "./window.js";
 import { switchRow } from "./strategy-fields.js";
 
+/** @type {{ percentDraft: string | null, percentError: string | null }} */
 const damm = { percentDraft: null, percentError: null };
 
 // Saves the typed % when it is valid and new. Typing doesn't save: each save re-renders the pane.

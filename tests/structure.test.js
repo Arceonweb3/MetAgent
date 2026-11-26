@@ -54,7 +54,7 @@ function browserContext(url) {
     console, URL, URLSearchParams, AbortController, Promise, TextEncoder, TextDecoder,
     atob, btoa, performance, crypto: globalThis.crypto,
     setTimeout: timer, clearTimeout: noop, setInterval: timer, clearInterval: noop,
-    requestAnimationFrame: timer, cancelAnimationFrame: noop, requestIdleCallback: timer,
+    requestAnimationFrame: timer, cancelAnimationFrame: noop, requestIdleCallback: timer, cancelIdleCallback: noop,
     addEventListener: noop, removeEventListener: noop,
     document: inert(), navigator: inert(), getComputedStyle: inert, matchMedia: inert,
     innerWidth: 1280, innerHeight: 800,

@@ -36,6 +36,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function strategyPane(kind) {
   const page = PAGES[kind];
+  /** @type {{ slot: number, drafts: any[], errors: any[], openSelect: string | null, armedDelete: number | null }} */
   const local = {
     slot: 0,
     drafts: [],      // per slot: edited copy, or null when unchanged

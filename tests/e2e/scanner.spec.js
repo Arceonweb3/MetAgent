@@ -152,6 +152,31 @@ test.describe("scanner widget", () => {
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(1);
   });
 
+  test("opening and closing the rug drawer keeps unchanged pool card DOM nodes intact", async ({ context, page }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3);
+    // Tag the existing pool card DOM nodes with a JS marker
+    await page.evaluate(() => {
+      const cards = document.querySelector("metagent-host").shadowRoot.querySelectorAll(".metagent-pool-card");
+      cards.forEach((c, i) => { c.__marker = i + 1; });
+    });
+    // Open rug drawer
+    await inShadow(page, "#metagent-rug-pill").click();
+    await expect(inShadow(page, "#metagent-rug-drawer")).toBeVisible();
+    const afterOpen = await page.evaluate(() =>
+      [...document.querySelector("metagent-host").shadowRoot.querySelectorAll(".metagent-pool-card")].map((c) => c.__marker ?? null));
+    expect(afterOpen).toEqual([1, 2, 3]);
+    // Close rug drawer
+    await inShadow(page, "#metagent-rug-pill").click();
+    await expect(inShadow(page, "#metagent-rug-drawer")).toHaveCount(0);
+    const afterClose = await page.evaluate(() =>
+      [...document.querySelector("metagent-host").shadowRoot.querySelectorAll(".metagent-pool-card")].map((c) => c.__marker ?? null));
+    expect(afterClose).toEqual([1, 2, 3]);
+    expect(page.metagentErrors).toEqual([]);
+  });
+
   test("a failing API shows the error view, and Retry recovers", async ({ context, page }) => {
     const opts = { fail: { dexscreener: 500, meteora: 500, rpc: true } };
     await mockApis(context, ALL, opts);

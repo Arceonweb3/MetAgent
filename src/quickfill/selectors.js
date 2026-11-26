@@ -34,7 +34,7 @@ const textOf = (el) => (el ? (el.innerText || el.textContent || "").replace(/\s+
 // ── Writing values ──
 // React tracks an input's value, so a plain assignment from page code is ignored. The prototype's
 // native setter plus an input event makes React see a real change.
-const nativeValueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+const nativeValueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
 
 const buttonsIn = (root) => [...root.querySelectorAll("button")];
 
@@ -47,6 +47,7 @@ function findLabel(label) {
 
 // Walks up from a label to the nearest container that satisfies `test`
 function fieldWhere(label, test) {
+  /** @type {Element | null} */
   let node = findLabel(label);
   for (let depth = 0; node && depth < 7; depth++) {
     if (test(node)) return node;
@@ -62,7 +63,8 @@ export const dom = {
 
   setInputValue(input, value) {
     input.focus();
-    nativeValueSetter.call(input, value);
+    if (nativeValueSetter) nativeValueSetter.call(input, value);
+    else input.value = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
   },
@@ -109,10 +111,11 @@ export const dom = {
   },
 
   // ── Dropdowns (Base Fee, Bin Step) ──
+  /** @returns {HTMLButtonElement | null} */
   dropdownTrigger(label) {
     const hasTrigger = (node) => [...node.querySelectorAll(TRIGGER)].some(isVisible);
     const field = fieldWhere(label, hasTrigger);
-    return field ? [...field.querySelectorAll(TRIGGER)].find(isVisible) : null;
+    return field ? /** @type {HTMLButtonElement | null} */ ([...field.querySelectorAll(TRIGGER)].find(isVisible) || null) : null;
   },
 
   // Options are in the DOM as soon as the list opens, but have zero height during its animation,
@@ -125,10 +128,11 @@ export const dom = {
   // ── Pool pages ──
   createPositionTabActive() {
     const tab = [...document.querySelectorAll('[role="tab"]')].find((t) => textOf(t) === "Create Position");
-    return !tab || tab.dataset.state === "active";
+    return !tab || tab.getAttribute("data-state") === "active";
   },
 
-  amountInputs: () => [...document.querySelectorAll('input[placeholder="0.00"]')].filter((i) => isVisible(i) && outsideWidget(i)),
+  /** @returns {HTMLInputElement[]} */
+  amountInputs: () => /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('input[placeholder="0.00"]')].filter((i) => isVisible(i) && outsideWidget(i))),
 
   // The row around an amount input starts with its token symbol ("STONKS $0.00")
   amountInputForSymbol(symbol) {
@@ -171,10 +175,11 @@ export const dom = {
   },
 
   // The checkbox is only there when a token is unverified
+  /** @returns {HTMLElement | null} */
   riskCheckbox() {
-    return [...document.querySelectorAll('[role="checkbox"]')].find((box) =>
+    return /** @type {HTMLElement | null} */ ([...document.querySelectorAll('[role="checkbox"]')].find((box) =>
       /unverified/i.test(textOf(box.closest("label") || box.parentElement))
-    ) || null;
+    ) || null);
   },
 
   // Connected wallet as Meteora shows it in its header ("BE2L...p3eZ"). Null when not connected.

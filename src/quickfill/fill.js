@@ -42,6 +42,7 @@ const DAMM_BALANCE_WINDOW_MS = 15000;
 const START_WAIT_MS = 3000; // Meteora enables its submit button a moment after the amounts change
 const QUOTE_MINTS = { SOL: MINTS.WSOL, USDC: MINTS.USDC };
 
+/** @type {{ cancelled: boolean } | null} */
 let currentRun = null;
 
 // A new run or a page change cancels whatever was still running
@@ -52,8 +53,9 @@ export function cancelRun() {
 
 function startRun() {
   cancelRun();
-  currentRun = { cancelled: false };
-  return currentRun;
+  const run = { cancelled: false };
+  currentRun = run;
+  return run;
 }
 
 async function pause(run, ms) {
@@ -169,7 +171,7 @@ async function setRange(run, low, high, binStep) {
     await pause(run, 300);
     if (ends.every(([label, percent]) => rangeIsApplied(label, percent, binStep))) return;
   }
-  const failed = ends.find(([label, percent]) => !rangeIsApplied(label, percent, binStep));
+  const failed = ends.find(([label, percent]) => !rangeIsApplied(label, percent, binStep)) || ends[0];
   throw new FillError(`${failed[0]}: the page didn't accept ${failed[1]}%`);
 }
 
@@ -226,7 +228,7 @@ async function setInitialPrice(run, quote, offset) {
 
   const found = await waitFor(run, () => dom.marketPriceButton(quote) || (getInput()?.value ? "typed" : null),
     "No market price for this token. Type the initial price, then press the hotkey again.", 5000);
-  if (found === "typed") return { price: getInput().value, typed: true };
+  if (found === "typed") return { price: getInput()?.value ?? "", typed: true };
 
   const market = marketPriceOf(dom.textOf(found));
   if (!market) throw new FillError("Initial Price: couldn't read the market price");

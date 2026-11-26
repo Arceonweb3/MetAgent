@@ -20,7 +20,7 @@ export function rugGateHtml(rugCheck, totalCount) {
     .map((f) => html`<li class="metagent-rug-gate-flag metagent-rug-gate-caution">${f.detail}</li>`);
 
   return html`
-    <div class="metagent-rug-gate" role="alert">
+    <div class="metagent-rug-gate" data-patch-key="rug-gate" role="alert">
       <div class="metagent-rug-gate-head">
         <div class="metagent-rug-gate-icon" aria-hidden="true">
           ${iconHtml("rugShield", { size: 18 })}
@@ -69,7 +69,7 @@ export function poolCardHtml(pool, isTop) {
   }
 
   return html`
-    <div class="metagent-pool-card ${isTop ? "metagent-pool-top" : ""}" data-card-addr="${pool.address}">
+    <div class="metagent-pool-card ${isTop ? "metagent-pool-top" : ""}" data-patch-key="pool:${pool.address}">
       <!-- Card Header: Title + Type + Top Badge + Trade Button -->
       <div class="metagent-card-head">
         <div class="metagent-head-left">

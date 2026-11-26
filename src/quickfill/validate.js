@@ -217,6 +217,7 @@ export function strategyFields(kind, d) {
   const draft = d || {};
   // The name field caps itself at 24 characters (maxlength), so it needs no hint. Hints name the
   // limits the validators above enforce, kept to one line under a half-width field.
+  /** @type {any[]} */
   const fields = [textField("name", "Name")];
   // Order is the form's: two per row, so related fields share a row (amounts, then the range)
   if (kind === "dlmm") {

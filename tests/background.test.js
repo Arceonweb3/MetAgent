@@ -876,15 +876,13 @@ test("Discord with a malformed user ID isn't a channel: nothing is sent to Disco
   assert.equal(urls(net, "discord.com"), 0);
 });
 
-test("TEST_DISCORD refuses malformed credentials before any request and answers the tab that asked", async () => {
+test("TEST_DISCORD refuses malformed credentials before any request and replies directly", async () => {
   const { send, net, browser } = setup({ router: true });
-  await send({ type: "metagent_test_discord", dcToken: "not a token", dcUserId: "123456789012345678" });
-  await send({ type: "metagent_test_discord", dcToken: DC_TOKEN, dcUserId: "12" });
-  await until(() => browser.sent.filter((s) => s.msg.type === "metagent_dc_error").length === 2, "two answers");
-  assert.deepEqual(browser.sent.map((s) => [s.tabId, s.msg.error]), [
-    [7, "That isn't a Discord bot token"],
-    [7, "The user ID is 17–20 digits"],
-  ]);
+  const r1 = await send({ type: "metagent_test_discord", dcToken: "not a token", dcUserId: "123456789012345678" });
+  const r2 = await send({ type: "metagent_test_discord", dcToken: DC_TOKEN, dcUserId: "12" });
+  assert.deepEqual(plain(r1.reply), { ok: false, error: "That isn't a Discord bot token" });
+  assert.deepEqual(plain(r2.reply), { ok: false, error: "The user ID is 17–20 digits" });
+  assert.equal(browser.sent.length, 0, "replies directly on ask(), no tab push");
   assert.equal(urls(net, "discord.com"), 0);
 });
 
@@ -902,15 +900,13 @@ test("isTelegramBotToken and isTelegramChatId validate credential shapes strictl
   }
 });
 
-test("TEST_TELEGRAM refuses malformed credentials before any request and answers the tab that asked", async () => {
+test("TEST_TELEGRAM refuses malformed credentials before any request and replies directly", async () => {
   const { M, send, net, browser } = setup({ router: true });
-  await send({ type: M.MSG.TEST_TELEGRAM, tgToken: "123:short", tgChat: "42" });
-  await send({ type: M.MSG.TEST_TELEGRAM, tgToken: TG_TOKEN, tgChat: "not a chat" });
-  await until(() => browser.sent.filter((s) => s.msg.type === M.MSG.TG_ERROR).length === 2, "two answers");
-  assert.deepEqual(browser.sent.map((s) => [s.tabId, s.msg.error]), [
-    [7, "That isn't a Telegram bot token"],
-    [7, "Check the chat ID (a number or @channel)"],
-  ]);
+  const r1 = await send({ type: M.MSG.TEST_TELEGRAM, tgToken: "123:short", tgChat: "42" });
+  const r2 = await send({ type: M.MSG.TEST_TELEGRAM, tgToken: TG_TOKEN, tgChat: "not a chat" });
+  assert.deepEqual(plain(r1.reply), { ok: false, error: "That isn't a Telegram bot token" });
+  assert.deepEqual(plain(r2.reply), { ok: false, error: "Check the chat ID (a number or @channel)" });
+  assert.equal(browser.sent.length, 0, "replies directly on ask(), no tab push");
   assert.equal(urls(net, "api.telegram.org"), 0);
 });
 
@@ -1120,20 +1116,17 @@ test("a pool address matching Meteora search query is not mistaken for a mint or
   assert.equal(urls(net, `/pairs/solana/${POOL_ADDR}`), 1);
 });
 
-test("broadcast skips tabs without an id instead of aborting delivery to later tabs", async () => {
-  const delivered = [];
+test("sendToTab never broadcasts on null tabId, and sendToWatchTab skips tabs without an id", async () => {
   const { bg, browser } = setup({ tabs: [{ id: 1, metagent: true }, { id: 2, metagent: true }] });
-  browser.api.tabs.query = async () => [{ id: undefined }, { id: 1 }, { id: 2 }];
-  const orig = browser.api.tabs.sendMessage;
-  browser.api.tabs.sendMessage = (id, msg) => {
-    if (id == null) throw new TypeError("Invalid tabId");
-    delivered.push(id);
-    return orig(id, msg);
-  };
-  bg.sendToTab(null, { type: "TEST_BROADCAST" });
-  await until(() => delivered.length === 2, "broadcast reaches both valid tabs");
-  assert.deepEqual(delivered, [1, 2]);
-  assert.equal(browser.sent.length, 2);
+  bg.sendToTab(null, { type: "SHOULD_NOT_BROADCAST" });
+  bg.sendToTab(undefined, { type: "SHOULD_NOT_BROADCAST" });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(browser.sent.length, 0, "null/undefined tabId must never broadcast");
+
+  browser.api.tabs.query = async () => [{ id: undefined }, { id: 1, active: true }];
+  const shownIn = await bg.sendToWatchTab(999, { type: "TEST_WATCH" });
+  assert.equal(shownIn, 1);
+  assert.equal(browser.sent.length, 1);
 });
 
 test("repairQuotePrices rescales volume.h24 alongside price, liquidity, marketCap and fdv", () => {
@@ -1209,4 +1202,31 @@ test("unlabelled low-volume Meteora pools beyond top 6 are still verified instea
   });
   const data = await bg.getPools(MINT, { addressKind: "mint" });
   assert.ok(addresses(data).includes(DAMM_UNLABELLED), "7th low-volume unlabelled pool was verified and kept");
+});
+
+test("FETCH_TOKEN_META resolves symbol/name without triggering watchlist alerts", async () => {
+  const { M, send, browser } = setup({
+    router: true,
+    local: { [WATCHLIST]: [{ mint: MINT, symbol: "", name: "", poolType: "all", tabId: 7, addedAt: 0 }] },
+  });
+  const { reply } = await send({ type: M.MSG.FETCH_TOKEN_META, mint: MINT });
+  assert.equal(reply.success, true);
+  assert.equal(reply.tokenSymbol, "TKN");
+  assert.equal(reply.tokenName, "Token");
+  assert.equal(reply.failed, false);
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(browser.sent.filter((s) => s.msg.type === M.MSG.POOL_CREATED).length, 0, "metadata backfill must never trigger alerts");
+  assert.equal(browser.data.local[WATCHLIST].length, 1, "watchlist entry remains untouched");
+});
+
+test("payload seq stays monotonic across SW restarts even if the system clock steps backward", async () => {
+  const first = setup();
+  const p1 = await first.bg.getPools(MINT, { addressKind: "mint" });
+  await until(() => first.browser.data.session.metagent_warm_cache, "session warm cache saved");
+
+  // Second SW starts with the saved session cache, but its clock stepped back by 1 hour
+  const second = setup({ session: first.browser.data.session });
+  second.tick(-3600_000);
+  const p2 = await second.bg.getPools(MINT, { addressKind: "mint" });
+  assert.ok(p2.seq > p1.seq, `expected seq ${p2.seq} > ${p1.seq} despite backward clock step`);
 });

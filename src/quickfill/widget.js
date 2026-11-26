@@ -33,10 +33,14 @@ const DOCK_GAP = 8;
 const DOCK_RETRY_MS = 500;
 const DOCK_RETRIES = 20;
 
+/** @type {ReturnType<typeof setInterval> | null} */
 let dockTimer = null;
+/** @type {(() => void) | null} */
 let unwatchSettings = null;
+/** @type {((e: Event) => void) | null} */
 let userEditListener = null;
 
+/** @type {any} */
 const ui = {
   settings: null,
   route: null,
@@ -142,7 +146,7 @@ function updateDock() {
   const left = swap ? swap.getBoundingClientRect().right + DOCK_GAP : 0;
   const limit = swap?.parentElement?.lastElementChild?.getBoundingClientRect().left ?? 0;
   const fits = left > DOCK_GAP && left + pill.offsetWidth + DOCK_GAP <= limit;
-  if (fits) {
+  if (fits && swap) {
     ui.root.dataset.dock = "swap";
     ui.root.style.left = `${Math.round(left)}px`;
     // Vertically centred between the footer's top border and its bottom edge
@@ -167,13 +171,13 @@ function updateDock() {
 
 // Meteora's footer can appear after our first render
 function retryDock() {
-  clearInterval(dockTimer);
+  if (dockTimer != null) clearInterval(dockTimer);
   dockTimer = null;
   if (!ui.route || updateDock()) return;
   let tries = 0;
   dockTimer = setInterval(() => {
     if (updateDock() || ++tries >= DOCK_RETRIES) {
-      clearInterval(dockTimer);
+      if (dockTimer != null) clearInterval(dockTimer);
       dockTimer = null;
     }
   }, DOCK_RETRY_MS);
@@ -425,7 +429,7 @@ export const widget = {
   // Called when the extension context is invalidated (reloaded/removed) so orphaned listeners stop running
   teardown() {
     cancelRun();
-    clearInterval(dockTimer);
+    if (dockTimer != null) clearInterval(dockTimer);
     dockTimer = null;
     unwatchSettings?.();
     unwatchSettings = null;

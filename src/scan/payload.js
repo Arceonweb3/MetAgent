@@ -41,7 +41,7 @@ export function normalizePair(p, tokenMint, benchmarkPrice, solPrice = null) {
 
   // 24h Fee/TVL yield percentage (the exact Fee/24h yield rate, e.g. 28.3% or 27%)
   let fee24hPct = meteoraData.feeTvlRatio24h != null ? parseFloat(meteoraData.feeTvlRatio24h) : null;
-  if ((fee24hPct == null || isNaN(fee24hPct)) && tvl >= 1.0 && fee24hUsd > 0) {
+  if ((fee24hPct == null || isNaN(fee24hPct)) && tvl >= 1.0 && fee24hUsd != null && fee24hUsd > 0) {
     fee24hPct = (fee24hUsd / tvl) * 100;
   }
   // Depleted / empty pools (TVL < $1.00 USD): fee/TVL yield is economically meaningless or blown up to millions %
@@ -57,6 +57,7 @@ export function normalizePair(p, tokenMint, benchmarkPrice, solPrice = null) {
   // Detect price gap / dislocation vs token's market benchmark price.
   // Reconciles Cloudflare cache lag during heavy influx when Meteora's live active-bin price
   // and Jupiter's live oracle agree AND DexScreener's own snapshot wasn't displaced.
+  /** @type {number | null} */
   let priceGapPct = null;
   let priceWarning = "none"; // "none" | "mild" (warning) | "severe" (critical)
 

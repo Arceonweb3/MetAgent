@@ -54,7 +54,7 @@ export const themePresets = Object.freeze([
   { id: "jungle", name: "Jungle", primary: "#012B1D", secondary: "#01B36C", tertiary: "#FEB192" },
   { id: "crimson", name: "Crimson", primary: "#6D0317", secondary: "#E52150", tertiary: "#F4EB06" },
   { id: "midnight", name: "Midnight", primary: "#04183B", secondary: "#2C92E5", tertiary: "#ED1F9E" },
-].map(Object.freeze));
+].map((p) => Object.freeze(p)));
 
 // Status colours per preset: [base (fill/border/dot), text].
 // Green stays green, red stays red, amber stays amber; only the shade moves
@@ -256,7 +256,8 @@ const VAR_NAMES = [...new Set(themePresets.flatMap((p) => Object.keys(themeVars(
 
 function createThemeSingleton() {
   let currentId = DEFAULT_ID;
-  let started = false;
+  let refCount = 0;
+  /** @type {(() => void) | null} */
   let stopWatch = null;
   // The stored preset id; anything unknown reads as Default
   const themeStore = createStore(KEYS.theme, { sanitize: (id) => findThemePreset(id).id });
@@ -298,14 +299,15 @@ function createThemeSingleton() {
     return themeStore.set(preset.id).catch((e) => console.warn("[MetAgent] Could not save the colour preset:", e.message));
   }
 
-  // Applies the saved preset, and every later change from any tab. Guarded so two bundles on
-  // meteora.ag (Quick Fill + toolbar-injected scanner) never register a second storage listener.
+  // Applies the saved preset, and every later change from any tab. Reference-counted so two bundles
+  // on meteora.ag (Quick Fill + toolbar-injected scanner) share one storage listener and tearing
+  // down one bundle does not stop theme updates for the other.
   function startTheme() {
-    if (started) {
+    refCount++;
+    if (refCount > 1) {
       applyTheme(currentId);
       return;
     }
-    started = true;
     themeStore.load().then(applyTheme);
     try {
       stopWatch = themeStore.watch(applyTheme);
@@ -315,9 +317,11 @@ function createThemeSingleton() {
   }
 
   function stopTheme() {
+    if (refCount <= 0) return;
+    refCount--;
+    if (refCount > 0) return;
     try { stopWatch?.(); } catch {}
     stopWatch = null;
-    started = false;
   }
 
   return { getThemeId, paintTheme, themeLogo, applyTheme, saveTheme, startTheme, stopTheme };

@@ -18,10 +18,10 @@ const NON_TEXT_INPUT = /^(button|checkbox|color|file|hidden|image|radio|range|re
 
 function isTextField(el) {
   if (!(el instanceof Element)) return false;
-  if (el.isContentEditable) return true;
+  if (el instanceof HTMLElement && el.isContentEditable) return true;
   const tag = el.tagName;
   if (tag === "TEXTAREA" || tag === "SELECT") return true;
-  return tag === "INPUT" && !NON_TEXT_INPUT.test(el.type || "");
+  return el instanceof HTMLInputElement && !NON_TEXT_INPUT.test(el.type || "");
 }
 
 function onKeyDown(e) {
