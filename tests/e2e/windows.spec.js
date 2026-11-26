@@ -90,7 +90,7 @@ test.describe("windows", () => {
     await open(page, context);
     await page.keyboard.press("Alt+S");
     await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeVisible();
-    for (const tab of ["general", "hotkeys", "dlmm", "damm", "createDlmm", "createDamm", "ladder", "createPool"]) {
+    for (const tab of ["general", "hotkeys", "dlmm", "damm", "createDlmm", "createDamm"]) {
       await settingsTab(page, tab);
       await expect(inShadow(page, `#metagent-sw-panel-${tab}`)).toBeVisible();
     }
@@ -513,7 +513,6 @@ const PRESET_SELECTORS = [
   ".metagent-title",
   "#metagent-btn-filter",
   ".metagent-token-bar",
-  ".metagent-chain-badge",
   ".metagent-rug-pill",
   ".metagent-pool-card.metagent-pool-top",
   ".metagent-pool-card:not(.metagent-pool-top)",
@@ -535,14 +534,14 @@ const PRESET_PROPS = [
   "filter",
 ];
 
-// Automates CLAUDE.md's per-preset computed-style parity rule across all 8 colour presets.
+// Automates CLAUDE.md's per-preset computed-style parity rule across all 7 colour presets.
 // Computed styles are OS-independent (no cross-platform font rasterization flake in CI).
 // For an intentional visual change, regenerate the baseline with:
 //   UPDATE_PRESET_BASELINE=1 npx playwright test tests/e2e/windows.spec.js -g "colour preset"
 test("computed styles and logos match baseline in every colour preset", async ({ context, page, serviceWorker }, testInfo) => {
   await open(page, context);
-  const themes = ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight", "delta"];
-  const outlined = new Set(["amethyst", "blaze", "candy", "midnight", "delta"]);
+  const themes = ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"];
+  const outlined = new Set(["amethyst", "blaze", "candy", "midnight"]);
   const snapshot = {};
 
   for (const theme of themes) {

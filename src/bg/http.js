@@ -1,5 +1,5 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Background: network requests, Solana & EVM JSON-RPC
+   MetAgent — Background: network requests
    Every request the background makes goes through request():
    one timeout style (it covers reading the answer too), and a host
    that answers HTTP 429 (rate limited) is paused for its
@@ -11,8 +11,6 @@
    ────────────────────────────────────────────────────────────── */
 
 import { extApi } from "../shared/protocol.js";
-import { CHAINS, EVM_CHAIN_SLUGS, getChain } from "../shared/chains.js";
-import { encodeAggregate3, decodeAggregate3 } from "../shared/evm.js";
 
 // Request timeouts in ms. The slowest scan they add up to must stay under the widget's
 // SCAN_REPLY_TIMEOUT_MS (src/shared/protocol.js; checked in tests/background.test.js).
@@ -25,8 +23,6 @@ export const TIMEOUTS = Object.freeze({
   quickFillPool: 4000,   // a pool's tokens for Quick Fill
   walletLp: 8000,        // one wallet-history request (src/bg/wallet.js)
   rpc: 3200,             // one Solana RPC endpoint
-  evmRpc: 3500,          // one EVM RPC endpoint
-  goplus: 4500,          // GoPlus EVM security API
   telegram: 10000,
   discord: 10000,        // each Discord REST call; the one-time Gateway login has its own (src/bg/discord.js)
 });
@@ -39,14 +35,11 @@ const SOLANA_RPC_URLS = [
   MAINNET_BETA_RPC,
 ];
 
-// Public RPCs (Solana mainnet-beta and several EVM RPCs) reject or 403 requests whose Origin
-// header names an extension (chrome-extension://, moz-extension://). This session rule removes
-// that header from the extension's own background requests (tabIds -1: never a website's requests).
+// mainnet-beta answers 403 to any request whose Origin header names an extension
+// (chrome-extension://, moz-extension://). This session rule removes that header from the
+// extension's own requests to it (tabIds -1: not made by a page, so websites' requests keep theirs).
+// Without it, add transactions older than PublicNode's history can't be read (src/bg/strategy.js).
 const RPC_ORIGIN_RULE_ID = 1;
-const RPC_ORIGIN_STRIP_DOMAINS = Object.freeze([
-  "api.mainnet-beta.solana.com",
-  ...new Set(EVM_CHAIN_SLUGS.flatMap((slug) => CHAINS[slug].rpcs.map((u) => new URL(u).hostname))),
-]);
 /** @type {Promise<boolean>} */
 let rpcOriginReady = Promise.resolve(false);
 
@@ -61,7 +54,7 @@ export function dropRpcOrigin() {
           id: RPC_ORIGIN_RULE_ID,
           priority: 1,
           action: { type: "modifyHeaders", requestHeaders: [{ header: "origin", operation: "remove" }] },
-          condition: { requestDomains: [...RPC_ORIGIN_STRIP_DOMAINS], tabIds: [-1], resourceTypes: ["xmlhttprequest"] },
+          condition: { requestDomains: ["api.mainnet-beta.solana.com"], tabIds: [-1], resourceTypes: ["xmlhttprequest"] },
         }],
       });
       return true;
@@ -76,7 +69,6 @@ export function dropRpcOrigin() {
 
 // PublicNode usually answers in ~60ms; mainnet-beta is only asked too if it hasn't after this long
 const RPC_HEDGE_MS = 350;
-const EVM_RPC_HEDGE_MS = 400;
 
 // Host -> time (ms) before which it isn't asked again, after an HTTP 429
 const pausedUntil = new Map();
@@ -255,10 +247,9 @@ export function hedgedFirst(starters, hedgeMs) {
 }
 
 // JSON-RPC errors about the request itself (invalid request, invalid params, unsupported transaction
-// version): on Solana every node gives the same answer, so the backup RPC isn't asked. Other errors
-// (rate limit, a slot or history this node doesn't have) may differ per node and go to the backup.
+// version): every node gives the same answer, so the backup RPC isn't asked. Other errors (rate limit,
+// a slot or history this node doesn't have) may differ per node and go to the backup.
 const RPC_REQUEST_ERRORS = new Set([-32600, -32602, -32015]);
-const EVM_RPC_LOG_ERRORS = new Set([-32600, -32602]);
 const REFUSED = Object.freeze({}); // "final, no result" for hedgedFirst, which moves on after null
 // A public RPC that answers 403 (some refuse extension origins) is left alone for this long
 const RPC_403_PAUSE_MS = 60_000;
@@ -287,44 +278,8 @@ function rpcImpl(method, params) {
     (result && typeof result === "object" && "value" in result ? { value: result.value } : null));
 }
 
-/**
- * @param {string} chainSlug
- * @param {string} method
- * @param {any[]} params
- * @param {{ rpcs?: readonly string[] | null }} [opts]
- */
-function evmRpcImpl(chainSlug, method, params, { rpcs = null } = {}) {
-  const chain = getChain(chainSlug);
-  if (!chain || chain.kind !== "evm" || !chain.rpcs.length) return Promise.resolve(null);
-  const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
-  // `rpcs` reorders/limits the endpoints for one method (eth_getLogs block-range limits differ
-  // wildly per provider). Only the chain's own registered RPCs are allowed, so host_permissions
-  // and the Origin-stripping rules always still cover the request.
-  const urls = Array.isArray(rpcs) && rpcs.length
-    ? rpcs.filter((url) => chain.rpcs.includes(url))
-    : chain.rpcs;
-  const starters = (urls.length ? urls : chain.rpcs)
-    .filter((url) => !isPaused(url))
-    .map((url) => async (signal) => {
-      // Wait for the Origin-stripping session rule before calling public EVM RPCs so cold starts don't hit 403
-      await rpcOriginReady;
-      const res = await request(url, { method: "POST", body, timeout: TIMEOUTS.evmRpc, signal });
-      if (res.status === 403) pausedUntil.set(hostOf(url), Date.now() + RPC_403_PAUSE_MS);
-      if (!res.ok) return null;
-      if (EVM_RPC_LOG_ERRORS.has(res.json?.error?.code)) {
-        console.warn(`[MetAgent Background] EVM RPC refused ${method}: ${res.json.error.code}`);
-        // Return null (not REFUSED): EVM providers have differing block-range limits and a fallback RPC may succeed
-        return null;
-      }
-      if (res.json?.error) return null;
-      return res.json?.result ?? null;
-    });
-  if (!starters.length) return Promise.resolve(null);
-  return hedgedFirst(starters, EVM_RPC_HEDGE_MS);
-}
-
 // Replaceable in tests (tests/bins.test.js)
-export const httpHooks = { rpc: rpcImpl, evmRpc: evmRpcImpl };
+export const httpHooks = { rpc: rpcImpl };
 
 /**
  * Calls a Solana JSON-RPC method on the public RPCs. Resolves { value } (value null = no such
@@ -341,45 +296,4 @@ export function rpc(method, params) {
  */
 export function rpcResult(method, params) {
   return rpcCall(method, params, (result) => (result && typeof result === "object" ? result : null));
-}
-
-/**
- * Calls an EVM JSON-RPC method on the chain's public RPCs (hedged). Resolves the JSON-RPC
- * `result`, or null when every endpoint failed. `opts.rpcs` narrows/reorders the endpoints for
- * this one call (used for `eth_getLogs`, whose block-range limits differ per provider); only the
- * chain's own registered RPCs are ever used.
- * @param {string} chainSlug
- * @param {string} method
- * @param {any[]} params
- * @param {{ rpcs?: readonly string[] | null }} [opts]
- */
-export function evmRpc(chainSlug, method, params, opts) {
-  return httpHooks.evmRpc(chainSlug, method, params, opts);
-}
-
-/**
- * Executes a single read-only EVM `eth_call` at `"latest"`.
- * @param {string} chainSlug
- * @param {string} to
- * @param {string} data
- */
-export function evmCall(chainSlug, to, data) {
-  return evmRpc(chainSlug, "eth_call", [{ to, data }, "latest"]);
-}
-
-/**
- * Batches multiple `eth_call` queries into a single Multicall3 `aggregate3` RPC call.
- * Resolves an array of `{ success, returnData }`, or null when the RPC failed.
- * @param {string} chainSlug
- * @param {Array<{ target: string, allowFailure?: boolean, callData: string }>} calls
- */
-export async function evmMulticall(chainSlug, calls) {
-  if (!Array.isArray(calls) || calls.length === 0) return [];
-  const chain = getChain(chainSlug);
-  const mc = chain?.contracts && "multicall3" in chain.contracts ? chain.contracts.multicall3 : null;
-  if (!mc) return null;
-  const data = encodeAggregate3(calls);
-  const hex = await evmCall(chainSlug, mc, data);
-  if (typeof hex !== "string") return null;
-  return decodeAggregate3(hex);
 }

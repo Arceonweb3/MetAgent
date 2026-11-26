@@ -199,63 +199,26 @@ test("evaluateTokenRugRisk falls back to Meteora freezeAuthorityDisabledHint whe
   assert.deepEqual(Array.from(fallbackDanger.infoFlags, (f) => f.code), ["rpc_unavailable"]);
 });
 
-test("isRugGateBlocking enforces Option B pool-hiding gate until dismissed per (chain, token)", () => {
+test("isRugGateBlocking enforces Option B pool-hiding gate until dismissed per mint", () => {
   const mintA = "DangerMintA11111111111111111111111111111111";
   const mintB = "DangerMintB11111111111111111111111111111111";
 
-  M.state.currentChain = "solana";
-  M.state.currentTokenAddr = mintA;
+  M.state.currentTokenMint = mintA;
   M.state.cachedRugCheck = { status: "danger", hardFlags: [{ code: "freeze_authority" }] };
-  M.state.rugGateDismissedKey = null;
+  M.state.rugGateDismissedMint = null;
   assert.equal(M.isRugGateBlocking(), true);
 
   // User clicks "Show Pools Anyway" on mintA
-  M.state.rugGateDismissedKey = M.rugGateKey("solana", mintA);
+  M.state.rugGateDismissedMint = mintA;
   assert.equal(M.isRugGateBlocking(), false);
 
-  // Switching chain re-engages the protective gate even for the same address string
-  M.state.currentChain = "base";
-  assert.equal(M.isRugGateBlocking(), true);
-
   // Navigating to mintB re-engages the protective gate automatically
-  M.state.currentChain = "solana";
-  M.state.currentTokenAddr = mintB;
+  M.state.currentTokenMint = mintB;
   assert.equal(M.isRugGateBlocking(), true);
 
   // Caution tokens are never blocked behind Option B's gate
   M.state.cachedRugCheck = { status: "caution", hardFlags: [], cautionFlags: [{ code: "young_pool" }] };
   assert.equal(M.isRugGateBlocking(), false);
-});
-
-test("parseGoPlusSecurity and evaluateTokenRugRisk evaluate EVM tokens and on-chain fallback", () => {
-  const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-  const RAND_TOK = "0x1234567890abcdef1234567890abcdef12345678";
-
-  // Honeypot -> danger
-  const hpSec = M.parseGoPlusSecurity({ is_honeypot: "1", buy_tax: "0", sell_tax: "0.99", holder_count: "500" });
-  const hpRes = M.evaluateTokenRugRisk({ chain: "base", address: RAND_TOK, security: hpSec, fdvUsd: 500_000, poolAgeHours: 10 });
-  assert.equal(hpRes.status, "danger");
-  assert.ok(hpRes.hardFlags.some((f) => f.code === "honeypot"));
-  assert.ok(hpRes.hardFlags.some((f) => f.code === "high_tax"));
-
-  // Institutional Base USDC with transfer_pausable & blacklist -> safe (whitelisted compliance)
-  const usdcSec = M.parseGoPlusSecurity({ is_honeypot: "0", buy_tax: "0", sell_tax: "0", transfer_pausable: "1", is_blacklisted: "1", is_open_source: "1", holder_count: "999999" });
-  const usdcRes = M.evaluateTokenRugRisk({ chain: "base", address: BASE_USDC, security: usdcSec, fdvUsd: 1_000_000_000, poolAgeHours: 5000 });
-  assert.equal(usdcRes.status, "safe");
-  assert.ok(usdcRes.infoFlags.some((f) => f.code === "issuer_whitelisted"));
-
-  // On-chain fallback (Elysium / GoPlus 2022): clean bytecode -> safe with rpc_fallback_check info note
-  const fbSec = M.buildOnChainFallbackSecurity({ bytecode: { hasCode: true, selfdestruct: false, transferPausable: false }, chainUnsupported: true });
-  const fbRes = M.evaluateTokenRugRisk({ chain: "elysium", address: RAND_TOK, security: fbSec, fdvUsd: 100_000, poolAgeHours: 10 });
-  assert.equal(fbRes.status, "safe");
-  assert.equal(fbRes.metrics.source, "onchain-fallback");
-  assert.ok(fbRes.infoFlags.some((f) => f.code === "rpc_fallback_check"));
-
-  // On-chain fallback pausedNow -> danger
-  const pausedSec = M.buildOnChainFallbackSecurity({ bytecode: { hasCode: true }, isPausedNow: true, chainUnsupported: true });
-  const pausedRes = M.evaluateTokenRugRisk({ chain: "elysium", address: RAND_TOK, security: pausedSec, fdvUsd: 100_000, poolAgeHours: 10 });
-  assert.equal(pausedRes.status, "danger");
-  assert.ok(pausedRes.hardFlags.some((f) => f.code === "paused_now"));
 });
 
 test("parseMintAccountRpc rejects non-mint Solana accounts (system wallets and token accounts)", () => {
@@ -424,28 +387,4 @@ test("evaluateTokenRugRisk ignores empty-string holders/fdv instead of coercing 
   assert.equal(res.status, "safe");
   assert.equal(res.metrics.holders, null);
   assert.equal(res.metrics.fdvUsd, null);
-});
-
-test("evaluateTokenRugRisk treats tiny GoPlus holder_count as syncing when DexScreener shows heavy 24h buys", () => {
-  const BNB_TOK = "0x1234567890abcdef1234567890abcdef12345678";
-  const staleSec = M.parseGoPlusSecurity({
-    is_honeypot: "0", buy_tax: "0", sell_tax: "0", is_open_source: "1", holder_count: "6",
-  });
-
-  // Heavily traded token (>= 150 buys in 24h) -> GoPlus count of 6 is stale, not a Caution flag
-  const active = M.evaluateTokenRugRisk({
-    chain: "bsc", address: BNB_TOK, security: staleSec, fdvUsd: 250_000, poolAgeHours: 4, buys24h: 420,
-  });
-  assert.equal(active.status, "safe");
-  assert.equal(active.cautionFlags.some((f) => f.code === "low_holders"), false);
-  assert.equal(active.infoFlags.some((f) => f.code === "holders_stale"), true);
-  assert.equal(active.metrics.holdersStale, true);
-
-  // Truly illiquid / low-activity token (12 buys in 24h) -> STILL flags Low holders Caution
-  const quiet = M.evaluateTokenRugRisk({
-    chain: "bsc", address: BNB_TOK, security: staleSec, fdvUsd: 250_000, poolAgeHours: 4, buys24h: 12,
-  });
-  assert.equal(quiet.status, "caution");
-  assert.equal(quiet.cautionFlags.some((f) => f.code === "low_holders"), true);
-  assert.equal(quiet.metrics.holdersStale, false);
 });

@@ -1,8 +1,7 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Filter window: markup
    The window's fixed layout, built with h(). updateFilterModalUI
-   (sync.js) adapts labels, segments, granularity chips, fee tiers
-   and quote hints to the active chain's venue (Meteora vs Delta).
+   (sync.js) fills the chips and sets every control's state
    ────────────────────────────────────────────────────────────── */
 
 import { PRICE_GAP_WARN_PCT, h, html } from "../config.js";
@@ -20,7 +19,7 @@ export function filterWindowCard() {
           ),
           h("div", null,
             h("div", { class: "metagent-modal-title", text: "Filter & Sort Pools" }),
-            h("div", { class: "metagent-modal-subtitle", id: "metagent-filter-subtitle", text: "Configure pool view and liquidity guards" })
+            h("div", { class: "metagent-modal-subtitle", text: "Configure pool view and liquidity guards" })
           )
         ),
         h("button", { class: "metagent-btn-icon metagent-modal-close-btn", id: "metagent-close-modal", "aria-label": "Close Filter Dialog" },
@@ -32,11 +31,11 @@ export function filterWindowCard() {
         // 2-Column Row: Pool Type + Top N
         h("div", { class: "metagent-modal-grid-2" },
           h("div", { class: "metagent-fsection" },
-            h("div", { class: "metagent-flabel", id: "metagent-pooltype-label", text: "Pool Architecture" }),
+            h("div", { class: "metagent-flabel", text: "Pool Architecture" }),
             h("div", { class: "metagent-fgroup", "data-group": "poolType" },
               h("button", { class: "metagent-fbtn active", "data-val": "all", text: "All" }),
-              h("button", { class: "metagent-fbtn", id: "metagent-pooltype-opt1", "data-val": "dlmm", text: "DLMM" }),
-              h("button", { class: "metagent-fbtn", id: "metagent-pooltype-opt2", "data-val": "damm", text: "DAMM v2" })
+              h("button", { class: "metagent-fbtn", "data-val": "dlmm", text: "DLMM" }),
+              h("button", { class: "metagent-fbtn", "data-val": "damm", text: "DAMM v2" })
             )
           ),
           h("div", { class: "metagent-fsection" },
@@ -59,29 +58,29 @@ export function filterWindowCard() {
             h("button", { class: "metagent-fbtn", "data-val": "tvl", text: "TVL" })
           )
         ),
-        // Section: Specific Bin Step (Meteora) / Tick Spacing (Delta) Filter
+        // Section: Specific Bin Step Filter
         h("div", { class: "metagent-filter-card", id: "metagent-binstep-card" },
           h("div", { class: "metagent-flabel-row" },
             h("div", { class: "metagent-flabel-wrap" },
-              h("span", { class: "metagent-flabel", id: "metagent-granularity-label", text: "Bin Step" }),
+              h("span", { class: "metagent-flabel", text: "Bin Step" }),
               " ",
               h("span", { class: "metagent-flabel-hint", text: "Multi-select" })
             ),
             h("span", { class: "metagent-flabel-sub", id: "metagent-binstep-active-txt", text: "All Steps" })
           ),
-          h("div", { class: "metagent-binstep-grid", id: "metagent-chips-binstep" })
+          h("div", { class: "metagent-binstep-grid", id: "metagent-chips-binstep" }) /* Dynamically populated in updateFilterModalUI with 5x2 checkbox tiles */
         ),
-        // Section: Base Fee Tier (Meteora) / Fee Tier (Delta)
+        // Section: Base Fee Tier (Multi-select Grid)
         h("div", { class: "metagent-filter-card", id: "metagent-basefee-card" },
           h("div", { class: "metagent-flabel-row" },
             h("div", { class: "metagent-flabel-wrap" },
-              h("span", { class: "metagent-flabel", id: "metagent-basefee-label", text: "Base Fee Tier" }),
+              h("span", { class: "metagent-flabel", text: "Base Fee Tier" }),
               " ",
               h("span", { class: "metagent-flabel-hint", text: "Multi-select" })
             ),
             h("span", { class: "metagent-flabel-sub", id: "metagent-basefee-active-txt", text: "All Fees" })
           ),
-          h("div", { class: "metagent-fee-grid", id: "metagent-chips-basefee" })
+          h("div", { class: "metagent-fee-grid", id: "metagent-chips-basefee" }) /* Dynamically populated in updateFilterModalUI with Meteora DLMM tiers */
         ),
         // Section: Min 24h Fees / TVL Yield (Interactive Slider + Real-Time Match Counter)
         h("div", { class: "metagent-filter-card", id: "metagent-ratio-card" },
@@ -178,7 +177,8 @@ export function filterWindowCard() {
               h("span", { class: "metagent-condition-text" },
                 h("strong", { text: "Verified Quotes Only" }),
                 " ",
-                h("span", { id: "metagent-quotes-hint", text: "SOL, USD stablecoins, EURC or staked SOL" })
+                // Kinds, not a list: stays true when a quote token is added (QUOTE_TOKENS, src/shared/pools.js)
+                h("span", { text: "SOL, USD stablecoins, EURC or staked SOL" })
               )
             )
           )

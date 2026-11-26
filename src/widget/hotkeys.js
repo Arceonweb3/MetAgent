@@ -106,7 +106,7 @@ export function handleHotkey(e) {
         return true;
       }
       const pool = getFilteredAndSortedPools()[index];
-      const poolUrl = pool?.poolUrl;
+      const poolUrl = pool?.poolUrl || pool?.meteoraUrl;
       if (poolUrl) {
         window.open(poolUrl, "_blank", "noopener,noreferrer");
       } else {

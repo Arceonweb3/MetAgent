@@ -78,33 +78,24 @@ test.describe("scanner widget", () => {
     expect(tiles["BIN STEP"]).toBe("—");
   });
 
-  test("a token switch inside the SPA rescans and keeps per-chain filters until Reset Filters", async ({ context, page, serviceWorker }) => {
+  test("a token switch inside the SPA rescans and resets filters", async ({ context, page }) => {
     await mockApis(context, ALL);
     await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
     await waitForWidget(page);
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3);
-    await expect(inShadow(page, ".metagent-chain-badge")).toHaveText("SOL");
 
-    // Apply a filter: DAMM v2 only (persisted for solana)
+    // Apply a filter: DAMM v2 only
     await inShadow(page, "#metagent-btn-filter").click();
     await expect(inShadow(page, "#metagent-modal-overlay")).toBeVisible();
     await inShadow(page, "[data-group='poolType'] [data-val='damm']").first().click();
     await inShadow(page, "#metagent-btn-fapply").first().click();
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(1);
     await expect(inShadow(page, "#metagent-filter-dot")).toBeVisible();
-    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_filters"])).metagent_filters?.solana?.poolType).toBe("damm");
 
-    // Switching to another Solana token keeps the Solana DAMM v2 filter (OTHER only has DLMM -> 0 match)
     await page.evaluate((m) => window.go(`/solana/${m}`), OTHER.mint);
     await expect(inShadow(page, ".metagent-token-addr-label strong")).toHaveText("OTHER");
-    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(0);
-    await expect(inShadow(page, "#metagent-clear-filters")).toBeVisible();
-
-    // Clicking Reset Filters clears Solana's filter and reveals OTHER's DLMM pool
-    await inShadow(page, "#metagent-clear-filters").click();
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(1);
     await expect(inShadow(page, ".metagent-type-badge")).toHaveText("DLMM");
-    await expect(inShadow(page, "#metagent-filter-dot")).toBeHidden();
   });
 
   test("a token without pools offers the alert card and create links", async ({ context, page }) => {
@@ -303,133 +294,14 @@ test.describe("scanner widget", () => {
     expect(page.metagentErrors).toEqual([]);
   });
 
-  test("a Base EVM token renders BASE badge, Uni V4/V3 cards, Delta links without referral, and EVM rug drawer", async ({ context, page }) => {
-    const BASE_TOK = "0x1234567890abcdef1234567890abcdef12345678";
-    const BASE_WETH = "0x4200000000000000000000000000000000000006";
-    const V3_PAIR = "0x2222222222222222222222222222222222222222";
-    const V4_ID = "0x" + "aa".repeat(32);
-    const word = (n) => BigInt(n).toString(16).padStart(64, "0");
-    const r0 = word(1) + word(64) + word(32) + word(3000);
-    const r1 = word(1) + word(64) + word(32) + word(60);
-    const s0 = word(1000000n) + word(0n) + word(0n) + word(10000n);
-    const r2 = word(1) + word(64) + word(128) + s0;
-    const mcHex = "0x" + word(32) + word(3) + word(96) + word(96 + 128) + word(96 + 256) + r0 + r1 + r2;
-
-    await mockApis(context, ALL, {
-      evmTokens: [{
-        address: BASE_TOK,
-        pairs: [
-          {
-            chainId: "base", dexId: "uniswap", labels: ["v3"], pairAddress: V3_PAIR,
-            baseToken: { address: BASE_TOK, symbol: "BASEX", name: "Base X" },
-            quoteToken: { address: BASE_WETH, symbol: "WETH" },
-            priceUsd: "1.50", priceNative: "0.0006", volume: { h24: 250_000 }, liquidity: { usd: 80_000 },
-            marketCap: 1_500_000, pairCreatedAt: Date.now() - 48 * 3600_000,
-          },
-          {
-            chainId: "base", dexId: "uniswap", labels: ["v4"], pairAddress: V4_ID,
-            baseToken: { address: BASE_TOK, symbol: "BASEX", name: "Base X" },
-            quoteToken: { address: BASE_WETH, symbol: "WETH" },
-            priceUsd: "1.51", priceNative: "0.000604", volume: { h24: 100_000 }, liquidity: { usd: 50_000 },
-            marketCap: 1_500_000, pairCreatedAt: Date.now() - 48 * 3600_000,
-          },
-        ],
-        goplus: { is_honeypot: "0", buy_tax: "0", sell_tax: "0", is_open_source: "1", holder_count: "850" },
-      }],
-      evmRpc: () => mcHex,
-    });
-
-    await page.goto(`https://dexscreener.com/base/${BASE_TOK}`);
-    await waitForWidget(page);
-    await expect(inShadow(page, ".metagent-chain-badge")).toHaveText("BASE");
-    await expect(inShadow(page, ".metagent-token-addr-label strong")).toHaveText("BASEX");
-    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(2);
-    const badges = await inShadow(page, ".metagent-type-badge").allTextContents();
-    expect(badges.sort()).toEqual(["Uni V3", "Uni V4"]);
-    const firstTradeHref = await inShadow(page, ".metagent-quick-trade").first().getAttribute("href");
-    expect(firstTradeHref).toBe(`https://deltaliquidity.app/base/pools/${BASE_TOK}?pool=${V3_PAIR}`);
-    expect(firstTradeHref).not.toContain("referral");
-
-    // EVM rug drawer shows HONEYPOT / BUY / SELL TAX / CONTRACT tiles
-    await inShadow(page, "#metagent-rug-pill").click();
-    await expect(inShadow(page, ".metagent-rug-drawer")).toContainText("HONEYPOT");
-    await expect(inShadow(page, ".metagent-rug-drawer")).toContainText("BUY / SELL TAX");
-    expect(page.metagentErrors).toEqual([]);
-  });
-
-  test("Settings Chains allowlist disables scanning for toggled-off EVM chains", async ({ context, page, serviceWorker }) => {
-    const BASE_TOK = "0x1234567890abcdef1234567890abcdef12345678";
+  test("non-Solana and non-token pages fold the widget and say why", async ({ context, page }) => {
     await mockApis(context, ALL);
-    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
-    await waitForWidget(page);
-    await page.keyboard.press("Alt+S");
-    const baseToggle = inShadow(page, "#metagent-sw-chain-base");
-    await expect(baseToggle).toBeChecked();
-    await inShadow(page, "label[for='metagent-sw-chain-base']").click();
-    await expect(baseToggle).not.toBeChecked();
-    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_enabled_chains"])).metagent_enabled_chains?.base).toBe(false);
-    await page.keyboard.press("Escape");
-
-    // Visiting a Base token while Base is disabled folds the widget as unsupported/disabled
-    await page.goto(`https://dexscreener.com/base/${BASE_TOK}`);
-    await expect(inShadow(page, "#metagent-widget")).toBeAttached({ timeout: 15000 });
-    await expect(inShadow(page, "#metagent-body")).toBeHidden();
-    await expect(inShadow(page, ".metagent-empty-title")).toHaveText("BASE Token Detected");
-    expect(page.metagentErrors).toEqual([]);
-  });
-
-  test("0-pool Base token offers V4/V3 alerts and cycles targets with BASE badge in Watchlist", async ({ context, page }) => {
-    const ZERO_BASE = "0x3333333333333333333333333333333333333333";
-    const BASE_WETH = "0x4200000000000000000000000000000000000006";
-    const word = (n) => BigInt(n).toString(16).padStart(64, "0");
-    const emptyMc = "0x" + word(32) + word(0);
-    await mockApis(context, ALL, {
-      evmTokens: [{
-        address: ZERO_BASE,
-        pairs: [{
-          // Aerodrome pair (not Uniswap V3/V4 -> 0 Delta pools, token metadata known)
-          chainId: "base", dexId: "aerodrome", labels: ["v2"], pairAddress: "0x4444444444444444444444444444444444444444",
-          baseToken: { address: ZERO_BASE, symbol: "ZBASE", name: "Zero Base" },
-          quoteToken: { address: BASE_WETH, symbol: "WETH" },
-          priceUsd: "0.50", volume: { h24: 10_000 }, liquidity: { usd: 20_000 },
-        }],
-        goplus: { is_honeypot: "0", buy_tax: "0", sell_tax: "0", is_open_source: "1", holder_count: "300" },
-      }],
-      evmRpc: () => emptyMc,
-    });
-
-    await page.goto(`https://dexscreener.com/base/${ZERO_BASE}`);
-    await waitForWidget(page);
-    await expect(inShadow(page, ".metagent-chain-badge")).toHaveText("BASE");
-    await expect(inShadow(page, ".metagent-type-pill")).toHaveText(["Both", "V4", "V3"]);
-    const notifyBtn = inShadow(page, ".metagent-notify-btn");
-    await notifyBtn.click();
-    await expect(notifyBtn).toContainText("Scheduled (Both)");
-
-    // Open Alerts -> Watchlist: row shows BASE badge and cycles Both -> V4 -> V3 -> Both
-    await page.keyboard.press("Alt+P");
-    await inShadow(page, "#metagent-notif-tab-watchlist").click();
-    const row = inShadow(page, ".metagent-watchlist-item").first();
-    await expect(row.locator(".metagent-chain-badge")).toHaveText("BASE");
-    const chip = row.locator(".metagent-watchlist-type-chip");
-    await expect(chip).toHaveText("Both");
-    await chip.click();
-    await expect(chip).toHaveText("V4");
-    await chip.click();
-    await expect(chip).toHaveText("V3");
-    await chip.click();
-    await expect(chip).toHaveText("Both");
-    expect(page.metagentErrors).toEqual([]);
-  });
-
-  test("unsupported chains and non-token pages fold the widget and say why", async ({ context, page }) => {
-    await mockApis(context, ALL);
-    await page.goto("https://dexscreener.com/ethereum/0x1234567890abcdef1234567890abcdef12345678");
+    await page.goto("https://dexscreener.com/bsc/0x1234567890abcdef1234567890abcdef12345678");
     await expect(inShadow(page, "#metagent-widget")).toBeAttached({ timeout: 15000 });
     // The pill only shows a state ("Idle"); the reason is in the (folded) body
     await expect(inShadow(page, "#metagent-status")).toHaveText("Idle");
     await expect(inShadow(page, "#metagent-body")).toBeHidden();
-    await expect(inShadow(page, ".metagent-empty-title")).toHaveText("ETHEREUM Token Detected");
+    await expect(inShadow(page, ".metagent-empty-title")).toHaveText("BSC Token Detected");
   });
 
   test("address extraction works on other supported sites", async ({ context, page }) => {

@@ -3,27 +3,35 @@
    page in Firefox)
    Makes every cross-origin request, so page CSPs (e.g. pump.fun)
    never block MetAgent. This file only wires things up: the
-   message router (with chain + allowlist validation), the toolbar
-   click and the watchlist alarm. Bundled to dist/background.js.
+   message router, the toolbar click and the watchlist alarm.
+   Bundled to dist/background.js by esbuild.
+   The work lives in src/bg/:
+     http.js       requests, timeouts, 429 pause, Solana RPC
+     cache.js      createCache, sessionMirror
+     tabs.js       messages to tabs
+     parse.js      reading API answers (pure, tested)
+     pools.js      scanning a token's pools, serving results
+     discord.js    Discord direct messages (bot token + user id)
+     alerts.js     watchlist alerts, Telegram
+     quickfill.js  wallet balance and pool tokens for Quick Fill
+     wallet.js     a wallet's LP history (the wallet view)
+     strategy.js   a DLMM position's strategy (Spot / Curve / Bid-Ask)
+     bins.js       an open DLMM position's liquidity per bin (bin chart)
    ────────────────────────────────────────────────────────────── */
 
 import {
-  extApi, KEYS, MSG, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID, isTelegramBotToken, isTelegramChatId,
+  extApi, MSG, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID, isTelegramBotToken, isTelegramChatId,
   isDiscordBotToken, isDiscordSnowflake,
 } from "./shared/protocol.js";
-import {
-  EVM_CHAIN_SLUGS, normalizeChainSlug, isEvmChain, sanitizeEnabledChains, isChainEnabled,
-} from "./shared/chains.js";
-import { ZERO_ADDRESS, isEvmAddress, isV4PoolId } from "./shared/evm.js";
 import { isAddressLike } from "./shared/pools.js";
 import { isPublicKey } from "./shared/solana.js";
 import { dropRpcOrigin } from "./bg/http.js";
 import { sendToTab } from "./bg/tabs.js";
-import { servePools, discoverOnChainPools, fetchOnChainTokenSecurity } from "./bg/pools.js";
+import { servePools } from "./bg/pools.js";
 import { sendDiscordTest } from "./bg/discord.js";
 import { checkWatchlist, sendTestAlert, dropSyncedTelegramSettings } from "./bg/alerts.js";
-import { walletBalance, quickFillPoolInfo, evmWalletBalance, evmTokenMeta } from "./bg/quickfill.js";
-import { parseWalletLpRequest, walletLpHistory, walletOpenPositions, walletConfig } from "./bg/wallet.js";
+import { walletBalance, quickFillPoolInfo } from "./bg/quickfill.js";
+import { parseWalletLpRequest, walletLpHistory, walletConfig } from "./bg/wallet.js";
 import { lpStrategies } from "./bg/strategy.js";
 import { lpBins } from "./bg/bins.js";
 
@@ -33,9 +41,6 @@ const ALARM = "pool_notifier";
 const bg = {
   checkWatchlist,
   walletLpHistory,
-  walletOpenPositions,
-  discoverOnChainPools,
-  fetchOnChainTokenSecurity,
   get WALLET_LP_SCAN_PAGES() { return walletConfig.scanPages; },
   set WALLET_LP_SCAN_PAGES(v) { walletConfig.scanPages = v; },
   get WALLET_LP_REQUESTS_PER_REPLY() { return walletConfig.requestsPerReply; },
@@ -50,19 +55,6 @@ globalThis.MetAgent = { MSG, bg };
 // Session rules end with the browser session: added again on every start (replaces its own copy)
 dropRpcOrigin();
 
-function readEnabledChains() {
-  try {
-    const req = extApi?.storage?.local?.get?.([KEYS.enabledChains]);
-    if (req && typeof req.then === "function") {
-      return Promise.resolve(req).then(
-        (res) => sanitizeEnabledChains(res?.[KEYS.enabledChains]),
-        () => sanitizeEnabledChains(null)
-      );
-    }
-  } catch {}
-  return Promise.resolve(sanitizeEnabledChains(null));
-}
-
 // ── Message router ──
 // Each handler returns the reply: a value, a Promise of one, or undefined for no reply.
 const handlers = new Map([
@@ -75,83 +67,26 @@ const handlers = new Map([
   }],
 
   [MSG.FETCH_POOLS, (msg, sender) => {
-    const hasExplicitChain = msg.chain != null && msg.chain !== "";
-    /** @type {string | null} */
-    let chain = hasExplicitChain ? normalizeChainSlug(msg.chain) : null;
-    if (hasExplicitChain && !chain) {
-      return { success: false, error: "Unsupported chain" };
-    }
-    if (!chain) {
-      if (isAddressLike(msg.address, "solana")) chain = "solana";
-      else if (isEvmAddress(msg.address) || isV4PoolId(msg.address)) chain = null;
-      else {
-        console.warn("[MetAgent Background] Rejected address:", JSON.stringify(msg.address), "from", sender.tab?.url || sender.url);
-        return { success: false, error: "Invalid token address" };
-      }
-    } else if (!isAddressLike(msg.address, chain)) {
-      console.warn("[MetAgent Background] Rejected address:", JSON.stringify(msg.address), "for chain", chain, "from", sender.tab?.url || sender.url);
+    if (!isAddressLike(msg.address)) {
+      console.warn("[MetAgent Background] Rejected address:", JSON.stringify(msg.address), "from", sender.tab?.url || sender.url);
       return { success: false, error: "Invalid token address" };
     }
-
-    return readEnabledChains().then((enabledChains) => {
-      if (chain) {
-        if (!isChainEnabled(chain, enabledChains)) {
-          return { success: false, error: "Chain disabled" };
-        }
-      } else if (!EVM_CHAIN_SLUGS.some((slug) => isChainEnabled(slug, enabledChains))) {
-        return { success: false, error: "Chain disabled" };
-      }
-      return servePools(msg.address, {
-        chain,
-        addressKind: typeof msg.addressKind === "string" ? msg.addressKind : "unknown",
-        fast: msg.fast !== false,
-        tabId: sender.tab?.id,
-        enabledChains,
-      });
+    return servePools(msg.address, {
+      addressKind: typeof msg.addressKind === "string" ? msg.addressKind : "unknown",
+      fast: msg.fast !== false,
+      tabId: sender.tab?.id,
     });
   }],
 
   [MSG.WALLET_BALANCE, (msg) => {
-    const hasChain = msg.chain != null && msg.chain !== "";
-    const chain = hasChain ? normalizeChainSlug(msg.chain) : "solana";
-    if (!chain) return { success: false, error: "Unsupported chain" };
-
-    const unavailable = { success: false, error: "RPC unavailable" };
-    if (isEvmChain(chain)) {
-      const token = msg.token || ZERO_ADDRESS;
-      if (!isEvmAddress(msg.wallet) || (token.toLowerCase() !== ZERO_ADDRESS && !isEvmAddress(token))) {
-        return { success: false, error: "Invalid address" };
-      }
-      return readEnabledChains().then((enabledChains) => {
-        if (!isChainEnabled(chain, enabledChains)) return { success: false, error: "Chain disabled" };
-        return evmWalletBalance(chain, msg.wallet, token).then(
-          (balance) => (balance ? { success: true, ...balance } : unavailable),
-          () => unavailable
-        );
-      });
-    }
-
     if (!isPublicKey(msg.wallet) || !isPublicKey(msg.mint)) {
       return { success: false, error: "Invalid address" };
     }
+    const unavailable = { success: false, error: "RPC unavailable" };
     return walletBalance(msg.wallet, msg.mint).then(
       (balance) => (balance ? { success: true, ...balance } : unavailable),
       () => unavailable
     );
-  }],
-
-  [MSG.TOKEN_META, (msg) => {
-    const chain = normalizeChainSlug(msg.chain);
-    if (!chain || !isEvmChain(chain) || !isEvmAddress(msg.token)) {
-      return { success: false, error: "Invalid token" };
-    }
-    return readEnabledChains().then((enabledChains) => {
-      if (!isChainEnabled(chain, enabledChains)) return { success: false, error: "Chain disabled" };
-      return evmTokenMeta(chain, msg.token).then(
-        (data) => (data ? { success: true, data } : { success: false, error: "Token metadata unavailable" }),
-        () => ({ success: false, error: "Token metadata unavailable" })
-      );
-    });
   }],
 
   [MSG.POOL_INFO, (msg) => {
@@ -167,44 +102,10 @@ const handlers = new Map([
   [MSG.FETCH_WALLET_LP, (msg, sender) => {
     const request = parseWalletLpRequest(msg);
     if (!request) return { success: false, error: "Invalid wallet request" };
+    // A wallet with many open pools takes a while: the tab hears how far it got
     const tabId = sender.tab?.id;
     const onProgress = tabId == null ? null : (p) => sendToTab(tabId, { type: MSG.WALLET_LP_PROGRESS, wallet: request.wallet, ...p });
-    return readEnabledChains().then((enabledChains) => {
-      if (!isChainEnabled("solana", enabledChains)) {
-        return { success: false, error: "Chain disabled" };
-      }
-      return bg.walletLpHistory({ ...request, onProgress });
-    });
-  }],
-
-  [MSG.FETCH_WALLET_POSITIONS, (msg) => {
-    if (!isEvmAddress(msg.wallet) || msg.wallet.toLowerCase() === ZERO_ADDRESS) {
-      return { success: false, error: "Invalid wallet address" };
-    }
-    const rawChain = msg.chain;
-    const targetChain = rawChain == null || rawChain === "" || rawChain === "all"
-      ? "all"
-      : normalizeChainSlug(rawChain);
-    if (!targetChain || (targetChain !== "all" && !isEvmChain(targetChain))) {
-      return { success: false, error: "Unsupported chain" };
-    }
-    return readEnabledChains().then((enabledChains) => {
-      if (targetChain !== "all") {
-        if (!isChainEnabled(targetChain, enabledChains)) {
-          return { success: false, error: "Chain disabled" };
-        }
-      } else if (!EVM_CHAIN_SLUGS.some((slug) => isChainEnabled(slug, enabledChains))) {
-        return { success: false, error: "Chain disabled" };
-      }
-      return bg.walletOpenPositions(msg.wallet, {
-        chain: targetChain,
-        refresh: msg.refresh === true,
-        enabledChains,
-      }).then(
-        (data) => (data ? { success: true, data } : { success: false, error: "Could not load LP positions" }),
-        () => ({ success: false, error: "RPC unavailable" })
-      );
-    });
+    return bg.walletLpHistory({ ...request, onProgress });
   }],
 
   [MSG.FETCH_LP_STRATEGIES, (msg) => {
@@ -212,6 +113,7 @@ const handlers = new Map([
     if (!list.length || list.length > 20 || !list.every((p) => isPublicKey(p?.address))) {
       return { success: false, error: "Invalid positions" };
     }
+    // pool / createdAt / binStep: asks for the pool's price when the position was opened (candles)
     const priceOf = (p) => (p.wantPrice === true && isPublicKey(p.pool) && Number.isInteger(p.createdAt) &&
       p.createdAt > 0 && Number.isFinite(p.binStep) && p.binStep > 0 && p.binStep <= 1000
       ? { pool: p.pool, createdAt: p.createdAt, binStep: p.binStep } : null);
@@ -233,8 +135,10 @@ const handlers = new Map([
   [MSG.TEST_TELEGRAM, (msg, sender) => {
     const token = typeof msg.tgToken === "string" ? msg.tgToken.trim() : "";
     const chatId = typeof msg.tgChat === "string" ? msg.tgChat.trim() : "";
+    // The result goes back only to the tab whose Test button was pressed.
     const tabId = sender.tab?.id;
     const reply = (res) => sendToTab(tabId, res.ok ? { type: MSG.TG_SUCCESS } : { type: MSG.TG_ERROR, error: res.error });
+    // Validate format before touching api.telegram.org
     if (!isTelegramBotToken(token)) return void reply({ ok: false, error: "That isn't a Telegram bot token" });
     if (!isTelegramChatId(chatId)) return void reply({ ok: false, error: "Check the chat ID (a number or @channel)" });
     sendTestAlert(token, chatId).then(reply);
@@ -243,8 +147,10 @@ const handlers = new Map([
   [MSG.TEST_DISCORD, (msg, sender) => {
     const token = typeof msg.dcToken === "string" ? msg.dcToken.trim() : "";
     const userId = typeof msg.dcUserId === "string" ? msg.dcUserId.trim() : "";
+    // Like the Telegram test: the result goes back only to the tab whose Test button was pressed
     const tabId = sender.tab?.id;
     const reply = (res) => sendToTab(tabId, res.ok ? { type: MSG.DC_SUCCESS } : { type: MSG.DC_ERROR, error: res.error });
+    // The page checks the shapes too; nothing malformed reaches Discord
     if (!isDiscordBotToken(token)) return void reply({ ok: false, error: "That isn't a Discord bot token" });
     if (!isDiscordSnowflake(userId)) return void reply({ ok: false, error: "The user ID is 17–20 digits" });
     sendDiscordTest(token, userId).then(reply);
@@ -252,15 +158,17 @@ const handlers = new Map([
 ]);
 
 extApi.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  // Every message carries its name in `type` (content scripts of an older version can't message
+  // after an update: their extension context is gone)
   const handler = handlers.get(msg?.type);
   if (!handler) return false;
   const reply = handler(msg, sender);
-  if (reply && typeof reply.then === "function") {
+  if (reply instanceof Promise) {
     reply.then(sendResponse, (err) => {
       console.error("[MetAgent Background] Request failed:", err);
       sendResponse({ success: false, error: "Request failed" });
     });
-    return true;
+    return true; // keeps the message channel open for the async reply
   }
   if (reply !== undefined) sendResponse(reply);
   return false;
@@ -270,9 +178,12 @@ extApi.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 extApi.action.onClicked.addListener(async (tab) => {
   if (tab.id == null) return;
   try {
+    // A tab with MetAgent running answers the ping
     await extApi.tabs.sendMessage(tab.id, { type: MSG.PING });
   } catch {
     try {
+      // Same bundled file as the manifest's content script, so there is only one list to maintain
+      // Only the scripts: the windows load their own stylesheets inside the shadow root
       const { js = [] } = extApi.runtime.getManifest().content_scripts[0];
       await extApi.scripting.executeScript({ target: { tabId: tab.id }, files: js });
     } catch (e) {
@@ -282,6 +193,7 @@ extApi.action.onClicked.addListener(async (tab) => {
 });
 
 // ── Watchlist alarm ──
+// Only created if missing: re-creating it on every service worker start would reset its timer.
 extApi.alarms.get(ALARM).then((alarm) => {
   if (!alarm) extApi.alarms.create(ALARM, { periodInMinutes: 1 });
 }).catch((e) => console.warn("[MetAgent] Watchlist alarm setup failed:", e?.message));

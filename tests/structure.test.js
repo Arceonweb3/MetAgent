@@ -94,25 +94,11 @@ const contentScripts = () => allScripts().filter((f) => !f.startsWith("src/bg/")
 
 // ── Bundles & Manifest ──
 
-test("manifest names the four bundled entrypoints (background, content, content-quickfill, content-quickfill-delta)", () => {
+test("manifest names the three bundled entrypoints (background, content, content-quickfill)", () => {
   assert.equal(manifest.background.service_worker, "background.js");
   assert.deepEqual(manifest.background.scripts, ["background.js"]);
   assert.deepEqual(manifest.content_scripts[0].js, ["content.js"]);
   assert.deepEqual(manifest.content_scripts[1].js, ["content-quickfill.js"]);
-  assert.deepEqual(manifest.content_scripts[2].js, ["content-quickfill-delta.js"]);
-  assert.deepEqual(manifest.content_scripts[2].matches, ["https://deltaliquidity.app/*"]);
-});
-
-test("manifest host_permissions includes every Solana and EVM RPC origin plus GoPlus", () => {
-  const chains = loadMetAgent(["src/shared/chains.js"]);
-  const perms = new Set(manifest.host_permissions || []);
-  assert.equal(manifest.optional_host_permissions, undefined);
-  for (const origin of chains.EVM_HOST_PERMISSIONS) {
-    assert.ok(perms.has(origin), `missing EVM host permission: ${origin}`);
-  }
-  for (const rpc of chains.CHAINS.solana.rpcs) {
-    assert.ok(perms.has(`${new URL(rpc).origin}/*`), `missing Solana RPC host permission: ${rpc}`);
-  }
 });
 
 test("the bundled background loads in a service-worker sandbox (no window)", () => {
@@ -124,11 +110,10 @@ test("the bundled background loads in a service-worker sandbox (no window)", () 
   assert.equal(typeof context.MetAgent.bg.checkWatchlist, "function");
 });
 
-test("all three bundled content scripts load in a browser sandbox without errors", () => {
+test("both bundled content scripts load in a browser sandbox without errors", () => {
   const entries = [
     ["src/content.js", "https://dexscreener.com/solana/So11111111111111111111111111111111111111112"],
     ["src/content-quickfill.js", "https://app.meteora.ag/dlmm/So11111111111111111111111111111111111111112"],
-    ["src/content-quickfill-delta.js", "https://deltaliquidity.app/base/pools/0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"],
   ];
   for (const [entry, url] of entries) {
     const code = bundleEntry(entry);
@@ -230,42 +215,16 @@ test("only setHtml in src/config.js writes markup", () => {
   assert.deepEqual(writes, ["src/config.js"]);
 });
 
-// Every click on Meteora's or Delta's page goes through dom.safeClick (refuses submit, wallet, swap,
-// lock and approve controls) or dom.startPosition (opt-in auto-submit on pool/ladder pages only).
+// Every click on Meteora's page goes through dom.safeClick, which refuses submit, wallet, swap and lock
+// controls, or dom.startPosition (auto-start, opt-in), which clicks only the position form's own submit
+// button. Their two el.click() calls are the only direct ones, and startPosition has a single caller.
 test("Quick Fill clicks the page only through dom.safeClick and dom.startPosition", () => {
-  const files = allScripts().filter((file) =>
-    file.startsWith("src/quickfill/") || file === "src/content-quickfill.js" || file === "src/content-quickfill-delta.js");
+  const files = allScripts().filter((file) => file.startsWith("src/quickfill/") || file === "src/content-quickfill.js");
   const direct = files.flatMap((file) =>
     read(file).split("\n").flatMap((line, i) => (/\.click\(\s*\)/.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : [])));
-  assert.deepEqual(direct.map((line) => line.replace(/:\d+:/, ":")).sort(), [
-    "src/quickfill/delta/selectors.js: el.click();",
-    "src/quickfill/delta/selectors.js: el.click();",
-    "src/quickfill/meteora/selectors.js: el.click();",
-    "src/quickfill/meteora/selectors.js: el.click();",
-  ]);
+  assert.deepEqual(direct.map((line) => line.replace(/:\d+:/, ":")), ["src/quickfill/selectors.js: el.click();", "src/quickfill/selectors.js: el.click();"]);
   const starters = allScripts().flatMap((file) => (read(file).match(/\bdom\.startPosition\(/g) || []).map(() => file));
-  assert.deepEqual(starters.sort(), ["src/quickfill/delta/fill.js", "src/quickfill/meteora/fill.js"]);
-});
-
-// Delta Liquidity ToS & referral invariants
-test("no source file calls Delta Liquidity's private /ix/ or /api/ endpoints", () => {
-  const forbidden = /deltaliquidity\.app\/(?:ix|api)\b/i;
-  const offenders = allScripts().filter((file) => forbidden.test(read(file)));
-  assert.deepEqual(offenders, []);
-});
-
-test("referral parameters are scoped strictly to Meteora DLMM URLs and never appear on Delta URLs", () => {
-  const chains = loadMetAgent(["src/shared/chains.js"]);
-  const refFiles = allScripts().filter((file) => /referral_code=/i.test(read(file)));
-  assert.deepEqual(refFiles, ["src/shared/chains.js"]);
-  assert.ok(chains.meteoraPoolUrl("DLMM", "Pool111111111111111111111111111111111111111").includes("referral_code=9AY32DUVFD"));
-  assert.ok(!chains.meteoraPoolUrl("DAMM v2", "Pool111111111111111111111111111111111111111").includes("referral"));
-  for (const slug of ["robinhood", "base", "bsc", "arc", "elysium"]) {
-    const tok = "0x1234567890abcdef1234567890abcdef12345678";
-    const v4 = "0x" + "aa".repeat(32);
-    assert.ok(!chains.deltaPoolUrl(slug, tok, v4, "Uniswap V4").includes("referral"), slug);
-    assert.ok(!chains.deltaCreatePoolUrl(slug, tok).includes("referral"), slug);
-  }
+  assert.deepEqual(starters, ["src/quickfill/fill.js"]);
 });
 
 // Storage keys, message names and URL parameters (all `metagent_…`) are written only in protocol.js

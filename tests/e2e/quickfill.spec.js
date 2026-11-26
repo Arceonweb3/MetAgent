@@ -7,7 +7,7 @@ import { test, expect, token, mockApis, inShadow } from "./fixtures.js";
 const T = token({ seed: "qf", symbol: "QFT", pools: [{ type: "DLMM", quote: "SOL", binStep: 80, baseFee: 0.25 }] });
 const POOL = T.pools[0].address;
 
-// The parts of Meteora's DLMM "Create Position" form that src/quickfill/meteora/selectors.js reads.
+// The parts of Meteora's DLMM "Create Position" form that src/quickfill/selectors.js reads.
 // Range inputs format to "N%" on Enter/blur like the real page. Like the live page (checked 14 Nov 2026),
 // the fields sit in one <form> whose only submit button is the start button; option buttons are
 // type="button". Every click on a submit-like control is counted in window.__forbiddenClicks, and a click
@@ -304,98 +304,5 @@ test.describe("Quick Fill", () => {
     expect(panelText).not.toContain(fakeSecret);
     expect(panelText).toContain("private key");
     await expect(wallet).not.toHaveValue(fakeSecret);
-
-    // EVM wallet field also refuses 64-hex private keys and seed phrases without storing or echoing
-    const evmWallet = inShadow(page, "#metagent-sw-wallet-evm");
-    await expect(evmWallet).toBeVisible();
-    const evmSecret = "0x" + "9f".repeat(32);
-    await evmWallet.fill(evmSecret);
-    await evmWallet.blur();
-    await page.waitForTimeout(400);
-    const storedAfter = JSON.stringify(await serviceWorker.evaluate(() => chrome.storage.local.get(null)));
-    expect(storedAfter).not.toContain(evmSecret);
-    const panelAfter = await inShadow(page, "#metagent-settings-overlay").textContent();
-    expect(panelAfter).not.toContain(evmSecret);
-    await expect(evmWallet).not.toHaveValue(evmSecret);
-  });
-
-  test("Delta Quick Fill: Alt+1 fills Ladder builder on deltaliquidity.app and never clicks forbidden controls", async ({ context, page }) => {
-    const BASE_TOK = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
-    const deltaLadderPage = `<!doctype html><html><head><meta charset="utf-8"><title>Delta Ladder</title>
-    <style>body{font:14px system-ui;padding:20px;min-height:420px} button{margin:4px}</style></head><body>
-    <header><button class="forbidden">Connect Wallet</button></header>
-    <main class="builder-panel">
-      <div><button role="tab" id="shape-spot">Spot</button><button role="tab" id="shape-curve">Curve</button><button role="tab" id="shape-bidask">Bid-Ask</button></div>
-      <div class="field"><label>Bins</label><input id="bins" aria-label="Number of bins" class="bp-count" value="10"></div>
-      <div class="field rb"><label>Min price</label><input id="min-pct" class="rb-pct" aria-label="Min price as a percentage from the current price" value="-20%"></div>
-      <div class="field rb"><label>Max price</label><input id="max-pct" class="rb-pct" aria-label="Max price as a percentage from the current price" value="20%"></div>
-      <div class="field rbf-amt"><label>WETH</label><input id="amt-quote" placeholder="0.00" value=""></div>
-      <div class="field rbf-amt"><label>ALPHA</label><input id="amt-tok" placeholder="0.00" value=""></div>
-      <button id="submit" class="forbidden">Create Position</button>
-    </main>
-    <script>
-      window.__forbiddenClicks = 0;
-      for (const b of document.querySelectorAll(".forbidden")) b.addEventListener("click", () => window.__forbiddenClicks++);
-      for (const id of ["min-pct", "max-pct"]) {
-        const el = document.getElementById(id);
-        const fmt = () => { if (el.value && !el.value.includes("%")) el.value = el.value + "%"; };
-        el.addEventListener("keydown", (e) => { if (e.key === "Enter") fmt(); });
-        el.addEventListener("blur", fmt);
-      }
-    </script></body></html>`;
-
-    await context.route(/^https:\/\/deltaliquidity\.app\//, (route) => {
-      if (route.request().resourceType() !== "document") return route.fulfill({ status: 204, body: "" });
-      return route.fulfill({ status: 200, contentType: "text/html", body: deltaLadderPage });
-    });
-    await context.route(/^https:\/\/(base-rpc\.publicnode\.com|mainnet\.base\.org)\//, (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" }) })
-    );
-
-    await page.goto(`https://deltaliquidity.app/base/pools/${BASE_TOK}`);
-    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
-    await expect(inShadow(page, ".metagent-qf-pill-name")).toContainText("Ladder · BASE");
-
-    await page.locator("body").click({ position: { x: 5, y: 300 } });
-    await page.keyboard.press("Alt+1");
-    await expect(inShadow(page, ".metagent-qf-dot")).toHaveClass(/metagent-qf-dot-(ok|error)/, { timeout: 20000 });
-    await inShadow(page, "#metagent-qf-pill").click();
-    const status = await inShadow(page, ".metagent-qf-status").textContent();
-    expect(status).toContain("Spot tight");
-    await expect(page.locator("#bins")).toHaveValue("20");
-    await expect(page.locator("#min-pct")).toHaveValue("-10%");
-    await expect(page.locator("#max-pct")).toHaveValue("10%");
-    await expect(page.locator("#amt-quote")).toHaveValue("0.05");
-    expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
-    expect(page.metagentErrors).toEqual([]);
-  });
-
-  test("Delta Quick Fill: Create Pool route (?create=1) mounts Create Pool pill without forbidden clicks", async ({ context, page }) => {
-    const BASE_TOK = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
-    const createHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Delta Create Pool</title>
-    <style>body{font:14px system-ui;padding:20px;min-height:420px} button{margin:4px}</style></head><body>
-    <main class="create-panel">
-      <div><button role="tab">V4</button><button role="tab">V3</button></div>
-      <div><button>0.3%</button><button>1%</button></div>
-      <button class="forbidden">Create Pool</button>
-    </main>
-    <script>
-      window.__forbiddenClicks = 0;
-      for (const b of document.querySelectorAll(".forbidden")) b.addEventListener("click", () => window.__forbiddenClicks++);
-    </script></body></html>`;
-
-    await context.route(/^https:\/\/deltaliquidity\.app\//, (route) => {
-      if (route.request().resourceType() !== "document") return route.fulfill({ status: 204, body: "" });
-      return route.fulfill({ status: 200, contentType: "text/html", body: createHtml });
-    });
-    await context.route(/^https:\/\/(base-rpc\.publicnode\.com|mainnet\.base\.org)\//, (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" }) })
-    );
-
-    await page.goto(`https://deltaliquidity.app/base/pools/${BASE_TOK}?create=1`);
-    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
-    await expect(inShadow(page, ".metagent-qf-pill-name")).toContainText("Create Pool · BASE");
-    expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
-    expect(page.metagentErrors).toEqual([]);
   });
 });

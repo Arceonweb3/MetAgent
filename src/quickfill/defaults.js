@@ -1,21 +1,19 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Quick Fill: defaults, stored settings, backup files
-   Handles both Quick Fill stores:
-     - `metagent_quickfill`       (Meteora strategies, Solana wallet, shared hotkeys)
-     - `metagent_quickfill_delta` (Delta strategies, EVM wallet)
-   Pure logic; loads in all content-script entries.
+   What a new install starts with, the lenient clean-up of stored
+   settings and the strict check of imported files. Pure logic;
+   loads in both content-script entries
    ────────────────────────────────────────────────────────────── */
 
 import { fromStored } from "../shared/hotkey.js";
 import {
-  SETTINGS_VERSION, EXPORT_FORMAT,
-  METEORA_STRATEGY_KINDS, DELTA_STRATEGY_KINDS, MAX_STRATEGIES, HOTKEY_SLOTS,
-  asText, checkWallet, checkEvmWallet, checkDammPercent, validateStrategy, checkHotkey,
+  SETTINGS_VERSION, EXPORT_FORMAT, MAX_STRATEGIES, HOTKEY_SLOTS,
+  asText, checkWallet, checkDammPercent, validateStrategy, checkHotkey,
 } from "./validate.js";
 
 const defaultHotkey = (n) => ({ code: `Digit${n}`, keyChar: String(n), alt: true, ctrl: false, shift: false, label: `Alt + ${n}` });
 
-// ── Defaults (all 5 strategy kinds) ──
+// ── Defaults ──
 export function defaultStrategies(kind) {
   if (kind === "dlmm") {
     return [{ name: "Spot tight", tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot", autoStart: false }];
@@ -23,29 +21,9 @@ export function defaultStrategies(kind) {
   if (kind === "createDlmm") {
     return [{ name: "1% / 100", quote: "SOL", priceOffset: "0", feeMode: "Base + Quote", liquidityMining: false, baseFee: "1", binStep: "100" }];
   }
-  if (kind === "createDamm") {
-    return [{
-      name: "Fixed 1%", quote: "SOL", basePct: "100", collection: "Base + Quote", compoundPct: "50",
-      schedulerType: "Linear", initialFee: "50", dynamicFee: false, feeMode: "Fixed", feeTier: "1",
-    }];
-  }
-  if (kind === "ladder") {
-    return [{
-      name: "Spot tight",
-      shape: "Spot",
-      bins: "20",
-      quoteAmount: "0.05",
-      tokenPct: "0",
-      rangeDown: "10",
-      rangeUp: "10",
-      autoStart: false,
-    }];
-  }
   return [{
-    name: "ETH 1%",
-    quote: "ETH",
-    feeTier: "1",
-    priceOffset: "0",
+    name: "Fixed 1%", quote: "SOL", basePct: "100", collection: "Base + Quote", compoundPct: "50",
+    schedulerType: "Linear", initialFee: "50", dynamicFee: false, feeMode: "Fixed", feeTier: "1",
   }];
 }
 
@@ -87,15 +65,6 @@ export function defaultSettings() {
   };
 }
 
-export function defaultDeltaSettings() {
-  return {
-    version: SETTINGS_VERSION,
-    wallet: "",
-    ladder: defaultStrategies("ladder"),
-    createPool: defaultStrategies("createPool"),
-  };
-}
-
 // Options added after strategies were first saved: missing means off, so older settings and backups stay valid
 const ADDED_LATER = new Set(["autoStart"]);
 
@@ -112,8 +81,18 @@ function pickStrategy(kind, input) {
   return out;
 }
 
-function sanitizeStrategyLists(input, out, kinds) {
-  for (const kind of kinds) {
+// Lenient: used on load, so one bad stored value falls back to its default instead of losing the rest
+export function sanitizeSettings(input) {
+  const defaults = defaultSettings();
+  if (!input || typeof input !== "object") return defaults;
+  const out = { ...defaults };
+  if (typeof input.wallet === "string" && input.wallet.trim() && !checkWallet(input.wallet)) out.wallet = input.wallet.trim();
+  if (typeof input.autoTickRisk === "boolean") out.autoTickRisk = input.autoTickRisk;
+  if (typeof input.dammAutoFill === "boolean") out.dammAutoFill = input.dammAutoFill;
+  if (typeof input.dammAutoStart === "boolean") out.dammAutoStart = input.dammAutoStart;
+  if (!checkDammPercent(input.dammPercent)) out.dammPercent = asText(input.dammPercent);
+
+  for (const kind of Object.keys(MAX_STRATEGIES)) {
     const list = Array.isArray(input[kind]) ? input[kind].slice(0, MAX_STRATEGIES[kind]) : [];
     if (!list.length) continue;
     // A bad entry is replaced where it stands, so the strategies after it keep their hotkeys
@@ -122,20 +101,6 @@ function sanitizeStrategyLists(input, out, kinds) {
       return Object.keys(validateStrategy(kind, picked)).length ? newStrategy(kind, slot) : picked;
     });
   }
-}
-
-// Lenient: used on load, so one bad stored value falls back to its default instead of losing the rest
-export function sanitizeSettings(input) {
-  const defaults = defaultSettings();
-  if (!input || typeof input !== "object") return defaults;
-  const out = { ...defaults };
-  if (typeof input.wallet === "string" && input.wallet.trim() && !checkWallet(input.wallet, "meteora")) out.wallet = input.wallet.trim();
-  if (typeof input.autoTickRisk === "boolean") out.autoTickRisk = input.autoTickRisk;
-  if (typeof input.dammAutoFill === "boolean") out.dammAutoFill = input.dammAutoFill;
-  if (typeof input.dammAutoStart === "boolean") out.dammAutoStart = input.dammAutoStart;
-  if (!checkDammPercent(input.dammPercent)) out.dammPercent = asText(input.dammPercent);
-
-  sanitizeStrategyLists(input, out, METEORA_STRATEGY_KINDS);
 
   if (Array.isArray(input.hotkeys)) {
     const accepted = [];
@@ -143,6 +108,7 @@ export function sanitizeSettings(input) {
       const hk = fromStored(input.hotkeys[i]);
       let chosen = hk && !checkHotkey(hk, accepted) ? hk : null;
       if (!chosen) {
+        // Avoid duplicating a default that an earlier slot already claimed
         chosen = !checkHotkey(fallback, accepted)
           ? fallback
           : (defaults.hotkeys.find((cand) => !checkHotkey(cand, accepted)) || fallback);
@@ -154,19 +120,9 @@ export function sanitizeSettings(input) {
   return out;
 }
 
-export function sanitizeDeltaSettings(input) {
-  const defaults = defaultDeltaSettings();
-  if (!input || typeof input !== "object") return defaults;
-  const out = { ...defaults };
-  if (typeof input.wallet === "string" && input.wallet.trim() && !checkEvmWallet(input.wallet)) {
-    out.wallet = input.wallet.trim();
-  }
-  sanitizeStrategyLists(input, out, DELTA_STRATEGY_KINDS);
-  return out;
-}
-
 // ── Backup files ──
 // Strict: a file is all-or-nothing, so an invalid one changes nothing.
+// Returns { settings } or { error }.
 export function parseImport(text) {
   let data;
   try {
@@ -179,16 +135,18 @@ export function parseImport(text) {
   return checkImportedSettings(data);
 }
 
-// Strict check of a parsed Meteora Quick Fill settings object (used by backup.js)
+// Strict check of a parsed Quick Fill settings object (the format/version marker is checked by the caller).
+// Also used by the full backup file (src/settings/backup.js). Returns { settings } or { error }.
 export function checkImportedSettings(data) {
   if (!data || typeof data !== "object") return { error: "This backup has no Quick Fill settings." };
-  const walletError = checkWallet(data.wallet, "meteora");
+  const walletError = checkWallet(data.wallet);
   if (walletError) return { error: walletError };
   if (checkDammPercent(data.dammPercent)) return { error: "The DAMM percentage in this file is invalid." };
   if (typeof data.autoTickRisk !== "boolean" || typeof data.dammAutoFill !== "boolean") return { error: "This backup has invalid options." };
+  // Added later: a backup from before it has none
   if (data.dammAutoStart !== undefined && typeof data.dammAutoStart !== "boolean") return { error: "This backup has invalid options." };
 
-  for (const kind of METEORA_STRATEGY_KINDS) {
+  for (const kind of Object.keys(MAX_STRATEGIES)) {
     const list = data[kind];
     if (!Array.isArray(list) || list.length < 1 || list.length > MAX_STRATEGIES[kind]) return { error: "This backup has the wrong number of strategies." };
     for (const strategy of list) {
@@ -206,25 +164,4 @@ export function checkImportedSettings(data) {
     seen.push(hk);
   }
   return { settings: sanitizeSettings(data) };
-}
-
-// Strict check of a parsed Delta Quick Fill settings object (used by backup.js v3)
-export function checkImportedDeltaSettings(data) {
-  if (!data || typeof data !== "object") return { error: "This backup has invalid Delta Quick Fill settings." };
-  const walletError = checkEvmWallet(data.wallet);
-  if (walletError) return { error: walletError };
-
-  for (const kind of DELTA_STRATEGY_KINDS) {
-    const list = data[kind];
-    if (!Array.isArray(list) || list.length < 1 || list.length > MAX_STRATEGIES[kind]) {
-      return { error: "This backup has the wrong number of Delta strategies." };
-    }
-    for (const strategy of list) {
-      const errors = validateStrategy(kind, pickStrategy(kind, strategy));
-      const field = Object.keys(errors)[0];
-      if (field) return { error: `Invalid value for "${field}" in this backup.` };
-    }
-  }
-
-  return { settings: sanitizeDeltaSettings(data) };
 }

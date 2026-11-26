@@ -52,7 +52,10 @@ export function showLoading(show) {
   const loading = $("metagent-loading");
   const content = $("metagent-content");
   if (loading) loading.style.display = show ? "flex" : "none";
-  if (content) content.style.display = show ? "none" : "flex";
+  if (content) {
+    if (!show && content.firstChild) content.style.display = "flex";
+    else if (show) content.style.display = "none";
+  }
 }
 
 // The dot on the filter button: lit while any filter differs from the defaults

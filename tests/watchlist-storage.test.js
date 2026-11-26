@@ -4,28 +4,19 @@ import { loadMetAgent, fakeStorage, CORE } from "./load.js";
 
 const FILES = [...CORE, "src/notifications/storage.js"];
 const KEY = "metagent_pending_notifs";
-const EVM_ADDR = "0x1234567890abcdef1234567890abcdef12345678";
 
 test("quick watchlist changes don't overwrite each other", async () => {
   const fake = fakeStorage({ [KEY]: [] });
   const M = loadMetAgent(FILES, { extApi: fake });
   const mints = Array.from({ length: 20 }, (_, i) => `mint${i}`);
   await Promise.all(mints.map((mint) => M.watchlist.toggle({ mint })));
-  assert.deepEqual(fake.data[KEY].map((n) => n.address).sort(), [...mints].sort());
-  assert.ok(fake.data[KEY].every((n) => n.chain === "solana"));
+  assert.deepEqual(fake.data[KEY].map((n) => n.mint).sort(), [...mints].sort());
 });
 
-test("findWatchlistItem matches addresses in any case and scopes by chain", () => {
+test("findWatchlistItem matches mints in any case", () => {
   const M = loadMetAgent(FILES);
-  const list = [
-    { mint: "AbC" },
-    { chain: "base", address: EVM_ADDR },
-    { chain: "bsc", address: EVM_ADDR },
-  ];
+  const list = [{ mint: "AbC" }, { mint: "xyz" }];
   assert.equal(M.findWatchlistItem(list, "abc"), list[0]);
-  assert.equal(M.findWatchlistItem(list, "abc", "solana"), list[0]);
-  assert.equal(M.findWatchlistItem(list, "abc", "base"), undefined);
-  assert.equal(M.findWatchlistItem(list, EVM_ADDR.toUpperCase(), "bsc"), list[2]);
   assert.equal(M.findWatchlistItem(list, "nope"), undefined);
 });
 
@@ -36,8 +27,7 @@ test("watchlist.toggle adds a token, and removes it on the second call", async (
   const first = await M.watchlist.toggle({ mint: "MintA", symbol: "AAA", poolType: "damm_v2", tabId: 3 });
   assert.equal(first.added, true);
   const [entry] = fake.data[KEY];
-  assert.equal(entry.chain, "solana");
-  assert.equal(entry.address, "MintA");
+  assert.equal(entry.mint, "MintA");
   assert.equal(entry.poolType, "damm", "legacy damm_v2 is stored as damm");
   assert.equal(entry.tabId, 3);
   assert.equal(typeof entry.addedAt, "number");
@@ -47,34 +37,12 @@ test("watchlist.toggle adds a token, and removes it on the second call", async (
   assert.deepEqual(fake.data[KEY], []);
 });
 
-test("watchlist isolates identical EVM addresses across chains", async () => {
-  const fake = fakeStorage({ [KEY]: [] });
-  const M = loadMetAgent(FILES, { extApi: fake });
-
-  await M.watchlist.toggle({ chain: "base", address: EVM_ADDR, symbol: "BASETOK", poolType: "v4" });
-  await M.watchlist.toggle({ chain: "bsc", address: EVM_ADDR, symbol: "BSCTOK", poolType: "v3" });
-  assert.equal(fake.data[KEY].length, 2);
-
-  await M.watchlist.setTarget(EVM_ADDR, "base", "all");
-  assert.equal(fake.data[KEY].find((e) => e.chain === "base").poolType, "all");
-  assert.equal(fake.data[KEY].find((e) => e.chain === "bsc").poolType, "v3");
-
-  await M.watchlist.remove(EVM_ADDR, "base");
-  assert.equal(fake.data[KEY].length, 1);
-  assert.equal(fake.data[KEY][0].chain, "bsc");
-});
-
-test("watchlist.setTarget, fillMeta, remove and clear change only what they name (including legacy entries)", async () => {
+test("watchlist.setTarget, fillMeta, remove and clear change only what they name", async () => {
   const fake = fakeStorage({ [KEY]: [
     { mint: "A", symbol: "", name: "Kept", poolType: "all" },
     { mint: "B", symbol: "BBB", name: "", poolType: "dlmm" },
   ] });
   const M = loadMetAgent(FILES, { extApi: fake });
-
-  // Legacy entries normalize on read to { chain: "solana", address }
-  const loaded = await M.watchlist.load();
-  assert.equal(loaded[0].chain, "solana");
-  assert.equal(loaded[0].address, "A");
 
   await Promise.all([
     M.watchlist.setTarget("A", "dlmm"),
@@ -88,27 +56,15 @@ test("watchlist.setTarget, fillMeta, remove and clear change only what they name
   assert.equal(b.poolType, "dlmm");
 
   await M.watchlist.remove("a");
-  assert.deepEqual(fake.data[KEY].map((n) => n.address), ["B"]);
+  assert.deepEqual(fake.data[KEY].map((n) => n.mint), ["B"]);
   await M.watchlist.clear();
   assert.deepEqual(fake.data[KEY], []);
 });
 
 test("broken watchlist entries in storage are dropped, and load never fails", async () => {
-  const fake = fakeStorage({ [KEY]: [
-    { mint: "A" },
-    { chain: "base", address: EVM_ADDR },
-    { address: EVM_ADDR }, // EVM address missing chain -> dropped
-    { chain: "invalidchain", address: EVM_ADDR },
-    null,
-    "x",
-    { symbol: "no mint" },
-    { mint: 5 },
-  ] });
+  const fake = fakeStorage({ [KEY]: [{ mint: "A" }, null, "x", { symbol: "no mint" }, { mint: 5 }] });
   const M = loadMetAgent(FILES, { extApi: fake });
-  assert.deepEqual(Array.from(await M.watchlist.load(), (n) => `${n.chain}:${n.address}`), [
-    "solana:A",
-    `base:${EVM_ADDR}`,
-  ]);
+  assert.deepEqual(Array.from(await M.watchlist.load(), (n) => n.mint), ["A"]);
   const offline = loadMetAgent(FILES, { extApi: { storage: { local: { get() { throw new Error("context invalidated"); } } } } });
   assert.deepEqual(Array.from(await offline.watchlist.load()), []);
   assert.equal(await offline.watchlist.remove("A"), null, "a failed change resolves null instead of throwing");

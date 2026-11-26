@@ -61,16 +61,16 @@ test("extractAddressesFromURL accepts lowercased DexScreener pair addresses", ()
   assert.deepEqual([...Mx.extractAddressesFromURL()], [pair]);
 });
 
-test("extractAddressesFromURL ignores unsupported DexScreener chains", () => {
-  for (const path of ["ethereum/0x13b86fcf85c9c8f5c36593822d216b8893c25450", "arbitrum/0x13b86fcf85c9c8f5c36593822d216b8893c25450", "base"]) {
+test("extractAddressesFromURL ignores non-Solana DexScreener chains", () => {
+  for (const path of ["bsc/0x13b86fcf85c9c8f5c36593822d216b8893c25450", "ethereum/0x13b86fcf85c9c8f5c36593822d216b8893c25450", "base"]) {
     const Mx = loadMetAgent(CORE, { url: `https://dexscreener.com/${path}` });
     assert.deepEqual([...Mx.extractAddressesFromURL()], [], path);
   }
 });
 
-test("detectOtherChain names unsupported DexScreener chains", () => {
-  let Mx = loadMetAgent(CORE, { url: "https://dexscreener.com/ethereum/0x13b86fcf85c9c8f5c36593822d216b8893c25450" });
-  assert.equal(Mx.detectOtherChain(), "ethereum");
+test("detectOtherChain names the non-Solana DexScreener chain", () => {
+  let Mx = loadMetAgent(CORE, { url: "https://dexscreener.com/bsc/0x13b86fcf85c9c8f5c36593822d216b8893c25450" });
+  assert.equal(Mx.detectOtherChain(), "bsc");
   Mx = loadMetAgent(CORE, { url: `https://dexscreener.com/solana/${MINT}` });
   assert.equal(Mx.detectOtherChain(), null);
 });
@@ -139,7 +139,7 @@ test("extractAddressesFromURL finds nothing on a known site's wallet, profile or
   const EVM = "0x9d1E9d4a7Bf3eAc5c8F2e7dB8a6cF3e1B2a4c5D6";
   for (const url of [
     `https://gmgn.ai/sol/address/${WALLET}`,
-    `https://gmgn.ai/eth/token/${EVM}`,
+    `https://gmgn.ai/bsc/token/${EVM}`,
     `https://birdeye.so/token/${EVM}?chain=ethereum`,
     `https://birdeye.so/profile/${WALLET}`,
     `https://solscan.io/account/${WALLET}`,
@@ -250,113 +250,11 @@ function pair(overrides = {}) {
 test("normalizePair computes fee/TVL yield and APR", () => {
   const p = M.normalizePair(pair(), MINT, 1.0);
   assert.equal(p.type, "DLMM");
-  assert.equal(p.chain, "solana");
-  assert.equal(p.venue, "meteora");
   assert.equal(p.fee24hPct, 1); // 50 / 5000 * 100
   assert.equal(p.apr, 365);
   assert.equal(p.binStep, 80);
-  assert.equal(p.tickSpacing, null);
   assert.equal(p.isTrustedQuote, true);
-  assert.equal(p.poolUrl.startsWith(`https://app.meteora.ag/dlmm/${p.address}`), true);
-  assert.match(p.poolUrl, /referral_code=9AY32DUVFD/);
-});
-
-test("normalizePair handles Delta EVM pools with tickSpacing, awaitingDexListing, and zero referral params", () => {
-  const BASE_TOK = "0x1234567890abcdef1234567890abcdef12345678";
-  const BASE_WETH = "0x4200000000000000000000000000000000000006";
-  const POOL_ADDR = "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd";
-  const evmPair = {
-    chainId: "base",
-    dexId: "uniswap",
-    labels: ["v3"],
-    pairAddress: POOL_ADDR,
-    baseToken: { address: BASE_TOK, symbol: "EVM" },
-    quoteToken: { address: BASE_WETH, symbol: "WETH" },
-    priceUsd: "2.00",
-    volume: { h24: 20_000 },
-    liquidity: { usd: 10_000 },
-    _deltaData: { feeTierPct: 0.3, tickSpacing: 60 },
-  };
-  const p = M.normalizePair(evmPair, BASE_TOK, 2.0, "base");
-  assert.equal(p.chain, "base");
-  assert.equal(p.venue, "delta");
-  assert.equal(p.type, "Uniswap V3");
-  assert.equal(p.binStep, null);
-  assert.equal(p.tickSpacing, 60);
-  assert.equal(p.fee24h, 60); // 20000 * 0.3%
-  assert.equal(p.fee24hPct, 0.6);
-  assert.equal(p.isTrustedQuote, true);
-  assert.equal(p.poolUrl, `https://deltaliquidity.app/base/pools/${BASE_TOK}?pool=${POOL_ADDR}`);
-  assert.equal(p.poolUrl.includes("referral"), false);
-
-  const pending = M.normalizePair({ ...evmPair, awaitingDexListing: true, _deltaData: { feeTierPct: 0.3, tickSpacing: 60, onChainLiquidity: true } }, BASE_TOK, 2.0, "base");
-  assert.equal(pending.awaitingDexListing, true);
-  assert.equal(pending.onChainLiquidity, true);
-  assert.equal(pending.tvl, null);
-  assert.equal(pending.volume24h, null);
-  assert.equal(pending.fee24h, null);
-});
-
-test("a Uniswap V4 pool whose hook owns the fee reports no fee tier and no 24h fees", () => {
-  const TOK = "0x1234567890abcdef1234567890abcdef12345678";
-  const WETH = "0x4200000000000000000000000000000000000006";
-  const POOL_ID = "0x" + "ab".repeat(32);
-  // afterSwapReturnsDelta: the hook keeps part of every swap, so the PoolKey fee is not the LP's.
-  const FEE_HOOK = "0xe5e702641ea86f4ae6cc3cdaed2b886f976be044";
-  const v4Pair = {
-    chainId: "base",
-    dexId: "uniswap",
-    labels: ["v4"],
-    pairAddress: POOL_ID,
-    baseToken: { address: TOK, symbol: "EVM" },
-    quoteToken: { address: WETH, symbol: "WETH" },
-    priceUsd: "2.00",
-    volume: { h24: 250_000 },
-    liquidity: { usd: 500_000 },
-  };
-
-  // A 0% PoolKey fee behind a fee-taking hook: nothing public says what an LP earns here, so
-  // showing "$0.00 / 0.00% Fees/TVL" on $250k of volume would state a wrong number as a fact.
-  const hooked = M.normalizePair(
-    { ...v4Pair, _deltaData: bg.buildDeltaData(v4Pair, { type: "Uniswap V4", feeTierPct: 0, tickSpacing: 200, hooks: FEE_HOOK }) },
-    TOK, 2.0, "base"
-  );
-  assert.equal(hooked.type, "Uniswap V4");
-  assert.equal(hooked.tickSpacing, 200, "the proven tick spacing is still shown");
-  assert.equal(hooked.hooks, FEE_HOOK);
-  assert.equal(hooked.feeUnknowable, true);
-  assert.equal(hooked.feeTierPct, null);
-  assert.equal(hooked.fee24h, null);
-  assert.equal(hooked.fee24hPct, null);
-  assert.equal(hooked.apr, null);
-  assert.equal(hooked.tvl, 500_000, "TVL and volume are DexScreener facts and stay");
-  assert.equal(hooked.volume24h, 250_000);
-
-  // The dynamic-fee flag hides the fee the same way, even without a fee-taking hook.
-  const dynamic = M.normalizePair(
-    { ...v4Pair, _deltaData: bg.buildDeltaData(v4Pair, { type: "Uniswap V4", feeTierPct: 0.3, tickSpacing: 60, dynamicFee: true }) },
-    TOK, 2.0, "base"
-  );
-  assert.equal(dynamic.dynamicFee, true);
-  assert.equal(dynamic.feeTierPct, null);
-  assert.equal(dynamic.fee24h, null);
-
-  // A verified 0% pool with no hook is genuinely 0%: that zero is a fact and still shown.
-  const trueZero = M.normalizePair(
-    { ...v4Pair, _deltaData: bg.buildDeltaData(v4Pair, { type: "Uniswap V4", feeTierPct: 0, tickSpacing: 200, hooks: null }) },
-    TOK, 2.0, "base"
-  );
-  assert.equal(trueZero.feeUnknowable, false);
-  assert.equal(trueZero.feeTierPct, 0);
-  assert.equal(trueZero.fee24h, 0);
-
-  // An ordinary hook that cannot touch fees leaves the fee tier alone.
-  const plainHook = M.normalizePair(
-    { ...v4Pair, _deltaData: bg.buildDeltaData(v4Pair, { type: "Uniswap V4", feeTierPct: 0.3, tickSpacing: 60, hooks: "0x0469a4bd3724dc86c9542f4694c976da13c450c0" }) },
-    TOK, 2.0, "base"
-  );
-  assert.equal(plainHook.feeTierPct, 0.3);
-  assert.equal(plainHook.fee24h, 750);
+  assert.equal(p.meteoraUrl.startsWith(`https://app.meteora.ag/dlmm/${p.address}`), true);
 });
 
 test("normalizePair price-gap levels: none <= 10%, warning > 10%, critical > 20%", () => {
@@ -466,50 +364,6 @@ test("getFilteredAndSortedPools filters by type and sorts by the chosen metric",
   fs.hideGapped = true;
   fs.onlyWithTvl = true;
   assert.deepEqual(Array.from(Mx.getFilteredAndSortedPools(), (p) => p.fee24h), [9]);
-});
-
-test("getFilteredAndSortedPools filters Delta V4/V3, tickSpacings, and pending on-chain liquidity", () => {
-  const Mx = loadMetAgent(CORE);
-  Mx.state.currentChain = "base";
-  Mx.state.cachedAllPools = [
-    { type: "Uniswap V4", volume24h: 100, tvl: 500, tickSpacing: null, priceWarning: "none", isTrustedQuote: true },
-    { type: "Uniswap V3", volume24h: 400, tvl: 500, tickSpacing: 60, priceWarning: "none", isTrustedQuote: true },
-    { type: "Uniswap V3", volume24h: 300, tvl: 500, tickSpacing: 10, priceWarning: "none", isTrustedQuote: true },
-    { type: "Uniswap V3", volume24h: null, tvl: null, tickSpacing: 60, awaitingDexListing: true, onChainLiquidity: true, priceWarning: "none", isTrustedQuote: true },
-  ];
-  const fs = Mx.state.filterState;
-  fs.tickSpacings = ["60"];
-  fs.onlyWithTvl = true;
-  assert.equal(Mx.isFilterActive(), true);
-  // V4 passes through tickSpacing filter; V3 60 matches; pending on-chain liquidity survives onlyWithTvl; V3 tick 10 excluded
-  assert.deepEqual(Array.from(Mx.getFilteredAndSortedPools(), (p) => [p.type, p.tickSpacing, !!p.awaitingDexListing]), [
-    ["Uniswap V3", 60, false],
-    ["Uniswap V4", null, false],
-    ["Uniswap V3", 60, true],
-  ]);
-
-  fs.poolType = "v4";
-  assert.deepEqual(Array.from(Mx.getFilteredAndSortedPools(), (p) => p.type), ["Uniswap V4"]);
-});
-
-test("per-chain filter state isolates Solana and Base filters and resets only the target chain", () => {
-  const Mx = loadMetAgent(CORE);
-  Mx.state.filtersByChain = Mx.sanitizeFiltersByChain({
-    solana: { poolType: "damm", minVolume: 5000 },
-    base: { poolType: "v3", tickSpacings: ["60"], minVolume: 1000 },
-  });
-  Mx.setActiveChainFilter("solana");
-  assert.equal(Mx.state.filterState.poolType, "damm");
-  assert.equal(Mx.state.filterState.minVolume, 5000);
-
-  Mx.state.currentChain = "base";
-  Mx.setActiveChainFilter("base");
-  assert.equal(Mx.state.filterState.poolType, "v3");
-  assert.deepEqual(Array.from(Mx.state.filterState.tickSpacings), ["60"]);
-
-  Mx.resetFilterState("base");
-  assert.equal(Mx.state.filterState.poolType, "all");
-  assert.equal(Mx.state.filtersByChain.solana.poolType, "damm", "resetting Base leaves Solana intact");
 });
 
 test("visiblePools drops untrusted-quote pools while 'Verified quotes only' is on, and the cards follow it", () => {

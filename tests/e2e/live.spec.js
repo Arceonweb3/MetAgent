@@ -11,10 +11,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 const JUP_DLMM_POOL = "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg";
 
-// Bundle the real src/quickfill/meteora/selectors.js once so live checks test the exact extension lookups
+// Bundle the real src/quickfill/selectors.js once so live checks test the exact extension lookups
 // with zero duplicated selector code and zero production global exposure.
 const SELECTORS_IIFE = esbuild.buildSync({
-  entryPoints: [path.join(ROOT, "src/quickfill/meteora/selectors.js")],
+  entryPoints: [path.join(ROOT, "src/quickfill/selectors.js")],
   bundle: true,
   format: "iife",
   globalName: "__metagentLiveSelectors",

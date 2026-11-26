@@ -149,14 +149,7 @@ export function fakeStorage(initial = {}) {
           });
         },
       },
-      onChanged: {
-        addListener: (fn) => listeners.push(fn),
-        removeListener: (fn) => {
-          const i = listeners.indexOf(fn);
-          if (i >= 0) listeners.splice(i, 1);
-        },
-        _listeners: listeners,
-      },
+      onChanged: { addListener: (fn) => listeners.push(fn) },
     },
   };
 }

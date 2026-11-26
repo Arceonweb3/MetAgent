@@ -296,7 +296,6 @@ function mintAccount(t) {
 async function mockApis(context, tokens, opts = {}) {
   const calls = [];
   const byMint = new Map(tokens.map((t) => [t.mint, t]));
-  const byEvmToken = new Map((opts.evmTokens || []).map((t) => [t.address.toLowerCase(), t]));
   const byPool = new Map();
   for (const t of tokens) for (const p of t.pools) byPool.set(p.address, { t, p });
   const delay = () => (opts.delayMs ? new Promise((r) => setTimeout(r, opts.delayMs)) : null);
@@ -310,14 +309,6 @@ async function mockApis(context, tokens, opts = {}) {
     if (opts.fail?.dexscreener) return json(route, { error: "fail" }, opts.fail.dexscreener, opts.fail.retryAfter ? { "retry-after": String(opts.fail.retryAfter) } : {});
     const tokenMatch = url.pathname.match(/\/tokens\/([^/]+)$/);
     if (tokenMatch) {
-      if (opts.evmDexPairs) {
-        const extraPairs = typeof opts.evmDexPairs === "function" ? opts.evmDexPairs(tokenMatch[1]) : opts.evmDexPairs;
-        if (extraPairs?.length) return json(route, { schemaVersion: "1.0.0", pairs: extraPairs });
-      }
-      const evmTok = byEvmToken.get(tokenMatch[1].toLowerCase());
-      if (evmTok) {
-        return json(route, { schemaVersion: "1.0.0", pairs: evmTok.pairs });
-      }
       const t = byMint.get(tokenMatch[1]);
       return json(route, { schemaVersion: "1.0.0", pairs: t ? t.pools.filter((p) => p.onDex).map((p) => dexPair(t, p)) : null });
     }
@@ -328,36 +319,6 @@ async function mockApis(context, tokens, opts = {}) {
     }
     return json(route, { pairs: null });
   });
-
-  if (opts.evmTokens?.length || opts.evmRpc || opts.evmDexPairs) {
-    await context.route("https://api.gopluslabs.io/**", async (route) => {
-      const url = new URL(route.request().url());
-      calls.push({ api: "goplus", path: url.pathname + url.search, at: Date.now() });
-      const addr = (url.searchParams.get("contract_addresses") || "").toLowerCase();
-      const tok = byEvmToken.get(addr);
-      if (tok?.goplus) return json(route, { code: 1, result: { [addr]: tok.goplus } });
-      return json(route, { code: 1, result: {} });
-    });
-    for (const evmRpcHost of [
-      "https://base-rpc.publicnode.com/**",
-      "https://mainnet.base.org/**",
-      "https://rpc.mainnet.chain.robinhood.com/**",
-      "https://bsc-rpc.publicnode.com/**",
-      "https://bsc-dataseed.bnbchain.org/**",
-      "https://rpc.mainnet.arc.io/**",
-      "https://rpc.drpc.mainnet.arc.io/**",
-      "https://rpc.blockdaemon.mainnet.arc.io/**",
-      "https://rpc.elysium.kinetiq.xyz/**",
-    ]) {
-      await context.route(evmRpcHost, async (route) => {
-        const body = route.request().postDataJSON();
-        calls.push({ api: "evm-rpc", path: body?.method, at: Date.now() });
-        const custom = opts.evmRpc?.(route.request().url(), body);
-        if (custom !== undefined) return json(route, { jsonrpc: "2.0", id: body?.id ?? 1, result: custom });
-        return json(route, { jsonrpc: "2.0", id: body?.id ?? 1, result: "0x" });
-      });
-    }
-  }
 
   for (const [host, type] of [["dlmm.datapi.meteora.ag", "DLMM"], ["damm-v2.datapi.meteora.ag", "DAMM v2"]]) {
     await context.route(`https://${host}/**`, async (route) => {
@@ -459,7 +420,7 @@ function hostPageHtml(title) {
 }
 
 async function stubHostPages(context) {
-  const hosts = /^https?:\/\/(?:[a-z0-9-]+\.)*(dexscreener\.com|birdeye\.so|gmgn\.ai|pump\.fun|jup\.ag|solscan\.io|axiom\.trade|basescan\.org|bscscan\.com|blockscout\.com|explorer\.arc\.io|elysium\.kinetiq\.xyz|uniswap\.org|debank\.com|geckoterminal\.com)\//;
+  const hosts = /^https?:\/\/(?:[a-z0-9-]+\.)*(dexscreener\.com|birdeye\.so|gmgn\.ai|pump\.fun|jup\.ag|solscan\.io|axiom\.trade)\//;
   await context.route(hosts, (route) => {
     if (route.request().resourceType() !== "document") return route.fulfill({ status: 204, body: "" });
     return route.fulfill({ status: 200, contentType: "text/html", body: hostPageHtml(new URL(route.request().url()).hostname) });

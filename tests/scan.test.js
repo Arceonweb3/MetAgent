@@ -27,10 +27,9 @@ function setup() {
   M.renderNoPools = () => shown.push(0);
   M.setStatus = () => {};
   M.startAutoPoll = () => {};
-  M.state.currentChain = "solana";
-  M.state.currentAddr = MINT;
+  M.state.currentMint = MINT;
   const result = (...args) => M.normalizePoolsPayload(payload(...args));
-  const push = (data, requestedAddr = MINT, chain = "solana") => M.receivePoolsPush({ type: M.MSG.POOLS_ENRICHED, requestedAddr, chain, data });
+  const push = (data, requestedAddr = MINT) => M.receivePoolsPush({ type: M.MSG.POOLS_ENRICHED, requestedAddr, data });
   return { M, shown, result, push };
 }
 
@@ -73,46 +72,6 @@ test("pushes: only for the token on screen, and an incomplete one never replaces
   assert.deepEqual(shown, [3, 4], "an incomplete result with more pools is still an improvement");
 });
 
-test("pushes: a partial EVM payload with the same pool count that drops known fee tiers is ignored", () => {
-  const EVM_TOK = "0x1234567890abcdef1234567890abcdef12345678";
-  const BASE_WETH = "0x4200000000000000000000000000000000000006";
-  const { M, shown, push } = setup();
-  M.state.currentChain = "base";
-  M.state.currentAddr = EVM_TOK;
-
-  const evmPair = (i, feeTierPct) => ({
-    chainId: "base", dexId: "uniswap", labels: ["v4"], pairAddress: `0x${String(i + 1).repeat(64)}`,
-    baseToken: { address: EVM_TOK, symbol: "BTK" }, quoteToken: { address: BASE_WETH, symbol: "WETH" },
-    priceUsd: "2", volume: { h24: 100_000 }, liquidity: { usd: 50_000 },
-    _deltaData: {
-      verifiedType: "Uniswap V4",
-      feeTierPct,
-      fee24h: feeTierPct != null ? (100_000 * feeTierPct) / 100 : null,
-      feeTvlRatio24h: feeTierPct != null ? (((100_000 * feeTierPct) / 100) / 50_000) * 100 : null,
-      tvl: 50_000,
-      isExact: feeTierPct != null,
-    },
-  });
-
-  push({
-    chain: "base", tokenAddress: EVM_TOK, tokenSymbol: "BTK",
-    allPairs: [evmPair(0, 1), evmPair(1, 0.3)],
-    benchmarkPrice: 2, marketCap: 1_000_000, rugTelemetry: {}, partial: false, seq: 10,
-  }, EVM_TOK, "base");
-  assert.deepEqual(shown, [2]);
-  assert.equal(M.state.cachedAllPools[0].fee24hPct, 2);
-
-  // RPC failure returns the same 2 pools with partial=true and missing feeTierPct -> dropped
-  push({
-    chain: "base", tokenAddress: EVM_TOK, tokenSymbol: "BTK",
-    allPairs: [evmPair(0, null), evmPair(1, null)],
-    benchmarkPrice: 2, marketCap: 1_000_000, rugTelemetry: {}, partial: true, seq: 11,
-  }, EVM_TOK, "base");
-  assert.deepEqual(shown, [2], "partial payload dropping fee tiers must not overwrite good Fees/TVL");
-  assert.equal(M.state.cachedAllPools[0].feeTierPct, 1);
-  assert.equal(M.state.cachedAllPools[0].fee24hPct, 2);
-});
-
 test("a push under the open filter window waits until it closes; a token switch drops it", () => {
   const { M, shown, push } = setup();
   M.state.isFilterMenuOpen = true;
@@ -127,7 +86,7 @@ test("a push under the open filter window waits until it closes; a token switch 
 
   M.state.isFilterMenuOpen = true;
   push(payload(6, 3));
-  M.state.currentAddr = OTHER; // the user opened another token meanwhile
+  M.state.currentMint = OTHER; // the user opened another token meanwhile
   M.state.isFilterMenuOpen = false;
   M.applyDeferredResult();
   assert.deepEqual(shown, [2]);
@@ -140,8 +99,7 @@ function pollSetup({ focused = true, pools = 3 } = {}) {
   const M = loadMetAgent([...CORE, "src/widget/status.js", "src/scan/controller.js"], {
     globals: { document: doc, setTimeout: (fn, ms) => { waits.push(ms); return waits.length; }, clearTimeout: () => {} },
   });
-  M.state.currentChain = "solana";
-  M.state.currentAddr = MINT;
+  M.state.currentMint = MINT;
   M.state.cachedAllPools = Array.from({ length: pools }, () => ({}));
   return { M, doc, waits };
 }

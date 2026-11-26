@@ -13,8 +13,6 @@ const TICK = iconHtml("tick", { size: 7.5 });
 export function poolsForFilterType(pools, poolType) {
   if (poolType === "damm") return (pools || []).filter((p) => p.type === "DAMM v2");
   if (poolType === "dlmm") return (pools || []).filter((p) => p.type === "DLMM");
-  if (poolType === "v4") return (pools || []).filter((p) => p.type === "Uniswap V4");
-  if (poolType === "v3") return (pools || []).filter((p) => p.type === "Uniswap V3");
   return pools || [];
 }
 

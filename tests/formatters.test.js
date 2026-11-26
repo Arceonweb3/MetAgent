@@ -44,13 +44,6 @@ test("formatFeeRate supports optional allowZero", () => {
   assert.equal(M.formatFeeRate(-1, { allowZero: true }), "—");
 });
 
-test("IGNORE_EVM_ADDRESSES_LOWER contains sentinel EVM addresses", () => {
-  assert.equal(M.IGNORE_EVM_ADDRESSES_LOWER.has("0x0000000000000000000000000000000000000000"), true);
-  assert.equal(M.IGNORE_EVM_ADDRESSES_LOWER.has("0x000000000000000000000000000000000000dead"), true);
-  assert.equal(M.IGNORE_EVM_ADDRESSES_LOWER.has("0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"), true);
-  assert.equal(M.IGNORE_EVM_ADDRESSES_LOWER.has("0xca11bde05977b3631167028862be2a173976ca11"), true);
-});
-
 test("html`` escapes every value but keeps nested html``, arrays of it and rawHtml", () => {
   const evil = `<img src=x onerror="alert(1)">`;
   const out = String(M.html`<b title="${evil}">${evil}</b>${[M.html`<i>${"a&b"}</i>`, "<u>"]}${M.rawHtml("<hr>")}${null}${false}${0}`);

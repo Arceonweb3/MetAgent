@@ -1,12 +1,10 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Filter window: events and lifecycle
-   Builds the window, wires its controls to the draft filter state,
-   persists applied filters per chain, and exposes open / close / toggle.
+   Builds the window, wires its controls to the draft filter state
+   and exposes open / close / toggle
    ────────────────────────────────────────────────────────────── */
 
-import { getChain } from "../shared/chains.js";
 import { state, cloneFilterState, resetDraftFilterState } from "../state.js";
-import { saveChainFilter } from "../widget/filters-store.js";
 import { overlayWindow } from "../ui/window.js";
 import { renderPoolsView } from "../cards/render.js";
 import { toggleMultiSelectValue, paintRatioSliderBg } from "./chips.js";
@@ -21,9 +19,7 @@ function buildFilterWindow(modalEl) {
   modalEl.querySelector("#metagent-close-modal")?.addEventListener("click", () => closeFilterModal());
 
   modalEl.querySelector("#metagent-btn-fapply")?.addEventListener("click", () => {
-    const chain = state.currentChain || "solana";
     state.filterState = cloneFilterState(state.draftFilterState);
-    saveChainFilter(chain, state.filterState);
     closeFilterModal();
     renderPoolsView();
   });
@@ -44,8 +40,7 @@ function buildFilterWindow(modalEl) {
         } else if (groupName === "poolType") {
           state.draftFilterState.poolType = val;
           if (val === "damm") state.draftFilterState.binSteps = ["all"];
-          if (val === "v4") state.draftFilterState.tickSpacings = ["all"];
-          // updateFilterModalUI() prunes granularity / baseFees to the scoped pools via renderChipGrid
+          // updateFilterModalUI() prunes binSteps / baseFees to the scoped pools via renderChipGrid
         } else {
           state.draftFilterState[groupName] = val;
         }
@@ -54,26 +49,18 @@ function buildFilterWindow(modalEl) {
     });
   });
 
-  // Granularity chips (Meteora bin steps or Delta tick spacings, multi-select via event delegation)
+  // Bin step chips (multi-select toggle via event delegation - DLMM only)
   modalEl.querySelector("#metagent-chips-binstep")?.addEventListener("click", (e) => {
-    const isDelta = getChain(state.currentChain)?.venue === "delta";
-    if (isDelta && state.draftFilterState.poolType === "v4") return;
-    if (!isDelta && state.draftFilterState.poolType === "damm") return;
+    if (state.draftFilterState.poolType === "damm") return;
     const chip = e.target.closest(".metagent-chip");
     if (!chip || chip.classList.contains("is-disabled") || chip.disabled) return;
-    if (isDelta) {
-      const val = chip.getAttribute("data-tickspace");
-      if (!val) return;
-      state.draftFilterState.tickSpacings = toggleMultiSelectValue(state.draftFilterState.tickSpacings, val);
-    } else {
-      const val = chip.getAttribute("data-binstep");
-      if (!val) return;
-      state.draftFilterState.binSteps = toggleMultiSelectValue(state.draftFilterState.binSteps, val);
-    }
+    const val = chip.getAttribute("data-binstep");
+    if (!val) return;
+    state.draftFilterState.binSteps = toggleMultiSelectValue(state.draftFilterState.binSteps, val);
     updateFilterModalUI();
   });
 
-  // Base fee / fee tier chips (multi-select toggle via event delegation)
+  // Base fee chips (multi-select toggle via event delegation)
   modalEl.querySelector("#metagent-chips-basefee")?.addEventListener("click", (e) => {
     const chip = e.target.closest(".metagent-chip");
     if (!chip || chip.classList.contains("is-disabled") || chip.disabled) return;
@@ -125,7 +112,7 @@ function buildFilterWindow(modalEl) {
   return modalEl.querySelector("#metagent-modal-card");
 }
 
-// Edits go to draftFilterState; Apply copies it to filterState + persists per chain, closing without Apply drops it
+// Edits go to draftFilterState; Apply copies it to filterState, closing without Apply drops it
 export const filterWindow = overlayWindow({
   id: "metagent-modal-overlay",
   flag: "isFilterMenuOpen",

@@ -199,14 +199,6 @@
   min-width: 0;
 }
 
-#metagent-widget .metagent-wallet-filter-segs {
-  justify-content: space-between;
-}
-
-#metagent-widget .metagent-wallet-search {
-  width: 100%;
-}
-
 #metagent-widget .metagent-wallet-input {
   box-sizing: border-box;
   height: 24px;
@@ -554,11 +546,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-#metagent-widget .metagent-wallet-muted-val {
-  color: var(--metagent-ui-muted);
-  font-weight: 500;
-}
-
 #metagent-widget .metagent-wallet-status {
   flex-shrink: 0;
   display: inline-flex;
@@ -584,10 +571,6 @@
 
 #metagent-widget .metagent-wallet-status-out {
   color: var(--metagent-ui-warn);
-}
-
-#metagent-widget .metagent-wallet-status-closed {
-  color: var(--metagent-ui-muted);
 }
 
 /* Strategy: Spot / Curve / Bid-Ask, or a mix with its shares */
@@ -793,21 +776,6 @@
   margin-left: auto;
 }
 
-#metagent-widget .metagent-wallet-tx-link {
-  min-width: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9px;
-  color: var(--metagent-ui-muted);
-  text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-#metagent-widget .metagent-wallet-tx-link:hover {
-  color: var(--metagent-ui-text);
-}
-
 #metagent-widget .metagent-wallet-progress {
   margin: 0;
   padding: 2px 2px 4px;
@@ -856,10 +824,6 @@
 
 #metagent-widget .metagent-wallet-note {
   color: var(--metagent-ui-warn);
-}
-
-#metagent-widget .metagent-wallet-note.is-info {
-  color: var(--metagent-ui-muted);
 }
 
 /* ── Pager ───────────────────────────────────────────────────── */

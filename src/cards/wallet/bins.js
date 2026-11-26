@@ -1,28 +1,15 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Wallet view: strategy, range & bin/rung chart markup
-   Pure markup helpers for open/closed position range lines and
-   liquidity histograms across both Solana DLMM bins and EVM
-   Delta Ladder rungs.
+   MetAgent — Wallet view: DLMM strategy, range & bin chart markup
+   Pure markup helpers for open/closed DLMM position range lines
+   and open DLMM liquidity bin histograms.
    ────────────────────────────────────────────────────────────── */
 
 import { lpBinOfPrice, lpRangeFromEntry, lpRangeFrom } from "../../shared/pools.js";
 import { html } from "../../config.js";
 import { rangePct } from "./format.js";
 
-// The strategy pill:
-// - Solana DLMM: "Bid-Ask", or a mix with its shares ("Bid-Ask 70% · Spot 30%"), a shimmer while it loads
-// - EVM Delta: live ladder shape ("Spot" / "Curve" / "Bid-Ask") or "Ladder · Nr" (open) / "N rungs" (closed)
+// The strategy: "Bid-Ask", or a mix with its shares ("Bid-Ask 70% · Spot 30%"), a shimmer while it loads
 export function strategyHtml(p, strategy) {
-  if (p.venue === "delta" || p.range?.kind === "rungs") {
-    const rungs = p.range?.rungCount || p.rungCount || 1;
-    if (p.status === "closed") {
-      return html`<span class="metagent-wallet-strategy">${rungs} rung${rungs === 1 ? "" : "s"}</span>`;
-    }
-    const shape = p.range?.shape || p.shape;
-    const source = p.range?.source || p.source;
-    const label = shape || (source === "ladder" ? `Ladder · ${rungs}r` : null);
-    return label ? html`<span class="metagent-wallet-strategy">${label}</span>` : "";
-  }
   if (p.type !== "DLMM") return "";
   if (strategy === "loading") return html`<span class="metagent-skel metagent-wallet-strategy-skel" aria-label="Strategy loading"></span>`;
   if (!strategy?.label) return html`<span class="metagent-wallet-strategy is-unknown">Strategy —</span>`;
@@ -36,21 +23,13 @@ export function strategyHtml(p, strategy) {
 // approx when the price moved during that candle). undefined while the strategy loads.
 function entryOf(p, strategy) {
   if (strategy === "loading") return undefined;
-  const exactBin = strategy?.entryBin ?? p.range?.depositEntryBin ?? p.depositEntryBin ?? null;
+  const exactBin = strategy?.entryBin ?? p.depositEntryBin ?? null;
   const candleBin = exactBin != null ? null : lpBinOfPrice(p, strategy?.entryPrice);
   return { bin: exactBin ?? candleBin, approx: candleBin != null && strategy.entryExact !== true };
 }
 
-// The range line: how far below and above the entry (Solana) or current (EVM) price the range reaches
+// The range line: how far below and above the entry price the range reaches
 export function rangeHtml(p, strategy) {
-  if (p.venue === "delta" || p.range?.kind === "rungs") {
-    const down = p.range?.downPct ?? p.downPct;
-    const up = p.range?.upPct ?? p.upPct;
-    const ends = down != null && up != null
-      ? html`<span class="metagent-wallet-range-down">↓ ${rangePct(down)}</span><span class="metagent-wallet-range-up">↑ ${rangePct(up)}</span>`
-      : html`<span class="metagent-wallet-range-none">↓ — ↑ —</span>`;
-    return html`<span class="metagent-wallet-range-label">Range</span>${ends}`;
-  }
   if (p.type !== "DLMM") return html`<span class="metagent-wallet-range-label">Range</span><span class="metagent-wallet-range-none">— (DAMM v2)</span>`;
   const entry = entryOf(p, strategy);
   const r = entry ? lpRangeFromEntry(p, entry.bin) : null;
@@ -105,56 +84,14 @@ function barHtml(p, entry) {
     </span>`;
 }
 
-// EVM ladder rung histogram (bars.length > 1) or single-rung range track
-function evmChartHtml(p) {
-  const r = p.range || {};
-  const bars = Array.isArray(r.bars) ? r.bars : [];
-  const nowPct = r.nowPct ?? null;
-  const outClass = p.inRange ? "" : " is-out";
-
-  if (bars.length > 1) {
-    const baseSym = p.tokens?.base?.symbol || p.baseSymbol || "token";
-    const quoteSym = p.tokens?.quote?.symbol || p.quoteSymbol || "quote";
-    const n = r.rungCount || bars.length;
-    const nowPos = nowPct != null ? nowPct : (p.inRange ? 50 : 0);
-    const edgeCls = !p.inRange ? (nowPos <= 0 ? " is-below" : " is-above") : "";
-    const where = nowPct == null ? "" : !p.inRange
-      ? (nowPos <= 0 ? " Price now below the range." : " Price now above the range.")
-      : ` Price now ${Math.round(nowPos)}% of the way up the range.`;
-    const label = `Liquidity in ${n} rung${n === 1 ? "" : "s"}: ${quoteSym} below the price, ${baseSym} above.${where}`;
-    const rungBar = (b) => {
-      const cls = b.side === "base" ? "is-x" : b.side === "quote" ? "is-y" : "is-mixed";
-      const style = b.side === "mixed"
-        ? `height: ${b.h}%; --metagent-wallet-bin-y-share: ${b.quoteShare}%`
-        : `height: ${b.h}%`;
-      return html`<span class="metagent-wallet-bin ${cls}" style="${style}"></span>`;
-    };
-    return html`
-      <span class="metagent-wallet-bins${outClass}" role="img" aria-label="${label}">
-        <span class="metagent-wallet-bins-bars">${bars.map(rungBar)}</span>
-        ${nowPct != null ? html`<span class="metagent-wallet-bins-now${edgeCls}" style="${`left: ${nowPos}%`}"></span>` : ""}
-      </span>`;
-  }
-
-  const where = nowPct == null
-    ? "Position range"
-    : nowPct <= 0 ? "Price now: at or below the range's low end"
-      : nowPct >= 100 ? "Price now: at or above the range's high end"
-        : `Price now: ${Math.round(nowPct)}% of the way up the range`;
-  return html`
-    <span class="metagent-wallet-range-bar${outClass}" role="img" aria-label="${where}">
-      ${nowPct != null ? html`<span class="metagent-wallet-range-now" style="${`left: ${nowPct}%`}"></span>` : ""}
-    </span>`;
-}
-
-// An open position's chart row: Solana DLMM bins, EVM Delta ladder rungs / single-rung track, or DAMM v2 note
+// An open position's chart row: the bins (Meteora's liquidity chart), a shimmer while they load, the
+// plain bar from min to max when they couldn't be read, or a note for DAMM v2 (one price curve, no bins)
 export function chartHtml(p, strategy, bins) {
-  if (p.venue === "delta" || p.range?.kind === "rungs") return evmChartHtml(p);
   if (p.type !== "DLMM") return html`<span class="metagent-wallet-bins-none">No bins in DAMM v2</span>`;
   if (bins === "loading") return html`<span class="metagent-skel metagent-wallet-bins-skel" aria-hidden="true"></span>`;
   const entry = entryOf(p, strategy);
   if (!bins?.bins?.length) return barHtml(p, entry);
-  const [xName, yName] = String(p.tokens?.name || p.name || "").split(" / ");
+  const [xName, yName] = String(p.name || "").split(" / ");
   const n = bins.bins.length;
   const active = bins.activeBinId;
   const below = active < bins.lowerBinId;

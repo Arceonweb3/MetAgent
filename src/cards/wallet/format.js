@@ -1,13 +1,11 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Wallet view: formatting, date parsing & pagination math
    Pure helpers shared by wallet/bins.js, wallet/render.js, and
-   cards/wallet.js across both Solana (Meteora) and EVM (Delta).
+   cards/wallet.js.
    ────────────────────────────────────────────────────────────── */
 
 import { SYMBOL_RE, WALLET_LP_MAX_PAGE } from "../../shared/protocol.js";
 import { isPublicKey } from "../../shared/solana.js";
-import { isEvmAddress, isV4PoolId } from "../../shared/evm.js";
-import { getChain } from "../../shared/chains.js";
 import { formatUSD } from "../../formatters.js";
 
 export const RANGES = [
@@ -21,15 +19,6 @@ export const STATUSES = [["open", "Open"], ["closed", "Closed"]];
 export const UNITS = [["usd", "USD"], ["sol", "SOL"]];
 export const HINT = "Type dates as DD.MM.YYYY (15.11 means this year). Leave one side empty for an open end.";
 
-export const EXPLORER_NAMES = Object.freeze({
-  solana: "Solscan",
-  robinhood: "Blockscout",
-  base: "BaseScan",
-  bsc: "BscScan",
-  arc: "ArcScan",
-  elysium: "Elysium",
-});
-
 // Below this a PnL shows as zero and isn't coloured as a gain or a loss
 const DUST = { usd: 0.01, sol: 0.0001 };
 
@@ -41,7 +30,7 @@ function formatSol(v) {
   return `${v < 0 ? "-" : ""}${a.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })} SOL`;
 }
 
-// An amount in the unit on screen (Solana): "$1.23K" / "0.42 SOL" / "—"
+// An amount in the unit on screen: "$1.23K" / "0.42 SOL" / "—"
 export const money = (v, unit) => (unit === "sol" ? formatSol(v) : formatUSD(v));
 
 // "+$1.23K" / "-0.200 SOL" / "$0.00" / "—"
@@ -49,39 +38,6 @@ export function signed(v, unit) {
   if (v == null || !Number.isFinite(v)) return "—";
   if (Math.abs(v) < DUST[unit]) return unit === "sol" ? "0 SOL" : "$0.00";
   return `${v < 0 ? "-" : "+"}${money(Math.abs(v), unit)}`;
-}
-
-// Formats a USD value in USD or chain native (ETH / BNB / HYPE / USDC) for EVM wallets
-export function formatMoneyValue(usd, { unit = "usd", chainSlug = null, chainNativePrices = null, signed: isSigned = false } = {}) {
-  if (usd == null || !Number.isFinite(usd)) return "—";
-  const prefix = isSigned && usd > 0 ? "+" : "";
-  if (unit === "native" && chainSlug) {
-    const chain = getChain(chainSlug);
-    const nativePrice = chain?.hasNativeQuote ? chainNativePrices?.[chainSlug] : 1.0;
-    if (chain && nativePrice && nativePrice > 0) {
-      const nat = usd / nativePrice;
-      const sym = chain.nativeSymbol;
-      if (nat === 0) return `0 ${sym}`;
-      const abs = Math.abs(nat);
-      const qty = abs >= 100 ? nat.toFixed(2)
-        : abs >= 1 ? nat.toFixed(3)
-        : abs >= 0.0001 ? nat.toFixed(4)
-        : `${nat < 0 ? "-" : ""}<0.0001`;
-      return `${prefix}${qty} ${sym}`;
-    }
-  }
-  if (usd > 0 && usd < 0.01) return `${prefix}<$0.01`;
-  return `${prefix}${formatUSD(usd)}`;
-}
-
-export function formatTokenQty(n) {
-  if (n == null || !Number.isFinite(n) || n <= 0) return "0";
-  if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(2)}K`;
-  if (n >= 1) return n.toLocaleString("en-US", { maximumFractionDigits: 3 });
-  if (n >= 0.0001) return n.toLocaleString("en-US", { maximumFractionDigits: 5 });
-  return "<0.0001";
 }
 
 export function signedPct(v) {
@@ -94,19 +50,8 @@ export function signedPct(v) {
 export const pnlClass = (v, unit) => (v == null || Math.abs(v) < DUST[unit] ? "" : v > 0 ? "metagent-green" : "metagent-red");
 
 // A position's or summary's field in the unit on screen: pnl → pnlUsd / pnlSol
-export const inUnit = (o, field, unit) => {
-  if (!o) return null;
-  if (field === "pnl" && o.pnl && typeof o.pnl === "object") {
-    return unit === "sol" ? o.pnl.native ?? null : o.pnl.usd ?? null;
-  }
-  return o[`${field}${unit === "sol" ? "Sol" : "Usd"}`] ?? null;
-};
-export const pctInUnit = (p, unit) => {
-  if (p?.pnl && typeof p.pnl === "object") {
-    return unit === "sol" ? p.pnl.nativePct ?? null : p.pnl.pct ?? null;
-  }
-  return unit === "sol" ? p?.pnlSolPct : p?.pnlPct;
-};
+export const inUnit = (o, field, unit) => o?.[`${field}${unit === "sol" ? "Sol" : "Usd"}`] ?? null;
+export const pctInUnit = (p, unit) => (unit === "sol" ? p.pnlSolPct : p.pnlPct);
 
 // "45s", "12m", "3h 5m", "4d 2h"
 export function formatDuration(sec) {
@@ -146,26 +91,15 @@ export const walletDayText = (value) => (value ? value.split("-").reverse().join
 export const shortDay = (value) => (value ? new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "");
 export const rangePct = (v) => (Math.abs(v) < 0.05 ? "0%" : `${v < 0 ? "−" : "+"}${Math.abs(v) >= 100 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}%`);
 
-// The search or hide box's value as a filter term: "" (none), the text (valid), or null (invalid)
-export function tokenInput(value, chainKind = "sol") {
-  const text = String(value || "").trim().replace(/^\$/, "");
+// The search box's value as a filter term: "" (none), the text (valid), or null (invalid)
+export function tokenInput(value) {
+  const text = value.trim().replace(/^\$/, "");
   if (!text) return "";
-  if (chainKind === "evm") {
-    if (isEvmAddress(text) || isV4PoolId(text) || SYMBOL_RE.test(text)) return text;
-    return /^[A-Za-z0-9 ._/-]{1,66}$/.test(text) ? text : null;
-  }
   return isPublicKey(text) || SYMBOL_RE.test(text) ? text : null;
 }
 
-// Filters beyond the tab: a search, hidden tokens, a time range (Solana) or EVM sub-filters
-export function isFiltered(f, chainKind = "sol") {
-  if (chainKind === "evm") {
-    return !!f.token || !!f.hide?.length || !!f.hideDust
-      || (f.status === "closed" ? (f.closedKind || "all") !== "all" : (f.rangeFilter || "all") !== "all")
-      || (f.kind || "all") !== "all";
-  }
-  return !!f.token || !!f.hide?.length || f.range !== "all";
-}
+// Filters beyond the tab: a search, hidden tokens, a time range
+export const isFiltered = (f) => !!f.token || !!f.hide?.length || f.range !== "all";
 
 export function rangeShort(f) {
   if (f.range === "custom") return "range";
@@ -194,18 +128,4 @@ export function walletPageNumbers(page, pages) {
   if (lo > 2) numbers.push(null);
   for (let n = lo; n <= hi; n++) numbers.push(n);
   return numbers;
-}
-
-// Fixed-total numbered pager window for EVM client-side pagination
-export function evmPageNumbers(page, total) {
-  if (!total || total <= 1) return [1];
-  if (total <= 6) return Array.from({ length: total }, (_, i) => i + 1);
-  const out = [1];
-  const start = Math.max(2, Math.min(page - 1, total - 3));
-  const end = Math.min(total - 1, Math.max(page + 1, 4));
-  if (start > 2) out.push(null);
-  for (let i = start; i <= end; i++) out.push(i);
-  if (end < total - 1) out.push(null);
-  out.push(total);
-  return out;
 }

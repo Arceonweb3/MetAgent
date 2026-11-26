@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "MetAgent — Meteora & Delta Pool Scanner",
-  "version": "1.6.0",
-  "version_name": "1.6.0",
-  "description": "Detect Solana (Meteora) and EVM (Delta Liquidity) pools, wallet LP history, alerts, and Quick Fill across 6 chains.",
+  "name": "MetAgent — Meteora Pool Scanner",
+  "version": "1.5.0",
+  "version_name": "1.5.0",
+  "description": "Instantly detect Solana tokens on any page and surface their top Meteora pools (DLMM and DAMM v2).",
   "browser_specific_settings": {
     "gecko": {
       "id": "metagent@meteora-scanner",
@@ -17,16 +17,6 @@
     "https://damm-v2.datapi.meteora.ag/*",
     "https://solana-rpc.publicnode.com/*",
     "https://api.mainnet-beta.solana.com/*",
-    "https://api.gopluslabs.io/*",
-    "https://rpc.mainnet.chain.robinhood.com/*",
-    "https://base-rpc.publicnode.com/*",
-    "https://mainnet.base.org/*",
-    "https://bsc-rpc.publicnode.com/*",
-    "https://bsc-dataseed.bnbchain.org/*",
-    "https://rpc.mainnet.arc.io/*",
-    "https://rpc.drpc.mainnet.arc.io/*",
-    "https://rpc.blockdaemon.mainnet.arc.io/*",
-    "https://rpc.elysium.kinetiq.xyz/*",
     "https://api.telegram.org/*",
     "https://discord.com/*"
   ],
@@ -80,12 +70,6 @@
         "*://*.bullx.io/*",
         "*://photon-sol.tinyastro.io/*",
         "*://*.photon-sol.tinyastro.io/*",
-        "*://photon-base.tinyastro.io/*",
-        "*://photon-bnb.tinyastro.io/*",
-        "*://photon-bsc.tinyastro.io/*",
-        "*://photon.tinyastro.io/*",
-        "*://photon.trade/*",
-        "*://*.photon.trade/*",
         "*://defined.fi/*",
         "*://*.defined.fi/*",
         "*://solscan.io/*",
@@ -101,20 +85,7 @@
         "*://titan.exchange/*",
         "*://*.titan.exchange/*",
         "*://dextools.io/*",
-        "*://*.dextools.io/*",
-        "*://robinhoodchain.blockscout.com/*",
-        "*://basescan.org/*",
-        "*://*.basescan.org/*",
-        "*://base.blockscout.com/*",
-        "*://bscscan.com/*",
-        "*://*.bscscan.com/*",
-        "*://explorer.arc.io/*",
-        "*://elysium.kinetiq.xyz/*",
-        "*://geckoterminal.com/*",
-        "*://*.geckoterminal.com/*",
-        "*://app.uniswap.org/*",
-        "*://debank.com/*",
-        "*://*.debank.com/*"
+        "*://*.dextools.io/*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle"
@@ -122,11 +93,6 @@
     {
       "matches": ["https://app.meteora.ag/*", "https://www.meteora.ag/*", "https://meteora.ag/*"],
       "js": ["content-quickfill.js"],
-      "run_at": "document_start"
-    },
-    {
-      "matches": ["https://deltaliquidity.app/*"],
-      "js": ["content-quickfill-delta.js"],
       "run_at": "document_start"
     }
   ]

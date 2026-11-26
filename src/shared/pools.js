@@ -1,58 +1,18 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Shared Pool Helpers (Solana Meteora + EVM Delta)
+   MetAgent — Shared Pool Helpers
    Loaded by both the content scripts and the background script,
    so pool classification, URLs and prices live in one place.
-   Real addresses are checked with solana.isPublicKey / evm.isEvmAddress;
-   isAddressLike is for URL input.
+   A real Solana address is checked with solana.isPublicKey;
+   isAddressLike is only for URL input.
    ────────────────────────────────────────────────────────────── */
 
-import { toFiniteNumber } from "./protocol.js";
-import { isPublicKey } from "./solana.js";
-import { isEvmAddress, isPoolIdentifier } from "./evm.js";
-import {
-  CHAINS, MINTS,
-  getChain, normalizeChainSlug, isEvmChain,
-  isTrustedQuoteAddress, isNativeQuoteAddress, isStableUsdAddress,
-  meteoraPoolUrl, meteoraCreatePoolUrl, deltaPoolUrl, deltaCreatePoolUrl,
-} from "./chains.js";
+import { URL_PARAMS, toFiniteNumber } from "./protocol.js";
 
-export { MINTS, meteoraPoolUrl, meteoraCreatePoolUrl, deltaPoolUrl, deltaCreatePoolUrl };
-
-// Looser check for Solana URLs (DexScreener lowercases pair addresses, which are no longer strict base58).
-// Explicitly rejects `0x…` EVM hex strings so EVM addresses never match Solana.
-export function isSolanaAddressLike(addr) {
-  return typeof addr === "string" && !/^0x/i.test(addr) && /^[A-Za-z0-9]{32,44}$/.test(addr);
+// Looser check for DexScreener URLs, which lowercase pair addresses (not valid base58 anymore).
+// Safe to interpolate into API URLs; the real-cased address comes back from DexScreener.
+export function isAddressLike(addr) {
+  return typeof addr === "string" && /^[A-Za-z0-9]{32,44}$/.test(addr);
 }
-
-// Chain-aware URL/input address check. Without a chain, accepts Solana-like or EVM address/V4 PoolId.
-export function isAddressLike(addr, chain = null) {
-  if (typeof addr !== "string" || !addr) return false;
-  if (chain) {
-    if (chain === "sol") return isSolanaAddressLike(addr);
-    if (chain === "evm") return isPoolIdentifier(addr);
-    const c = getChain(chain);
-    if (!c) return false;
-    return c.kind === "sol" ? isSolanaAddressLike(addr) : isPoolIdentifier(addr);
-  }
-  return isSolanaAddressLike(addr) || isPoolIdentifier(addr);
-}
-
-/**
- * Strict token address validator for a given chain (default: any supported kind)
- * @param {string} addr
- * @param {string | null} [chain]
- */
-export function isValidTokenAddr(addr, chain = null) {
-  if (typeof addr !== "string" || !addr) return false;
-  if (chain) {
-    const c = getChain(chain);
-    if (!c) return false;
-    return c.addressKindCheck(addr);
-  }
-  return isPublicKey(addr) || isEvmAddress(addr);
-}
-
-// ── DEX & excluded pool checks ──
 
 export function isMeteoraDex(dexId) {
   const id = (dexId || "").toLowerCase();
@@ -71,38 +31,48 @@ export function isDammV1(pair) {
   return false;
 }
 
-export function isUniswapDex(dexId) {
-  const id = (dexId || "").toLowerCase();
-  return id === "uniswap" || id === "uniswap_v3" || id === "uniswap_v4" || id === "uniswapv3" || id === "uniswapv4";
-}
+// Mints other files name in code (Quick Fill quotes, the ignore list, institutional freeze whitelist).
+export const MINTS = Object.freeze({
+  WSOL: "So11111111111111111111111111111111111111112",
+  USDC: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  USDT: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+  PYUSD: "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+  USDG: "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH",
+  USDS: "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA",
+  EURC: "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr",
+});
 
-// Explicitly exclude Uniswap V2 (Delta Ladders operate on Uniswap V3 & V4 concentrated liquidity pools only)
-export function isUniswapV2(pair) {
-  const labels = (pair?.labels || []).map((l) => String(l).toLowerCase());
-  const dexId = (pair?.dexId || "").toLowerCase();
-  return labels.includes("v2") || labels.includes("v1") || dexId === "uniswap_v2" || dexId === "uniswapv2";
-}
+// Quote tokens MetAgent trusts (checked by contract address, so a fake "USDC" doesn't pass).
+const QUOTE_TOKENS = [
+  { mint: MINTS.WSOL, name: "Wrapped SOL", kind: "sol" },
+  { mint: MINTS.USDC, name: "USDC (Circle)", kind: "usd" },
+  { mint: MINTS.USDT, name: "USDT (Tether)", kind: "usd" },
+  { mint: MINTS.PYUSD, name: "PYUSD (PayPal / Paxos)", kind: "usd" },
+  { mint: MINTS.USDG, name: "USDG (Global Dollar / Paxos)", kind: "usd" },
+  { mint: MINTS.USDS, name: "USDS (Sky)", kind: "usd" },
+  { mint: MINTS.EURC, name: "EURC (Circle Euro)" },
+  { mint: "jupSoLaHXQiZZTSfEWMTRRfpnygnwq8DgCvDVmgrWhD", name: "JupSOL" },
+  { mint: "bSo13r4TkiE4KumL71LsHTPpL2EuBYLFx6h9HP3piy1", name: "bSOL" },
+  { mint: "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So", name: "mSOL" },
+  { mint: "5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm", name: "INF" },
+];
 
-// ── Solana quote sets derived from CHAINS.solana.trustedQuotes (single source of truth) ──
-const SOLANA_QUOTES = CHAINS.solana.trustedQuotes;
-const lowerSet = (tokens) => new Set(tokens.map((t) => t.address.toLowerCase()));
-export const TRUSTED_QUOTE_MINTS = new Set(SOLANA_QUOTES.map((t) => t.address));
-export const TRUSTED_QUOTE_MINTS_LOWER = lowerSet(SOLANA_QUOTES);
-export const SOL_MINTS_LOWER = lowerSet(SOLANA_QUOTES.filter((t) => t.kind === "native"));
-export const STABLE_USD_MINTS_LOWER = lowerSet(SOLANA_QUOTES.filter((t) => t.kind === "usd"));
+const lowerSet = (tokens) => new Set(tokens.map((t) => t.mint.toLowerCase()));
+export const TRUSTED_QUOTE_MINTS = new Set(QUOTE_TOKENS.map((t) => t.mint));
+export const TRUSTED_QUOTE_MINTS_LOWER = lowerSet(QUOTE_TOKENS);
+export const SOL_MINTS_LOWER = lowerSet(QUOTE_TOKENS.filter((t) => t.kind === "sol"));
+export const STABLE_USD_MINTS_LOWER = lowerSet(QUOTE_TOKENS.filter((t) => t.kind === "usd"));
 
 /**
- * The base side of a pool: the token that isn't a quote. Takes the two tokens as { mint|address, symbol }
- * in any order and returns one of them. A USD stablecoin is the strongest quote, then native and other
- * trusted quotes, then any other token; the weaker quote is the base.
+ * The base side of a pool: the token that isn't a quote. Takes the two tokens as { mint, symbol }
+ * in any order and returns one of them. A USD stablecoin is the strongest quote, then SOL and the
+ * other trusted quotes, then any other token; the weaker quote is the base.
  */
-export function baseTokenOf(x, y, chain = "solana") {
-  const slug = normalizeChainSlug(chain) || "solana";
+export function baseTokenOf(x, y) {
   const rank = (t) => {
-    const addr = String(t?.address || t?.mint || "");
-    if (!addr) return 0;
-    if (isStableUsdAddress(slug, addr)) return 2;
-    return isTrustedQuoteAddress(slug, addr) ? 1 : 0;
+    const mint = String(t?.mint || "").toLowerCase();
+    if (STABLE_USD_MINTS_LOWER.has(mint)) return 2;
+    return TRUSTED_QUOTE_MINTS_LOWER.has(mint) ? 1 : 0;
   };
   return rank(y) < rank(x) ? y : x;
 }
@@ -112,48 +82,12 @@ export function isSupportedMeteoraPair(p) {
   return !!p && p.chainId === "solana" && isMeteoraDex(p.dexId) && !isDammV1(p);
 }
 
-// Supported Delta EVM pair (Uniswap V3 or V4 on one of the 5 Delta chains, never V2)
-export function isSupportedDeltaPair(p) {
-  return !!p && isEvmChain(p.chainId) && isUniswapDex(p.dexId) && !isUniswapV2(p);
-}
-
 /**
- * Classifies a pair by venue:
- * - Meteora (Solana): "DLMM" | "DAMM v2" (excludes DAMM v1)
- * - Delta (EVM): "Uniswap V4" | "Uniswap V3" (excludes Uniswap V2)
- * Returns null if excluded or cannot be verified.
+ * Classifies a Meteora pair strictly as "DLMM" or "DAMM v2".
+ * Returns null if the pool is DAMM v1 or cannot be verified.
  */
 export function classifyPoolType(pair) {
-  if (!pair) return null;
-  const chain = getChain(pair.chainId || pair.chain);
-  const venue = chain?.venue || (isUniswapDex(pair.dexId) ? "delta" : "meteora");
-
-  if (venue === "delta") {
-    const venueData = pair._deltaData || pair._venueData;
-    if (isUniswapV2(pair) || venueData?.isRejected) return null;
-    if (!isUniswapDex(pair.dexId)) return null;
-
-    const labels = (pair.labels || []).map((l) => String(l).toLowerCase());
-    const dexId = (pair.dexId || "").toLowerCase();
-
-    if (labels.includes("v4") || dexId === "uniswap_v4" || dexId === "uniswapv4" || venueData?.verifiedType === "Uniswap V4") {
-      return "Uniswap V4";
-    }
-    if (labels.includes("v3") || dexId === "uniswap_v3" || dexId === "uniswapv3" || venueData?.verifiedType === "Uniswap V3") {
-      return "Uniswap V3";
-    }
-    if (typeof pair.pairAddress === "string" && /^0x[0-9a-fA-F]{64}$/.test(pair.pairAddress)) {
-      return "Uniswap V4";
-    }
-    if (isEvmAddress(pair.pairAddress) && !labels.some((l) => /^v[12]$/.test(l))) {
-      return "Uniswap V3";
-    }
-    return null;
-  }
-
-  if (isDammV1(pair)) return null;
-  const venueData = pair._meteoraData || pair._venueData;
-  if (venueData?.isRejected) return null;
+  if (!pair || isDammV1(pair)) return null;
 
   const labels = pair.labels || [];
   const dexId = (pair.dexId || "").toLowerCase();
@@ -164,40 +98,33 @@ export function classifyPoolType(pair) {
   if (labels.includes("DYN2") || labels.includes("DAMM v2") || labels.includes("CP-AMM")) {
     return "DAMM v2";
   }
-  if (venueData?.verifiedType === "DLMM" || venueData?.isDlmm) {
+  if (pair._meteoraData?.verifiedType === "DLMM" || pair._meteoraData?.isDlmm) {
     return "DLMM";
   }
-  if (venueData?.verifiedType === "DAMM v2" || venueData?.isDammV2) {
+  if (pair._meteoraData?.verifiedType === "DAMM v2" || pair._meteoraData?.isDammV2) {
     return "DAMM v2";
   }
   return null;
 }
 
 /**
- * A pool MetAgent shows: a supported Meteora or Delta pair that is not rejected and classifies cleanly.
+ * A pool MetAgent shows: a Solana Meteora pool that is DLMM or DAMM v2 (by label or verified),
+ * not DAMM v1, and not rejected by the Data API check.
  */
 export function isShownPool(p) {
-  if (!p) return false;
-  const chain = getChain(p.chainId || p.chain);
-  if (!chain) return false;
-  if (chain.venue === "delta") {
-    return isSupportedDeltaPair(p) && !p._deltaData?.isRejected && !p._venueData?.isRejected && !!classifyPoolType(p);
-  }
-  return isSupportedMeteoraPair(p) && !p._meteoraData?.isRejected && !p._venueData?.isRejected && !!classifyPoolType(p);
+  return isSupportedMeteoraPair(p) && !p._meteoraData?.isRejected && !!classifyPoolType(p);
 }
 
 /**
- * Evaluates whether a pool's counter-asset (quote token) is a verified quote on its chain, by address.
+ * Evaluates whether a pool's counter-asset (quote token) is an authentic,
+ * trusted asset (SOL, USDC, USDT, or verified majors/stables), by address.
  */
-export function isTrustedQuotePool(p, tokenAddress) {
+export function isTrustedQuotePool(p, tokenMint) {
   if (!p) return false;
-  const target = String(tokenAddress || p._tokenAddress || p._tokenMint || "").toLowerCase();
+  const target = String(tokenMint || p._tokenMint || "").toLowerCase();
   const addrA = p.baseToken?.address || "";
   const addrB = p.quoteToken?.address || "";
-  const explicitChain = normalizeChainSlug(p.chainId || p.chain);
-  const chainSlug = explicitChain
-    || (isEvmAddress(addrA) || isEvmAddress(addrB) || isEvmAddress(target) ? null : "solana");
-  const isTrusted = (addr) => !!addr && isTrustedQuoteAddress(chainSlug, addr);
+  const isTrusted = (addr) => !!addr && TRUSTED_QUOTE_MINTS_LOWER.has(addr.toLowerCase());
 
   if (target) {
     if (addrA.toLowerCase() === target) return isTrusted(addrB);
@@ -208,43 +135,45 @@ export function isTrustedQuotePool(p, tokenAddress) {
 }
 
 /**
- * Display name "X / Y". On Meteora follows on-chain token order when available.
+ * Display name "X / Y" in the pool's on-chain token order, as Meteora shows it.
  */
 export function poolDisplayName(p, fallbackBase = "?", fallbackQuote = "?") {
-  const venueData = p?._meteoraData || p?._venueData;
-  const x = venueData?.tokenXSymbol ?? p?.token_x?.symbol;
-  const y = venueData?.tokenYSymbol ?? p?.token_y?.symbol;
+  const x = p?._meteoraData?.tokenXSymbol ?? p?.token_x?.symbol;
+  const y = p?._meteoraData?.tokenYSymbol ?? p?.token_y?.symbol;
   if (x && y) return `${x} / ${y}`;
   return `${p?.baseToken?.symbol || fallbackBase} / ${p?.quoteToken?.symbol || fallbackQuote}`;
 }
 
+// type: "DLMM" | "DAMM v2"
+// DLMM links include the project's Meteora referral code (disclosed in README.md) to support development.
+export function meteoraPoolUrl(type, poolAddr) {
+  const addr = encodeURIComponent(poolAddr || "");
+  if (type === "DLMM") return `https://app.meteora.ag/dlmm/${addr}?referral_code=9AY32DUVFD`;
+  return `https://app.meteora.ag/dammv2/${addr}`;
+}
+
+// Meteora's standard create-pool pages (not launch-pool flows).
+export function meteoraCreatePoolUrl(type, mint) {
+  const url = type === "DLMM"
+    ? "https://app.meteora.ag/create/dlmm/standard"
+    : "https://app.meteora.ag/create/dammv2/standard";
+  return mint ? `${url}?${URL_PARAMS.mint}=${encodeURIComponent(mint)}` : url;
+}
+
 // ── Alert targets ──
-export const NOTIFY_TYPE_LABELS = Object.freeze({
-  all: "Both",
-  dlmm: "DLMM",
-  damm: "DAMM v2",
-  v4: "V4",
-  v3: "V3",
-});
+export const NOTIFY_TYPE_LABELS = Object.freeze({ all: "Both", dlmm: "DLMM", damm: "DAMM v2" });
 
 export function normalizeAlertTarget(poolType) {
   const t = String(poolType || "all").toLowerCase();
   if (t === "dlmm") return "dlmm";
-  if (t === "damm" || t === "damm_v2" || t === "damm v2") return "damm";
-  if (t === "v4" || t === "uniswap v4") return "v4";
-  if (t === "v3" || t === "uniswap v3") return "v3";
+  if (t === "damm" || t === "damm_v2") return "damm";
   return "all";
 }
 
-// Pool types (as alert targets) that the token does not have yet
-export function getMissingPoolTypes(pools, venue = "meteora") {
+// Pool types (as alert targets) that the token does not have yet: subset of ["dlmm", "damm"]
+export function getMissingPoolTypes(pools) {
   const list = pools || [];
   const missing = [];
-  if (venue === "delta") {
-    if (!list.some((p) => p.type === "Uniswap V4")) missing.push("v4");
-    if (!list.some((p) => p.type === "Uniswap V3")) missing.push("v3");
-    return missing;
-  }
   if (!list.some((p) => p.type === "DLMM")) missing.push("dlmm");
   if (!list.some((p) => p.type === "DAMM v2")) missing.push("damm");
   return missing;
@@ -253,41 +182,38 @@ export function getMissingPoolTypes(pools, venue = "meteora") {
 /**
  * USD price of the watched token as quoted by a pair, or null when the pair can't tell us.
  * @param {any} pair
- * @param {string | null | undefined} tokenAddress
- * @param {number | null} [nativePriceUsd]
+ * @param {string | null | undefined} tokenMint
+ * @param {number | null} [solPriceUsd]
  */
-export function tokenUsdPrice(pair, tokenAddress, nativePriceUsd = null) {
-  const liveVenuePrice = parseFloat(pair?._meteoraData?.poolUsdPrice ?? pair?._venueData?.poolUsdPrice);
-  if (Number.isFinite(liveVenuePrice) && liveVenuePrice > 0) {
-    return liveVenuePrice;
+export function tokenUsdPrice(pair, tokenMint, solPriceUsd = null) {
+  const liveMeteoraPrice = parseFloat(pair?._meteoraData?.poolUsdPrice);
+  if (Number.isFinite(liveMeteoraPrice) && liveMeteoraPrice > 0) {
+    return liveMeteoraPrice;
   }
   const baseAddr = (pair?.baseToken?.address || "").toLowerCase();
   const quoteAddr = (pair?.quoteToken?.address || "").toLowerCase();
-  const target = String(tokenAddress || pair?._tokenAddress || pair?._tokenMint || "").toLowerCase();
-  const explicitChain = normalizeChainSlug(pair?.chainId || pair?.chain);
-  const chainSlug = explicitChain
-    || (isEvmAddress(baseAddr) || isEvmAddress(quoteAddr) || isEvmAddress(target) ? null : "solana");
+  const target = String(tokenMint || pair?._tokenMint || "").toLowerCase();
 
-  const priceUsd = toFiniteNumber(pair?.priceUsd);
-  const priceNative = toFiniteNumber(pair?.priceNative);
+  const priceUsd = parseFloat(pair?.priceUsd);
+  const priceNative = parseFloat(pair?.priceNative);
 
   if (!target || baseAddr === target) {
-    if (priceUsd != null && priceUsd > 0) {
+    if (Number.isFinite(priceUsd) && priceUsd > 0) {
       return priceUsd;
     }
-    if (priceNative != null && priceNative > 0) {
-      if (isStableUsdAddress(chainSlug, quoteAddr)) {
+    if (Number.isFinite(priceNative) && priceNative > 0) {
+      if (STABLE_USD_MINTS_LOWER.has(quoteAddr)) {
         return priceNative;
       }
-      if (isNativeQuoteAddress(chainSlug, quoteAddr) && nativePriceUsd != null && Number.isFinite(nativePriceUsd) && nativePriceUsd > 0) {
-        return priceNative * nativePriceUsd;
+      if (SOL_MINTS_LOWER.has(quoteAddr) && solPriceUsd != null && Number.isFinite(solPriceUsd) && solPriceUsd > 0) {
+        return priceNative * solPriceUsd;
       }
     }
     return null;
   }
 
   if (quoteAddr === target) {
-    if (priceUsd != null && priceUsd > 0 && priceNative != null && priceNative > 0) {
+    if (Number.isFinite(priceUsd) && priceUsd > 0 && Number.isFinite(priceNative) && priceNative > 0) {
       return priceUsd / priceNative;
     }
   }

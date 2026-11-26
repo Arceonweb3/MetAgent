@@ -38,23 +38,21 @@ export function tell(message) {
 // Runtime message names. Every message carries its name in `type`.
 export const MSG = Object.freeze({
   // content → background
-  FETCH_POOLS: "METAGENT_FETCH_POOLS",             // { address, chain, addressKind, fast } → { success, data: PoolsPayload }
+  FETCH_POOLS: "METAGENT_FETCH_POOLS",             // { address, addressKind, fast } → { success, data: PoolsPayload }
   PING: "METAGENT_PING",                           // keeps the service worker awake → { alive }
   GET_TAB_ID: "get_tab_id",                        // → { tabId }
   CHECK_NOW: "check_now",                          // runs the watchlist check right away
   TEST_TELEGRAM: "test_telegram_notification",     // { tgToken, tgChat } → answered with TG_SUCCESS / TG_ERROR
   TEST_DISCORD: "metagent_test_discord",           // { dcToken, dcUserId } → answered with DC_SUCCESS / DC_ERROR
-  WALLET_BALANCE: "METAGENT_WALLET_BALANCE",       // Quick Fill: { chain, wallet, mint|token } → { success, ...balance }
-  POOL_INFO: "METAGENT_POOL_INFO",                 // Quick Fill (Meteora): { kind, pool } → { success, data }
-  TOKEN_META: "METAGENT_TOKEN_META",               // Quick Fill (Delta): { chain, token } → { success, data: { symbol, decimals } }
+  WALLET_BALANCE: "METAGENT_WALLET_BALANCE",       // Quick Fill: { wallet, mint } → { success, ...balance }
+  POOL_INFO: "METAGENT_POOL_INFO",                 // Quick Fill: { kind, pool } → { success, data }
   FETCH_WALLET_LP: "METAGENT_FETCH_WALLET_LP",     // { wallet, page, filter, fresh, readOn, countAll } → WalletLpReply
-  FETCH_WALLET_POSITIONS: "METAGENT_FETCH_WALLET_POSITIONS", // { wallet, chain, refresh } → { success, data }
   FETCH_LP_STRATEGIES: "METAGENT_FETCH_LP_STRATEGIES", // { positions } → { success, strategies }
   FETCH_LP_BINS: "METAGENT_FETCH_LP_BINS",         // { positions } → { success, bins }
   // background → tab
   WALLET_LP_PROGRESS: "metagent_wallet_lp_progress", // { wallet, done, total }
-  POOLS_ENRICHED: "metagent_pools_enriched",       // { requestedAddr, chain, data: PoolsPayload }
-  POOL_CREATED: "metagent_pool_created",           // { chain, address, mint, poolType, poolUrl } → { shown: true }
+  POOLS_ENRICHED: "metagent_pools_enriched",       // { requestedAddr, data: PoolsPayload }
+  POOL_CREATED: "metagent_pool_created",           // { mint, poolType, poolUrl } → { shown: true }
   TG_SUCCESS: "metagent_tg_success",
   TG_ERROR: "metagent_tg_error",                   // { error, source?: "alert" } → { shown: true }
   DC_SUCCESS: "metagent_dc_success",
@@ -74,16 +72,12 @@ export const KEYS = Object.freeze({
   hotkeys: "metagent_hotkeys",
   theme: "metagent_theme",
   quickfill: "metagent_quickfill",
-  quickfillDelta: "metagent_quickfill_delta",
-  enabledChains: "metagent_enabled_chains",  // local: { [chainSlug]: boolean }, all 6 on by default
-  filters: "metagent_filters",               // local: per-chain persisted filter states
   widgetPos: "metagent_widget_pos",          // obsolete drag position: only removed (src/widget/position.js)
   widgetCorner: "metagent_widget_corner",
   widgetCollapsed: "metagent_widget_collapsed",
-  warmCache: "metagent_warm_cache",          // storage.session (background): recent Solana results
-  warmCacheDelta: "metagent_warm_cache_delta", // storage.session (background): recent EVM results
+  warmCache: "metagent_warm_cache",          // storage.session (background): recent results
   lpStrategies: "metagent_lp_strategies",    // storage.session (background): decoded LP strategies
-  qfToken: "metagent_qf_token",              // site-local sessionStorage (Quick Fill)
+  qfToken: "metagent_qf_token",              // meteora.ag's own sessionStorage (Quick Fill)
 });
 
 // URL parameters MetAgent adds to links it opens
@@ -118,19 +112,9 @@ export function toFiniteNumber(v) {
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Case-insensitive address equality helper (works for both Solana mints and EVM 0x addresses)
-export function isSameAddress(a, b) {
+// Case-insensitive Solana mint equality helper
+export function isSameMint(a, b) {
   return typeof a === "string" && typeof b === "string" && !!a && (a === b || a.toLowerCase() === b.toLowerCase());
-}
-
-// Watchlist identity key: (chain, address) — the same 0x address can exist on multiple EVM chains.
-// Legacy Solana entries stored only `mint` without `chain`, which default to "solana".
-export function isSameTokenEntry(entry, address, chain) {
-  const entryAddr = entry?.address ?? entry?.mint;
-  if (!entry || !isSameAddress(entryAddr, address)) return false;
-  if (!chain) return true;
-  const entryChain = entry.chain || "solana";
-  return String(entryChain).toLowerCase() === String(chain).toLowerCase();
 }
 
 export const TELEGRAM_KEYS = Object.freeze([KEYS.tgToken, KEYS.tgChatId, KEYS.tgEnabled]);

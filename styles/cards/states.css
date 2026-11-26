@@ -211,29 +211,13 @@
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="dlmm"]::before,
-#metagent-widget .metagent-create-pool-btn[data-type="dlmm"]::before,
-#metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="v4"]::before,
-#metagent-widget .metagent-create-pool-btn[data-type="v4"]::before {
+#metagent-widget .metagent-create-pool-btn[data-type="dlmm"]::before {
   background: var(--metagent-dlmm, #8B5CF6);
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="damm"]::before,
-#metagent-widget .metagent-create-pool-btn[data-type="damm"]::before,
-#metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="v3"]::before,
-#metagent-widget .metagent-create-pool-btn[data-type="v3"]::before {
+#metagent-widget .metagent-create-pool-btn[data-type="damm"]::before {
   background: var(--metagent-damm, #38BDF8);
-}
-
-#metagent-widget .metagent-create-pool-btn[data-type="open"]::before {
-  background: var(--metagent-tertiary, #FF5A1F);
-}
-
-#metagent-widget .metagent-explore-links {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 #metagent-widget .metagent-create-pool-links {

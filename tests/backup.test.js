@@ -82,7 +82,7 @@ test("invalid files are rejected as a whole", () => {
   const cases = [
     ["not json", "{"],
     ["wrong format", JSON.stringify({ ...file(), format: "other" })],
-    ["future version", JSON.stringify({ ...file(), version: 4 })],
+    ["future version", JSON.stringify({ ...file(), version: 3 })],
     ["missing hotkey", (() => { const f = file(); delete f.hotkeys.copyTopPool; return JSON.stringify(f); })()],
     ["bad key code", (() => { const f = file(); f.hotkeys.copyTopPool.code = "Key C"; return JSON.stringify(f); })()],
     ["conflicting hotkeys", (() => { const f = file(); f.hotkeys.copyTopPool = { ...f.hotkeys.toggleWidget }; return JSON.stringify(f); })()],
@@ -149,71 +149,5 @@ test("backup rejects bare reserved keys (Enter, Tab, Space, Escape, F5) in main 
     f.hotkeys.toggleWidget = { key, altKey: false, ctrlKey: false, shiftKey: false, metaKey: false };
     const result = backup.parse(JSON.stringify(f));
     assert.ok(result.error, `bare ${key} must be rejected`);
-  }
-});
-
-const EVM_WALLET = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
-
-test("backup v3 round-trips Delta Quick Fill, enabled chains and per-chain filters", () => {
-  const delta = qf.defaultDeltaSettings();
-  delta.wallet = EVM_WALLET;
-  delta.ladder[0].bins = "35";
-  const enabledChains = { solana: true, robinhood: true, base: false, bsc: true, arc: false, elysium: true };
-  const filters = {
-    solana: { ...M.defaultFilterState, poolType: "dlmm", minVolume: 5000 },
-    base: { ...M.defaultFilterState, poolType: "v3", tickSpacings: ["60", "200"] },
-  };
-  const built = backup.build({ ...parts(), quickfillDelta: delta, enabledChains, filters, theme: "delta" });
-  const parsedJson = JSON.parse(built);
-  assert.equal(parsedJson.version, 3);
-
-  const result = backup.parse(built);
-  assert.equal(result.error, undefined);
-  assert.equal(result.quickfillDelta.wallet, EVM_WALLET);
-  assert.equal(result.quickfillDelta.ladder[0].bins, "35");
-  assert.equal(result.enabledChains.base, false);
-  assert.equal(result.enabledChains.solana, true);
-  assert.equal(result.filters.solana.poolType, "dlmm");
-  assert.equal(result.filters.solana.minVolume, 5000);
-  assert.equal(result.filters.base.poolType, "v3");
-  assert.deepEqual(Array.from(result.filters.base.tickSpacings), ["60", "200"]);
-  assert.equal(result.theme, "delta");
-});
-
-test("older MetAgent backup v2 still imports cleanly without Delta settings, chains, or filters", () => {
-  const v2 = file();
-  v2.version = 2;
-  delete v2.quickfillDelta;
-  delete v2.enabledChains;
-  delete v2.filters;
-  const result = backup.parse(JSON.stringify(v2));
-  assert.equal(result.error, undefined);
-  assert.ok(result.quickfill);
-  assert.ok(result.hotkeys);
-  assert.equal(result.quickfillDelta, undefined);
-  assert.equal(result.enabledChains, undefined);
-  assert.equal(result.filters, undefined);
-});
-
-test("backup v3 rejects DeltaAgent formats, invalid Delta wallets (without echoing), chains, and filters", () => {
-  const secretKey = "0x" + "fe".repeat(32);
-  const badDeltaWallet = file();
-  badDeltaWallet.quickfillDelta.wallet = secretKey;
-  const walletRes = backup.parse(JSON.stringify(badDeltaWallet));
-  assert.ok(walletRes.error);
-  assert.equal(walletRes.error.includes(secretKey), false);
-
-  const cases = [
-    ["deltaagent backup", JSON.stringify({ ...file(), format: "deltaagent-backup" })],
-    ["deltaagent quickfill", JSON.stringify({ format: "deltaagent-quickfill", version: 1 })],
-    ["missing quickfillDelta in v3", (() => { const f = file(); delete f.quickfillDelta; return JSON.stringify(f); })()],
-    ["bad chain key", (() => { const f = file(); f.enabledChains = { ethereum: true }; return JSON.stringify(f); })()],
-    ["bad chain value", (() => { const f = file(); f.enabledChains = { base: "yes" }; return JSON.stringify(f); })()],
-    ["bad filters", (() => { const f = file(); f.filters = []; return JSON.stringify(f); })()],
-  ];
-  for (const [name, text] of cases) {
-    const res = backup.parse(text);
-    assert.ok(res.error, name);
-    assert.equal(res.quickfill, undefined, name);
   }
 });

@@ -1,9 +1,12 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Settings Window: strategy panes (Meteora + Delta)
-   Parameterized pane factory driving all 5 strategy lists:
-     Meteora: dlmm, createDlmm, createDamm (saved in metagent_quickfill)
-     Delta:   ladder, createPool           (saved in metagent_quickfill_delta)
-   All 5 share the single Quick Fill hotkey set (sw.qf.hotkeys).
+   MetAgent — Settings Window: strategy panes
+   DLMM positions, Create DLMM, Create DAMM v2: a slot list that
+   starts with one strategy, grows with the add button up to
+   MAX_STRATEGIES and shrinks with delete (never below one), and
+   one form per slot. Each slot keeps its draft until it is saved
+   or discarded, also while the window is closed.
+   Fields and their conditions come from strategyFields; the
+   controls for them are in strategy-fields.js.
    ────────────────────────────────────────────────────────────── */
 
 import { h } from "../config.js";
@@ -14,46 +17,49 @@ import { addStrategy as qfAddStrategy, removeStrategy as qfRemoveStrategy } from
 import { settingsUi as sw } from "./window.js";
 import { strategyFieldRenderers } from "./strategy-fields.js";
 
+const PAGES = {
+  dlmm: {
+    title: "DLMM positions",
+    where: "Meteora DLMM pool pages.",
+  },
+  createDlmm: {
+    title: "Create DLMM",
+    where: "Meteora Create DLMM page (Standard Pool).",
+  },
+  createDamm: {
+    title: "Create DAMM v2",
+    where: "Meteora Create DAMM v2 page (Standard Pool).",
+  },
+};
+
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-function strategyPane({
-  kind,
-  title,
-  where,
-  venueName,
-  getSettings,
-  saveSettings,
-  validate,
-  reconcile,
-  fields,
-  add,
-  remove,
-  max,
-}) {
+function strategyPane(kind) {
+  const page = PAGES[kind];
   const local = {
     slot: 0,
     drafts: [],      // per slot: edited copy, or null when unchanged
     errors: [],      // per slot: { field: message }
     openSelect: null,
-    armedDelete: null,
+    armedDelete: null, // slot whose trash button was clicked once (the next click deletes)
   };
 
   const { fieldId, renderText, renderCheck, renderSelect } = strategyFieldRenderers({ kind, local, edit });
 
-  const listOf = () => getSettings()?.[kind] || [];
-  const saved = (slot) => listOf()[slot];
+  const saved = (slot) => sw.qf[kind][slot];
   const draftOf = (slot) => local.drafts[slot] || saved(slot);
   const isSlotDirty = (slot) => !!local.drafts[slot] && !same(local.drafts[slot], saved(slot));
 
   function edit(field, value) {
     const slot = local.slot;
     let draft = { ...draftOf(slot), [field]: value };
-    draft = reconcile(kind, draft);
+    draft = reconcileStrategy(kind, draft);
     local.drafts[slot] = draft;
     if (local.errors[slot]) delete local.errors[slot][field];
     refreshDirtyMarks();
   }
 
+  // Updates the unsaved dots without rebuilding the form (keeps typing smooth)
   function refreshDirtyMarks() {
     const dirty = isSlotDirty(local.slot);
     sw.root.querySelector(`#metagent-sw-${kind}-slot-${local.slot} .metagent-sw-dirty`)?.toggleAttribute("hidden", !dirty);
@@ -72,18 +78,21 @@ function strategyPane({
     sw.render();
   }
 
+  // Saved right away, unlike edits: drafts are kept per slot and need a saved strategy to compare with
   async function addStrategy() {
-    const result = await saveSettings((s) => add(s, kind));
+    const result = await sw.saveQf((s) => qfAddStrategy(s, kind));
     if (!result) return;
     const slot = result[kind].length - 1;
     local.drafts[slot] = null;
     local.errors[slot] = null;
     selectSlot(slot);
+    // The add button may have just become disabled, which would drop keyboard focus
     sw.root.querySelector(`#metagent-sw-${kind}-slot-${slot}`)?.focus();
   }
 
   function renderAddButton() {
-    const count = listOf().length;
+    const count = sw.qf[kind].length;
+    const max = MAX_STRATEGIES[kind];
     return h("button", {
       type: "button",
       id: `metagent-sw-${kind}-add`,
@@ -98,11 +107,15 @@ function strategyPane({
   }
 
   const slotName = (slot) => draftOf(slot).name || "Unnamed";
+
+  // Trash button per row: the first click arms it (it turns red), the second deletes;
+  // clicking elsewhere, tabbing away or Escape disarms it
   const deleteId = (slot) => `metagent-sw-${kind}-delete-${slot}`;
   const deleteAria = (slot) => `${local.armedDelete === slot ? "Confirm deleting" : "Delete"} strategy ${slot + 1}`;
   const deleteTitle = (slot, only) => (only ? "Every page keeps at least one strategy"
     : local.armedDelete === slot ? "Click again to delete" : "Delete strategy");
 
+  // Updates the button in place: a full render on blur would swap out whatever was just clicked
   function armDelete(slot, armed) {
     if (!armed && local.armedDelete !== slot) return;
     local.armedDelete = armed ? slot : null;
@@ -111,25 +124,25 @@ function strategyPane({
     button.setAttribute("aria-label", deleteAria(slot));
     button.title = deleteTitle(slot, false);
     button.classList.toggle("metagent-sw-delete-armed", armed);
-    if (armed) button.focus();
+    if (armed) button.focus(); // Some browsers don't focus a clicked button, and blur is what cancels
   }
 
   async function deleteStrategy(slot) {
     const name = slotName(slot);
-    const items = listOf();
-    const wasLast = slot === items.length - 1;
+    const wasLast = slot === sw.qf[kind].length - 1;
     local.armedDelete = null;
+    // Shift drafts/selection before saving so a storage.onChanged re-render during saveQf sees aligned slots
     const prevDrafts = [...local.drafts];
     const prevErrors = [...local.errors];
     const prevSlot = local.slot;
-    const nextLength = Math.max(1, items.length - 1);
+    const nextLength = Math.max(1, sw.qf[kind].length - 1);
     local.drafts.splice(slot, 1);
     local.errors.splice(slot, 1);
     if (slot < local.slot) local.slot -= 1;
     local.slot = Math.min(local.slot, nextLength - 1);
     local.openSelect = null;
 
-    const result = await saveSettings((s) => remove(s, kind, slot));
+    const result = await sw.saveQf((s) => qfRemoveStrategy(s, kind, slot));
     if (!result) {
       local.drafts = prevDrafts;
       local.errors = prevErrors;
@@ -144,12 +157,11 @@ function strategyPane({
   }
 
   function renderSlotList() {
-    const items = listOf();
-    const list = h("div", { class: "metagent-sw-slots", role: "list", "aria-label": `${title} strategies` });
-    items.forEach((_, slot) => {
+    const list = h("div", { class: "metagent-sw-slots", role: "list", "aria-label": `${page.title} strategies` });
+    sw.qf[kind].forEach((_, slot) => {
       const draft = draftOf(slot);
       const current = slot === local.slot;
-      const only = items.length <= 1;
+      const only = sw.qf[kind].length <= 1;
       list.append(h("div", {
         class: `metagent-sw-slot-row${current ? " active" : ""}`,
         role: "listitem",
@@ -161,12 +173,14 @@ function strategyPane({
           "aria-current": current ? "true" : null,
           onclick: () => selectSlot(slot),
         },
+          // The unsaved marker is a dot on the number's corner, so the row never grows
           h("span", { class: "metagent-sw-slot-num" },
             String(slot + 1),
             h("span", { class: "metagent-sw-dirty-dot metagent-sw-dirty", role: "img", "aria-label": "Unsaved changes", title: "Unsaved changes", hidden: !isSlotDirty(slot) }),
           ),
           h("span", { class: "metagent-sw-slot-text" },
             h("span", { class: "metagent-sw-slot-name", text: draft.name || "Unnamed" }),
+            // Hotkey on a line under the name, so the narrow list keeps the name's width
             h("span", { class: "metagent-sw-slot-meta" },
               h("span", { class: "metagent-kbd", text: sw.qf.hotkeys[slot].label }),
             ),
@@ -192,7 +206,7 @@ function strategyPane({
     const draft = draftOf(slot);
     const errors = local.errors[slot] || {};
     const grid = h("div", { class: "metagent-sw-form-grid" });
-    for (const field of fields(kind, draft)) {
+    for (const field of strategyFields(kind, draft)) {
       const error = errors[field.name];
       if (field.type === "text") grid.append(renderText(field, draft, error));
       else if (field.type === "select") grid.append(renderSelect(field, draft, error));
@@ -210,7 +224,7 @@ function strategyPane({
     const slot = local.slot;
     const trimmed = {};
     for (const [field, value] of Object.entries(draftOf(slot))) trimmed[field] = typeof value === "string" ? value.trim() : value;
-    const errors = validate(kind, trimmed);
+    const errors = validateStrategy(kind, trimmed);
     if (Object.keys(errors).length) {
       local.drafts[slot] = trimmed;
       local.errors[slot] = errors;
@@ -220,7 +234,7 @@ function strategyPane({
       sw.card.querySelector('.metagent-sw-pane [aria-invalid="true"]')?.focus();
       return;
     }
-    const result = await saveSettings((s) => {
+    const result = await sw.saveQf((s) => {
       const list = [...s[kind]];
       list[slot] = trimmed;
       return { ...s, [kind]: list };
@@ -228,7 +242,7 @@ function strategyPane({
     if (!result) return;
     local.drafts[slot] = null;
     local.errors[slot] = null;
-    sw.message = { text: `Saved "${trimmed.name}". Open ${venueName} tabs use it right away.`, kind: "ok" };
+    sw.message = { text: `Saved "${trimmed.name}". Open Meteora tabs use it right away.`, kind: "ok" };
     sw.render();
   }
 
@@ -242,13 +256,14 @@ function strategyPane({
 
   return {
     render() {
-      const items = listOf();
-      if (local.slot >= items.length) local.slot = 0;
+      if (local.slot >= sw.qf[kind].length) local.slot = 0;
+      // A draft equal to the saved value (also after another tab saved the same) isn't a change
       local.drafts = local.drafts.map((d, i) => (d && !same(d, saved(i)) ? d : null));
+      // The intro heads the slot list, so the form starts at the top of the pane
       return [
         h("div", { class: "metagent-sw-split" },
           h("div", { class: "metagent-sw-slot-column" },
-            h("p", { class: "metagent-sw-intro metagent-sw-intro-side", text: where }),
+            h("p", { class: "metagent-sw-intro metagent-sw-intro-side", text: page.where }),
             renderSlotList(),
             renderAddButton(),
           ),
@@ -264,8 +279,7 @@ function strategyPane({
       ];
     },
     isDirty() {
-      const items = listOf();
-      return items.length > 0 && items.some((_, i) => isSlotDirty(i));
+      return !!sw.qf && sw.qf[kind].some((_, i) => isSlotDirty(i));
     },
     onEscape() {
       if (local.armedDelete !== null) {
@@ -292,18 +306,6 @@ function strategyPane({
   };
 }
 
-const SHARED = {
-  validate: validateStrategy,
-  reconcile: reconcileStrategy,
-  fields: strategyFields,
-  add: qfAddStrategy,
-  remove: qfRemoveStrategy,
-};
-const METEORA_STORE = { venueName: "Meteora", getSettings: () => sw.qf, saveSettings: (m) => sw.saveQf(m) };
-const DELTA_STORE = { venueName: "Delta", getSettings: () => sw.qfDelta, saveSettings: (m) => sw.saveQfDelta(m) };
-
-sw.panes.dlmm = strategyPane({ ...SHARED, ...METEORA_STORE, kind: "dlmm", title: "DLMM positions", where: "Meteora DLMM pool pages.", max: MAX_STRATEGIES.dlmm });
-sw.panes.createDlmm = strategyPane({ ...SHARED, ...METEORA_STORE, kind: "createDlmm", title: "Create DLMM", where: "Meteora Create DLMM page (Standard Pool).", max: MAX_STRATEGIES.createDlmm });
-sw.panes.createDamm = strategyPane({ ...SHARED, ...METEORA_STORE, kind: "createDamm", title: "Create DAMM v2", where: "Meteora Create DAMM v2 page (Standard Pool).", max: MAX_STRATEGIES.createDamm });
-sw.panes.ladder = strategyPane({ ...SHARED, ...DELTA_STORE, kind: "ladder", title: "Ladder positions", where: "Delta Liquidity ladder builder pages.", max: MAX_STRATEGIES.ladder });
-sw.panes.createPool = strategyPane({ ...SHARED, ...DELTA_STORE, kind: "createPool", title: "Create Pool", where: "Delta Liquidity Create Pool modal.", max: MAX_STRATEGIES.createPool });
+sw.panes.dlmm = strategyPane("dlmm");
+sw.panes.createDlmm = strategyPane("createDlmm");
+sw.panes.createDamm = strategyPane("createDamm");

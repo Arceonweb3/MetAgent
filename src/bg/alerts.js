@@ -1,26 +1,24 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Background: multi-chain watchlist alerts & Telegram
-   One path: every fresh scan result across Meteora (Solana) and
-   Delta Liquidity (Robinhood, Base, BNB Chain, Arc, Elysium) goes
-   through alertFromPools. Watched entries are keyed by
-   (chain, address); legacy `{ mint }` entries normalize to Solana
-   on read. Disabled chains are paused without removing their entries.
+   MetAgent — Background: watchlist alerts and Telegram
+   One path: every fresh scan result (a widget's poll, or the
+   1-min watchlist check that scans each watched token) goes
+   through alertFromPools. A watched token that gets a DLMM /
+   DAMM v2 pool (matching its target) is alerted by Telegram and
+   Discord (each if on; sending to Discord is in discord.js) and in
+   the browser, and leaves the watchlist only once every channel
+   delivered. A failed send is retried ~55s later (or after the
+   service's retry_after), only to the channel that failed. A lock
+   per mint and a watchlist re-read prevent duplicate alerts.
    ────────────────────────────────────────────────────────────── */
 
 import {
   extApi, KEYS, MSG, TELEGRAM_KEYS, DISCORD_KEYS,
-  readTelegramSettings, readDiscordSettings, isSameTokenEntry,
-  isTelegramBotToken, isTelegramChatId, isDiscordBotToken, isDiscordSnowflake,
+  readTelegramSettings, readDiscordSettings,
+  isSameMint, isTelegramBotToken, isTelegramChatId, isDiscordBotToken, isDiscordSnowflake,
 } from "../shared/protocol.js";
 import {
-  getChain, normalizeChainSlug, isEvmChain,
-  sanitizeEnabledChains, isChainEnabled,
-  METEORA_APP_ORIGIN, DELTA_APP_ORIGIN, meteoraPoolUrl, deltaPoolUrl,
-} from "../shared/chains.js";
-import { isEvmAddress } from "../shared/evm.js";
-import {
-  isValidTokenAddr, isShownPool, isTrustedQuotePool, classifyPoolType,
-  normalizeAlertTarget, poolDisplayName,
+  isShownPool, isTrustedQuotePool, classifyPoolType, normalizeAlertTarget,
+  poolDisplayName, meteoraPoolUrl,
 } from "../shared/pools.js";
 import { isPublicKey } from "../shared/solana.js";
 import { evaluateTokenRugRisk } from "../shared/rugcheck.js";
@@ -31,35 +29,18 @@ import { num, meteoraData } from "./parse.js";
 import { datapiPool, getPools, onFreshPools } from "./pools.js";
 import { escapeDiscordMarkdown, sendDiscord } from "./discord.js";
 
-// `(chain:address)` keys whose alert is being delivered right now
+// Mints (lowercased) whose alert is being delivered right now
 const alertsInFlight = new Set();
-// `(chain:address)` -> time before which a failed alert is not retried (bounded)
+// Mint (lowercased) -> time before which a failed alert is not retried (bounded)
 const alertRetryAt = createCache({ max: 500 });
 const ALERT_RETRY_MS = 55 * 1000; // just under the 1-min alarm, so every alarm run retries once
 
-const entryAddr = (n) => (typeof n?.address === "string" && n.address ? n.address : (typeof n?.mint === "string" ? n.mint : ""));
-const entryChain = (n) => {
-  if (!n) return null;
-  if (n.chain != null && n.chain !== "") return normalizeChainSlug(n.chain);
-  const addr = entryAddr(n);
-  return addr && !isEvmAddress(addr) ? "solana" : null;
-};
-const entryKey = (chain, addr) => `${String(chain || "solana").toLowerCase()}:${String(addr || "").toLowerCase()}`;
-const waitingForRetry = (key) => (alertRetryAt.get(key) || 0) > Date.now();
+const waitingForRetry = (mint) => (alertRetryAt.get(mint.toLowerCase()) || 0) > Date.now();
 
 async function readWatchlist() {
   const res = await extApi.storage.local.get([KEYS.watchlist]);
   const list = res?.[KEYS.watchlist];
   return Array.isArray(list) ? list : [];
-}
-
-async function readEnabledChains() {
-  try {
-    const res = await extApi.storage.local.get([KEYS.enabledChains]);
-    return sanitizeEnabledChains(res?.[KEYS.enabledChains]);
-  } catch {
-    return sanitizeEnabledChains(null);
-  }
 }
 
 // Serializes background watchlist read-modify-write mutations so concurrent alert deliveries
@@ -118,13 +99,8 @@ function sendTelegram(token, chatId, text, replyMarkup = null) {
 
 // The Test button in the alerts window. Resolves { ok: true } or { ok: false, error }.
 export async function sendTestAlert(token, chatId) {
-  const text = "✅ *MetAgent test alert*\nTelegram alerts are working. You'll get a message here when a watched token gets a Meteora or Delta pool.";
-  const markup = {
-    inline_keyboard: [[
-      { text: "Trade on Meteora", url: METEORA_APP_ORIGIN },
-      { text: "Open on Delta", url: `${DELTA_APP_ORIGIN}/pools` },
-    ]],
-  };
+  const text = "✅ *MetAgent test alert*\nTelegram alerts are working. You'll get a message here when a watched token gets a Meteora pool.";
+  const markup = { inline_keyboard: [[{ text: "Trade on Meteora", url: "https://app.meteora.ag" }]] };
   try {
     const res = await sendTelegram(token, chatId, text, markup);
     return res?.ok ? { ok: true } : { ok: false, error: res?.description || "Unknown Telegram Error" };
@@ -135,56 +111,22 @@ export async function sendTestAlert(token, chatId) {
 
 // ── Alert content ──
 
-const TARGET_TO_TYPE = Object.freeze({
-  dlmm: "DLMM",
-  damm: "DAMM v2",
-  v4: "Uniswap V4",
-  v3: "Uniswap V3",
-});
-
-// Whether a watchlist entry's target ("all" | "dlmm" | "damm" | "v4" | "v3") covers a pool type
+// Whether a watchlist entry's target ("all" | "dlmm" | "damm") covers a pool type ("DLMM" | "DAMM v2")
 const wantsType = (notif, type) => {
   const target = normalizeAlertTarget(notif.poolType);
-  return target === "all" || type === TARGET_TO_TYPE[target];
+  return target === "all" || type === (target === "dlmm" ? "DLMM" : "DAMM v2");
 };
 
-/**
- * The pool that should alert this watchlist entry, from a scan's pools, or null.
- * Only pools paired with a trusted quote on the entry's chain count.
- * @param {any} notif
- * @param {any[]} pairs
- * @param {string | null} [chainSlug]
- */
-export function findAlertPool(notif, pairs, chainSlug = null) {
-  const addr = entryAddr(notif);
-  if (!addr) return null;
-  const notifChain = normalizeChainSlug(chainSlug || notif?.chain) || (isEvmAddress(addr) ? null : "solana");
+// The pool that should alert this watchlist entry, from a scan's pools, or null.
+// Only pools paired with a trusted quote (SOL, USDC, …) count: the window hides the others by default
+// ("Verified quotes only") and offers "Notify me" as if they didn't exist, so they must not alert either.
+export function findAlertPool(notif, pairs) {
+  if (!notif?.mint) return null;
   for (const p of pairs || []) {
-    if (!isShownPool(p)) continue;
-    const pairChain = normalizeChainSlug(p.chainId || p.chain);
-    if (notifChain && pairChain && pairChain !== notifChain) continue;
-    if (!isTrustedQuotePool(p, addr)) continue;
+    if (!isShownPool(p) || !isTrustedQuotePool(p, notif.mint)) continue;
     const type = classifyPoolType(p);
-    if (!type || !wantsType(notif, type)) continue;
-    const chain = pairChain || notifChain || "solana";
-    const chainObj = getChain(chain);
-    if (chainObj?.venue === "delta") {
-      const delta = p._deltaData || p._venueData;
-      return {
-        chain,
-        venue: "delta",
-        address: p.pairAddress,
-        name: poolDisplayName(p, "Token", chainObj.nativeSymbol || "ETH"),
-        type,
-        feeTierPct: num(delta?.feeTierPct),
-        tickSpacing: num(delta?.tickSpacing),
-        awaitingDexListing: !!(p.awaitingDexListing || delta?.awaitingDexListing),
-        url: deltaPoolUrl(chain, addr, p.pairAddress, type),
-      };
-    }
+    if (!wantsType(notif, type)) continue;
     return {
-      chain: "solana",
-      venue: "meteora",
       address: p.pairAddress,
       name: poolDisplayName(p, "Token", "SOL"),
       type,
@@ -196,19 +138,10 @@ export function findAlertPool(notif, pairs, chainSlug = null) {
   return null;
 }
 
-// Meteora: "Bin Step: 80 · Base Fee: 1%" (DLMM) or "Base Fee: 0.25%" (DAMM v2)
-// Delta:   "Fee Tier: 1% · Tick Spacing: 200"
+// "Bin Step: 80 · Base Fee: 1%" (DLMM) or "Base Fee: 0.25%"
 export function formatAlertPoolParams(pool) {
   if (!pool) return "";
   const parts = [];
-  const isDelta = pool.venue === "delta" || pool.type === "Uniswap V4" || pool.type === "Uniswap V3";
-  if (isDelta) {
-    const fee = num(pool.feeTierPct);
-    if (fee != null) parts.push(`Fee Tier: ${Number(fee.toFixed(4))}%`);
-    const ts = num(pool.tickSpacing);
-    if (ts != null) parts.push(`Tick Spacing: ${Math.round(ts)}`);
-    return parts.join(" · ");
-  }
   const binStep = num(pool.binStep);
   if (pool.type === "DLMM" && binStep != null) {
     parts.push(`Bin Step: ${Math.round(binStep)}`);
@@ -220,9 +153,8 @@ export function formatAlertPoolParams(pool) {
   return parts.join(" · ");
 }
 
-// Fills a missing Meteora bin step / base fee from the pool's details
+// Fills a missing bin step / base fee from the pool's details (shown in the Telegram message)
 async function fillPoolParams(pool) {
-  if (pool.venue === "delta" || (pool.type !== "DLMM" && pool.type !== "DAMM v2")) return;
   const isDlmm = pool.type === "DLMM";
   const missing = pool.baseFeePct == null || (isDlmm && pool.binStep == null);
   if (!missing || !isPublicKey(pool.address)) return;
@@ -234,49 +166,33 @@ async function fillPoolParams(pool) {
 }
 
 // The alert's lines, with token-chosen text passed through `esc` (each channel's own Markdown).
+// rugInput: evaluateTokenRugRisk input without `mint`.
 function alertLines(notif, pool, rugInput, esc) {
-  const addr = entryAddr(notif);
-  const chain = normalizeChainSlug(pool?.chain || entryChain(notif)) || (isEvmAddress(addr) ? "base" : "solana");
-  const chainObj = getChain(chain);
-  const isDelta = chainObj?.venue === "delta" || isEvmChain(chain);
-
-  const rug = evaluateTokenRugRisk({ ...rugInput, chain, address: addr, mint: addr });
-  let rugLine = rug.metrics?.source === "onchain-fallback"
-    ? "🛡️ Rug Check: Basic RPC OK (GoPlus unavailable)"
-    : "🛡️ Rug Check: Safe";
+  const rug = evaluateTokenRugRisk({ ...rugInput, mint: notif.mint });
+  let rugLine = "🛡️ Rug Check: Safe";
   if (rug.status === "danger") {
     rugLine = `🚨 HIGH RISK: ${esc(rug.hardFlags.map((f) => f.short).join(" · "))}`;
   } else if (rug.status === "caution") {
     rugLine = `⚠️ Caution: ${esc(rug.cautionFlags.map((f) => f.short).join(" · "))}`;
   } else if (rug.status === "unknown") {
-    rugLine = isDelta
-      ? "❔ Rug Check: not run (contract audit unavailable)"
-      : "❔ Rug Check: not run (on-chain data unavailable)";
+    rugLine = "❔ Rug Check: not run (on-chain data unavailable)";
   }
 
   // Not bold: legacy Markdown ignores escapes inside *…*, so token-chosen text stays outside entities
-  const chainLabel = chainObj?.name || (isDelta ? "EVM" : "Solana");
   const symbol = notif.symbol ? `$${esc(String(notif.symbol).toUpperCase())} · ` : "";
-  const preDex = pool.awaitingDexListing ? " (on-chain, pre-DexScreener)" : "";
   const params = formatAlertPoolParams(pool);
-  const lines = [`🚨 [${esc(chainLabel)}] ${symbol}new ${pool.type} pool · ${esc(pool.name || (isDelta ? "Delta Pool" : "Meteora Pool"))}${preDex}`];
+  const lines = [`🚨 ${symbol}new ${pool.type} pool · ${esc(pool.name || "Meteora Pool")}`];
   if (params) lines.push(`⚙️ ${esc(params)}`);
   lines.push(rugLine);
-  lines.push(`\`${addr}\``); // a checked public address: safe inside code
+  lines.push(`\`${notif.mint}\``); // a checked public key: safe inside code
   return lines;
-}
-
-function actionLabelFor(pool) {
-  return (pool?.venue === "delta" || isEvmChain(pool?.chain) || pool?.type === "Uniswap V4" || pool?.type === "Uniswap V3")
-    ? "Open on Delta"
-    : "Trade on Meteora";
 }
 
 // The Telegram message (legacy Markdown)
 export function buildPoolAlertMessage(notif, pool, rugInput) {
   return {
     text: alertLines(notif, pool, rugInput, escapeTgMarkdown).join("\n"),
-    replyMarkup: { inline_keyboard: [[{ text: actionLabelFor(pool), url: pool.url }]] },
+    replyMarkup: { inline_keyboard: [[{ text: "Trade on Meteora", url: pool.url }]] },
   };
 }
 
@@ -284,7 +200,7 @@ export function buildPoolAlertMessage(notif, pool, rugInput) {
 export function buildDiscordAlertMessage(notif, pool, rugInput) {
   return {
     content: alertLines(notif, pool, rugInput, escapeDiscordMarkdown).join("\n"),
-    button: { label: actionLabelFor(pool), url: pool.url },
+    button: { label: "Trade on Meteora", url: pool.url },
   };
 }
 
@@ -334,9 +250,9 @@ async function getAlertChannels() {
 // ── Delivery ──
 
 // Adds the channels that delivered to the entry's `sent` (serialized + re-read first)
-function markSent(chain, address, channelIds) {
+function markSent(mint, channelIds) {
   return updateWatchlist((list) => {
-    const entry = list.find((n) => isSameTokenEntry(n, address, chain));
+    const entry = list.find((n) => isSameMint(n?.mint, mint));
     if (!entry) return false;
     entry.sent = [...new Set([...(Array.isArray(entry.sent) ? entry.sent : []), ...channelIds])];
     return list;
@@ -350,15 +266,13 @@ function markSent(chain, address, channelIds) {
  * channels that failed. Resolves true when it alerted.
  */
 async function alertWatchlistEntry(notif, pool, channels, rugInput) {
-  const addr = entryAddr(notif);
-  const chain = entryChain(notif) || normalizeChainSlug(pool.chain) || "solana";
-  const key = entryKey(chain, addr);
-  // Checked and set before any await, so a second call for the same (chain, address) stops here
+  const key = notif.mint.toLowerCase();
+  // Checked and set before any await, so a second call for the same mint stops here
   if (alertsInFlight.has(key) || waitingForRetry(key)) return false;
   alertsInFlight.add(key);
   try {
     // Another scan may have alerted it meanwhile, or the user removed it or changed its target
-    const current = (await readWatchlist()).find((n) => isSameTokenEntry(n, addr, chain));
+    const current = (await readWatchlist()).find((n) => isSameMint(n?.mint, notif.mint));
     if (!current || !wantsType(current, pool.type)) return false;
 
     const sent = Array.isArray(current.sent) ? current.sent : [];
@@ -369,7 +283,7 @@ async function alertWatchlistEntry(notif, pool, channels, rugInput) {
       const failed = results.filter((r) => !r.res.ok);
       if (failed.length) {
         const delivered = results.filter((r) => r.res.ok).map((r) => r.channel.id);
-        if (delivered.length) await markSent(chain, addr, delivered);
+        if (delivered.length) await markSent(notif.mint, delivered);
         alertRetryAt.set(key, Date.now() + Math.max(ALERT_RETRY_MS, ...failed.map((r) => r.res.retryAfterMs || 0)));
         // One tab hears about it (retries run every ~55s): the one that set the entry, if still open
         for (const { channel, res } of failed) {
@@ -387,9 +301,7 @@ async function alertWatchlistEntry(notif, pool, channels, rugInput) {
     // The browser alert: one MetAgent tab blinks its title
     const shownIn = await sendToWatchTab(current.tabId, {
       type: MSG.POOL_CREATED,
-      chain,
-      address: addr,
-      mint: addr,
+      mint: current.mint,
       poolType: pool.type,
       poolUrl: pool.url,
     });
@@ -397,9 +309,9 @@ async function alertWatchlistEntry(notif, pool, channels, rugInput) {
     // the entry stays and the next check (1-min alarm) tries again
     if (!channels.length && shownIn == null) return false;
 
-    // Re-read and serialize before writing: another entry may be alerting concurrently, or the user
-    // may have edited the watchlist meanwhile. Only this (chain, address) entry goes.
-    await updateWatchlist((list) => list.filter((n) => !isSameTokenEntry(n, addr, chain)));
+    // Re-read and serialize before writing: another mint may be alerting concurrently, or the user
+    // may have edited the watchlist meanwhile. Only this entry goes.
+    await updateWatchlist((list) => list.filter((n) => !isSameMint(n?.mint, notif.mint)));
     return true;
   } finally {
     alertsInFlight.delete(key);
@@ -407,82 +319,40 @@ async function alertWatchlistEntry(notif, pool, channels, rugInput) {
 }
 
 /**
- * Checks a fresh final scan result (Meteora or Delta) against the watchlist.
- * Final (Phase 2) data only. Respects the chain allowlist. Resolves true when it alerted.
+ * Checks a fresh final scan result against the watchlist. Final (Phase 2) data only: unlabelled
+ * pools are verified there, and DAMM v1 / rejected ones are gone. Resolves true when it alerted.
  */
 export async function alertFromPools(data) {
-  const addr = data?.tokenAddress || data?.tokenMint;
-  const chain = normalizeChainSlug(data?.chain) || (addr && !isEvmAddress(addr) ? "solana" : null);
-  if (!addr || !chain || !Array.isArray(data.allPairs) || data.allPairs.length === 0) return false;
-  const enabledChains = await readEnabledChains();
-  if (!isChainEnabled(chain, enabledChains)) return false;
-
-  const notif = (await readWatchlist()).find((n) => isSameTokenEntry(n, addr, chain));
-  if (!notif || !isValidTokenAddr(entryAddr(notif), chain)) return false;
-  const pool = findAlertPool(notif, data.allPairs, chain);
+  if (!data?.tokenMint || !Array.isArray(data.allPairs) || data.allPairs.length === 0) return false;
+  const notif = (await readWatchlist()).find((n) => isSameMint(n?.mint, data.tokenMint));
+  if (!notif || !isPublicKey(notif.mint)) return false;
+  const pool = findAlertPool(notif, data.allPairs);
   if (!pool) return false;
   const channels = await getAlertChannels();
   return alertWatchlistEntry(notif, pool, channels, { ...(data.rugTelemetry || {}) });
 }
 
 let checking = false;
-// Watched tokens scanned at the same time across all enabled chains.
+// Watched tokens scanned at the same time. One scan takes ~1–3s, so one at a time made a long
+// watchlist (20+ tokens) take longer than the 1-min alarm. More at once means bigger request bursts
+// (DexScreener, Meteora); a host answering 429 is paused anyway (src/bg/http.js).
 const WATCH_SCANS_AT_ONCE = 3;
 
-// Round-robin interleave items by chain so multi-chain watchlists stagger RPC bursts across chains.
-function interleaveByChain(items) {
-  /** @type {Map<string, Array<{ chain: string, address: string }>>} */
-  const buckets = new Map();
-  for (const item of items) {
-    let bucket = buckets.get(item.chain);
-    if (!bucket) {
-      bucket = [];
-      buckets.set(item.chain, bucket);
-    }
-    bucket.push(item);
-  }
-  const ordered = [];
-  const lists = [...buckets.values()];
-  let depth = 0;
-  while (ordered.length < items.length) {
-    for (const list of lists) {
-      if (depth < list.length) ordered.push(list[depth]);
-    }
-    depth++;
-  }
-  return ordered;
-}
-
 /**
- * The 1-min alarm (and CHECK_NOW): scans every watched token on enabled chains, batched and
- * staggered per chain. Watchlist entries for disabled chains are skipped without being removed.
- * Results reach alertFromPools through onFreshPools, like a widget's scan.
+ * The 1-min alarm (and CHECK_NOW): scans every watched token, so a token nobody has open still
+ * alerts. The scan's result reaches alertFromPools through onFreshPools, like a widget's.
  */
 export async function checkWatchlist() {
   if (checking) return; // the alarm and CHECK_NOW can fire together
   checking = true;
   try {
-    const [rawList, enabledChains] = await Promise.all([readWatchlist(), readEnabledChains()]);
-    const seen = new Set();
-    /** @type {Array<{ chain: string, address: string }>} */
-    const eligible = [];
-    for (const notif of rawList) {
-      const address = entryAddr(notif);
-      const chain = entryChain(notif);
-      if (!address || !chain || !isChainEnabled(chain, enabledChains) || !isValidTokenAddr(address, chain)) continue;
-      const key = entryKey(chain, address);
-      if (seen.has(key) || waitingForRetry(key)) continue;
-      seen.add(key);
-      eligible.push({ chain, address });
-    }
-    const queue = interleaveByChain(eligible);
-    await mapLimit(queue, WATCH_SCANS_AT_ONCE, (item) =>
-      getPools(item.address, {
-        chain: item.chain,
-        addressKind: item.chain === "solana" ? "mint" : "token",
-        enabledChains,
-      }).catch((e) =>
-        console.warn("[MetAgent Background] Watchlist check failed for", item.chain, item.address, e?.message))
+    // A failed alert waits for its retry time: no lookups until then. (A token listed twice
+    // joins its running scan in getPools, so it is still asked once.)
+    const queue = (await readWatchlist()).map((notif) => notif?.mint)
+      .filter((mint) => isPublicKey(mint) && !waitingForRetry(mint));
+    await mapLimit(queue, WATCH_SCANS_AT_ONCE, (mint) =>
+      getPools(mint, { addressKind: "mint" }).catch((e) =>
+        console.warn("[MetAgent Background] Watchlist check failed for", mint, e?.message))
     );
   } finally {
     checking = false;

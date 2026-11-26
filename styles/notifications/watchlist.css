@@ -97,29 +97,25 @@
   line-height: 1;
 }
 
-.metagent-watchlist-type-chip.is-dlmm,
-.metagent-watchlist-type-chip.is-v4 {
+.metagent-watchlist-type-chip.is-dlmm {
   background: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 15%, transparent);
   border-color: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 35%, transparent);
   color: var(--metagent-dlmm-text, #C4B5FD);
 }
 
-.metagent-watchlist-type-chip.is-dlmm:hover,
-.metagent-watchlist-type-chip.is-v4:hover {
+.metagent-watchlist-type-chip.is-dlmm:hover {
   background: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 25%, transparent);
   border-color: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 60%, transparent);
   box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 25%, transparent);
 }
 
-.metagent-watchlist-type-chip.is-damm,
-.metagent-watchlist-type-chip.is-v3 {
+.metagent-watchlist-type-chip.is-damm {
   background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 15%, transparent);
   border-color: color-mix(in srgb, var(--metagent-damm, #38BDF8) 35%, transparent);
   color: var(--metagent-damm-text, #7DD3FC);
 }
 
-.metagent-watchlist-type-chip.is-damm:hover,
-.metagent-watchlist-type-chip.is-v3:hover {
+.metagent-watchlist-type-chip.is-damm:hover {
   background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 25%, transparent);
   border-color: color-mix(in srgb, var(--metagent-damm, #38BDF8) 60%, transparent);
   box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-damm, #38BDF8) 25%, transparent);
@@ -186,8 +182,8 @@
 
 .metagent-watchlist-head {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  gap: 7px;
   margin-bottom: 4px;
   overflow: hidden;
 }

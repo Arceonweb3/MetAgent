@@ -19,7 +19,6 @@ const ENTRY_POINTS = {
   background: path.join(ROOT, "src/background.js"),
   content: path.join(ROOT, "src/content.js"),
   "content-quickfill": path.join(ROOT, "src/content-quickfill.js"),
-  "content-quickfill-delta": path.join(ROOT, "src/content-quickfill-delta.js"),
 };
 
 const STATIC_FILES = [

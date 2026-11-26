@@ -1,12 +1,10 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Watchlist State & DOM Renderer
-   Chain-aware watched tokens across Solana (Meteora) and all 5
-   Delta Liquidity EVM chains. Handles copy-address chips, per-venue
-   pool-type cycling, removal, clear all, and metadata backfill.
+   Handles active watchlist items, copy-address chips,
+   item removal, clear all, and async token metadata resolution.
    ────────────────────────────────────────────────────────────── */
 
 import { MSG, ask } from "../shared/protocol.js";
-import { getChain, normalizeChainSlug } from "../shared/chains.js";
 import { NOTIFY_TYPE_LABELS, normalizeAlertTarget } from "../shared/pools.js";
 import { h, html, setHtml } from "../config.js";
 import { truncateAddr } from "../formatters.js";
@@ -15,7 +13,7 @@ import { icon, iconHtml } from "../ui/icons.js";
 import { copyText } from "../ui/helpers.js";
 import { watchlist } from "./storage.js";
 
-// Remember (chain, address) pairs we already tried resolving metadata for
+// Remember mints we already tried resolving metadata for so missing-metadata tokens don't re-fetch every render
 const metaAttempted = new Set();
 
 // Render active watchlist items in the Watchlist tab pane
@@ -26,7 +24,7 @@ export function renderWatchlist(pending) {
   const clearBtn = $("metagent-btn-clear-watchlist");
 
   const items = pending || [];
-  if (badgeEl) badgeEl.textContent = String(items.length);
+  if (badgeEl) badgeEl.textContent = items.length;
   if (headerText) headerText.textContent = `Active Watchlist (${items.length})`;
   if (clearBtn) clearBtn.style.display = items.length > 0 ? "" : "none";
 
@@ -40,7 +38,7 @@ export function renderWatchlist(pending) {
         </div>
         <div class="metagent-watchlist-empty-title">No Tokens Watched</div>
         <div class="metagent-watchlist-empty-desc">
-          When a token has no DLMM, DAMM v2, Uniswap V4, or V3 pool yet, tap <b>"Notify me"</b> in the widget to get an alert when it is created.
+          When a token has no DLMM or no DAMM v2 pool yet, tap <b>"Notify me"</b> in the widget to get an alert when it is created.
         </div>
       </div>
     `);
@@ -49,28 +47,24 @@ export function renderWatchlist(pending) {
 
   // Built with DOM calls: symbols and names come from token creators
   listEl.replaceChildren(...items.map((p) => {
-    const addr = p.address || p.mint;
-    const chainSlug = normalizeChainSlug(p.chain) || "solana";
-    const chainObj = getChain(chainSlug);
     const ticker = p.symbol ? `$${String(p.symbol).toUpperCase()}` : "TOKEN";
     const poolType = normalizeAlertTarget(p.poolType); // also maps legacy "damm_v2"
-    return h("div", { class: "metagent-watchlist-item", "data-addr": addr, "data-mint": addr, "data-chain": chainSlug },
+    return h("div", { class: "metagent-watchlist-item", "data-mint": p.mint },
       h("div", { class: "metagent-watchlist-main" },
         h("div", { class: "metagent-watchlist-head" },
-          h("span", { class: `metagent-chain-badge is-${chainSlug}`, text: chainObj?.badge || "SOL" }),
           h("span", { class: "metagent-watchlist-pill", text: ticker }),
           p.name && h("span", { class: "metagent-watchlist-name", text: p.name }),
         ),
         h("div", {
-          class: "metagent-copy-notif-addr", "data-addr": addr, "data-mint": addr, role: "button", tabindex: "0", "aria-label": "Copy token address",
+          class: "metagent-copy-notif-addr", "data-mint": p.mint, role: "button", tabindex: "0", "aria-label": "Copy token address",
         },
-          h("span", { class: "metagent-notif-addr-text", text: truncateAddr(addr) }),
+          h("span", { class: "metagent-notif-addr-text", text: truncateAddr(p.mint) }),
           icon("copy", { size: 10, className: "metagent-watchlist-copy-icon" }),
         ),
       ),
       h("div", { class: "metagent-watchlist-actions" },
-        h("button", { class: `metagent-watchlist-type-chip is-${poolType}`, "data-addr": addr, "data-mint": addr, "data-chain": chainSlug, "data-type": poolType, text: NOTIFY_TYPE_LABELS[poolType] }),
-        h("button", { class: "metagent-watchlist-del-btn metagent-del-notif-btn", "data-addr": addr, "data-mint": addr, "data-chain": chainSlug, "aria-label": "Remove from watchlist", text: "✕" }),
+        h("button", { class: `metagent-watchlist-type-chip is-${poolType}`, "data-mint": p.mint, "data-type": poolType, text: NOTIFY_TYPE_LABELS[poolType] }),
+        h("button", { class: "metagent-watchlist-del-btn metagent-del-notif-btn", "data-mint": p.mint, "aria-label": "Remove from watchlist", text: "✕" }),
       ),
     );
   }));
@@ -85,10 +79,10 @@ export function renderWatchlist(pending) {
     });
     el.addEventListener("click", (e) => {
       e.stopPropagation();
-      const addrToCopy = el.getAttribute("data-addr") || el.getAttribute("data-mint");
-      if (!addrToCopy) return;
+      const mintToCopy = el.getAttribute("data-mint");
+      if (!mintToCopy) return;
 
-      copyText(addrToCopy, {
+      copyText(mintToCopy, {
         el: el.querySelector(".metagent-notif-addr-text"),
         show: (span) => {
           span.textContent = "Copied ✓";
@@ -99,20 +93,16 @@ export function renderWatchlist(pending) {
     });
   });
 
-  // Attach cycle listeners for pool type chips (per-venue cycle; re-renders via watchlist.watch)
+  // Attach cycle listeners for pool type chips (the list re-renders via watchlist.watch in src/runtime/listeners.js)
   listEl.querySelectorAll(".metagent-watchlist-type-chip").forEach((chip) => {
     chip.addEventListener("click", (e) => {
       e.stopPropagation();
-      const targetAddr = chip.getAttribute("data-addr") || chip.getAttribute("data-mint");
-      const targetChain = chip.getAttribute("data-chain") || "solana";
-      if (!targetAddr) return;
+      const targetMint = chip.getAttribute("data-mint");
+      if (!targetMint) return;
       const currentType = chip.getAttribute("data-type") || "all";
-      const isDelta = getChain(targetChain)?.venue === "delta";
-      const nextType = isDelta
-        ? (currentType === "all" ? "v4" : currentType === "v4" ? "v3" : "all")
-        : (currentType === "all" ? "dlmm" : currentType === "dlmm" ? "damm" : "all");
+      const nextType = currentType === "all" ? "dlmm" : currentType === "dlmm" ? "damm" : "all";
 
-      watchlist.setTarget(targetAddr, targetChain, nextType);
+      watchlist.setTarget(targetMint, nextType);
     });
   });
 
@@ -120,34 +110,20 @@ export function renderWatchlist(pending) {
   listEl.querySelectorAll(".metagent-del-notif-btn").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      const targetAddr = btn.getAttribute("data-addr") || btn.getAttribute("data-mint");
-      const targetChain = btn.getAttribute("data-chain") || "solana";
-      if (!targetAddr) return;
-      watchlist.remove(targetAddr, targetChain);
+      const targetMint = btn.getAttribute("data-mint");
+      if (!targetMint) return;
+      watchlist.remove(targetMint);
     });
   });
 
-  // Asynchronously resolve missing ticker/name for older entries (once per (chain, addr) per session)
-  const missing = items.filter((item) => {
-    const addr = item.address || item.mint;
-    const chainSlug = normalizeChainSlug(item.chain) || "solana";
-    return addr && !item.symbol && !item.name && !metaAttempted.has(`${chainSlug}:${addr.toLowerCase()}`);
-  });
+  // Asynchronously resolve missing ticker/name for older entries (once per mint per session)
+  const missing = items.filter((item) => !item.symbol && !item.name && !metaAttempted.has(item.mint));
   for (const item of missing) {
-    const addr = item.address || item.mint;
-    const chainSlug = normalizeChainSlug(item.chain) || "solana";
-    const isDelta = getChain(chainSlug)?.venue === "delta";
-    metaAttempted.add(`${chainSlug}:${addr.toLowerCase()}`);
+    metaAttempted.add(item.mint);
     // fast:false = one fresh final answer: no cached reply, nothing pushed to this tab later
-    ask({
-      type: MSG.FETCH_POOLS,
-      address: addr,
-      chain: chainSlug,
-      addressKind: isDelta ? "token" : "mint",
-      fast: false,
-    }).then((resp) => {
+    ask({ type: MSG.FETCH_POOLS, address: item.mint, addressKind: "mint", fast: false }).then((resp) => {
       if (resp?.success && (resp.data?.tokenSymbol || resp.data?.tokenName)) {
-        watchlist.fillMeta(addr, chainSlug, { symbol: resp.data.tokenSymbol, name: resp.data.tokenName });
+        watchlist.fillMeta(item.mint, { symbol: resp.data.tokenSymbol, name: resp.data.tokenName });
       }
     }, () => {});
   }
