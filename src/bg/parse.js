@@ -17,7 +17,7 @@ import { normalizeEpochMs } from "../shared/rugcheck.js";
 export const num = toFiniteNumber;
 
 // The side of a Meteora Data API pool that holds `mint`: { token, other, isX }, or null
-function mintSide(mPool, mint) {
+export function mintSide(mPool, mint) {
   const m = String(mint || "").toLowerCase();
   if (!m || !mPool) return null;
   if (mPool.token_x?.address?.toLowerCase() === m) return { token: mPool.token_x, other: mPool.token_y, isX: true };
@@ -71,6 +71,7 @@ export function meteoraData(info, type, tokenMint = null) {
     isDlmm: type === "DLMM",
     isDammV2: type === "DAMM v2",
     isExact: true,
+    isBlacklisted: info.is_blacklisted === true,
     // On-chain token order, for the pool name (see poolDisplayName)
     tokenXSymbol: info.token_x?.symbol || null,
     tokenYSymbol: info.token_y?.symbol || null,
@@ -98,6 +99,7 @@ export function estimateMeteoraData(p, type) {
     isDlmm,
     isDammV2: !isDlmm,
     isExact: false,
+    isBlacklisted: p._meteoraData?.isBlacklisted === true,
   };
 }
 
@@ -191,7 +193,7 @@ export function rugSignals(mint, dlmmList, dammList, pairs) {
     fdvUsd,
     createdAtMs: earliestCreatedMs,
     freezeAuthorityDisabledHint,
-    isBlacklistedPool: matched > 0 && blacklisted === matched,
+    isBlacklistedPool: blacklisted > 0,
   };
 }
 

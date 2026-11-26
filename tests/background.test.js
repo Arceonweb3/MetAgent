@@ -1035,3 +1035,87 @@ test("createCache.rows() keeps independent TTLs for keys storing identical primi
   assert.equal(rows.length, 2);
   assert.notEqual(rows[0][2], rows[1][2]);
 });
+
+test("blacklist danger triggers when any matched pool is blacklisted, and each pool preserves isBlacklisted", async () => {
+  const { bg } = setup({
+    routes: {
+      "dlmm.datapi.meteora.ag/pools?query=": { json: { data: [
+        { address: DLMM_LISTED, current_price: 0.00001, tvl: "21000", fees: { "24h": "50" },
+          pool_config: { bin_step: 80, base_fee_pct: 1 }, volume: { "24h": 5000 }, is_blacklisted: true,
+          token_x: { address: MINT, symbol: "TKN", price: 0.001, holders: 1200, market_cap: 1_000_000 },
+          token_y: { address: SOL, symbol: "SOL", price: 100 } },
+        { address: DLMM_SEARCH_ONLY, current_price: 100000, tvl: "5", fees: { "24h": "0" },
+          pool_config: { bin_step: 100, base_fee_pct: 2 }, volume: { "24h": 0 }, is_blacklisted: false,
+          token_x: { address: SOL, symbol: "SOL", price: 100 },
+          token_y: { address: MINT, symbol: "TKN", price: 0.001 } },
+      ] } },
+    },
+  });
+  const data = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(data.rugTelemetry.isBlacklistedPool, true, "one clean dust pool must not erase blacklist danger");
+  const byAddr = Object.fromEntries(Array.from(data.allPairs, (p) => [p.pairAddress, p]));
+  assert.equal(byAddr[DLMM_LISTED]._meteoraData.isBlacklisted, true);
+  assert.equal(byAddr[DLMM_SEARCH_ONLY]._meteoraData.isBlacklisted, false);
+});
+
+test("Telegram sends HTML parse_mode and retries once as plain text on entity parse errors", async () => {
+  let attempt = 0;
+  const { bg, net, browser } = setup({
+    local: { [WATCHLIST]: [{ ...watchEntry("dlmm"), symbol: "A\\_<B>&" }], ...telegramOn },
+    routes: {
+      "api.telegram.org": () => {
+        attempt++;
+        if (attempt === 1) return { status: 400, json: { ok: false, description: "Bad Request: can't parse entities: Unsupported start tag" } };
+        return { json: { ok: true } };
+      },
+    },
+  });
+  await bg.getPools(MINT, { addressKind: "mint" });
+  await until(() => browser.data.local[WATCHLIST].length === 0, "watchlist removed after plain-text retry");
+  const tgCalls = net.calls.filter((c) => c.url.includes("api.telegram.org"));
+  assert.equal(tgCalls.length, 2);
+  assert.equal(tgCalls[0].body.parse_mode, "HTML");
+  assert.ok(tgCalls[0].body.text.includes("&lt;B&gt;&amp;"));
+  assert.equal(tgCalls[1].body.parse_mode, undefined, "retry sends plain text with no parse_mode");
+  assert.ok(tgCalls[1].body.text.includes("<B>&"));
+  assert.ok(!tgCalls[1].body.text.includes("<code>"));
+});
+
+test("a pool address matching Meteora search query is not mistaken for a mint or stored in knownMints", async () => {
+  const POOL_ADDR = DLMM_LISTED;
+  const { bg, net } = setup({
+    routes: {
+      "api.dexscreener.com/latest/dex/tokens/": (url) => (
+        url.endsWith(`/${POOL_ADDR}`)
+          ? { json: { pairs: [] } }
+          : { json: { pairs: [dexPair("meteora", ["DLMM"], POOL_ADDR)] } }
+      ),
+      [`api.dexscreener.com/latest/dex/pairs/solana/${POOL_ADDR}`]: { json: {
+        pair: dexPair("meteora", ["DLMM"], POOL_ADDR),
+      } },
+      "dlmm.datapi.meteora.ag/pools?query=": { json: { data: [
+        { address: POOL_ADDR, current_price: 0.00001, tvl: "21000", fees: { "24h": "50" },
+          pool_config: { bin_step: 80, base_fee_pct: 1 }, volume: { "24h": 5000 },
+          token_x: { address: MINT, symbol: "TKN", price: 0.001, holders: 1200, market_cap: 1_000_000 },
+          token_y: { address: SOL, symbol: "SOL", price: 100 } },
+      ] } },
+      // RPC returns a non-mint (DLMM program account) for POOL_ADDR, and a real mint for MINT
+      "solana-rpc.publicnode.com": (_url, init) => {
+        const target = JSON.parse(init.body)?.params?.[0];
+        if (target === POOL_ADDR) {
+          return { json: { result: { value: { owner: "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo", data: ["", "base64"] } } } };
+        }
+        return { json: { result: { value: {
+          owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          data: { parsed: { type: "mint", info: { freezeAuthority: null, mintAuthority: null, decimals: 6, supply: "1" } } },
+        } } } };
+      },
+    },
+  });
+
+  // Even on an ambiguous URL (or /token/-style URL), POOL_ADDR resolves to MINT via pair lookup
+  const data = await bg.getPools(POOL_ADDR, { addressKind: "unknown" });
+  assert.equal(data.tokenMint, MINT);
+  assert.ok(addresses(data).includes(POOL_ADDR));
+  assert.equal(urls(net, `/pairs/solana/${POOL_ADDR}`), 1);
+});

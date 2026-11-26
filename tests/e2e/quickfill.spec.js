@@ -175,6 +175,110 @@ test.describe("Quick Fill", () => {
     expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
   });
 
+  test("auto-start: refuses to start if Meteora alters the SOL input after filling", async ({ context, page, serviceWorker }) => {
+    await serviceWorker.evaluate(() => chrome.storage.local.set({ metagent_quickfill: {
+      dlmm: [{ name: "Go", tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot", autoStart: true }],
+    } }));
+    await mockApis(context, [T]);
+    // Clicking the Strategy button mutates the SOL input (simulating Meteora overriding it)
+    const tampered = meteoraDlmmPage.replace(
+      "<button type=\"button\">Spot</button>",
+      "<button type=\"button\" onclick=\"document.getElementById('amt-sol').value='99'\">Spot</button>"
+    );
+    await stubMeteora(context, tampered);
+    await page.goto(`https://app.meteora.ag/dlmm/${POOL}`);
+    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
+    await page.locator("body").click({ position: { x: 5, y: 300 } });
+    await page.keyboard.press("Alt+1");
+    await expect(inShadow(page, ".metagent-qf-dot")).toHaveClass(/metagent-qf-dot-error/, { timeout: 20000 });
+    await inShadow(page, "#metagent-qf-pill").click();
+    const text = await inShadow(page, ".metagent-qf-status").textContent();
+    expect(text).toContain("SOL: the amount changed while filling");
+    expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
+  });
+
+  test("DAMM v2 auto-tick risk waits for checked state before auto-start, and fails closed if unchecked", async ({ context, page, serviceWorker }) => {
+    const DAMM_T = token({ seed: "qfdamm", symbol: "DMT", pools: [{ type: "DAMM v2", quote: "SOL", baseFee: 0.25 }] });
+    const DAMM_POOL = DAMM_T.pools[0].address;
+    const WALLET = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr";
+    const dammPage = (flipDelayMs) => `<!doctype html><html><head><meta charset="utf-8"><title>Meteora DAMM v2</title>
+<style>body{font:14px system-ui;padding:20px;min-height:400px} button{margin:4px}</style></head><body>
+<button>${WALLET.slice(0, 4)}...${WALLET.slice(-4)}</button>
+<div role="tablist"><div role="tab" data-state="active">Create Position</div></div>
+<form onsubmit="return false">
+<div class="row"><span>DMT $0.00</span><div><input id="amt-token" placeholder="0.00"></div></div>
+<label><button type="button" id="risk" role="checkbox" data-state="unchecked"></button> Unverified token risk</label>
+<button id="submit" class="forbidden">Add Liquidity</button>
+</form>
+<script>
+  window.__startClicks = 0;
+  document.getElementById("submit").addEventListener("click", () => window.__startClicks++);
+  document.getElementById("risk").addEventListener("click", (e) => {
+    const el = e.currentTarget;
+    if (${flipDelayMs} >= 0) setTimeout(() => { el.dataset.state = "checked"; }, ${flipDelayMs});
+  });
+</script></body></html>`;
+
+    await serviceWorker.evaluate((wallet) => chrome.storage.local.set({ metagent_quickfill: {
+      wallet, dammPercent: "100", dammAutoFill: false, autoTickRisk: true, dammAutoStart: true,
+    } }), WALLET);
+    await mockApis(context, [DAMM_T]);
+    // Override DAMM pool detail to mark token_x unverified so the risk checkbox branch runs
+    await context.route(`https://damm-v2.datapi.meteora.ag/pools/${DAMM_POOL}`, (route) => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        address: DAMM_POOL,
+        token_x: { address: DAMM_T.mint, symbol: "DMT", decimals: 6, is_verified: false },
+        token_y: { address: "So11111111111111111111111111111111111111112", symbol: "SOL", decimals: 9, is_verified: true },
+        pool_config: { base_fee_pct: 0.25 },
+      }),
+    }));
+    // Override RPC getMultipleAccounts (jsonParsed) so wallet has a non-zero DMT balance
+    await context.route(/^https:\/\/(solana-rpc\.publicnode\.com|api\.mainnet-beta\.solana\.com)/, (route) => {
+      const body = route.request().postDataJSON?.();
+      if (body?.method === "getMultipleAccounts") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: body.id,
+            result: {
+              value: [{
+                data: { parsed: { info: { tokenAmount: { amount: "5000000", decimals: 6 } } } },
+              }, null],
+            },
+          }),
+        });
+      }
+      return route.fallback();
+    });
+
+    // 1. Risk checkbox flips asynchronously (120ms later) -> waitFor catches it and auto-start succeeds
+    await stubMeteora(context, dammPage(120));
+    await page.goto(`https://app.meteora.ag/dammv2/${DAMM_POOL}`);
+    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
+    await page.locator("body").click({ position: { x: 5, y: 300 } });
+    await page.keyboard.press("Alt+1");
+    await expect(inShadow(page, ".metagent-qf-dot")).toHaveClass(/metagent-qf-dot-(ok|error)/, { timeout: 20000 });
+    await inShadow(page, "#metagent-qf-pill").click();
+    await expect(inShadow(page, ".metagent-qf-status")).toContainText("Started: approve it in your wallet.");
+    await expect(inShadow(page, ".metagent-qf-dot")).toHaveClass(/metagent-qf-dot-ok/);
+    expect(await page.evaluate(() => window.__startClicks)).toBe(1);
+
+    // 2. Risk checkbox never flips -> fails with clear message and never clicks submit
+    await stubMeteora(context, dammPage(-1));
+    await page.goto(`https://app.meteora.ag/dammv2/${DAMM_POOL}`);
+    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
+    await page.locator("body").click({ position: { x: 5, y: 300 } });
+    await page.keyboard.press("Alt+1");
+    await expect(inShadow(page, ".metagent-qf-dot")).toHaveClass(/metagent-qf-dot-error/, { timeout: 20000 });
+    await inShadow(page, "#metagent-qf-pill").click();
+    await expect(inShadow(page, ".metagent-qf-status")).toContainText("Unverified-token box didn't tick");
+    expect(await page.evaluate(() => window.__startClicks)).toBe(0);
+  });
+
   test("auto-start: fails closed when a saved wallet is configured but the connected wallet cannot be verified", async ({ context, page, serviceWorker }) => {
     await serviceWorker.evaluate(() => chrome.storage.local.set({ metagent_quickfill: {
       wallet: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr",

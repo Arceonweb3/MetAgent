@@ -21,7 +21,7 @@ import { TIMEOUTS, fetchJson, rpc, rpcResult } from "./http.js";
 import { createCache, sessionMirror } from "./cache.js";
 import { sendToTab } from "./tabs.js";
 import {
-  meteoraData, estimateMeteoraData, searchPairs, rugSignals,
+  mintSide, meteoraData, estimateMeteoraData, searchPairs, rugSignals,
   tokenNames, targetMintOfPair, repairQuotePrices, benchmark,
 } from "./parse.js";
 
@@ -251,6 +251,9 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
     await fetchByMint(mint, pair);
   };
 
+  const hasSearchPoolForMint = (mint) =>
+    searches.some((s) => Array.isArray(s?.data) && s.data.some((p) => mintSide(p, mint) != null));
+
   // ── Which token is `addr`? ──
   const knownMint = knownMints.has(addr);
   const knownPairMint = pairMints.get(addr);
@@ -263,7 +266,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
     // Known mint, or a URL that only holds mints: DexScreener, the Meteora search and the RPC all start at once
     tokenMint = knownPairMint || addr;
     await fetchByMint(tokenMint);
-    const hasAnyPool = allPairs.length > 0 || searches.some((s) => s?.data?.length > 0);
+    const hasAnyPool = allPairs.length > 0 || hasSearchPoolForMint(tokenMint);
     // Only a token without any pool waits for the RPC here (an existing mint account proves a mint)
     if (hasAnyPool || (await mintExists())) {
       if (!knownPairMint) rememberMint(addr);
@@ -278,7 +281,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
     const [tokens, pairAnswer, answers] = await Promise.all([fetchDexTokens(addr), fetchDexPair(TIMEOUTS.dexscreener), searchMeteora(addr)]);
     searches = answers;
     allPairs = pairsOf(tokens);
-    const hasAnyPool = allPairs.length > 0 || searches.some((s) => s?.data?.length > 0);
+    const hasAnyPool = allPairs.length > 0 || hasSearchPoolForMint(addr);
     // An existing mint account or Meteora pool also proves a mint: skips pair lookup on later polls
     if (hasAnyPool || (await mintExists())) {
       rememberMint(addr);
@@ -344,7 +347,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
       fdvUsd: signals.fdvUsd ?? prices.marketCap,
       createdAtMs: signals.createdAtMs,
       freezeAuthorityDisabledHint: signals.freezeAuthorityDisabledHint,
-      isBlacklistedPool: signals.isBlacklistedPool,
+      isBlacklistedPool: signals.isBlacklistedPool || allPairs.some((p) => p._meteoraData?.isBlacklisted === true),
     },
     partial: meta.failed,
   });

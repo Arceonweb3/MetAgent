@@ -40,8 +40,8 @@ test.describe("untrusted token data", () => {
     expect(injected).toEqual({ pwned: null, imgs: 0, svgsWithOnload: 0 });
   });
 
-  test("the Telegram alert escapes Markdown in token names", async ({ context, page, serviceWorker }) => {
-    const md = token({ seed: "md", symbol: "A_*B`[x]", name: "n", pools: [{ type: "DLMM", quote: "SOL" }] });
+  test("the Telegram alert uses HTML mode and escapes HTML entities safely", async ({ context, page, serviceWorker }) => {
+    const md = token({ seed: "md", symbol: "A_*B\\`[x]<&>", name: "n", pools: [{ type: "DLMM", quote: "SOL" }] });
     const apis = await mockApis(context, [md]);
     await storageSet(serviceWorker, {
       metagent_tg_token: "123456789:FAKE_test_token_not_a_real_bot_00",
@@ -53,8 +53,9 @@ test.describe("untrusted token data", () => {
     await waitForWidget(page);
     await expect.poll(() => apis.calls.filter((c) => c.api === "telegram").length, { timeout: 15000 }).toBe(1);
     const sent = apis.calls.find((c) => c.api === "telegram").body;
-    expect(sent.parse_mode).toBe("Markdown");
-    expect(sent.text).toContain("$A\\_\\*B\\`\\[X]");
+    expect(sent.parse_mode).toBe("HTML");
+    expect(sent.text).toContain("$A_*B\\`[X]&lt;&amp;&gt;");
+    expect(sent.text).toContain(`<code>${md.mint}</code>`);
     // Delivered: the entry left the watchlist
     await expect.poll(async () => (await serviceWorker.evaluate(() => chrome.storage.local.get("metagent_pending_notifs"))).metagent_pending_notifs.length).toBe(0);
   });

@@ -129,6 +129,20 @@
   flex-shrink: 0;
 }
 
+#metagent-widget .metagent-blacklisted-badge {
+  font-size: 6px;
+  font-weight: 800;
+  letter-spacing: 0.35px;
+  text-transform: uppercase;
+  color: var(--metagent-danger-text, #FDA4AF);
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent);
+  padding: 1px 3.5px;
+  border-radius: 2.5px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
 /* ── Trade Pill Button (Elevated Stacking, Compact Sizing) ──────── */
 
 #metagent-widget .metagent-head-right {

@@ -30,7 +30,7 @@ function renderRugPillHtml(rugCheck, isOpen) {
   }
   // On-chain checks couldn't run: never "Safe". The drawer says what is missing.
   if (rugCheck.status === "unknown") {
-    return html`<button type="button" class="metagent-rug-pill metagent-rug-unknown ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}" title="Freeze authority and transfer tax couldn't be read on-chain">Unchecked</button>`;
+    return html`<button type="button" class="metagent-rug-pill metagent-rug-unknown ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}" title="Freeze authority and Token-2022 extensions couldn't be read on-chain">Unchecked</button>`;
   }
   return html`<button type="button" class="metagent-rug-pill metagent-rug-safe ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Safe ✓</button>`;
 }
@@ -108,6 +108,25 @@ function renderRugDrawerHtml(rugCheck) {
     }
   }
 
+  let extVal = "—";
+  let extCls = "";
+  if (m.rpcChecked) {
+    const extFlags = [];
+    if (m.permanentDelegate && !m.isWhitelistedPermanentDelegate) extFlags.push("Delegate");
+    if (m.defaultAccountStateFrozen) extFlags.push("Frozen");
+    if (m.transferHookProgramId) extFlags.push("Hook");
+    if (extFlags.length > 0) {
+      extVal = extFlags.length === 1 ? `${extFlags[0]} ✕` : `${extFlags.length} Flags ✕`;
+      extCls = "metagent-red";
+    } else if (m.isWhitelistedPermanentDelegate) {
+      extVal = "Issuer ✓";
+      extCls = "metagent-green";
+    } else {
+      extVal = "Clean ✓";
+      extCls = "metagent-green";
+    }
+  }
+
   const notes = [
     ...rugCheck.hardFlags.map((f) => html`<div class="metagent-rug-note metagent-rug-note-danger">• ${f.detail}</div>`),
     ...rugCheck.cautionFlags.map((f) => html`<div class="metagent-rug-note metagent-rug-note-caution">• ${f.detail}</div>`),
@@ -124,6 +143,10 @@ function renderRugDrawerHtml(rugCheck) {
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">TRANSFER TAX</span>
           <span class="metagent-tile-val ${taxCls}">${taxVal}</span>
+        </div>
+        <div class="metagent-tile">
+          <span class="metagent-tile-lbl">T-22 EXT</span>
+          <span class="metagent-tile-val ${extCls}">${extVal}</span>
         </div>
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">HOLDERS</span>

@@ -28,7 +28,7 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox 121+). It reads 
 
 **Data and markup**
 - Token creators control symbols, names and URLs. Never let page or stored data become markup: build markup with ``html`…` `` (escapes every value) and windows with `h` (DOM calls + `textContent`). Only `rawHtml()`, `iconHtml()` and nested `html` results go in as markup. Markup is written only with `setHtml(el, html`…`)`, which throws on a plain string; `tests/structure.test.js` fails on any other `innerHTML` write. Fixed styling goes in the window's stylesheet as classes (`var(--metagent-<token>, <Default literal>)`, `:hover` in CSS); inline styles only for values computed at runtime.
-- Telegram messages use legacy Markdown: pass names through `escapeTgMarkdown()`. Discord messages: `escapeDiscordMarkdown()`, and every message keeps `allowed_mentions: { parse: [] }` (`discordMessagePayload`).
+- Telegram messages use HTML parse mode: pass token-chosen text through `escapeTgHtml()` (with a plain-text retry on entity parse errors). Discord messages: `escapeDiscordMarkdown()`, and every message keeps `allowed_mentions: { parse: [] }` (`discordMessagePayload`).
 - Check every address before any request: `isPublicKey` (`src/shared/solana.js`) for real addresses, `isAddressLike` only for URL input.
 - Show an unknown fee tier or bin step as "—", never a guessed value. Estimate fees from volume only when the fee tier is known.
 

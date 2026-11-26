@@ -115,6 +115,7 @@ export function normalizePair(p, tokenMint, benchmarkPrice) {
     meteoraUrl: meteoraPoolUrl(poolType, p.pairAddress),
     baseToken: p.baseToken,
     isTrustedQuote,
+    isBlacklisted: !!meteoraData.isBlacklisted,
     awaitingDexListing: !!p._fromMeteoraSearch,
     _tokenMint: tokenMint,
   };

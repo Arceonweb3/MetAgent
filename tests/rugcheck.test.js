@@ -388,3 +388,93 @@ test("evaluateTokenRugRisk ignores empty-string holders/fdv instead of coercing 
   assert.equal(res.metrics.holders, null);
   assert.equal(res.metrics.fdvUsd, null);
 });
+
+test("parseMintAccountRpc and evaluateTokenRugRisk hard-flag Token-2022 permanentDelegate, defaultAccountState frozen, and transferHook", () => {
+  const mkT22 = (extensions, freezeAuthority = null) => ({
+    owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    data: {
+      parsed: {
+        type: "mint",
+        info: { decimals: 6, freezeAuthority, mintAuthority: null, extensions },
+      },
+    },
+  });
+  const market = { mint: "T22RiskMint11111111111111111111111111111111", holders: 500, fdvUsd: 100000, poolAgeHours: 5 };
+
+  // 1. Unknown permanentDelegate -> hard flag
+  const permDelMeta = M.parseMintAccountRpc(mkT22([
+    { extension: "permanentDelegate", state: { delegate: "EvilDe1egate1111111111111111111111111111111" } },
+  ]));
+  assert.equal(permDelMeta.permanentDelegate, "EvilDe1egate1111111111111111111111111111111");
+  const permDelRug = M.evaluateTokenRugRisk({ ...market, mintMeta: permDelMeta });
+  assert.equal(permDelRug.status, "danger");
+  assert.deepEqual(Array.from(permDelRug.hardFlags, (f) => f.code), ["permanent_delegate"]);
+
+  // 2. Null permanentDelegate -> safe
+  const nullDelMeta = M.parseMintAccountRpc(mkT22([
+    { extension: "permanentDelegate", state: { delegate: null } },
+  ]));
+  assert.equal(nullDelMeta.permanentDelegate, null);
+  assert.equal(M.evaluateTokenRugRisk({ ...market, mintMeta: nullDelMeta }).status, "safe");
+
+  // 3. defaultAccountState: frozen (object form { accountState: "frozen" } and string form "frozen") -> hard flag
+  const frozenObjMeta = M.parseMintAccountRpc(mkT22([
+    { extension: "defaultAccountState", state: { accountState: "frozen" } },
+  ]));
+  assert.equal(frozenObjMeta.defaultAccountStateFrozen, true);
+  const frozenObjRug = M.evaluateTokenRugRisk({ ...market, mintMeta: frozenObjMeta });
+  assert.equal(frozenObjRug.status, "danger");
+  assert.deepEqual(Array.from(frozenObjRug.hardFlags, (f) => f.code), ["default_account_frozen"]);
+
+  const frozenStrMeta = M.parseMintAccountRpc(mkT22([
+    { extension: "defaultAccountState", state: "frozen" },
+  ]));
+  assert.equal(frozenStrMeta.defaultAccountStateFrozen, true);
+  assert.equal(M.evaluateTokenRugRisk({ ...market, mintMeta: frozenStrMeta }).status, "danger");
+
+  // 4. defaultAccountState: initialized -> safe
+  const initMeta = M.parseMintAccountRpc(mkT22([
+    { extension: "defaultAccountState", state: { accountState: "initialized" } },
+  ]));
+  assert.equal(initMeta.defaultAccountStateFrozen, false);
+  assert.equal(M.evaluateTokenRugRisk({ ...market, mintMeta: initMeta }).status, "safe");
+
+  // 5. transferHook with non-null programId -> hard flag; programId: null -> safe
+  const hookMeta = M.parseMintAccountRpc(mkT22([
+    { extension: "transferHook", state: { authority: "Auth111111111111111111111111111111111111111", programId: "HookProg11111111111111111111111111111111111" } },
+  ]));
+  assert.equal(hookMeta.transferHookProgramId, "HookProg11111111111111111111111111111111111");
+  const hookRug = M.evaluateTokenRugRisk({ ...market, mintMeta: hookMeta });
+  assert.equal(hookRug.status, "danger");
+  assert.deepEqual(Array.from(hookRug.hardFlags, (f) => f.code), ["transfer_hook"]);
+
+  const inactiveHookMeta = M.parseMintAccountRpc(mkT22([
+    { extension: "transferHook", state: { authority: "Auth111111111111111111111111111111111111111", programId: null } },
+  ]));
+  assert.equal(inactiveHookMeta.transferHookProgramId, null);
+  assert.equal(M.evaluateTokenRugRisk({ ...market, mintMeta: inactiveHookMeta }).status, "safe");
+
+  // 6. Regulated institutional mint (PYUSD-like: Paxos permanentDelegate + freezeAuthority + null transferHook) stays safe
+  const pyusdMeta = M.parseMintAccountRpc(mkT22([
+    { extension: "permanentDelegate", state: { delegate: "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk" } },
+    { extension: "transferHook", state: { authority: "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk", programId: null } },
+  ], "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"));
+  const pyusdRug = M.evaluateTokenRugRisk({
+    mint: "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+    mintMeta: pyusdMeta,
+    holders: 10000,
+    fdvUsd: 100_000_000,
+    poolAgeHours: 1000,
+  });
+  assert.equal(pyusdRug.status, "safe");
+  assert.equal(pyusdRug.hardFlags.length, 0);
+  assert.equal(pyusdRug.infoFlags.some((f) => f.code === "permanent_delegate_whitelisted"), true);
+
+  // 7. Spoofed token with Paxos freezeAuthority but EVIL permanentDelegate MUST still be flagged danger
+  const spoofMeta = M.parseMintAccountRpc(mkT22([
+    { extension: "permanentDelegate", state: { delegate: "EvilDe1egate1111111111111111111111111111111" } },
+  ], "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk"));
+  const spoofRug = M.evaluateTokenRugRisk({ ...market, mintMeta: spoofMeta });
+  assert.equal(spoofRug.status, "danger");
+  assert.deepEqual(Array.from(spoofRug.hardFlags, (f) => f.code), ["permanent_delegate"]);
+});

@@ -76,33 +76,47 @@ export async function dropSyncedTelegramSettings() {
 
 // ── Telegram ──
 
-// Escapes the characters Telegram's legacy Markdown treats as formatting
-function escapeTgMarkdown(text) {
-  return String(text ?? "").replace(/([_*`\[])/g, "\\$1");
+// Escapes the characters Telegram's HTML parse mode treats as markup (<, >, &)
+function escapeTgHtml(text) {
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 /**
- * Sends a legacy-Markdown message. Resolves Telegram's answer ({ ok, description, parameters }) or null.
+ * Sends an HTML-formatted message. If Telegram rejects entity parsing, retries once as plain text.
+ * Resolves Telegram's answer ({ ok, description, parameters }) or null.
  * @param {string} token
  * @param {string} chatId
  * @param {string} text
  * @param {Record<string, any> | null} [replyMarkup]
+ * @param {string | null} [plainText]
  */
-function sendTelegram(token, chatId, text, replyMarkup = null) {
-  if (!isTelegramBotToken(token)) return Promise.resolve({ ok: false, description: "Invalid Telegram bot token" });
-  if (!isTelegramChatId(chatId)) return Promise.resolve({ ok: false, description: "Invalid Telegram chat ID" });
+async function sendTelegram(token, chatId, text, replyMarkup = null, plainText = null) {
+  if (!isTelegramBotToken(token)) return { ok: false, description: "Invalid Telegram bot token" };
+  if (!isTelegramChatId(chatId)) return { ok: false, description: "Invalid Telegram chat ID" };
+  const url = `https://api.telegram.org/bot${token}/sendMessage`;
   /** @type {Record<string, any>} */
-  const payload = { chat_id: chatId, text, parse_mode: "Markdown", disable_web_page_preview: true };
+  const payload = { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true };
   if (replyMarkup) payload.reply_markup = replyMarkup;
-  return postJson(`https://api.telegram.org/bot${token}/sendMessage`, payload, { timeout: TIMEOUTS.telegram });
+  const res = await postJson(url, payload, { timeout: TIMEOUTS.telegram });
+  if (res && !res.ok && /can't parse entities/i.test(String(res.description || ""))) {
+    /** @type {Record<string, any>} */
+    const fallback = { chat_id: chatId, text: plainText ?? text.replace(/<[^>]+>/g, ""), disable_web_page_preview: true };
+    if (replyMarkup) fallback.reply_markup = replyMarkup;
+    return postJson(url, fallback, { timeout: TIMEOUTS.telegram });
+  }
+  return res;
 }
 
 // The Test button in the alerts window. Resolves { ok: true } or { ok: false, error }.
 export async function sendTestAlert(token, chatId) {
-  const text = "✅ *MetAgent test alert*\nTelegram alerts are working. You'll get a message here when a watched token gets a Meteora pool.";
+  const text = "✅ <b>MetAgent test alert</b>\nTelegram alerts are working. You'll get a message here when a watched token gets a Meteora pool.";
+  const plain = "✅ MetAgent test alert\nTelegram alerts are working. You'll get a message here when a watched token gets a Meteora pool.";
   const markup = { inline_keyboard: [[{ text: "Trade on Meteora", url: "https://app.meteora.ag" }]] };
   try {
-    const res = await sendTelegram(token, chatId, text, markup);
+    const res = await sendTelegram(token, chatId, text, markup, plain);
     return res?.ok ? { ok: true } : { ok: false, error: res?.description || "Unknown Telegram Error" };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -165,9 +179,9 @@ async function fillPoolParams(pool) {
   if (pool.baseFeePct == null) pool.baseFeePct = details.baseFeePct;
 }
 
-// The alert's lines, with token-chosen text passed through `esc` (each channel's own Markdown).
-// rugInput: evaluateTokenRugRisk input without `mint`.
-function alertLines(notif, pool, rugInput, esc) {
+// The alert's lines, with token-chosen text passed through `esc` (channel markup escaper)
+// and the mint formatted with `formatCode`. rugInput: evaluateTokenRugRisk input without `mint`.
+function alertLines(notif, pool, rugInput, esc, formatCode) {
   const rug = evaluateTokenRugRisk({ ...rugInput, mint: notif.mint });
   let rugLine = "🛡️ Rug Check: Safe";
   if (rug.status === "danger") {
@@ -178,20 +192,20 @@ function alertLines(notif, pool, rugInput, esc) {
     rugLine = "❔ Rug Check: not run (on-chain data unavailable)";
   }
 
-  // Not bold: legacy Markdown ignores escapes inside *…*, so token-chosen text stays outside entities
   const symbol = notif.symbol ? `$${esc(String(notif.symbol).toUpperCase())} · ` : "";
   const params = formatAlertPoolParams(pool);
   const lines = [`🚨 ${symbol}new ${pool.type} pool · ${esc(pool.name || "Meteora Pool")}`];
   if (params) lines.push(`⚙️ ${esc(params)}`);
   lines.push(rugLine);
-  lines.push(`\`${notif.mint}\``); // a checked public key: safe inside code
+  lines.push(formatCode(notif.mint)); // a checked public key
   return lines;
 }
 
-// The Telegram message (legacy Markdown)
+// The Telegram message (HTML parse mode, plus plain-text fallback on entity parse errors)
 export function buildPoolAlertMessage(notif, pool, rugInput) {
   return {
-    text: alertLines(notif, pool, rugInput, escapeTgMarkdown).join("\n"),
+    text: alertLines(notif, pool, rugInput, escapeTgHtml, (mint) => `<code>${escapeTgHtml(mint)}</code>`).join("\n"),
+    plainText: alertLines(notif, pool, rugInput, (s) => String(s ?? ""), (mint) => String(mint ?? "")).join("\n"),
     replyMarkup: { inline_keyboard: [[{ text: "Trade on Meteora", url: pool.url }]] },
   };
 }
@@ -199,7 +213,7 @@ export function buildPoolAlertMessage(notif, pool, rugInput) {
 // The Discord message: { content, button }
 export function buildDiscordAlertMessage(notif, pool, rugInput) {
   return {
-    content: alertLines(notif, pool, rugInput, escapeDiscordMarkdown).join("\n"),
+    content: alertLines(notif, pool, rugInput, escapeDiscordMarkdown, (mint) => `\`${mint}\``).join("\n"),
     button: { label: "Trade on Meteora", url: pool.url },
   };
 }
@@ -218,10 +232,10 @@ async function getAlertChannels() {
       id: "telegram",
       errorType: MSG.TG_ERROR,
       async send(notif, pool, rugInput) {
-        const { text, replyMarkup } = buildPoolAlertMessage(notif, pool, rugInput);
+        const { text, plainText, replyMarkup } = buildPoolAlertMessage(notif, pool, rugInput);
         let res;
         try {
-          res = await sendTelegram(tg.token, tg.chatId, text, replyMarkup);
+          res = await sendTelegram(tg.token, tg.chatId, text, replyMarkup, plainText);
         } catch (e) {
           res = { ok: false, description: e.message };
         }

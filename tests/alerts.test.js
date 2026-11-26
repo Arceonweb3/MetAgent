@@ -84,13 +84,15 @@ test("findAlertPool reads bin step & base fee, and formatAlertPoolParams formats
   assert.equal(bg.formatAlertPoolParams({ type: "DLMM", binStep: null, baseFeePct: null }), "", "unknown values are left out");
 });
 
-test("the Telegram alert escapes token-chosen text and links the pool", () => {
-  const pool = bg.findAlertPool({ mint: MINT }, [dlmm({ binStep: 80, baseFeePct: 1, tokenXSymbol: "T_K*N", tokenYSymbol: "SOL" })]);
-  const { text, replyMarkup } = bg.buildPoolAlertMessage({ mint: MINT, symbol: "t_kn" }, pool, {});
+test("the Telegram alert escapes HTML in token-chosen text, preserves backslashes/markdown safely, and links the pool", () => {
+  const pool = bg.findAlertPool({ mint: MINT }, [dlmm({ binStep: 80, baseFeePct: 1, tokenXSymbol: "T_K*N\\<[&>", tokenYSymbol: "SOL" })]);
+  const { text, plainText, replyMarkup } = bg.buildPoolAlertMessage({ mint: MINT, symbol: "t_k\\<a&b>" }, pool, {});
   const lines = text.split("\n");
-  assert.equal(lines[0], "🚨 $T\\_KN · new DLMM pool · T\\_K\\*N / SOL");
+  assert.equal(lines[0], "🚨 $T_K\\&lt;A&amp;B&gt; · new DLMM pool · T_K*N\\&lt;[&amp;&gt; / SOL");
   assert.equal(lines[1], "⚙️ Bin Step: 80 · Base Fee: 1%");
-  assert.equal(lines.at(-1), `\`${MINT}\``);
+  assert.equal(lines.at(-1), `<code>${MINT}</code>`);
+  assert.equal(plainText.split("\n")[0], "🚨 $T_K\\<A&B> · new DLMM pool · T_K*N\\<[&> / SOL");
+  assert.equal(plainText.split("\n").at(-1), MINT);
   assert.equal(replyMarkup.inline_keyboard[0][0].url, `https://app.meteora.ag/dlmm/${DLMM_POOL}?referral_code=9AY32DUVFD`);
 });
 

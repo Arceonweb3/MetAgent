@@ -318,8 +318,9 @@ async function fillDlmmPool(run, ctx, strategy) {
   // Amounts first, as the form expects
   await setAmount(run, () => dom.amountInputForSymbol(tokenSide.symbol), tokenAmount, tokenSide.symbol);
   let skippedSol = "";
+  const solAmount = solSide && Number(strategy.solAmount) > 0 ? strategy.solAmount : "";
   if (solSide) {
-    await setAmount(run, () => dom.amountInputForSymbol(solSide.symbol), Number(strategy.solAmount) > 0 ? strategy.solAmount : "", "SOL");
+    await setAmount(run, () => dom.amountInputForSymbol(solSide.symbol), solAmount, "SOL");
   } else if (Number(strategy.solAmount) > 0) {
     skippedSol = " SOL amount skipped: this pool has no SOL side.";
   }
@@ -334,6 +335,10 @@ async function fillDlmmPool(run, ctx, strategy) {
   await setRange(run, lowTarget, highTarget, info.binStep);
   const tokenInput = dom.amountInputForSymbol(tokenSide.symbol);
   if (!tokenInput || !sameAmount(tokenInput.value, tokenAmount)) throw new FillError(`${tokenSide.symbol}: the amount changed while filling`);
+  if (solSide) {
+    const solInput = dom.amountInputForSymbol(solSide.symbol);
+    if (!solInput || !sameAmount(solInput.value, solAmount)) throw new FillError("SOL: the amount changed while filling");
+  }
   const low = dom.rangeInput("Min Price")?.value;
   const high = dom.rangeInput("Max Price")?.value;
 
@@ -386,6 +391,12 @@ async function fillDammPool(run, ctx, { retryUntilFunded }) {
     if (box && box.dataset.state !== "checked") {
       if (settings.autoTickRisk) {
         dom.safeClick(box);
+        await waitFor(
+          run,
+          () => (dom.riskCheckbox() || box).dataset?.state === "checked",
+          "Unverified-token box didn't tick. Tick it yourself.",
+          1500
+        );
         riskNote = " Risk box ticked.";
       } else {
         riskNote = " Tick the unverified-token box yourself.";

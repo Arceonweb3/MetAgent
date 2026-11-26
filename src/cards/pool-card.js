@@ -77,6 +77,7 @@ export function poolCardHtml(pool, isTop) {
             <span class="metagent-pool-name">${pool.name}</span>
             <span class="metagent-type-badge metagent-badge-${badgeSlug}">${pool.type}</span>
             ${isTop ? html`<span class="metagent-top-badge">TOP</span>` : ""}
+            ${pool.isBlacklisted ? html`<span class="metagent-blacklisted-badge">BLACKLISTED</span>` : ""}
           </div>
         </div>
         <div class="metagent-head-right">
