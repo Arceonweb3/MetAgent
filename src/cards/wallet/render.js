@@ -192,7 +192,7 @@ export function noteHtml(v) {
   const notes = [];
   if (v.error && reply) notes.push(v.error);
   if (reply?.failed?.length) notes.push(`${reply.failed.join(" and ")} data didn't load, so positions may be missing.`);
-  if (reply?.scanCapped) notes.push("This wallet has more pools and positions than MetAgent reads (the newest 250 closed and 200 open DLMM pools, 500 DAMM v2 positions each), so some may be missing.");
+  if (reply?.scanCapped) notes.push("This wallet has more pools and positions than MetAgent's scan limit reads, so some may be missing.");
   if (v.unit === "sol" && reply?.positions?.some((p) => p.type === "DAMM v2" && p.depositSol == null)) notes.push("Some DAMM v2 positions come without SOL amounts: those show “—”.");
   if (v.summaryStopped) notes.push("The summary stopped counting before the end of this range (Meteora's data API limits how fast it can be read): its numbers are those read so far. Refresh to count again.");
   return html`${notes.map((n) => html`<p class="metagent-wallet-note">${n}</p>`)}`;

@@ -46,8 +46,6 @@ test.describe("live APIs @live", () => {
   test("a real token gets real Meteora pools @live", async ({ context, page }) => {
     await mockTelegram(context);
     await mockDiscord(context);
-    const apiHosts = new Set();
-    context.on("request", (r) => { const h = new URL(r.url()).host; if (/dexscreener|meteora|solana/.test(h)) apiHosts.add(h); });
     const t0 = Date.now();
     await page.goto(`https://dexscreener.com/solana/${JUP}`);
     await waitForWidget(page);

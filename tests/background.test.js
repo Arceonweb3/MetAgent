@@ -1032,7 +1032,7 @@ test("createCache.rows() keeps independent TTLs for keys storing identical primi
   assert.notEqual(rows[0][2], rows[1][2]);
 });
 
-test("blacklist danger triggers when any matched pool is blacklisted, and each pool preserves isBlacklisted", async () => {
+test("each pool preserves isBlacklisted without escalating to a token-level rug blacklist flag", async () => {
   const { bg } = setup({
     routes: {
       "dlmm.datapi.meteora.ag/pools?query=": { json: { data: [
@@ -1048,7 +1048,7 @@ test("blacklist danger triggers when any matched pool is blacklisted, and each p
     },
   });
   const data = await bg.getPools(MINT, { addressKind: "mint" });
-  assert.equal(data.rugTelemetry.isBlacklistedPool, true, "one clean dust pool must not erase blacklist danger");
+  assert.equal(data.rugTelemetry.isBlacklistedPool, undefined, "blacklist stays pool-level, not token-level");
   const byAddr = Object.fromEntries(Array.from(data.allPairs, (p) => [p.pairAddress, p]));
   assert.equal(byAddr[DLMM_LISTED]._meteoraData.isBlacklisted, true);
   assert.equal(byAddr[DLMM_SEARCH_ONLY]._meteoraData.isBlacklisted, false);

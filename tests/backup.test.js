@@ -144,10 +144,14 @@ test("invalid Discord settings are rejected as a whole, without echoing the valu
 });
 
 test("backup rejects bare reserved keys (Enter, Tab, Space, Escape, F5) in main window hotkeys", () => {
-  for (const key of ["Enter", "Tab", "Space", "Escape", "F5"]) {
+  const valid = file();
+  valid.hotkeys.toggleWidget = { code: "KeyQ", alt: true, ctrl: false, shift: false };
+  assert.equal(backup.parse(JSON.stringify(valid)).error, undefined, "valid hotkey in backup shape is accepted");
+
+  for (const code of ["Enter", "Tab", "Space", "Escape", "F5"]) {
     const f = file();
-    f.hotkeys.toggleWidget = { key, altKey: false, ctrlKey: false, shiftKey: false, metaKey: false };
+    f.hotkeys.toggleWidget = { code, alt: false, ctrl: false, shift: false };
     const result = backup.parse(JSON.stringify(f));
-    assert.ok(result.error, `bare ${key} must be rejected`);
+    assert.ok(result.error, `bare ${code} must be rejected`);
   }
 });

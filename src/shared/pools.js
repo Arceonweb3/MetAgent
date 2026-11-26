@@ -180,26 +180,41 @@ export function getMissingPoolTypes(pools) {
 }
 
 /**
- * Derives SOL's USD price from any SOL-quoted pair in `pairs`, or null if none can tell us.
+ * Derives SOL's USD price from the deepest-liquidity SOL pair in `pairs`, or null if none can tell us.
  * @param {any[]} pairs
  * @returns {number | null}
  */
 export function solUsdPriceFromPairs(pairs) {
+  /** @type {number | null} */
+  let bestPrice = null;
+  let bestLiq = -1;
   for (const p of pairs || []) {
+    /** @type {number | null} */
+    let price = null;
     if (SOL_MINTS_LOWER.has((p?.quoteToken?.address || "").toLowerCase())) {
       const usd = toFiniteNumber(p.priceUsd);
       const native = toFiniteNumber(p.priceNative);
-      if (usd != null && usd > 0 && native != null && native > 0) {
-        return usd / native;
+      if (usd != null && usd > 0 && native != null && native > 0) price = usd / native;
+    } else if (SOL_MINTS_LOWER.has((p?.baseToken?.address || "").toLowerCase())) {
+      const usd = toFiniteNumber(p.priceUsd);
+      if (usd != null && usd > 0) price = usd;
+    }
+    if (price == null) {
+      const md = p?._meteoraData;
+      const quoteUsd = toFiniteNumber(md?.quoteUsd);
+      if (quoteUsd != null && quoteUsd > 0 && SOL_MINTS_LOWER.has(String(md?.quoteMint || "").toLowerCase())) {
+        price = quoteUsd;
       }
     }
-    const md = p?._meteoraData;
-    const quoteUsd = toFiniteNumber(md?.quoteUsd);
-    if (quoteUsd != null && quoteUsd > 0 && SOL_MINTS_LOWER.has(String(md?.quoteMint || "").toLowerCase())) {
-      return quoteUsd;
+    if (price != null) {
+      const liq = Math.max(toFiniteNumber(p?._meteoraData?.tvl) ?? 0, toFiniteNumber(p?.liquidity?.usd) ?? 0);
+      if (bestPrice == null || liq > bestLiq) {
+        bestPrice = price;
+        bestLiq = liq;
+      }
     }
   }
-  return null;
+  return bestPrice;
 }
 
 /**

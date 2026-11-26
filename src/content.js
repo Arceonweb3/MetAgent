@@ -80,13 +80,14 @@ if (!window.__METAGENT_INJECTED__) {
     // An update that arrived while the filter window was open is shown when it closes
     filterWindow.addCloseListener(applyDeferredResult);
 
-    watchUrl();
+    const onUrlVisibility = watchUrl();
     teardownFns.push(listenToExtension());
 
-    // Pause polling while the tab is in the background
+    // Pause both live polling and URL fallback polling while the tab is hidden
     const onVisibilityChange = () => {
       if (document.hidden) stopAutoPoll();
       else startAutoPoll(0);
+      onUrlVisibility();
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     teardownFns.push(() => document.removeEventListener("visibilitychange", onVisibilityChange));
@@ -154,11 +155,8 @@ if (!window.__METAGENT_INJECTED__) {
       }
     };
     startUrlPoll();
-    document.addEventListener("visibilitychange", onUrlVisibility);
-    teardownFns.push(() => {
-      stopUrlPoll();
-      document.removeEventListener("visibilitychange", onUrlVisibility);
-    });
+    teardownFns.push(stopUrlPoll);
+    return onUrlVisibility;
   }
 
   // Read the shared collapsed state and the window corner first; without them (storage failed)

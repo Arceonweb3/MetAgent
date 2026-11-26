@@ -20,7 +20,7 @@
 import { ask, MSG, WALLET_LP_REPLY_TIMEOUT_MS, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID, DAY_SEC, deepEqual, sleep } from "../shared/protocol.js";
 import { state, newWalletView } from "../state.js";
 import { setStatus } from "../widget/status.js";
-import { renderWalletView, paintWalletProgress, paintWalletView, clearWalletFrameTimers } from "../cards/wallet.js";
+import { renderWalletView, paintWalletProgress, paintWalletSummary, paintWalletView, clearWalletFrameTimers } from "../cards/wallet.js";
 
 const WALLET_RANGE_SECONDS = Object.freeze({ "24h": DAY_SEC, "7d": 7 * DAY_SEC, "30d": 30 * DAY_SEC, "90d": 90 * DAY_SEC });
 
@@ -249,6 +249,9 @@ async function countSummary(seq) {
       continue;
     }
     errors = 0;
+    const prev = v.pages[v.page];
+    const prevSettled = !!prev?.settled;
+    const prevPager = prev ? `${prev.pagesKnown}|${prev.lastPage}|${prev.hasMore}|${prev.scanCapped}` : "";
     v.summary = next.summary;
     // Counting reads the page first, so it may settle a page cut short; it may also know more pages now
     if (next.settled) {
@@ -260,7 +263,9 @@ async function countSummary(seq) {
         return;
       }
     }
-    paint();
+    const nextPager = next.settled ? `${next.pagesKnown}|${next.lastPage}|${next.hasMore}|${next.scanCapped}` : prevPager;
+    if ((!prevSettled && next.settled) || nextPager !== prevPager) paint();
+    else paintWalletSummary();
     if (next.waitMs > 0) await sleep(Math.min(next.waitMs, MAX_WAIT_MS));
   }
 }

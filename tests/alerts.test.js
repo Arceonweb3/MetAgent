@@ -113,3 +113,11 @@ test("the Telegram alert's rug line says when the check didn't run", () => {
   const clean = { exists: true, freezeAuthority: null, mintAuthority: null, transferFeePct: 0, isToken2022: false };
   assert.equal(line({ mintMeta: clean, holders: 5000, fdvUsd: 1e6, createdAtMs: Date.now() - 48 * 3600e3 }), "🛡️ Rug Check: Safe");
 });
+
+test("alerts skip blacklisted Meteora pools and pick a clean matching pool instead", () => {
+  const notif = { mint: MINT, poolType: "dlmm" };
+  const blacklisted = { ...pair("B1ack1istedPooL1111111111111111111111111111", ["DLMM"], { isBlacklisted: true, tvl: 50_000 }), liquidity: { usd: 50_000 } };
+  assert.equal(bg.findAlertPool(notif, [blacklisted]), null, "a blacklisted pool alone does not trigger an alert");
+  const clean = { ...dlmm({ isBlacklisted: false, tvl: 1_000 }), liquidity: { usd: 1_000 } };
+  assert.equal(bg.findAlertPool(notif, [blacklisted, clean]).address, DLMM_POOL, "clean pool still alerts");
+});

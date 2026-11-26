@@ -183,7 +183,7 @@ function wireChannel(overlayEl, prefix) {
     const input = inputs[key];
     input?.addEventListener("input", () => debouncedSave(field));
     input?.addEventListener("change", () => { dirtyFields[prefix].add(field); save(true); });
-    input?.addEventListener("blur", () => { if (fieldsLoaded[prefix]) save(false); });
+    input?.addEventListener("blur", () => { if (fieldsLoaded[prefix] || dirtyFields[prefix].size) save(false); });
   }
   enabledEl?.addEventListener("change", () => { dirtyFields[prefix].add("enabled"); save(true); });
 
@@ -330,11 +330,19 @@ const notificationsWindow = overlayWindow({
     switchNotifTab((typeof tab === "string" ? tab : null) || state.notificationsActiveTab || "telegram");
   },
   initialFocus: (card) => card.querySelector(".metagent-sw-tab.active"),
-  // Closing cancels pending autosave timers and saves what is in each channel's fields once loaded
+  // Closing cancels pending autosave timers and saves loaded fields (or any dirty edits if storage hasn't finished loading)
   onClose() {
     for (const [prefix, ch] of Object.entries(CHANNELS)) {
       ch.cancelAutoSave?.();
-      if (fieldsLoaded[prefix] && ch.read) ch.save(ch.read());
+      if (!ch.read) continue;
+      if (fieldsLoaded[prefix]) {
+        ch.save(ch.read());
+      } else if (dirtyFields[prefix].size) {
+        const values = ch.read();
+        const partial = {};
+        for (const field of dirtyFields[prefix]) partial[field] = values[field];
+        ch.save(partial);
+      }
     }
   },
 });

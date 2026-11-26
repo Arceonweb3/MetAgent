@@ -478,3 +478,16 @@ test("parseMintAccountRpc and evaluateTokenRugRisk hard-flag Token-2022 permanen
   assert.equal(spoofRug.status, "danger");
   assert.deepEqual(Array.from(spoofRug.hardFlags, (f) => f.code), ["permanent_delegate"]);
 });
+
+test("evaluateTokenRugRisk keeps pool blacklists pool-level and never escalates them to token danger", () => {
+  const res = M.evaluateTokenRugRisk({
+    mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+    mintMeta: { exists: true, freezeAuthority: null, mintAuthority: null, transferFeePct: 0, isToken2022: false },
+    holders: 850,
+    fdvUsd: 120000,
+    poolAgeHours: 3.5,
+    isBlacklistedPool: true,
+  });
+  assert.equal(res.status, "safe");
+  assert.equal(res.hardFlags.length, 0);
+});

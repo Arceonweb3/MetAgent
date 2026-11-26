@@ -76,11 +76,6 @@
   padding: 0;
 }
 
-/* 5 tiles in 3 columns: the last one fills the second row */
-#metagent-widget .metagent-rug-grid > .metagent-tile:nth-child(5):last-child {
-  grid-column: span 2;
-}
-
 #metagent-widget .metagent-rug-notes {
   display: flex;
   flex-direction: column;
@@ -262,11 +257,6 @@
 
 #metagent-widget .metagent-rug-relock-btn:hover {
   background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 38%, transparent);
-}
-
-.metagent-notify-btn-icon {
-  margin-right: 5px;
-  flex-shrink: 0;
 }
 
 .metagent-rug-gate-shield {

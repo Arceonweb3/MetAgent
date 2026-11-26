@@ -145,8 +145,8 @@ export function searchPairs(answer, type, mint) {
 }
 
 /**
- * Token-level safety signals from the Meteora search pools of `mint` (holders, FDV, freeze hint,
- * blacklist) and the earliest pool creation time from those plus DexScreener's pairs.
+ * Token-level safety signals from the Meteora search pools of `mint` (holders, FDV, freeze hint)
+ * and the earliest pool creation time from those plus DexScreener's pairs.
  */
 export function rugSignals(mint, dlmmList, dammList, pairs) {
   /** @type {number | null} */
@@ -157,8 +157,6 @@ export function rugSignals(mint, dlmmList, dammList, pairs) {
   let freezeAuthorityDisabledHint = null;
   /** @type {number | null} */
   let earliestCreatedMs = null;
-  let matched = 0;
-  let blacklisted = 0;
   const noteCreated = (ms) => {
     if (ms != null && (earliestCreatedMs == null || ms < earliestCreatedMs)) earliestCreatedMs = ms;
   };
@@ -168,8 +166,6 @@ export function rugSignals(mint, dlmmList, dammList, pairs) {
     for (const p of list) {
       const side = mintSide(p, mint);
       if (!side) continue;
-      matched++;
-      if (p.is_blacklisted === true) blacklisted++;
       const tok = side.token;
       if (tok) {
         if (tok.holders != null && tok.holders !== "") {
@@ -193,7 +189,6 @@ export function rugSignals(mint, dlmmList, dammList, pairs) {
     fdvUsd,
     createdAtMs: earliestCreatedMs,
     freezeAuthorityDisabledHint,
-    isBlacklistedPool: blacklisted > 0,
   };
 }
 

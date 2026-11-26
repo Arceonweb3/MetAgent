@@ -16,9 +16,15 @@ const OTHER = token({ seed: "other", symbol: "OTHER", pools: [{ type: "DLMM", qu
 const NO_POOLS = token({ seed: "nopools", symbol: "NOPE", pools: [] });
 const UNKNOWN_FEE = token({ seed: "unknownfee", symbol: "UNK", pools: [{ type: "DLMM", quote: "SOL", baseFee: null, binStep: null, fee24h: null }] });
 const DANGER = token({ seed: "danger", symbol: "RUG", freezeAuthority: "Fr33zeAuthority1111111111111111111111111111", pools: [{ type: "DLMM", quote: "SOL" }] });
-const ALL = [BASIC, OTHER, NO_POOLS, UNKNOWN_FEE, DANGER];
-
-const cardNames = (page) => inShadow(page, ".metagent-pool-card .metagent-pool-name").allTextContents();
+const BLACKLISTED_POOL = token({
+  seed: "blacklisted-pool",
+  symbol: "BLP",
+  pools: [
+    { type: "DLMM", quote: "SOL", tvl: 50_000, volume: 200_000, binStep: 80, baseFee: 0.25 },
+    { type: "DAMM v2", quote: "SOL", tvl: 0, volume: 0, baseFee: 1, isBlacklisted: true },
+  ],
+});
+const ALL = [BASIC, OTHER, NO_POOLS, UNKNOWN_FEE, DANGER, BLACKLISTED_POOL];
 
 test.describe("token page detection", () => {
   test("an Axiom /token/ page opens the widget with the token's pools (regression)", async ({ context, page }) => {
@@ -150,6 +156,17 @@ test.describe("scanner widget", () => {
     expect(popups).toHaveLength(0);
     await inShadow(page, "#metagent-rug-bypass").click();
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(1);
+  });
+
+  test("a blacklisted pool shows a pool-level BLACKLISTED badge without rug-gating the token", async ({ context, page }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${BLACKLISTED_POOL.mint}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-rug-gate")).toHaveCount(0);
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(2);
+    await expect(inShadow(page, ".metagent-blacklisted-badge")).toHaveCount(1);
+    await expect(inShadow(page, ".metagent-blacklisted-badge")).toHaveText("BLACKLISTED");
+    expect(page.metagentErrors).toEqual([]);
   });
 
   test("opening and closing the rug drawer keeps unchanged pool card DOM nodes intact", async ({ context, page }) => {

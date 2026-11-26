@@ -714,3 +714,10 @@ test("normalizePoolsPayload forwards solPrice so SOL-only pools without priceUsd
   assert.ok(Math.abs(res.pools[0].price - 0.2) < 1e-9);
   assert.equal(res.pools[0].priceWarning, "none");
 });
+
+test("solUsdPriceFromPairs handles SOL-as-base pairs and picks the deepest-liquidity SOL price", () => {
+  const thinQuote = { baseToken: { address: MINT }, quoteToken: { address: SOL }, priceUsd: "0.01", priceNative: "0.0001", liquidity: { usd: 500 } }; // $100
+  const deepBase = { baseToken: { address: SOL }, quoteToken: { address: USDC }, priceUsd: "180.5", liquidity: { usd: 500_000 } };
+  assert.equal(M.solUsdPriceFromPairs([thinQuote, deepBase]), 180.5);
+  assert.equal(M.solUsdPriceFromPairs([deepBase]), 180.5);
+});

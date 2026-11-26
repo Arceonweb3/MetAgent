@@ -1,5 +1,26 @@
 # Release Notes
 
+## [v1.6.1] - 2026-11-26
+
+**Download**: `MetAgent-v1.6.1.zip` from the GitHub release (install steps in the README).
+
+### 🔒 Pool Blacklist & Alerts
+- **Meteora blacklist stays pool-level**: Flagged pools (`is_blacklisted: true` on Meteora's Data API) still display a **BLACKLISTED** badge on their own pool card (including preset emphasis outlines), but no longer escalate into a token-wide High Risk rug gate that hides clean SOL/USDC pools when a permissionless exotic-quote pool is blacklisted.
+- **Watchlist alerts skip blacklisted pools**: `findAlertPool` ignores pools flagged `is_blacklisted: true` so watched tokens don't fire alerts on hidden/zero-TVL pools.
+
+### 🐛 Fixes & Accessibility
+- **Filter modal keyboard & screen-reader access**: Condition checkboxes ("Only Active Liquidity", "Hide Gapped Pools", "Verified Quotes Only") are now visually hidden instead of `display: none`, making them reachable by keyboard Tab, toggleable with Space, and visible to assistive technology with a focus ring.
+- **Reduced motion & narrow viewports**: `@media (prefers-reduced-motion: reduce)` now overrides higher-specificity Settings animations/transitions without `!important`; narrow screens allow the Alerts footer to wrap cleanly and trim the hotkey recorder button width.
+- **Auto-poll backoff on 0-pool pages**: Partial API failures on zero-pool pages now trigger exponential backoff instead of resetting `pollFailures`, and refocusing a window respects active backoff.
+- **Modal hotkeys & unsaved edits**: Pool shortcuts (`Alt+1/2/3/C`) no longer fire behind open Filter or Alerts dialogs; Alerts preserves dirty edits if closed via Escape/`Alt+P` while storage is still loading; Settings → General commits a typed public wallet on leave/Escape and reports colour-preset or window-corner save errors on backup import.
+- **Wallet LP history & pricing**: Anchored DLMM `days_back` to each query's `startedAt` so preset ranges don't shift mid-pagination; fixed `summary.countable` on complete all-time summaries; updated `scanCapped` notice wording; extended `solUsdPriceFromPairs` to handle SOL-as-base pairs and pick the deepest-liquidity SOL price.
+- **Request timeouts & RPC hedging**: Added timeouts to remaining background `ask()` calls (`FETCH_TOKEN_META`, `WATCHLIST_MUTATE`, Quick Fill lookups), capped the tab's `metaDone` set, and guarded aborted hedged RPC losers before firing `fetch`.
+
+### ⚡ Performance & Maintenance
+- **Lighter wallet summary counting**: `countSummary` ticks now repaint only the summary strip and notes (`paintWalletSummary`) when the visible page is already settled, avoiding rebuilding cards and bin charts on every round.
+- **Scoped Quick Fill market-price lookup**: `marketPriceButton` scopes to `main` and filters with `textContent` before visibility checks instead of forcing layout with `innerText` on every button in `document`.
+- **Code & docs hygiene**: Deduplicated the Meteora search loader in `src/bg/pools.js`, consolidated `visibilitychange` listeners in `src/content.js`, replaced `CLAUDE.md` with contributor-facing [CONTRIBUTING.md](CONTRIBUTING.md), refreshed stale `CODEMAP.md` and CSS references, and fixed a false-positive reserved-hotkey unit test in `tests/backup.test.js`.
+
 ## [v1.6.0] - 2026-11-26
 
 **Download**: `MetAgent-v1.6.0.zip` from the GitHub release (install steps in the README).
@@ -32,7 +53,7 @@
 **Download**: `MetAgent-v1.5.1.zip` from the GitHub release (install steps in the README).
 
 ### 🔒 Fewer Permissions
-- **Dropped the Discord gateway host**: `wss://gateway.discord.gg/*` is gone from `host_permissions`. Discord DM alerts only ever used the REST API, so the WebSocket origin was never needed — Chromium and Firefox now ask for one permission less at install.
+- **Dropped the Discord gateway host**: `wss://gateway.discord.gg/*` is gone from `host_permissions`. MV3 `host_permissions` only accept HTTP(S) match patterns and WebSockets don't require a `wss://` host permission — first-time bot login keeps working while Chromium and Firefox ask for one permission less at install.
 
 ### 🧹 Clean Teardown
 - **Watchers stop when the extension does**: Added `stopChannelWatchers`, `stopHotkeyRecorder`, `stopOverlayWindows`, `stopWidgetCornerWatch`, `stopTheme` and runtime listener teardown, so reloading or disabling MetAgent no longer leaves storage listeners, resize observers or theme watchers attached to the page.

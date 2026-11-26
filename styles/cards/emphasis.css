@@ -5,6 +5,7 @@
    rim plus lift on solid buttons. Focused elements keep their focus ring. */
 #metagent-widget .metagent-type-badge:not(:focus-visible),
 #metagent-widget .metagent-top-badge:not(:focus-visible),
+#metagent-widget .metagent-blacklisted-badge:not(:focus-visible),
 #metagent-widget .metagent-tile-warning-severe:not(:focus-visible),
 #metagent-widget .metagent-tile-warning-mild:not(:focus-visible),
 #metagent-widget .metagent-rug-safe:not(:focus-visible),

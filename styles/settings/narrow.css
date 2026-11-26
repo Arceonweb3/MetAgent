@@ -79,4 +79,8 @@
   .metagent-sw-actions {
     width: 100%;
   }
+
+  #metagent-settings-overlay .metagent-hotkey-btn {
+    width: 152px;
+  }
 }

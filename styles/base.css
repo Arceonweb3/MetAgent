@@ -105,7 +105,7 @@
   filter: drop-shadow(0 0 5px var(--metagent-logo-glow, color-mix(in srgb, #FF5A1F 35%, transparent)));
 }
 
-/* The checkbox tick (MetAgent.icon "tick") */
+/* The checkbox tick (icon "tick") */
 .metagent-tick-path {
   stroke: var(--metagent-tertiary-soft, #FFA066);
 }
@@ -485,14 +485,14 @@
 .metagent-stagger > :nth-child(4) { --metagent-stagger-index: 3; }
 .metagent-stagger > :nth-child(5) { --metagent-stagger-index: 4; }
 
-/* By id: the window stylesheets load later and set transitions on classes */
+/* Doubled ID specificity (2,0,0) beats later modal selectors like #metagent-settings-overlay .metagent-hotkey-btn.is-recording (1,2,0) without !important */
 @media (prefers-reduced-motion: reduce) {
-  #metagent-modal-overlay,
-  #metagent-modal-overlay *,
-  #metagent-notifications-overlay,
-  #metagent-notifications-overlay *,
-  #metagent-settings-overlay,
-  #metagent-settings-overlay * {
+  #metagent-modal-overlay#metagent-modal-overlay,
+  #metagent-modal-overlay#metagent-modal-overlay *,
+  #metagent-notifications-overlay#metagent-notifications-overlay,
+  #metagent-notifications-overlay#metagent-notifications-overlay *,
+  #metagent-settings-overlay#metagent-settings-overlay,
+  #metagent-settings-overlay#metagent-settings-overlay * {
     animation: none;
     transition: none;
   }

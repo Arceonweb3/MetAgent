@@ -289,6 +289,14 @@ test.describe("windows", () => {
     await expect(inShadow(page, "#metagent-card-quotes")).toContainText("SOL, USD stablecoins, EURC or staked SOL");
     const badge = inShadow(page, "#metagent-ratio-match-badge");
     await expect(badge).toHaveText("All 1 pools match"); // the ODD-quoted pool is hidden by default
+    // Keyboard accessibility: the checkbox is focusable and toggles via Space
+    const quotesChk = inShadow(page, "#metagent-chk-quotes");
+    await quotesChk.focus();
+    await expect(quotesChk).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(badge).toHaveText("All 2 pools match");
+    await page.keyboard.press("Space");
+    await expect(badge).toHaveText("All 1 pools match");
     await inShadow(page, "#metagent-card-quotes").click();
     await expect(badge).toHaveText("All 2 pools match");
   });
@@ -588,7 +596,7 @@ const PRESET_PROPS = [
   "filter",
 ];
 
-// Automates CLAUDE.md's per-preset computed-style parity rule across all 7 colour presets.
+// Automates CONTRIBUTING.md's per-preset computed-style parity rule across all 7 colour presets.
 // Computed styles are OS-independent (no cross-platform font rasterization flake in CI).
 // For an intentional visual change, regenerate the baseline with:
 //   UPDATE_PRESET_BASELINE=1 npx playwright test tests/e2e/windows.spec.js -g "colour preset"

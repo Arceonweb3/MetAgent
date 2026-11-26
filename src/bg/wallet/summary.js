@@ -164,6 +164,7 @@ export async function summaryOf(q) {
       if (totals) {
         Object.assign(out, {
           complete: true,
+          countable: false,
           depositUsd: totals.depositUsd,
           depositSol: totals.depositSol,
           feesUsd: totals.feesUsd,

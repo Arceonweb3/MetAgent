@@ -220,8 +220,9 @@ const wantsType = (notif, type) => {
 
 // The pool that should alert this watchlist entry, from a scan's pools, or null.
 // Picks the highest-TVL matching pool (tie-breaking by 24h volume) so alerts don't link a dust pool.
-// Only pools paired with a trusted quote (SOL, USDC, …) count: the window hides the others by default
-// ("Verified quotes only") and offers "Notify me" as if they didn't exist, so they must not alert either.
+// Only pools paired with a trusted quote (SOL, USDC, …) and not blacklisted by Meteora count: the
+// window hides untrusted-quote pools by default ("Verified quotes only") and offers "Notify me" as if
+// they didn't exist, and blacklisted pools are hidden/zeroed by Meteora's indexer.
 export function findAlertPool(notif, pairs) {
   if (!notif?.mint) return null;
   /** @type {any} */
@@ -231,7 +232,7 @@ export function findAlertPool(notif, pairs) {
   /** @type {"DLMM" | "DAMM v2" | null} */
   let bestType = null;
   for (const p of pairs || []) {
-    if (!isShownPool(p) || !isTrustedQuotePool(p, notif.mint)) continue;
+    if (!isShownPool(p) || !isTrustedQuotePool(p, notif.mint) || p._meteoraData?.isBlacklisted === true) continue;
     const type = classifyPoolType(p);
     if (!wantsType(notif, type)) continue;
     const tvl = Math.max(num(p._meteoraData?.tvl) ?? 0, num(p.liquidity?.usd) ?? 0);

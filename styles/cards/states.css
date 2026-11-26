@@ -68,7 +68,7 @@
    One button look for the whole card (26px, 1px border, 10px/600 text, neutral fill).
    The type choices and Notify form one joined block (shared borders, outer corners rounded);
    the selected type gets a purple tint, a scheduled alert turns green.
-   Dots mark the pool type: DLMM blue, DAMM v2 orange, Both half/half. */
+   Dots mark the pool type: DLMM violet, DAMM v2 sky blue, Both half/half. */
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded {
   display: flex;
@@ -251,6 +251,11 @@
 
 #metagent-widget .metagent-empty-title-error {
   color: var(--metagent-danger, #F43F5E);
+}
+
+.metagent-notify-btn-icon {
+  margin-right: 5px;
+  flex-shrink: 0;
 }
 
 #metagent-widget .metagent-empty-sub {

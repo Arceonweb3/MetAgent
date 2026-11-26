@@ -77,7 +77,7 @@ async function waitFor(run, read, failMessage, timeoutMs = STEP_TIMEOUT_MS) {
 // ── Background requests ──
 async function ask(message) {
   try {
-    return (await askBg(message)) || null;
+    return (await askBg(message, { timeoutMs: 15_000 })) || null;
   } catch {
     return null; // The extension was reloaded or the background is unavailable
   }

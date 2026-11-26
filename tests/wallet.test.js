@@ -1220,3 +1220,27 @@ test("walletRequestFilter clamps boundary dates (1970-01-01 / 2096-10-02) within
   assert.ok(minRange.to >= 0 && minRange.to <= 4e9);
   assert.ok(bg.parseWalletLpRequest({ wallet: WALLET, page: 1, filter: minRange }), "boundary dates pass backend validation");
 });
+
+test("days_back stays anchored to query startedAt across pagination even as clock advances", async () => {
+  let clockMs = T * 1000;
+  const net = walletFetch({ poolListPageSize: 2 });
+  const bg = loadBackground({ fetch: net.fetch, now: () => clockMs }).bg;
+  const req = (page) => bg.walletLpHistory(bg.parseWalletLpRequest({
+    wallet: WALLET, page, filter: { status: "closed", from: T - 7 * 86400 },
+  }));
+  await req(1);
+  clockMs += 5000; // 5s later: naive nowSec() - from would jump from 7 days to 8 days
+  await req(3);
+  const daysBackParams = net.calls
+    .filter((u) => u.includes("/portfolio?") && !u.includes("page_size=1000"))
+    .map((u) => new URL(u).searchParams.get("days_back"));
+  assert.ok(daysBackParams.length >= 2);
+  assert.ok(daysBackParams.every((d) => d === "7"), `expected all days_back=7, got ${daysBackParams.join(", ")}`);
+});
+
+test("unfiltered closed summary marks countable: false once complete via all-time totals", async () => {
+  const { page } = walletBackground();
+  const s = (await page(1, { status: "closed" })).summary;
+  assert.equal(s.complete, true);
+  assert.equal(s.countable, false);
+});

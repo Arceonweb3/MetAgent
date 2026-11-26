@@ -52,7 +52,7 @@ async function attempt(q, source, fn, onFail) {
   }
 }
 
-const daysBack = (f) => (f.from == null ? MAX_DAYS : Math.min(MAX_DAYS, Math.max(1, Math.ceil((nowSec() - f.from) / DAY))));
+const daysBack = (f, at = nowSec()) => (f.from == null ? MAX_DAYS : Math.min(MAX_DAYS, Math.max(1, Math.ceil((at - f.from) / DAY))));
 const wants = (q, status) => q.filter.status === "all" || q.filter.status === status;
 
 function add(q, p) {
@@ -118,7 +118,7 @@ async function fetchDlmmPoolList(q) {
     q.dlmmListCapped = true;
     return 1;
   }
-  const url = (page) => `${DLMM_API}/portfolio?user=${q.wallet}&page=${page}&page_size=${POOL_LIST_SIZE}&days_back=${daysBack(q.filter)}`;
+  const url = (page) => `${DLMM_API}/portfolio?user=${q.wallet}&page=${page}&page_size=${POOL_LIST_SIZE}&days_back=${daysBack(q.filter, q.startedAt)}`;
   const first = ++q.dlmmListPage;
   let data;
   try {

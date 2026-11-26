@@ -249,6 +249,22 @@ function makePayload({ tokenMint, pairs, names, prices, rugTelemetry, partial })
   };
 }
 
+// Shared Meteora DLMM + DAMM v2 search loader (reused for SEARCH_REUSE_MS; concurrent callers share one request)
+function searchMeteoraPools(mint, meta) {
+  return Promise.all(POOL_TYPES.map((type) =>
+    searchAnswers.load(`${type}:${mint}`, async () => {
+      const searchMeta = { failed: false };
+      const url = `${DATAPI[type]}/pools?query=${encodeURIComponent(mint)}&page_size=${SEARCH_PAGE_SIZE}`;
+      const answer = await fetchJson(url, { timeout: TIMEOUTS.meteoraSearch, meta: searchMeta });
+      if (searchMeta.failed) throw FETCH_FAILED;
+      return answer;
+    }).catch(() => {
+      meta.failed = true;
+      return null;
+    })
+  ));
+}
+
 /**
  * One scan of `addr` (a token mint or a pair address): Round 1, then Phase 2 and the RPC safety
  * check together. Resolves the final payload.
@@ -265,20 +281,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
   const pairsOf = (answer) => (Array.isArray(answer?.pairs) ? answer.pairs : []);
   const fetchDexTokens = (mint) => fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: TIMEOUTS.dexscreener, meta });
   const fetchDexPair = (timeout) => fetchJson(`${DEXSCREENER}/pairs/solana/${addr}`, { timeout, meta });
-  // Reused for SEARCH_REUSE_MS; a scan that joins a search still running shares its request
-  const searchMeteora = (mint) =>
-    Promise.all(POOL_TYPES.map((type) =>
-      searchAnswers.load(`${type}:${mint}`, async () => {
-        const searchMeta = { failed: false };
-        const url = `${DATAPI[type]}/pools?query=${encodeURIComponent(mint)}&page_size=${SEARCH_PAGE_SIZE}`;
-        const answer = await fetchJson(url, { timeout: TIMEOUTS.meteoraSearch, meta: searchMeta });
-        if (searchMeta.failed) throw FETCH_FAILED;
-        return answer;
-      }).catch(() => {
-        meta.failed = true;
-        return null;
-      })
-    ));
+  const searchMeteora = (mint) => searchMeteoraPools(mint, meta);
 
   // Started in Round 1 so it overlaps DexScreener/Meteora, then awaited alongside Phase 2 before returning the payload
   /** @type {{ current: { mint: string, promise: Promise<any> } | null }} */
@@ -346,11 +349,14 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
   }
 
   // ── Merge the Meteora search: new pools are added, pools DexScreener listed get the exact data ──
+  const pairsByAddr = new Map();
+  for (const p of allPairs) if (p?.pairAddress) pairsByAddr.set(p.pairAddress, p);
   POOL_TYPES.forEach((type, i) => {
     for (const { pair, exact } of searchPairs(searches[i], type, tokenMint)) {
-      const existing = allPairs.find((p) => p.pairAddress === pair.pairAddress);
+      const existing = pairsByAddr.get(pair.pairAddress);
       if (!existing) {
         allPairs.push(pair);
+        if (pair.pairAddress) pairsByAddr.set(pair.pairAddress, pair);
       } else if (isMeteoraDex(existing.dexId) && !isDammV1(existing)) {
         existing._meteoraData = exact;
         if (exact.tvl != null) existing.liquidity = { ...(existing.liquidity || {}), usd: exact.tvl };
@@ -396,7 +402,6 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
       fdvUsd: signals.fdvUsd ?? prices.marketCap,
       createdAtMs: signals.createdAtMs,
       freezeAuthorityDisabledHint: signals.freezeAuthorityDisabledHint,
-      isBlacklistedPool: signals.isBlacklistedPool || allPairs.some((p) => p._meteoraData?.isBlacklisted === true),
     },
     partial: meta.failed,
   });
@@ -500,18 +505,7 @@ export async function fetchTokenMeta(mint) {
   let names = tokenNames(pairs, mint);
   if (!names.tokenSymbol && !names.tokenName) {
     const searchPairsAll = [];
-    const answers = await Promise.all(POOL_TYPES.map((type) =>
-      searchAnswers.load(`${type}:${mint}`, async () => {
-        const searchMeta = { failed: false };
-        const url = `${DATAPI[type]}/pools?query=${encodeURIComponent(mint)}&page_size=${SEARCH_PAGE_SIZE}`;
-        const answer = await fetchJson(url, { timeout: TIMEOUTS.meteoraSearch, meta: searchMeta });
-        if (searchMeta.failed) throw FETCH_FAILED;
-        return answer;
-      }).catch(() => {
-        meta.failed = true;
-        return null;
-      })
-    ));
+    const answers = await searchMeteoraPools(mint, meta);
     POOL_TYPES.forEach((type, i) => {
       for (const { pair } of searchPairs(answers[i], type, mint)) searchPairsAll.push(pair);
     });

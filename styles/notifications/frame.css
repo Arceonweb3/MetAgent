@@ -106,7 +106,10 @@
 
 @media (max-width: 680px) {
   #metagent-notifications-overlay .metagent-notif-footer {
-    padding: 0 12px 0 16px;
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 50px;
+    padding: 8px 12px 8px 16px;
   }
 }
 

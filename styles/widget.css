@@ -183,7 +183,7 @@
 }
 
 .metagent-filter-dot {
-  display: none; /* shown by MetAgent.syncFilterDot */
+  display: none; /* toggled by syncFilterDot */
   position: absolute;
   top: 2px;
   right: 2px;
@@ -209,7 +209,7 @@
 /* ── Loading ─────────────────────────────────────────────────── */
 
 .metagent-loading {
-  display: none; /* shown by MetAgent.showLoading */
+  display: none; /* toggled by showLoading */
   flex-direction: column;
   justify-content: flex-start;
   flex: 1 1 auto;

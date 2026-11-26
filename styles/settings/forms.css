@@ -170,7 +170,6 @@
 .metagent-sw-select-option:hover,
 .metagent-sw-select-option:focus-visible {
   background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
-  outline: none;
 }
 
 .metagent-sw-select-option[aria-selected="true"] {

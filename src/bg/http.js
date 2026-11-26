@@ -120,6 +120,11 @@ export async function mapLimit(items, limit, fn) {
  * @param {{ method?: string, body?: string | null, headers?: Record<string, string> | null, timeout: number, signal?: AbortSignal | null, pauseOn429?: boolean }} options
  */
 async function request(url, { method = "GET", body = null, headers = null, timeout, signal = null, pauseOn429 = true }) {
+  if (signal?.aborted) {
+    const err = new Error("Aborted");
+    err.name = "AbortError";
+    throw err;
+  }
   if (pauseOn429 && isPaused(url)) return { ok: false, status: 0, json: undefined, paused: true };
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -262,6 +267,7 @@ function rpcCall(method, params, pick) {
     .map((url) => async (signal) => {
       // Wait for the Origin-stripping session rule before calling mainnet-beta so cold starts don't hit 403
       if (url === MAINNET_BETA_RPC) await rpcOriginReady;
+      if (signal?.aborted) return null;
       const res = await request(url, { method: "POST", body, timeout: TIMEOUTS.rpc, signal });
       if (res.status === 403) pausedUntil.set(hostOf(url), Date.now() + RPC_403_PAUSE_MS);
       if (!res.ok) return null;

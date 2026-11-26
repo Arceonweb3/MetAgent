@@ -315,14 +315,22 @@ async function confirmImport() {
         enabled: candidate.discord.enabled,
       });
     }
-    if (candidate.theme) await saveTheme(candidate.theme);
-    if (candidate.corner) await saveWidgetCorner(candidate.corner);
+    let themeStored = true;
+    if (candidate.theme) themeStored = await saveTheme(candidate.theme);
+    let cornerStored = true;
+    if (candidate.corner) cornerStored = await saveWidgetCorner(candidate.corner);
     sw.panes.hotkeys?.discardAll?.();
     sw.panes.dlmm?.discardAll?.();
     sw.panes.createDlmm?.discardAll?.();
     sw.panes.createDamm?.discardAll?.();
     sw.panes.damm?.discardAll?.();
-    const failed = [!hotkeysStored && "the main window hotkeys", !telegramStored && "the Telegram settings", !discordStored && "the Discord settings"].filter(Boolean);
+    const failed = [
+      !hotkeysStored && "the main window hotkeys",
+      !telegramStored && "the Telegram settings",
+      !discordStored && "the Discord settings",
+      !themeStored && "the colour preset",
+      !cornerStored && "the window position",
+    ].filter(Boolean);
     if (!failed.length) sw.setMessage("Backup restored.", "ok");
     else sw.setMessage(`Backup restored, but ${failed.join(", ").replace(/, ([^,]*)$/, " and $1")} couldn't be saved.`, "error");
   }
@@ -343,6 +351,11 @@ sw.panes.general = {
     return [];
   },
   onLeave() {
+    const walletInput = /** @type {HTMLInputElement | null} */ ($("metagent-sw-wallet"));
+    const value = walletInput ? walletInput.value.trim() : null;
+    if (value !== null && value !== sw.qf.wallet && !checkWallet(value)) {
+      sw.saveQf((s) => ({ ...s, wallet: value }));
+    }
     local.walletNote = null;
     local.importError = null;
     local.importCandidate = null;

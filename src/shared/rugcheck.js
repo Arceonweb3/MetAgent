@@ -359,16 +359,7 @@ export function evaluateTokenRugRisk(input = {}) {
     });
   }
 
-  // 3. Meteora pool blacklist check
-  if (input.isBlacklistedPool === true) {
-    hardFlags.push({
-      code: "meteora_blacklisted",
-      short: "Blacklisted on Meteora",
-      detail: "One or more pools are flagged on Meteora's blacklist",
-    });
-  }
-
-  // 4. Maturity / Caution checks (Holders, FDV, Pool Age with Accelerated 24m tier)
+  // 3. Maturity / Caution checks (Holders, FDV, Pool Age with Accelerated 24m tier)
   if (holders != null && holders < T.MIN_HOLDERS) {
     cautionFlags.push({
       code: "low_holders",

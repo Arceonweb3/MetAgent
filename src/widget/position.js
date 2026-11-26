@@ -32,8 +32,13 @@ export function applyWidgetCorner(corner, widget = state.widgetEl) {
 // Moves the widget at once and saves the choice; other tabs follow through watch
 export function saveWidgetCorner(corner) {
   applyWidgetCorner(corner);
-  return cornerStore.set(state.widgetCorner)
-    .catch((e) => console.warn("[MetAgent] Could not save the window position:", e.message));
+  return cornerStore.set(state.widgetCorner).then(
+    () => true,
+    (e) => {
+      console.warn("[MetAgent] Could not save the window position:", e.message);
+      return false;
+    }
+  );
 }
 
 /** @type {(() => void) | null} */

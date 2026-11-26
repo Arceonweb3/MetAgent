@@ -140,8 +140,8 @@ async function refreshLive() {
     // Abort if user navigated to a different token while request was in-flight
     if (targetAddr !== s.currentMint) return;
 
-    // A rate-limited or failed request returns fewer pools: keep showing the last good data
-    if (!result || (result.partial && result.pools.length < s.cachedAllPools.length)) {
+    // A rate-limited or failed request returns fewer pools (or 0 pools on a 0-pool page): keep showing the last good data
+    if (!result || (result.partial && (result.pools.length < s.cachedAllPools.length || result.pools.length === 0))) {
       throw new Error("Incomplete data (rate limited or offline)");
     }
 
@@ -190,12 +190,13 @@ export function startAutoPoll(delay) {
 }
 scanHooks.startAutoPoll = startAutoPoll;
 
-// The window got focus: a slow (unfocused) poll waiting to run comes forward, so the data is at most
-// one normal interval old. A refresh in flight schedules the next one at the normal pace itself.
+// The window got focus: a slow (unfocused) poll waiting to run comes forward, respecting any active
+// failure backoff so focusing never hammers a failing API. A refresh in flight schedules itself.
 export function onWindowFocus() {
   if (!state.autoPollTimer || !canAutoPoll()) return;
+  const base = (state.cachedAllPools.length > 0 ? POLL_INTERVAL_MS : 3000) * 2 ** state.pollFailures;
   const since = Date.now() - state.lastRefreshAt;
-  scanHooks.startAutoPoll(Math.max(0, POLL_INTERVAL_MS - since));
+  scanHooks.startAutoPoll(Math.max(0, base - since));
 }
 
 export function stopAutoPoll() {

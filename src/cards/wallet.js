@@ -332,6 +332,16 @@ export function renderWalletView(wallet, handlers) {
   paintWalletView();
 }
 
+// Just the summary strip and notes while counting (avoids rebuilding cards and bin charts every tick)
+export function paintWalletSummary() {
+  const v = state.walletView;
+  if (!v) return;
+  const summary = $("metagent-wallet-summary");
+  if (summary) setHtml(summary, summaryHtml(v.summary, v.filter, v.unit, v.summaryStopped));
+  const notes = $("metagent-wallet-notes");
+  if (notes) setHtml(notes, noteHtml(v));
+}
+
 // Just the progress line of a page that is loading (no repaint of the list)
 export function paintWalletProgress() {
   const v = state.walletView;

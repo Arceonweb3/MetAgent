@@ -49,3 +49,7 @@ Claude outputs/
 
 # Local audit plan (working document, not part of the extension)
 AUDIT.md
+
+# Local AI agent instructions (contributor guidelines live in CONTRIBUTING.md)
+CLAUDE.md
+.agents/

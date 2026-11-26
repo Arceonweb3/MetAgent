@@ -134,3 +134,37 @@ test("focus does nothing while polling is off (collapsed) or a refresh is in fli
   M.onWindowFocus();
   assert.deepEqual(waits, []);
 });
+
+test("focus respects active failure backoff and 0-pool partial failures trigger backoff", async () => {
+  const { M, doc, waits } = pollSetup({ focused: false, pools: 3 });
+  M.state.pollFailures = 2; // focused backoff = 1500 * 4 = 6000ms
+  M.state.lastRefreshAt = Date.now() - 1000;
+  M.startAutoPoll();
+  assert.equal(waits.at(-1), 24000);
+  doc.focused = true;
+  M.onWindowFocus();
+  assert.ok(waits.at(-1) >= 4800 && waits.at(-1) <= 5000, `focus must respect 6s backoff (got ${waits.at(-1)})`);
+
+  // 0-pool page receiving a partial (failed) empty reply backs off instead of resetting pollFailures
+  let scheduledFn = null;
+  const zeroWaits = [];
+  const zDoc = { hidden: false, hasFocus: () => true };
+  const Z = loadMetAgent([...CORE, "src/widget/status.js", "src/scan/controller.js"], {
+    extApi: { runtime: { id: "test", sendMessage: async () => ({ success: true, data: payload(1, 0, { partial: true }) }) } },
+    globals: {
+      document: zDoc,
+      setTimeout: (fn, ms) => { scheduledFn = fn; zeroWaits.push(ms); return zeroWaits.length; },
+      clearTimeout: () => {},
+    },
+  });
+  Z.setStatus = () => {};
+  Z.renderPoolsView = () => {};
+  Z.renderNoPools = () => {};
+  Z.state.currentMint = MINT;
+  Z.state.cachedAllPools = [];
+  Z.startAutoPoll();
+  assert.equal(zeroWaits.at(-1), 3000);
+  await scheduledFn();
+  assert.equal(Z.state.pollFailures, 1);
+  assert.equal(zeroWaits.at(-1), 6000, "backed off from 3s to 6s after partial 0-pool failure");
+});

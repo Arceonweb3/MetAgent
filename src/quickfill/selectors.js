@@ -245,7 +245,10 @@ export const dom = {
   marketPriceButton(quote) {
     const escaped = String(quote || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp(`^[\\d.,]+ ${escaped} per .+\\.$`);
-    return buttonsIn(document).find((b) => outsideWidget(b) && re.test(textOf(b))) || null;
+    const root = document.querySelector("main") || document;
+    return buttonsIn(root).find((b) =>
+      outsideWidget(b) && re.test((b.textContent || "").replace(/\s+/g, " ").trim()) && isVisible(b)
+    ) || null;
   },
 
   poolAlreadyExists: () => /pool with these settings already exists/i.test((document.querySelector("main") || document.body)?.textContent || ""),

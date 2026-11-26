@@ -16,6 +16,8 @@ import { watchlist } from "./storage.js";
 // Bounded metadata backfill: only mints that resolved cleanly stay in metaDone so transient
 // errors can retry later, while metaInFlight prevents duplicate concurrent lookups.
 const META_CONCURRENCY = 2;
+const META_DONE_MAX = 500;
+const META_TIMEOUT_MS = 15_000;
 const metaDone = new Set();
 const metaInFlight = new Set();
 const metaQueue = [];
@@ -31,14 +33,17 @@ function drainMetaQueue() {
     if (!mint || metaDone.has(mint) || metaInFlight.has(mint)) continue;
     metaInFlight.add(mint);
     metaRunning++;
-    ask({ type: MSG.FETCH_TOKEN_META, mint })
+    ask({ type: MSG.FETCH_TOKEN_META, mint }, { timeoutMs: META_TIMEOUT_MS })
       .then((resp) => {
         if (resp?.success) {
           if (resp.tokenSymbol || resp.tokenName) {
             watchlist.fillMeta(mint, { symbol: resp.tokenSymbol, name: resp.tokenName });
           }
           // Only suppress further retries this session when the lookup actually succeeded
-          if (!resp.failed) metaDone.add(mint);
+          if (!resp.failed) {
+            if (metaDone.size >= META_DONE_MAX) metaDone.delete(metaDone.values().next().value);
+            metaDone.add(mint);
+          }
         }
       }, () => {})
       .finally(() => {

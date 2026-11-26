@@ -122,7 +122,7 @@ const store = createStore(KEYS.watchlist, { sanitize: sanitizeWatchlist });
 
 async function mutate(payload) {
   try {
-    const res = await ask({ type: MSG.WATCHLIST_MUTATE, ...payload });
+    const res = await ask({ type: MSG.WATCHLIST_MUTATE, ...payload }, { timeoutMs: 10_000 });
     if (res?.ok && Array.isArray(res.list)) return res;
     console.warn("[MetAgent] Watchlist update failed:", res?.error || "No reply");
     return null;

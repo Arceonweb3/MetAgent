@@ -1,6 +1,6 @@
 // @ts-check
 /* Shared Playwright fixtures for the MetAgent E2E tests.
-   - Loads the unpacked extension (repo root) into a fresh Chromium profile per test.
+   - Loads the unpacked extension (built dist/) into a fresh Chromium profile per test.
    - Host pages (dexscreener.com, meteora.ag, ...) are stubbed, so the content scripts inject
      without bot walls or the real sites' JS.
    - Mocked mode answers DexScreener, the Meteora Data API, the Solana RPC and Telegram from a
@@ -84,14 +84,14 @@ function datapiPool(t, p) {
     fee_tvl_ratio: { "24h": ratio },
     fees: { "24h": p.fee24h },
     volume: { "24h": p.volume },
-    is_blacklisted: false,
+    is_blacklisted: p.isBlacklisted === true,
   };
 }
 
 function dexPair(t, p) {
   return {
     chainId: "solana",
-    dexId: p.type === "DLMM" ? "meteora" : "meteora",
+    dexId: "meteora",
     labels: p.type === "DLMM" ? ["DLMM"] : p.type === "DAMM v1" ? ["DYN"] : ["DYN2"],
     pairAddress: p.address,
     baseToken: { address: t.mint, name: t.name, symbol: t.symbol },
@@ -108,7 +108,7 @@ function dexPair(t, p) {
 }
 
 /**
- * A wallet with LP history (the wallet view, src/bg/wallet.js): one open DLMM position, `closed`
+ * A wallet with LP history (the wallet view, src/bg/wallet/): one open DLMM position, `closed`
  * closed DLMM positions (4 per pool, newest first), one open and three closed DAMM v2 positions.
  * symbols: the closed pools' base tokens in turn (default "TEST"); pool i's base is symbols[i % length].
  * empty: open DLMM positions with nothing left in them ($0 value), newer than the open one.

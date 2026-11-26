@@ -27,7 +27,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Typecheck (src/shared + src/bg)
+      - name: Typecheck (src/**/*.js)
         run: npm run typecheck
 
       - name: Unit & structural tests

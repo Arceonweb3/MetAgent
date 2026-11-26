@@ -81,6 +81,9 @@ export function handleHotkey(e) {
     return;
   }
 
+  // Filter / Alerts cover the page: pool shortcuts would act on cards behind the open dialog
+  if (s.isFilterMenuOpen || s.isNotificationsOpen) return;
+
   // 5. Copy Top Pool Address
   if (matchesHotkey(e, hk.copyTopPool)) {
     e.preventDefault();
