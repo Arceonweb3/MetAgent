@@ -27,12 +27,14 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox 121+). It reads 
 ## Rules
 
 **Data and markup**
+
 - Token creators control symbols, names and URLs. Never let page or stored data become markup: build markup with ``html`…` `` (escapes every value) and windows with `h` (DOM calls + `textContent`). Only `rawHtml()`, `iconHtml()` and nested `html` results go in as markup. Markup is written only with `setHtml(el, html`…`)`, which throws on a plain string; `tests/structure.test.js` fails on any other `innerHTML` write. Fixed styling goes in the window's stylesheet as classes (`var(--metagent-<token>, <Default literal>)`, `:hover` in CSS); inline styles only for values computed at runtime.
 - Telegram messages use HTML parse mode: pass token-chosen text through `escapeTgHtml()` (with a plain-text retry on entity parse errors). Discord messages: `escapeDiscordMarkdown()`, and every message keeps `allowed_mentions: { parse: [] }` (`discordMessagePayload`).
 - Check every address before any request: `isPublicKey` (`src/shared/solana.js`) for real addresses, `isAddressLike` only for URL input.
 - Show an unknown fee tier or bin step as "—", never a guessed value. Estimate fees from volume only when the fee tier is known.
 
 **Protocol and storage**
+
 - Message names (`MSG`) and storage keys (`KEYS`) live in `src/shared/protocol.js`. Never write one as a string literal. Messages carry their name in `type`. Content scripts send them only with `ask` (needs the reply) or `tell` (fire and forget), never `runtime.sendMessage`.
 - Use `extApi`, never `chrome.*` directly. Content scripts reach `storage.local` only through `extStorage` (promise form) or `createStore`, never with callbacks.
 - A new host to fetch from needs an entry in `src/manifest.json` `host_permissions`.
@@ -41,6 +43,7 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox 121+). It reads 
 - Every watchlist change in the pages goes through `watchlist` (`src/notifications/storage.js`), which routes writes to the background single writer (`MSG.WATCHLIST_MUTATE`).
 
 **Quick Fill**
+
 - It only fills, except for auto-start: an opt-in (off by default) per DLMM pool strategy (`autoStart`) and for the DAMM v2 pool page (`dammAutoStart`). Only after a hotkey or click (never on the DAMM page-load fill), never on create pages, it clicks the position form's own submit button, and the user's wallet still has to approve.
 - Every page click goes through `dom.safeClick`, which refuses submit, wallet, swap and lock controls via `isForbiddenControl`, or through `dom.startPosition` (auto-start only, called only by `startPosition` in `fill.js`), which clicks only `dom.startButton()` with an exact `isStartControl` label. Don't weaken any of them; `tests/structure.test.js` enforces the two click paths.
 - The wallet field holds a public address only. `checkWallet` refuses anything shaped like a private key and never echoes it.
@@ -48,11 +51,13 @@ MetAgent is a Manifest V3 browser extension (Chromium + Firefox 121+). It reads 
 - Its tests cover pure logic only. After changing `selectors.js` or `fill.js`, test on the live site.
 
 **UI**
+
 - All DOM ids, CSS classes and custom elements start with `metagent-`.
 - Centred windows over the page use `overlayWindow` (`src/ui/window.js`).
 - CSS changes that aren't meant to change the look (refactors, cleanups, theming) must leave the Default preset pixel-identical: compare computed styles before and after on every preset (`tests/e2e/windows.spec.js` enforces `tests/e2e/preset-styles.baseline.json` automatically). A deliberate visual change may change Default: name it in the commit message, check it in the browser on every preset, and refresh the baseline with `UPDATE_PRESET_BASELINE=1`.
 
 **Release, privacy, licensing**
+
 - Release: bump `version` and `version_name` in `src/manifest.json`, the version in `README.md`, and add a `RELEASE_NOTES.md` entry. `npm run package` verifies a clean git tree, runs `scripts/build.js` into a clean staging directory, and writes a deterministic `MetAgent-v<version>.zip` + `MetAgent-v<version>.zip.sha256` ready for end users to verify, unzip, and Load Unpacked (`*.zip`/`*.zip.sha256`/`*.xpi`/`*.crx`/`dist/` are gitignored).
 - Strip metadata (EXIF/XMP/C2PA) from images before committing them.
 - Never put a personal real name in LICENSE, copyright headers, metadata or docs: use `MetAgent Contributors` (or `Arceonweb3`). See `.agents/rules/licensing.md`.
