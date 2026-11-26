@@ -1,5 +1,24 @@
 # Release Notes
 
+## [v1.5.1] - 2026-11-26
+
+**Download**: `MetAgent-v1.5.1.zip` from the GitHub release (install steps in the README).
+
+### 🔒 Fewer Permissions
+- **Dropped the Discord gateway host**: `wss://gateway.discord.gg/*` is gone from `host_permissions`. Discord DM alerts only ever used the REST API, so the WebSocket origin was never needed — Chromium and Firefox now ask for one permission less at install.
+
+### 🧹 Clean Teardown
+- **Watchers stop when the extension does**: Added `stopChannelWatchers`, `stopHotkeyRecorder`, `stopOverlayWindows`, `stopWidgetCornerWatch`, `stopTheme` and runtime listener teardown, so reloading or disabling MetAgent no longer leaves storage listeners, resize observers or theme watchers attached to the page.
+- **Hotkey recorder no longer leaks keystrokes**: Recording a hotkey in Settings now listens on `window` in the capture phase, so the key being recorded never reaches the host page or the global hotkey dispatcher, and `Escape` cancels recording cleanly.
+
+### 🐛 Fixes
+- **Discord test alert copy**: The Test button in the Alerts window described a pool type MetAgent does not track; it now matches the Telegram copy ("a Meteora pool").
+- **Address and fee-rate formatting**: Simplified `truncateAddr` and `formatFeeRate` to the Solana paths they are actually called with, removing an unused branch and option.
+
+### 🏗️ Build & Docs
+- **Build-time manifest validation**: `scripts/build.js` now verifies every manifest asset exists and that `host_permissions` carries no `wss://` or non-HTTP(S) scheme, so a broken manifest fails the build instead of the browser.
+- **README gallery**: Added the promo banner, hero loop and feature gallery (pools, rug check, quick fill, wallet history, presets).
+
 ## [v1.5.0] - 2026-11-21
 
 **Download**: `MetAgent-v1.5.0.zip` from the GitHub release (install steps in the README).
