@@ -35,7 +35,7 @@ function renderRugPillHtml(rugCheck, isOpen) {
   return html`<button type="button" class="metagent-rug-pill metagent-rug-safe ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Safe ✓</button>`;
 }
 
-function renderRugDrawerHtml(rugCheck) {
+export function renderRugDrawerHtml(rugCheck) {
   if (!rugCheck) return "";
   const m = rugCheck.metrics || {};
   const T = RUG_THRESHOLDS;
@@ -169,7 +169,7 @@ function renderRugDrawerHtml(rugCheck) {
 /**
  * @param {{ tokenMint: string, tokenSymbol: string, rugCheck: any, isRugDrawerOpen: boolean, marketCap: number | null, poolCount?: number | null }} opts
  */
-export function renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap, poolCount = null }) {
+export function renderTokenBarOnlyHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap, poolCount = null }) {
   const mintShort = truncateAddr(tokenMint);
   return html`
     <div class="metagent-token-bar" data-patch-key="token-bar">
@@ -183,7 +183,16 @@ export function renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDraw
         ${poolCount != null ? html`<span class="metagent-pool-count">${poolCount} pool${poolCount !== 1 ? "s" : ""}</span>` : ""}
       </div>
     </div>
-    ${isRugDrawerOpen ? renderRugDrawerHtml(rugCheck) : ""}
+  `;
+}
+
+/**
+ * @param {{ tokenMint: string, tokenSymbol: string, rugCheck: any, isRugDrawerOpen: boolean, marketCap: number | null, poolCount?: number | null }} opts
+ */
+export function renderTokenBarHtml(opts) {
+  return html`
+    ${renderTokenBarOnlyHtml(opts)}
+    ${opts.isRugDrawerOpen ? renderRugDrawerHtml(opts.rugCheck) : ""}
   `;
 }
 

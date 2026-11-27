@@ -11,16 +11,14 @@ import { state, resetFilterState, isRugGateBlocking } from "../state.js";
 import { showLoading, syncFilterDot } from "../widget/status.js";
 import { visiblePools, getFilteredAndSortedPools } from "../filter/apply.js";
 import { notifyTargetsFor, missingPoolCardHtml, missingPoolBarHtml, bindNotifyCard } from "./notify.js";
-import { renderTokenBarHtml, renderTokenRugBannerHtml, onClickOnce, bindTokenBarEvents } from "./token-bar.js";
+import { renderTokenBarHtml, renderTokenBarOnlyHtml, renderRugDrawerHtml, renderTokenRugBannerHtml, onClickOnce, bindTokenBarEvents } from "./token-bar.js";
 import { rugGateHtml, poolCardHtml } from "./pool-card.js";
 
-// Replaces only the top-level blocks (token bar, rug drawer, each card, notify bar) whose markup changed,
-// matched by stable `data-patch-key`. Opening/closing the rug drawer or reordering pools keeps unchanged
-// pool card DOM nodes untouched so hover, focus, and copy feedback are preserved.
-function patchContent(container, view) {
-  const tpl = document.createElement("template");
-  setHtml(tpl, view);
-  const next = Array.from(tpl.content.children);
+// Replaces only top-level blocks (token bar, rug drawer, each card, notify bar) whose source markup
+// changed, matched by stable key BEFORE parsing HTML (no full-list <template> parse or outerHTML
+// serialization for unchanged cards). Preserves hover, focus, copy feedback, and DOM identity on sorts.
+/** @param {Element} container @param {Array<[string, any]>} blocks */
+function patchBlocks(container, blocks) {
   for (const node of Array.from(container.childNodes)) {
     if (node.nodeType !== 1) node.remove();
   }
@@ -29,25 +27,34 @@ function patchContent(container, view) {
     const key = old._metagentKey;
     if (key && !prevByKey.has(key)) prevByKey.set(key, old);
   }
-  const desired = next.map((el, i) => {
-    const key = el.getAttribute("data-patch-key") || el.id || `idx:${i}`;
-    const markup = el.outerHTML; // read only: compared with the block on screen
+  /** @type {HTMLTemplateElement | null} */
+  let tpl = null;
+  const desired = [];
+  for (const [key, safe] of blocks) {
+    if (!safe) continue;
+    const source = String(safe);
+    if (!source) continue;
     const old = prevByKey.get(key);
-    if (old && old._metagentHtml === markup) {
+    if (old && old._metagentHtml === source) {
       prevByKey.delete(key);
-      return old;
+      desired.push(old);
+      continue;
     }
+    if (!tpl) tpl = document.createElement("template");
+    setHtml(tpl, safe);
+    const el = tpl.content.firstElementChild;
+    if (!el) continue;
     el._metagentKey = key;
-    el._metagentHtml = markup;
-    return el;
-  });
+    el._metagentHtml = source;
+    desired.push(el);
+  }
   const keep = new Set(desired);
   for (const old of Array.from(container.children)) {
     if (!keep.has(old)) old.remove();
   }
   let cursor = container.firstElementChild;
   for (const node of desired) {
-    if (node === cursor) {
+    if (cursor && node === cursor) {
       cursor = cursor.nextElementSibling;
     } else {
       container.insertBefore(node, cursor);
@@ -139,36 +146,42 @@ export function renderPoolsView() {
   const isRugDrawerOpen = !!state.isRugDrawerOpen;
   const isGated = isRugGateBlocking();
 
-  /** @type {any[]} */
-  const parts = [renderTokenBarHtml({
-    tokenMint: resolvedMint,
-    tokenSymbol,
-    rugCheck,
-    isRugDrawerOpen,
-    marketCap: resolvedMarketCap,
-    poolCount: totalCount,
-  })];
+  /** @type {Array<[string, any]>} */
+  const blocks = [
+    ["token-bar", renderTokenBarOnlyHtml({
+      tokenMint: resolvedMint,
+      tokenSymbol,
+      rugCheck,
+      isRugDrawerOpen,
+      marketCap: resolvedMarketCap,
+      poolCount: totalCount,
+    })],
+  ];
+  if (isRugDrawerOpen && rugCheck) {
+    blocks.push(["rug-drawer", renderRugDrawerHtml(rugCheck)]);
+  }
 
   if (isGated && rugCheck) {
-    parts.push(rugGateHtml(rugCheck, totalCount));
+    blocks.push(["rug-gate", rugGateHtml(rugCheck, totalCount)]);
   } else {
-    parts.push(renderTokenRugBannerHtml(rugCheck, { showRelock: true }));
+    const banner = renderTokenRugBannerHtml(rugCheck, { showRelock: true });
+    if (banner) blocks.push(["rug-banner", banner]);
 
     if (displayPools.length === 0) {
-      parts.push(html`
+      blocks.push(["empty", html`
         <div class="metagent-empty" data-patch-key="empty">
           <p class="metagent-empty-title">No pools match current filters</p>
           <p class="metagent-empty-sub">Try changing pool type or disabling filters</p>
           <button class="metagent-action-btn" id="metagent-clear-filters">Reset Filters</button>
         </div>
-      `);
+      `]);
     } else {
-      displayPools.forEach((pool, i) => parts.push(poolCardHtml(pool, i === 0)));
+      displayPools.forEach((pool, i) => blocks.push([`pool:${pool.address}`, poolCardHtml(pool, i === 0)]));
     }
 
     // Offer an alert for the one pool type this token doesn't have yet (also when filters hide every pool)
     if (notifyTargets.length === 1 && resolvedMint) {
-      parts.push(missingPoolBarHtml(resolvedMint, tokenSymbol, state.currentTokenName || "", notifyTargets[0]));
+      blocks.push(["missing-bar", missingPoolBarHtml(resolvedMint, tokenSymbol, state.currentTokenName || "", notifyTargets[0])]);
     }
   }
 
@@ -176,11 +189,10 @@ export function renderPoolsView() {
   const scrollTop = content.scrollTop;
   showLoading(false);
   // Auto-refresh often returns identical data: keep the DOM (hover, focus, copy feedback) untouched then
-  const view = html`${parts}`;
-  const markup = String(view);
-  if (content._metagentHtml === markup) return;
-  patchContent(content, view);
-  content._metagentHtml = markup;
+  const signature = blocks.map(([, s]) => String(s)).join("");
+  if (content._metagentHtml === signature) return;
+  patchBlocks(content, blocks);
+  content._metagentHtml = signature;
   if (content.scrollTop !== scrollTop) content.scrollTop = scrollTop;
 
   if (!isGated && notifyTargets.length === 1 && resolvedMint) {
