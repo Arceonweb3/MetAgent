@@ -308,13 +308,16 @@ function createThemeSingleton() {
   // Applies the saved preset, and every later change from any tab. Reference-counted so two bundles
   // on meteora.ag (Quick Fill + toolbar-injected scanner) share one storage listener and tearing
   // down one bundle does not stop theme updates for the other.
-  function startTheme() {
+  /** @param {{ hasInitial?: boolean, initial?: any }} [opts] */
+  function startTheme(opts = undefined) {
     refCount++;
     if (refCount > 1) {
-      applyTheme(currentId);
+      if (opts?.hasInitial) applyTheme(opts.initial);
+      else applyTheme(currentId);
       return;
     }
-    themeStore.load().then(applyTheme);
+    if (opts?.hasInitial) applyTheme(opts.initial);
+    else themeStore.load().then(applyTheme);
     try {
       stopWatch = themeStore.watch(applyTheme);
     } catch {

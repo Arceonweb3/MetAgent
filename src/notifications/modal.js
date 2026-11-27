@@ -347,7 +347,6 @@ const notificationsWindow = overlayWindow({
   },
 });
 
-export const createNotificationsModal = () => notificationsWindow.create();
 export const closeNotificationsModal = () => notificationsWindow.close();
 export const toggleNotificationsModal = (tab) => notificationsWindow.toggle(tab);
 export function stopNotificationsModal() {

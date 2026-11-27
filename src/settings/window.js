@@ -357,8 +357,6 @@ const settingsWindow = overlayWindow({
   initialFocus: (card) => card.querySelector(`#metagent-sw-tab-${sw.tab}`),
 });
 
-export const createSettingsModal = () => settingsWindow.element();
-
 async function openSettingsModal(tabId) {
   const alreadyLoaded = !!sw.qf;
   if (alreadyLoaded) sw.enterPending = true;

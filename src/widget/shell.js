@@ -10,29 +10,19 @@
 
 import { html, setHtml } from "../config.js";
 import { shadowHost, UI_STYLES, $ } from "../ui/shadow.js";
+import { BASE_CSS, SCANNER_CSS } from "../ui/style-bundles.js";
 import { iconHtml } from "../ui/icons.js";
 import { paintTheme, themeLogo } from "../theme.js";
 import { defaultHotkeys, state } from "../state.js";
 import { getWidgetCorner, applyWidgetCorner } from "./position.js";
-import { createFilterModal, toggleFilterModal } from "../filter/events.js";
-import { createSettingsModal, toggleSettingsModal } from "../settings/window.js";
-import { createNotificationsModal, toggleNotificationsModal } from "../notifications/modal.js";
+import { toggleFilterModal } from "../filter/events.js";
+import { toggleSettingsModal } from "../settings/window.js";
+import { toggleNotificationsModal } from "../notifications/modal.js";
 
 const skeletonTiles = Array(8).fill(html`<span class="metagent-skel metagent-skel-tile"></span>`);
-/** @type {number | null} */
-let modalIdleId = null;
-let modalIdleIsRic = false;
-
-export function cancelModalIdle() {
-  if (modalIdleId == null) return;
-  if (modalIdleIsRic && typeof cancelIdleCallback === "function") cancelIdleCallback(modalIdleId);
-  else clearTimeout(modalIdleId);
-  modalIdleId = null;
-  modalIdleIsRic = false;
-}
 
 export function createWidget() {
-  const root = shadowHost(UI_STYLES.scanner);
+  const root = shadowHost(UI_STYLES.scanner, [BASE_CSS, SCANNER_CSS]);
   root.querySelectorAll("#metagent-widget").forEach((el) => el.remove());
 
   const el = document.createElement("div");
@@ -90,25 +80,6 @@ export function createWidget() {
 
   // Re-created widgets keep the shared collapsed state
   if (state.isCollapsed) paintCollapsed(true);
-
-  // The modals are built when the browser is idle, so they don't delay the first scan.
-  // Opening one before that builds it on demand (see the open*Modal functions).
-  const buildModals = () => {
-    modalIdleId = null;
-    modalIdleIsRic = false;
-    if (!state.widgetEl?.isConnected) return;
-    if (!$("metagent-modal-overlay")) createFilterModal();
-    if (!$("metagent-settings-overlay")) createSettingsModal();
-    if (!$("metagent-notifications-overlay")) createNotificationsModal();
-  };
-  cancelModalIdle();
-  if (typeof requestIdleCallback === "function") {
-    modalIdleIsRic = true;
-    modalIdleId = requestIdleCallback(buildModals, { timeout: 2000 });
-  } else {
-    modalIdleIsRic = false;
-    modalIdleId = setTimeout(buildModals, 300);
-  }
 
   // Attach header action listeners
   $("metagent-btn-notifications")?.addEventListener("click", () => toggleNotificationsModal());

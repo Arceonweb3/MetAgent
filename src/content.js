@@ -13,7 +13,7 @@ import { startTheme, stopTheme } from "./theme.js";
 import { state } from "./state.js";
 import { loadWidgetCorner, stopWidgetCornerWatch } from "./widget/position.js";
 import { loadSavedHotkeys } from "./widget/hotkey-store.js";
-import { createWidget, updateHeaderTooltips, cancelModalIdle } from "./widget/shell.js";
+import { createWidget, updateHeaderTooltips } from "./widget/shell.js";
 import { stopStatusTimers } from "./widget/status.js";
 import { handleHotkey } from "./widget/hotkeys.js";
 import { filterWindow } from "./filter/events.js";
@@ -51,7 +51,6 @@ if (!window.__METAGENT_INJECTED__) {
   function teardown() {
     stopScanController();
     stopStatusTimers();
-    cancelModalIdle();
     stopNotificationsModal();
     stopSettingsModal();
     stopTheme();

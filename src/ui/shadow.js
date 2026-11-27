@@ -22,24 +22,13 @@
    ────────────────────────────────────────────────────────────── */
 
 import { extApi } from "../shared/protocol.js";
+import { UI_STYLES } from "./style-list.js";
+
+export { UI_STYLES };
 
 const HOST_TAG = "metagent-host";
 const SHEET_TIMEOUT_MS = 4000;
 const MAX_GUARD_WRITES_PER_SEC = 20;
-
-// The sheets each entry's windows need, in cascade order (base.css first).
-// tests/structure.test.js checks they are all in web_accessible_resources.
-export const UI_STYLES = Object.freeze({
-  scanner: [
-    "styles/base.css", "styles/widget.css",
-    "styles/cards/token-bar.css", "styles/cards/pool-card.css", "styles/cards/states.css",
-    "styles/cards/rug.css", "styles/cards/emphasis.css", "styles/cards/wallet.css",
-    "styles/filter.css",
-    "styles/settings/shell.css", "styles/settings/forms.css", "styles/settings/hotkeys.css", "styles/settings/narrow.css",
-    "styles/notifications/frame.css", "styles/notifications/channels.css", "styles/notifications/watchlist.css",
-  ],
-  quickfill: ["styles/base.css", "styles/quickfill.css"],
-});
 
 // `all: initial` cuts every inherited value from the page (font, colour, line height…).
 // The host is a 0×0 fixed box on top of everything; the windows inside are position: fixed.
@@ -65,6 +54,8 @@ function createShadowSingleton() {
   /** @type {ShadowRoot | null} */
   let root = null;
   const linked = new Set();
+  /** @type {Map<string, CSSStyleSheet>} */
+  const adopted = new Map();
   let ready = Promise.resolve();
 
   /** @type {string | null} */
@@ -117,39 +108,81 @@ function createShadowSingleton() {
     guardHost();
   }
 
-  // One <link> per sheet. Hides the host until every sheet asked for so far has loaded (or failed).
-  function addSheet(file) {
-    if (!root || linked.has(file)) return;
-    linked.add(file);
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = extApi.runtime.getURL(file);
-    /** @type {Promise<void>} */
-    const loaded = new Promise((resolve) => {
-      const timer = setTimeout(resolve, SHEET_TIMEOUT_MS);
-      const done = () => { clearTimeout(timer); resolve(); };
-      link.addEventListener("load", done, { once: true });
-      link.addEventListener("error", () => {
-        console.warn("[MetAgent] Could not load stylesheet:", file);
-        done();
-      }, { once: true });
-    });
-    // Sheets stay ahead of the windows, in the order they were asked for
-    const firstWindow = [...root.children].find((el) => el.tagName !== "LINK");
-    root.insertBefore(link, firstWindow || null);
+  // Synchronously adopts bundled constructable stylesheets (zero <link> waits, CSP-safe).
+  // `entries` is [baseCss, entryCss]: base is always kept at index 0 so cascade order holds
+  // even when scanner and Quick Fill share one shadow root on meteora.ag.
+  function adoptBundles(styles, entries) {
+    if (!root || !Array.isArray(entries) || entries.length === 0) return false;
+    if (typeof CSSStyleSheet !== "function" || !("adoptedStyleSheets" in root)) return false;
+    const keys = [styles[0] || "base", styles.slice(1).join("|") || "extra"];
+    const texts = entries.filter((t) => typeof t === "string" && t.length > 0);
+    if (texts.length === 0) return false;
+    try {
+      let changed = false;
+      for (let i = 0; i < entries.length; i++) {
+        const text = entries[i];
+        if (!text) continue;
+        const key = keys[i] || `bundle:${i}`;
+        if (adopted.has(key)) continue;
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(text);
+        adopted.set(key, sheet);
+        changed = true;
+      }
+      if (changed) {
+        const baseKey = keys[0];
+        const ordered = [];
+        if (adopted.has(baseKey)) ordered.push(adopted.get(baseKey));
+        for (const [k, sheet] of adopted) if (k !== baseKey) ordered.push(sheet);
+        root.adoptedStyleSheets = ordered;
+      }
+      for (const file of styles) linked.add(file);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
+  // Fallback <link> loader when bundled sheets aren't present (e.g. unit-test sandboxes) or
+  // adoptedStyleSheets is unavailable. Hides the host once until the batch has loaded.
+  function addSheets(files) {
+    const shadow = root;
+    if (!shadow) return;
+    const missing = files.filter((file) => !linked.has(file));
+    if (!missing.length) return;
+    const firstWindow = [...shadow.children].find((el) => el.tagName !== "LINK");
+    const loads = missing.map((file) => {
+      linked.add(file);
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = extApi.runtime.getURL(file);
+      /** @type {Promise<void>} */
+      const loaded = new Promise((resolve) => {
+        const timer = setTimeout(resolve, SHEET_TIMEOUT_MS);
+        const done = () => { clearTimeout(timer); resolve(); };
+        link.addEventListener("load", done, { once: true });
+        link.addEventListener("error", () => {
+          console.warn("[MetAgent] Could not load stylesheet:", file);
+          done();
+        }, { once: true });
+      });
+      shadow.insertBefore(link, firstWindow || null);
+      return loaded;
+    });
     setHostVisibility("hidden");
-    const mine = ready = Promise.all([ready, loaded]).then(() => {});
+    const mine = ready = Promise.all([ready, ...loads]).then(() => {});
     mine.then(() => { if (ready === mine) setHostVisibility("visible"); });
   }
 
   // The shadow root, created on first use. A host the page removed (an SPA re-rendering
   // <body>) is attached again, with everything inside it still in place.
-  /** @param {string[]} [styles] @returns {ShadowRoot} */
-  function shadowHost(styles = []) {
+  /** @param {string[]} [styles] @param {string[] | null} [bundles] @returns {ShadowRoot} */
+  function shadowHost(styles = [], bundles = null) {
     if (!host) createHost();
     if (host && !host.isConnected) (document.body || document.documentElement).appendChild(host);
-    styles.forEach(addSheet);
+    if (styles.length && !styles.every((f) => linked.has(f))) {
+      if (!adoptBundles(styles, bundles)) addSheets(styles);
+    }
     return /** @type {ShadowRoot} */ (root);
   }
 

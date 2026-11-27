@@ -129,6 +129,5 @@ export const filterWindow = overlayWindow({
   },
 });
 
-export const createFilterModal = () => filterWindow.create();
 export const closeFilterModal = () => filterWindow.close();
 export const toggleFilterModal = () => filterWindow.toggle();

@@ -11,9 +11,42 @@ import esbuild from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { UI_STYLES } from "../src/ui/style-list.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(__dirname, "..");
+
+function readCssConcat(files) {
+  return files
+    .map((rel) => `/* === ${rel} === */\n${fs.readFileSync(path.join(ROOT, rel), "utf8")}`)
+    .join("\n");
+}
+
+function inlineCssBundlesPlugin() {
+  const target = path.join(ROOT, "src/ui/style-bundles.js");
+  return {
+    name: "inline-css-bundles",
+    setup(build) {
+      build.onLoad({ filter: /style-bundles\.js$/ }, (args) => {
+        if (path.resolve(args.path) !== target) return null;
+        const baseCss = readCssConcat([UI_STYLES.scanner[0]]);
+        const scannerCss = readCssConcat(UI_STYLES.scanner.slice(1));
+        const quickfillCss = readCssConcat(UI_STYLES.quickfill.slice(1));
+        const watchFiles = [...new Set([...UI_STYLES.scanner, ...UI_STYLES.quickfill])]
+          .map((rel) => path.join(ROOT, rel));
+        return {
+          contents: [
+            `export const BASE_CSS = ${JSON.stringify(baseCss)};`,
+            `export const SCANNER_CSS = ${JSON.stringify(scannerCss)};`,
+            `export const QUICKFILL_CSS = ${JSON.stringify(quickfillCss)};`,
+          ].join("\n"),
+          loader: "js",
+          watchFiles,
+        };
+      });
+    },
+  };
+}
 
 const ENTRY_POINTS = {
   background: path.join(ROOT, "src/background.js"),
@@ -106,12 +139,13 @@ export async function buildExtension({ outDir = path.join(ROOT, "dist"), watch =
     minify: false,
     charset: "utf8",
     logLevel: silent ? "silent" : "info",
+    plugins: [inlineCssBundlesPlugin()],
   };
 
   if (watch) {
     const ctx = await esbuild.context({
       ...buildOptions,
-      plugins: [{
+      plugins: [inlineCssBundlesPlugin(), {
         name: "copy-static",
         setup(build) {
           build.onEnd((result) => {

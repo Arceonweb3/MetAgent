@@ -12,6 +12,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { shadowHost, UI_STYLES, $, $$, activeElement, eventTarget } from "./shadow.js";
+import { BASE_CSS, SCANNER_CSS } from "./style-bundles.js";
 import { paintTheme } from "../theme.js";
 import { state } from "../state.js";
 
@@ -115,7 +116,7 @@ export function overlayWindow(opts) {
       // Painted before it is appended (no flash of the default colours); built after, so the
       // window's own setup can look its elements up by id
       paintTheme(overlay);
-      shadowHost(UI_STYLES.scanner).appendChild(overlay);
+      shadowHost(UI_STYLES.scanner, [BASE_CSS, SCANNER_CSS]).appendChild(overlay);
       card = opts.build(overlay);
       card.setAttribute("role", "dialog");
       card.setAttribute("aria-modal", "true");

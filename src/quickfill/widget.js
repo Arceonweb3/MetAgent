@@ -13,6 +13,7 @@ import {
   shadowHost, shadowReady, removeStaleHosts, UI_STYLES,
   $, activeElement, eventTarget,
 } from "../ui/shadow.js";
+import { BASE_CSS, QUICKFILL_CSS } from "../ui/style-bundles.js";
 import { icon } from "../ui/icons.js";
 import { paintTheme, themeLogo } from "../theme.js";
 import { parseRoute, checkMint } from "./validate.js";
@@ -429,7 +430,7 @@ export const widget = {
     // Typing here must not reach Meteora's own shortcuts (such as / for search)
     ui.root.addEventListener("keydown", (e) => e.stopPropagation());
     paintTheme(ui.root);
-    shadowHost(UI_STYLES.quickfill).append(ui.root);
+    shadowHost(UI_STYLES.quickfill, [BASE_CSS, QUICKFILL_CSS]).append(ui.root);
     // The pill's width is only right once its stylesheet has loaded inside the root
     shadowReady().then(updateDock);
     window.addEventListener("resize", updateDock);
