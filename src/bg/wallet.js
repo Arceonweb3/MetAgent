@@ -35,10 +35,14 @@ function newQuery(wallet, filter, gen) {
     tries: new Map(),       // request key -> failed tries (MAX_TRIES)
     waitMs: 0,              // the last fill stopped for the rate limit: ms until the host may be asked
     feeTotals: null,        // promise of closedFeeTotals (unfiltered closed summary)
+    feeTotalsSettled: false,
+    feeTotalsValue: null,
     feeTotalsFailed: false,
     closedFetched: new Set(), // closed-list pools whose closed positions were asked for
+    dlmmQueued: new Set(),  // closed-list pools already added to dlmmQueue
     dlmmQueue: [],          // closed-list pools not asked for yet, newest close first
     dlmmListPage: 0,
+    dlmmListSize: 0,        // 0 = default POOL_LIST_SIZE (50); switches to FEE_LIST_SIZE (1000) when uncapped
     dlmmListDone: false,
     dlmmListCapped: false,
     dlmmListTotal: null,    // pools in the closed list (its totalCount), for the counting progress
@@ -68,15 +72,42 @@ async function fill(q, target, count = target, budget = walletConfig.requestsPer
     const top = frontier(q);
     if (top === -Infinity) break;
     // Strictly newer than anything unread: the same test as `settled` in pageOf (a tie could still sort in)
-    if (q.positions.length >= count && q.positions.filter((p) => lpSortKey(p) > top).length >= target) break;
-    const next = pending(q).reduce((a, b) => (b.bound > a.bound ? b : a));
+    if (Number.isFinite(target) && q.positions.length >= count && q.positions.filter((p) => lpSortKey(p) > top).length >= target) break;
+    const tasks = pending(q);
+    // When counting everything (target === Infinity), run DLMM and DAMM v2 streams in parallel (different hosts!)
+    if (!Number.isFinite(target) && tasks.length > 1) {
+      /** @type {Map<string, any>} */
+      const byHost = new Map();
+      for (const t of tasks) {
+        const cur = byHost.get(t.host);
+        if (!cur || t.bound > cur.bound) byHost.set(t.host, t);
+      }
+      const runnable = [];
+      let minWait = 0;
+      for (const t of byHost.values()) {
+        const wait = hostWait(t.host, reserve);
+        if (wait > 0) minWait = minWait ? Math.min(minWait, wait) : wait;
+        else runnable.push(t);
+      }
+      if (!runnable.length) {
+        q.waitMs = minWait;
+        break;
+      }
+      const rem = budget - requests;
+      const spentList = await Promise.all(runnable.map((t) => t.run({ budget: rem, reserve, until })));
+      for (const s of spentList) requests += typeof s === "number" ? s : 1;
+      if (q.waitMs > 0) break;
+      continue;
+    }
+    const next = tasks.reduce((a, b) => (b.bound > a.bound ? b : a));
     const wait = hostWait(next.host, reserve);
     if (wait > 0) {
       q.waitMs = wait;
       break;
     }
-    const spent = await next.run();
+    const spent = await next.run({ budget: budget - requests, reserve, until });
     requests += typeof spent === "number" ? spent : 1;
+    if (q.waitMs > 0) break;
   }
 }
 
@@ -127,11 +158,23 @@ export async function walletLpHistory({ wallet, page, filter, fresh, readOn = fa
       // Enough positions to show this page, and to tell whether the pager's last number has any
       const reach = (walletPagerReach(page) - 1) * PER_PAGE + 1;
       await fill(q, page * PER_PAGE, reach);
+      let waitForFees = false;
       if (countAll) {
-        uncap(q);
-        await fill(q, Infinity, Infinity, walletConfig.summaryRequests, { reserve: RATE_RESERVE });
+        // If unfiltered closed fee totals are still loading from Page 1, await them first instead of
+        // scanning individual closed pools unnecessarily; only fall back to per-pool counting if they failed.
+        if (filter.status === "closed" && unfiltered(filter) && q.feeTotals && !q.feeTotalsFailed) {
+          waitForFees = true;
+          const totals = await closedFeeTotals(q);
+          if (!totals) {
+            uncap(q);
+            await fill(q, Infinity, Infinity, walletConfig.summaryRequests, { reserve: RATE_RESERVE });
+          }
+        } else {
+          uncap(q);
+          await fill(q, Infinity, Infinity, walletConfig.summaryRequests, { reserve: RATE_RESERVE });
+        }
       }
-      return { page, ...pageOf(q, page), summary: await summaryOf(q) };
+      return { page, ...pageOf(q, page), summary: await summaryOf(q, { waitForFees }) };
     } finally {
       q.onProgress = null;
     }

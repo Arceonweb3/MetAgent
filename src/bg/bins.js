@@ -177,11 +177,18 @@ export function positionBins(position, pair, arrays) {
 // ── Reading ──
 
 async function readAccounts(addresses) {
-  const out = new Map();
+  const chunks = [];
   for (let i = 0; i < addresses.length; i += MAX_ACCOUNTS) {
-    const chunk = addresses.slice(i, i + MAX_ACCOUNTS);
-    const answer = await rpc("getMultipleAccounts", [chunk, { encoding: "base64", commitment: "confirmed" }]);
+    chunks.push(addresses.slice(i, i + MAX_ACCOUNTS));
+  }
+  const answers = await Promise.all(chunks.map((chunk) =>
+    rpc("getMultipleAccounts", [chunk, { encoding: "base64", commitment: "confirmed" }])
+  ));
+  const out = new Map();
+  for (let c = 0; c < chunks.length; c++) {
+    const answer = answers[c];
     if (!Array.isArray(answer?.value)) return null;
+    const chunk = chunks[c];
     chunk.forEach((address, k) => {
       const data = answer.value[k]?.data;
       out.set(address, Array.isArray(data) && data[1] === "base64" ? base64Bytes(data[0]) : null);

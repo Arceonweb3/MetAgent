@@ -14,8 +14,8 @@ export const POOL_LIST_SIZE = 50;      // DLMM /portfolio and /portfolio/open: p
 export const POOL_ROWS_SIZE = 100;     // DLMM /positions/<pool>/pnl: page_size maximum
 export const DAMM_PAGE_SIZE = 100;     // DAMM v2 open and closed positions: limit used
 export const OPEN_POOL_PAGES = 4;      // open pools read at most (200 pools); more sets scanCapped
-export const CONCURRENCY = 3;          // closed pools at once (fetched only as far as the page needs)
-export const COUNT_CONCURRENCY = 8;    // closed pools at once while counting a summary (countAll)
+export const CONCURRENCY = 6;          // closed pools at once (fetched only as far as the page needs)
+export const COUNT_CONCURRENCY = 12;   // sliding-window workers for closed pools while counting a summary (countAll)
 // countAll reads past the scan cap, up to this many pages of each closed list (10,000 DLMM pools)
 export const COUNT_LIST_PAGES = 200;
 // countAll leaves this many requests of a host's rate-limit window for everything else (pages, candles)
@@ -42,6 +42,9 @@ export const walletConfig = {
   summaryRequests: 48,
   // Open pools at once (all are needed for page 1; 16 and 24 measured without a 429)
   openConcurrency: 16,
+  // Grace window (ms) Page 1 waits for all-time closedFeeTotals after fill() finishes before
+  // returning Page 1 cards immediately and letting countSummary finish the fees tile asynchronously
+  feeTotalsWaitMs: 250,
 };
 
 export const nowSec = () => Math.floor(Date.now() / 1000);
@@ -117,8 +120,9 @@ export const isEmptyLp = (p) => p.status === "open" && typeof p.valueUsd === "nu
 
 export const lpSortKey = (p) => (p.status === "closed" ? p.closedAt ?? p.createdAt : p.createdAt) ?? 0;
 
-// A term matches the pool's base token (never the quote side) by ticker or mint, or the pool address
-const termMatches = (base, pool, term) => (isPublicKey(term)
+// A term matches the pool's base token (never the quote side) by ticker or mint, or the pool address.
+// Tickers are <= 20 chars (SYMBOL_RE), so checking length >= 32 skips isPublicKey on every ticker lookup.
+const termMatches = (base, pool, term) => (term.length >= 32 && isPublicKey(term)
   ? base.mint === term || pool === term
   : base.symbol.toLowerCase() === term);
 

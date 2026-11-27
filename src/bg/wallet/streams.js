@@ -11,7 +11,7 @@ import { TIMEOUTS, fetchJson, pausedMs, rateRoom, mapLimit } from "../http.js";
 import { createCache } from "../cache.js";
 import {
   POOL_LIST_SIZE, POOL_ROWS_SIZE, DAMM_PAGE_SIZE, OPEN_POOL_PAGES,
-  CONCURRENCY, COUNT_CONCURRENCY, COUNT_LIST_PAGES, MAX_TRIES, DAY, MAX_DAYS,
+  CONCURRENCY, COUNT_CONCURRENCY, COUNT_LIST_PAGES, FEE_LIST_SIZE, MAX_TRIES, DAY, MAX_DAYS,
   walletConfig, nowSec, tokenOf, isEmptyLp, lpSortKey, poolMatches, lpMatchesFilter,
 } from "./request.js";
 import { dlmmPoolMeta, dlmmLpPosition, dammLpPosition } from "./mappers.js";
@@ -75,11 +75,17 @@ function again(q, key, url) {
 // Pages of a closed list a query reads: the scan cap, or far more while counting a summary
 const listPages = (q) => (q.uncapped ? COUNT_LIST_PAGES : walletConfig.scanPages);
 
-// countAll: read the closed lists on past the scan cap
+// countAll: read the closed lists on past the scan cap. Switches /portfolio to page_size=1000
+// (restarting from page 1; dlmmQueued + closedFetched deduplicate pools already seen).
 export function uncap(q) {
   if (q.uncapped) return;
   q.uncapped = true;
-  if (q.dlmmListCapped) Object.assign(q, { dlmmListCapped: false, dlmmListDone: false });
+  if (q.dlmmListCapped || !q.dlmmListDone) {
+    q.dlmmListCapped = false;
+    q.dlmmListDone = false;
+    q.dlmmListPage = 0;
+    q.dlmmListSize = FEE_LIST_SIZE;
+  }
   if (q.dammCapped) Object.assign(q, { dammCapped: false, dammDone: false });
 }
 
@@ -104,8 +110,9 @@ function takePoolList(q, items) {
   for (const item of items) {
     const meta = dlmmPoolMeta(item);
     if (meta.lastClosedAt != null) q.dlmmListBound = meta.lastClosedAt;
-    if (!isPublicKey(meta.pool) || q.closedFetched.has(meta.pool)) continue;
+    if (!isPublicKey(meta.pool) || q.closedFetched.has(meta.pool) || q.dlmmQueued.has(meta.pool)) continue;
     if (!poolMatches(baseTokenOf(meta.x, meta.y), meta.pool, q.filter)) continue;
+    q.dlmmQueued.add(meta.pool);
     q.dlmmQueue.push(meta);
   }
 }
@@ -118,7 +125,8 @@ async function fetchDlmmPoolList(q) {
     q.dlmmListCapped = true;
     return 1;
   }
-  const url = (page) => `${DLMM_API}/portfolio?user=${q.wallet}&page=${page}&page_size=${POOL_LIST_SIZE}&days_back=${daysBack(q.filter, q.startedAt)}`;
+  const pageSize = q.dlmmListSize || POOL_LIST_SIZE;
+  const url = (page) => `${DLMM_API}/portfolio?user=${q.wallet}&page=${page}&page_size=${pageSize}&days_back=${daysBack(q.filter, q.startedAt)}`;
   const first = ++q.dlmmListPage;
   let data;
   try {
@@ -126,7 +134,7 @@ async function fetchDlmmPoolList(q) {
   } catch (err) {
     // Asked again later (the caller marks DLMM failed once the tries are used up)
     q.dlmmListPage--;
-    if (again(q, `list|${first}`, DLMM_API)) return 1;
+    if (again(q, `list|${pageSize}|${first}`, DLMM_API)) return 1;
     throw err;
   }
   if (first === 1) q.dlmmListTotal = num(data.totalCount);
@@ -137,7 +145,7 @@ async function fetchDlmmPoolList(q) {
     return 1;
   }
   if (!q.filter.token || first !== 1) return 1;
-  const pages = Math.ceil((num(data.totalCount) || 0) / (num(data.pageSize) || POOL_LIST_SIZE));
+  const pages = Math.ceil((num(data.totalCount) || 0) / (num(data.pageSize) || pageSize));
   // No usable total: read on page by page
   if (pages <= 1) return 1;
   const last = Math.min(pages, listPages(q));
@@ -155,10 +163,57 @@ async function fetchDlmmPoolList(q) {
   return 1 + rest.length;
 }
 
-// The next few closed-list pools, in parallel. Returns how many requests it made: pools already
-// kept (closedPools) are taken along without counting, so a round reads on past them.
-async function fetchQueuedPools(q) {
-  const size = q.uncapped ? COUNT_CONCURRENCY : CONCURRENCY;
+// Closed-list pools in parallel. Returns how many network requests it made (pools already kept in
+// `closedPools` cost 0 and don't consume budget). When `q.uncapped` (countAll), runs a continuous
+// sliding-window worker pool up to `budget` / `until` / `reserve` instead of lockstep batches.
+async function fetchQueuedPools(q, budget = Infinity, { reserve = 0, until = Infinity } = {}) {
+  if (q.uncapped) {
+    let requests = 0;
+    const retry = [];
+    const takeNext = () => {
+      while (q.dlmmQueue.length) {
+        const meta = q.dlmmQueue[0];
+        if (q.closedFetched.has(meta.pool)) {
+          q.dlmmQueue.shift();
+          continue;
+        }
+        const kept = closedPoolKept(q, meta);
+        if (!kept) {
+          if (requests >= budget || Date.now() > until) return null;
+          const wait = hostWait(DLMM_API, reserve);
+          if (wait > 0) {
+            q.waitMs = Math.max(q.waitMs, wait);
+            return null;
+          }
+          requests++;
+        }
+        q.dlmmQueue.shift();
+        q.closedFetched.add(meta.pool);
+        return meta;
+      }
+      return null;
+    };
+    const worker = async () => {
+      for (let meta = takeNext(); meta; meta = takeNext()) {
+        try {
+          await fetchDlmmPool(q, meta, "closed");
+        } catch {
+          if (again(q, `closed|${meta.pool}`, DLMM_API)) {
+            q.closedFetched.delete(meta.pool);
+            retry.push(meta);
+          } else {
+            q.failed.add("DLMM");
+          }
+        }
+      }
+    };
+    const workers = Math.min(COUNT_CONCURRENCY, Math.max(1, q.dlmmQueue.length));
+    await Promise.all(Array.from({ length: workers }, worker));
+    if (retry.length) q.dlmmQueue.unshift(...retry);
+    return requests;
+  }
+
+  const size = Math.max(1, Math.min(CONCURRENCY, budget));
   const batch = [];
   let requests = 0;
   while (q.dlmmQueue.length && requests < size) {
@@ -344,7 +399,11 @@ export function pending(q) {
     });
   }
   if (q.dlmmQueue.length) {
-    list.push({ bound: q.dlmmQueue[0].lastClosedAt ?? Infinity, host: DLMM_API, run: () => fetchQueuedPools(q) });
+    list.push({
+      bound: q.dlmmQueue[0].lastClosedAt ?? Infinity,
+      host: DLMM_API,
+      run: (opts) => fetchQueuedPools(q, opts?.budget, opts),
+    });
   } else if (!q.dlmmListDone) {
     list.push({
       bound: q.dlmmListBound,
