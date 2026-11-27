@@ -10,6 +10,9 @@
    ────────────────────────────────────────────────────────────── */
 
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const BASE58_MAP = new Int8Array(128).fill(-1);
+for (let i = 0; i < ALPHABET.length; i++) BASE58_MAP[ALPHABET.charCodeAt(i)] = i;
+const PDA_SUFFIX = new TextEncoder().encode("ProgramDerivedAddress");
 
 // The token programs (normal SPL and Token-2022) and the associated-token-account program.
 export const PROGRAMS = Object.freeze({
@@ -20,6 +23,7 @@ export const PROGRAMS = Object.freeze({
 
 // Field prime and curve constant of ed25519
 const P = 2n ** 255n - 19n;
+const HALF_P_MINUS_1 = (P - 1n) / 2n;
 
 function modPow(base, exp) {
   let result = 1n;
@@ -38,22 +42,30 @@ const D = ((P - 121665n) * modInv(121666n)) % P;
 
 export function base58Decode(str) {
   if (typeof str !== "string" || !str) return null;
-  let n = 0n;
-  for (const c of str) {
-    const i = ALPHABET.indexOf(c);
-    if (i < 0) return null;
-    n = n * 58n + BigInt(i);
+  let zeros = 0;
+  const len = str.length;
+  while (zeros < len && str.charCodeAt(zeros) === 49) zeros++;
+  const size = Math.floor(((len - zeros) * 733) / 1000) + 1;
+  const b256 = new Uint8Array(size);
+  let length = 0;
+  for (let i = zeros; i < len; i++) {
+    const code = str.charCodeAt(i);
+    if (code >= 128) return null;
+    let carry = BASE58_MAP[code];
+    if (carry < 0) return null;
+    let j = 0;
+    for (let k = size - 1; (carry !== 0 || j < length) && k >= 0; k--, j++) {
+      carry += 58 * b256[k];
+      b256[k] = carry & 255;
+      carry >>>= 8;
+    }
+    length = j;
   }
-  const bytes = [];
-  while (n > 0n) {
-    bytes.unshift(Number(n & 255n));
-    n >>= 8n;
-  }
-  for (const c of str) {
-    if (c !== "1") break;
-    bytes.unshift(0);
-  }
-  return new Uint8Array(bytes);
+  let start = size - length;
+  while (start < size && b256[start] === 0) start++;
+  const out = new Uint8Array(zeros + (size - start));
+  out.set(b256.subarray(start), zeros);
+  return out;
 }
 
 export function base58Encode(bytes) {
@@ -71,11 +83,36 @@ export function base58Encode(bytes) {
   return out;
 }
 
+// Reusable scratch buffer for isPublicKey (single-threaded JS; never escapes the function)
+const PUBKEY_SCRATCH = new Uint8Array(33);
+
 // A real public key decodes to exactly 32 bytes (anything else, like a 64-byte secret key, does not)
 export function isPublicKey(str) {
-  if (typeof str !== "string" || str.length < 32 || str.length > 44) return false;
-  const bytes = base58Decode(str);
-  return !!bytes && bytes.length === 32;
+  if (typeof str !== "string") return false;
+  const len = str.length;
+  if (len < 32 || len > 44) return false;
+  let zeros = 0;
+  while (zeros < len && str.charCodeAt(zeros) === 49) zeros++;
+  if (zeros > 32) return false;
+  PUBKEY_SCRATCH.fill(0);
+  let length = 0;
+  for (let i = zeros; i < len; i++) {
+    const code = str.charCodeAt(i);
+    if (code >= 128) return false;
+    let carry = BASE58_MAP[code];
+    if (carry < 0) return false;
+    let j = 0;
+    for (let k = 32; (carry !== 0 || j < length) && k >= 0; k--, j++) {
+      carry += 58 * PUBKEY_SCRATCH[k];
+      PUBKEY_SCRATCH[k] = carry & 255;
+      carry >>>= 8;
+    }
+    if (carry !== 0) return false;
+    length = j;
+  }
+  let start = 33 - length;
+  while (start < 33 && PUBKEY_SCRATCH[start] === 0) start++;
+  return zeros + (33 - start) === 32;
 }
 
 // Program-derived addresses must NOT be valid ed25519 points
@@ -87,23 +124,28 @@ function isOnCurve(bytes) {
   y %= P;
   const y2 = (y * y) % P;
   const u = (y2 - 1n + P) % P;
+  if (u === 0n) return true;
   const v = (D * y2 + 1n) % P;
-  const x2 = (u * modInv(v)) % P;
-  if (x2 === 0n) return true;
-  return modPow(x2, (P - 1n) / 2n) === 1n; // Euler's criterion: x2 has a square root
+  // In ed25519 v is never 0 mod P, and v^(P-1) ≡ 1, so (u/v)^((P-1)/2) ≡ (u*v)^((P-1)/2) mod P:
+  // skips a full 255-bit modular inversion on every bump check.
+  return modPow((u * v) % P, HALF_P_MINUS_1) === 1n;
 }
 
 export async function findProgramAddress(seeds, programId) {
-  const suffix = new TextEncoder().encode("ProgramDerivedAddress");
+  let seedLen = 0;
+  for (const part of seeds) seedLen += part.length;
+  const data = new Uint8Array(seedLen + 1 + programId.length + PDA_SUFFIX.length);
+  let offset = 0;
+  for (const part of seeds) {
+    data.set(part, offset);
+    offset += part.length;
+  }
+  const bumpOffset = offset++;
+  data.set(programId, offset);
+  offset += programId.length;
+  data.set(PDA_SUFFIX, offset);
   for (let bump = 255; bump >= 0; bump--) {
-    const parts = [...seeds, new Uint8Array([bump]), programId, suffix];
-    const total = parts.reduce((sum, part) => sum + part.length, 0);
-    const data = new Uint8Array(total);
-    let offset = 0;
-    for (const part of parts) {
-      data.set(part, offset);
-      offset += part.length;
-    }
+    data[bumpOffset] = bump;
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
     if (!isOnCurve(digest)) return base58Encode(digest);
   }

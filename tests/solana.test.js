@@ -19,17 +19,30 @@ test("deriveTokenAccounts rejects invalid addresses", async () => {
   assert.equal(await solana.deriveTokenAccounts(WALLET, ""), null);
 });
 
-test("base58 round trip keeps leading zero bytes", () => {
+test("base58 round trip keeps leading zero bytes and handles long data and invalid input", () => {
   const bytes = solana.base58Decode("11" + "2");
   assert.equal(solana.base58Encode(bytes), "112");
   assert.equal(solana.base58Decode("0OIl"), null);
+  assert.equal(solana.base58Decode("é"), null);
+  assert.equal(solana.base58Decode(""), null);
+  // Long instruction-sized payload (96 bytes with leading zeros)
+  const payload = new Uint8Array(96);
+  payload[0] = 0;
+  payload[1] = 0;
+  for (let i = 2; i < payload.length; i++) payload[i] = (i * 73 + 19) & 0xff;
+  const encoded = solana.base58Encode(payload);
+  assert.deepEqual(Array.from(solana.base58Decode(encoded)), Array.from(payload));
 });
 
 test("isPublicKey accepts 32-byte keys only", () => {
   assert.equal(solana.isPublicKey(WALLET), true);
   assert.equal(solana.isPublicKey("So11111111111111111111111111111111111111112"), true);
+  assert.equal(solana.isPublicKey("1".repeat(32)), true);
+  assert.equal(solana.isPublicKey("1".repeat(33)), false);
+  assert.equal(solana.isPublicKey("z".repeat(44)), false); // > 2^256 - 1
   assert.equal(solana.isPublicKey("abc"), false);
   assert.equal(solana.isPublicKey("5".repeat(88)), false);
+  assert.equal(solana.isPublicKey("é".repeat(32)), false);
   assert.equal(solana.isPublicKey(null), false);
 });
 

@@ -260,9 +260,12 @@ const REFUSED = Object.freeze({}); // "final, no result" for hedgedFirst, which 
 // A public RPC that answers 403 (some refuse extension origins) is left alone for this long
 const RPC_403_PAUSE_MS = 60_000;
 
-function rpcCall(method, params, pick) {
+function rpcCall(method, params, pick, { preferMainnet = false, mainnetOnly = false } = {}) {
   const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
-  const starters = SOLANA_RPC_URLS
+  const ordered = mainnetOnly
+    ? [MAINNET_BETA_RPC]
+    : preferMainnet ? [MAINNET_BETA_RPC, SOLANA_RPC_URLS[0]] : SOLANA_RPC_URLS;
+  const starters = ordered
     .filter((url) => !isPaused(url))
     .map((url) => async (signal) => {
       // Wait for the Origin-stripping session rule before calling mainnet-beta so cold starts don't hit 403
@@ -277,7 +280,10 @@ function rpcCall(method, params, pick) {
       }
       return pick(res.json?.result);
     });
-  return hedgedFirst(starters, RPC_HEDGE_MS).then((value) => (value === REFUSED ? null : value));
+  // For older transactions routed to mainnet-beta first, don't hedge to PublicNode at 350ms
+  // (PublicNode lacks >3d history); only fall back if mainnet-beta actually fails or returns null.
+  const hedgeMs = preferMainnet || mainnetOnly ? TIMEOUTS.rpc : RPC_HEDGE_MS;
+  return hedgedFirst(starters, hedgeMs).then((value) => (value === REFUSED ? null : value));
 }
 
 function rpcImpl(method, params) {
@@ -300,7 +306,12 @@ export function rpc(method, params) {
 /**
  * Like rpc for methods whose result isn't { value } (getTransaction): resolves the result
  * object, or null when every endpoint failed or the node doesn't have it.
+ * `preferMainnet` tries mainnet-beta first (for older transactions past PublicNode's retention);
+ * `mainnetOnly` skips PublicNode completely (for >5d old transactions PublicNode never retains).
+ * @param {string} method
+ * @param {any[]} params
+ * @param {{ preferMainnet?: boolean, mainnetOnly?: boolean }} [opts]
  */
-export function rpcResult(method, params) {
-  return rpcCall(method, params, (result) => (result && typeof result === "object" ? result : null));
+export function rpcResult(method, params, opts = undefined) {
+  return rpcCall(method, params, (result) => (result && typeof result === "object" ? result : null), opts);
 }

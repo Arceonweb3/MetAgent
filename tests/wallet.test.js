@@ -1244,3 +1244,187 @@ test("unfiltered closed summary marks countable: false once complete via all-tim
   assert.equal(s.complete, true);
   assert.equal(s.countable, false);
 });
+
+test("shapesInTransaction decodes compiled encoding=json transactions with ALT loadedAddresses", () => {
+  const { bg } = walletBackground();
+  const tx = {
+    transaction: {
+      message: {
+        accountKeys: [key(70), DLMM_PROGRAM],
+        instructions: [
+          // Top-level add targeting another position (loadedAddresses.readonly[0] = index 3)
+          { programIdIndex: 1, accounts: [3], data: base58(rebalanceData([{ minD: -5, maxD: 0, x0: 0, y0: 10, dx: 0, dy: 0 }])) },
+        ],
+      },
+    },
+    meta: {
+      loadedAddresses: { writable: [POSITION], readonly: [key(71)] },
+      innerInstructions: [{
+        index: 0,
+        instructions: [{ programIdIndex: 1, accounts: [2], data: base58(byStrategyData(5, 10, 10)) }],
+      }],
+    },
+  };
+  assert.deepEqual(shapes(bg.shapesInTransaction(tx, POSITION)), ["Bid-Ask:both"]);
+});
+
+test("lpStrategies routes >3d old adds to mainnet-beta first (encoding=json) and fetches candles in parallel when >12 adds", async () => {
+  const pos = key(210);
+  const pool = key(211);
+  const oldTs = T - 10 * 86400; // 10 days old: beyond PublicNode retention
+  const events = Array.from({ length: 13 }, (_, i) => ({
+    eventType: "add", signature: `oldSig${i}`, blockTime: oldTs, amountXUsd: "0", amountYUsd: "100",
+  }));
+  const rpcHosts = [];
+  const encodings = [];
+  let candleStartedBeforeRpcFinished = false;
+  let rpcFinished = false;
+  let releaseRpcs;
+  const rpcsGate = new Promise((r) => { releaseRpcs = r; });
+  const ok = (json) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => structuredClone(json) });
+  const fetch = async (url, init = {}) => {
+    if (url.includes("/historical")) return ok({ events });
+    if (url.includes("/ohlcv")) {
+      if (!rpcFinished) candleStartedBeforeRpcFinished = true;
+      releaseRpcs();
+      return ok({ data: [{ timestamp: oldTs - 60, open: 1.5, high: 1.5, low: 1.5, close: 1.5 }] });
+    }
+    const body = JSON.parse(init.body);
+    rpcHosts.push(new URL(url).hostname);
+    encodings.push(body.params[1]?.encoding);
+    await rpcsGate;
+    rpcFinished = true;
+    const data = rebalanceData([{ minD: -10, maxD: 0, x0: 0, y0: 50, dx: 0, dy: 0 }]);
+    return ok({
+      jsonrpc: "2.0", id: body.id,
+      result: {
+        transaction: { message: { accountKeys: [DLMM_PROGRAM, pos], instructions: [{ programIdIndex: 0, accounts: [1], data: base58(data) }] } },
+        meta: {},
+      },
+    });
+  };
+  const bg = loadBackground({ fetch, now: () => T * 1000 }).bg;
+  const res = (await bg.lpStrategies([{ address: pos, closed: true, price: { pool, createdAt: oldTs, binStep: 80 } }]))[pos];
+  assert.equal(res.label, "Spot");
+  assert.equal(res.entryPrice, 1.5);
+  assert.equal(candleStartedBeforeRpcFinished, true, "candle lookup launched in parallel with RPCs when adds > 12");
+  assert.ok(rpcHosts.every((h) => h === "api.mainnet-beta.solana.com"), `expected mainnet-beta first, saw ${[...new Set(rpcHosts)].join(", ")}`);
+  assert.ok(encodings.every((e) => e === "json"), `expected compact encoding="json", saw ${[...new Set(encodings)].join(", ")}`);
+});
+
+test("slow closedFeeTotals does not block Closed Page 1 cards and countAll awaits feeTotals without per-pool scans", async () => {
+  const base = walletFetch();
+  let releaseFeeTotals;
+  const feeTotalsGate = new Promise((r) => { releaseFeeTotals = r; });
+  const fetch = async (url, init) => {
+    if (url.includes("/portfolio?") && url.includes("page_size=1000")) await feeTotalsGate;
+    return base.fetch(url, init);
+  };
+  const bg = loadBackground({ fetch, now: () => T * 1000 }).bg;
+  bg.walletConfig.feeTotalsWaitMs = 15;
+  const req = (extra = {}) => bg.walletLpHistory(bg.parseWalletLpRequest({
+    wallet: WALLET, page: 1, filter: { status: "closed" }, ...extra,
+  }));
+
+  const p1 = await req();
+  assert.equal(p1.positions.length, PER, "Page 1 cards return immediately even while closedFeeTotals is slow");
+  assert.equal(p1.summary.exact, true);
+  assert.equal(p1.summary.complete, false);
+  assert.equal(p1.summary.countable, true);
+  const pnlReadsAfterP1 = base.calls.filter((u) => /\/positions\/\w+\/pnl/.test(u)).length;
+
+  releaseFeeTotals();
+  const done = await req({ countAll: true });
+  assert.equal(done.summary.complete, true);
+  assert.equal(done.summary.countable, false);
+  assert.ok(done.summary.feesUsd > p1.summary.feesUsd, "all-time fee total replaces partial Page 1 sum");
+  const pnlReadsAfterCount = base.calls.filter((u) => /\/positions\/\w+\/pnl/.test(u)).length;
+  assert.equal(pnlReadsAfterCount, pnlReadsAfterP1, "countAll finished from closedFeeTotals without scanning every closed pool");
+});
+
+test("decodeDlmmAdd decodes add_liquidity_one_side, add_liquidity_by_weight2, add_liquidity_one_side_precise(2), and 2-bin deposits", () => {
+  const { bg } = walletBackground();
+
+  // add_liquidity_one_side: 2 bins above activeId (-6546) with near-equal weights -> Spot:x + activeId
+  const oneSide = writer();
+  oneSide.raw([94, 155, 103, 151, 70, 95, 220, 165]);
+  oneSide.u64(359256354); oneSide.i32(-6546); oneSide.i32(3);
+  oneSide.u32(2);
+  oneSide.i32(-6545); oneSide.u16(32760);
+  oneSide.i32(-6544); oneSide.u16(32774);
+  const decOneSide = bg.decodeDlmmAdd(Uint8Array.from(oneSide.bytes));
+  assert.deepEqual(shapes(decOneSide), ["Spot:x"]);
+  assert.equal(decOneSide[0].activeId, -6546);
+
+  // add_liquidity_by_weight2: 2 bins below activeId (100) weighted heavier farther away -> Bid-Ask:y
+  const byWeight2 = writer();
+  byWeight2.raw([209, 59, 63, 91, 111, 200, 153, 228]);
+  byWeight2.u64(0); byWeight2.u64(500); byWeight2.i32(100); byWeight2.i32(5);
+  byWeight2.u32(2);
+  byWeight2.i32(99); byWeight2.u16(100);
+  byWeight2.i32(98); byWeight2.u16(500);
+  const decWeight2 = bg.decodeDlmmAdd(Uint8Array.from(byWeight2.bytes));
+  assert.deepEqual(shapes(decWeight2), ["Bid-Ask:y"]);
+  assert.equal(decWeight2[0].activeId, 100);
+
+  // add_liquidity_one_side_precise & precise2: amounts grow with binId -> Bid-Ask on X (ask), Curve on Y (bid)
+  for (const disc of [[161, 194, 103, 84, 171, 71, 250, 154], [33, 51, 163, 201, 117, 98, 125, 231]]) {
+    const p = writer();
+    p.raw(disc);
+    p.u32(3);
+    p.i32(10); p.u32(100);
+    p.i32(11); p.u32(200);
+    p.i32(12); p.u32(500);
+    p.u64(1);
+    const dec = bg.decodeDlmmAdd(Uint8Array.from(p.bytes));
+    assert.deepEqual(shapes(dec), ["Bid-Ask:x", "Curve:y"]);
+    assert.equal(bg.combineShapes([{ shapes: dec, usdX: 100, usdY: 0 }]).label, "Bid-Ask");
+    assert.equal(bg.combineShapes([{ shapes: dec, usdX: 0, usdY: 100 }]).label, "Curve");
+  }
+});
+
+test("lpStrategies wave-0 priority decodes every position before mainnet-beta 429 and skips PublicNode for >5d old txs", async () => {
+  const positions = [key(220), key(221), key(222)];
+  const oldTs = T - 8 * 86400; // 8 days old -> mainnetOnly
+  let mainnetCalls = 0;
+  let publicNodeCalls = 0;
+  const ok = (json) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => structuredClone(json) });
+  const fetch = async (url, init = {}) => {
+    if (url.includes("/historical")) {
+      const addr = positions.find((p) => url.includes(p));
+      // 6 adds per position; the oldest (index 5) is the opening deposit (wave 0)
+      return ok({
+        events: Array.from({ length: 6 }, (_, i) => ({
+          eventType: "add", signature: `${addr.slice(0, 6)}_sig${i}`, blockTime: oldTs, amountXUsd: "0", amountYUsd: String(100 - i),
+        })),
+      });
+    }
+    if (url.includes("publicnode")) {
+      publicNodeCalls++;
+      return ok({ jsonrpc: "2.0", id: 1, result: null });
+    }
+    mainnetCalls++;
+    if (mainnetCalls > 3) {
+      return { ok: false, status: 429, headers: { get: () => null }, json: async () => ({}) };
+    }
+    const body = JSON.parse(init.body);
+    const sig = body.params[0];
+    const pos = positions.find((p) => sig.startsWith(p.slice(0, 6)));
+    const data = rebalanceData([{ minD: -10, maxD: 0, x0: 0, y0: 50, dx: 0, dy: 0 }]);
+    return ok({
+      jsonrpc: "2.0", id: body.id,
+      result: {
+        transaction: { message: { accountKeys: [DLMM_PROGRAM, pos], instructions: [{ programIdIndex: 0, accounts: [1], data: base58(data) }] } },
+        meta: {},
+      },
+    });
+  };
+  const bg = loadBackground({ fetch, now: () => T * 1000 }).bg;
+  const out = await bg.lpStrategies(positions.map((address) => ({ address, closed: true })));
+  for (const pos of positions) {
+    assert.equal(out[pos].label, "Spot", `position ${pos.slice(0, 6)} decoded in wave 0 before 429`);
+    assert.equal(out[pos].entryBin, -500, `position ${pos.slice(0, 6)} got opening entryBin in wave 0`);
+    assert.equal(out[pos].retry, true, "later wave 429 still flags retry to finish mix");
+  }
+  assert.equal(publicNodeCalls, 0, "8d-old transactions never flood PublicNode after mainnet-beta 429");
+});

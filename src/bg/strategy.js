@@ -29,16 +29,21 @@ const SHAPE_RATIO = 1.25;
 const LP_STRATEGY_MAX_ADDS = 12; // the newest add transactions read per position
 const MIN_SHARE = 10;                   // a shape below this share (%) of the deposits isn't named
 const RPC_CONCURRENCY = 6;              // transactions read at once (all positions together)
+const MAINNET_CONCURRENCY = 3;          // gentler burst cap for public mainnet-beta to avoid instant 429s
 
 // Anchor instruction discriminators -> how to read the instruction
 const INSTRUCTIONS = new Map([
-  ["92,4,176,193,119,185,83,9", "rebalance"],          // rebalance_liquidity
-  ["7,3,150,127,148,40,61,200", "byStrategy"],         // add_liquidity_by_strategy
-  ["3,221,149,218,111,141,118,213", "byStrategy"],     // add_liquidity_by_strategy2
-  ["41,5,238,175,100,225,6,205", "byStrategyOneSide"], // add_liquidity_by_strategy_one_side
-  ["28,140,238,99,231,162,21,149", "byWeight"],        // add_liquidity_by_weight
-  ["181,157,89,67,143,182,52,72", "distribution"],     // add_liquidity
-  ["228,162,78,28,70,219,116,115", "distribution"],    // add_liquidity2
+  ["92,4,176,193,119,185,83,9", "rebalance"],            // rebalance_liquidity
+  ["7,3,150,127,148,40,61,200", "byStrategy"],           // add_liquidity_by_strategy
+  ["3,221,149,218,111,141,118,213", "byStrategy"],       // add_liquidity_by_strategy2
+  ["41,5,238,175,100,225,6,205", "byStrategyOneSide"],   // add_liquidity_by_strategy_one_side
+  ["28,140,238,99,231,162,21,149", "byWeight"],          // add_liquidity_by_weight
+  ["209,59,63,91,111,200,153,228", "byWeight"],          // add_liquidity_by_weight2
+  ["94,155,103,151,70,95,220,165", "oneSideByWeight"],   // add_liquidity_one_side
+  ["161,194,103,84,171,71,250,154", "oneSidePrecise"],   // add_liquidity_one_side_precise
+  ["33,51,163,201,117,98,125,231", "oneSidePrecise"],    // add_liquidity_one_side_precise2
+  ["181,157,89,67,143,182,52,72", "distribution"],       // add_liquidity
+  ["228,162,78,28,70,219,116,115", "distribution"],      // add_liquidity2
 ]);
 
 /* ── Reading instruction data (pure) ─────────────────────────── */
@@ -77,8 +82,9 @@ function linearShape(base, delta, near, far) {
 }
 
 // Values by distance from the active bin [{ d, v }]: the nearest third against the farthest third
+// (2+ bins: for 2 bins k = 1 compares the nearest bin directly against the farthest bin)
 function pointsShape(points) {
-  if (points.length < 3) return null;
+  if (points.length < 2) return null;
   const sorted = [...points].sort((a, b) => a.d - b.d);
   const k = Math.max(1, Math.floor(sorted.length / 3));
   const avg = (list) => list.reduce((s, p) => s + p.v, 0) / list.length;
@@ -160,12 +166,18 @@ export function decodeDlmmAdd(bytes) {
     return out;
   }
 
-  if (kind === "byWeight") {
-    const amountX = r.u64();
-    const amountY = r.u64();
+  if (kind === "byWeight" || kind === "oneSideByWeight") {
+    let amountX = 0;
+    let amountY = 0;
+    if (kind === "byWeight") {
+      amountX = r.u64();
+      amountY = r.u64();
+    } else {
+      r.u64(); // amount (single-sided X or Y)
+    }
     const active = r.i32();
     activeId = active;
-    r.i32();
+    r.i32(); // max_active_bin_slippage
     const n = r.u32();
     const bid = [];
     const ask = [];
@@ -175,8 +187,31 @@ export function decodeDlmmAdd(bytes) {
       if (bin <= active) bid.push({ d: active - bin, v: weight });
       if (bin >= active) ask.push({ d: bin - active, v: weight });
     }
-    if (amountY > 0) push(pointsShape(bid), "y");
-    if (amountX > 0) push(pointsShape(ask), "x");
+    if (kind === "oneSideByWeight" || amountY > 0) push(pointsShape(bid), "y");
+    if (kind === "oneSideByWeight" || amountX > 0) push(pointsShape(ask), "x");
+    return out;
+  }
+
+  if (kind === "oneSidePrecise") {
+    // CompressedBinDepositAmount { bin_id: i32, amount: u32 }; no active_id in params, so emit
+    // ask-side (d from lowest bin) and bid-side (d from highest bin) — combineShapes weights by usdX/usdY.
+    const n = r.u32();
+    const bins = [];
+    for (let i = 0; i < n; i++) {
+      const bin = r.i32();
+      const amount = r.u32();
+      if (amount > 0) bins.push({ bin, amount });
+    }
+    if (bins.length >= 2) {
+      let minBin = bins[0].bin;
+      let maxBin = bins[0].bin;
+      for (const b of bins) {
+        if (b.bin < minBin) minBin = b.bin;
+        if (b.bin > maxBin) maxBin = b.bin;
+      }
+      push(pointsShape(bins.map((b) => ({ d: b.bin - minBin, v: b.amount }))), "x");
+      push(pointsShape(bins.map((b) => ({ d: maxBin - b.bin, v: b.amount }))), "y");
+    }
     return out;
   }
 
@@ -201,19 +236,33 @@ export function decodeDlmmAdd(bytes) {
 }
 
 /**
- * The shapes a transaction (getTransaction, jsonParsed) added to `position`: every DLMM add
- * instruction, top-level or inner (bots and routers call DLMM through their own program),
- * that names the position.
+ * The shapes a transaction (getTransaction, `json` or `jsonParsed`) added to `position`: every DLMM
+ * add instruction, top-level or inner (bots and routers call DLMM through their own program),
+ * that names the position. Supports both compact compiled `json` instructions (with ALT loadedAddresses)
+ * and `jsonParsed` instructions.
  */
 export function shapesInTransaction(tx, position) {
+  const rawKeys = tx?.transaction?.message?.accountKeys || [];
+  const loaded = tx?.meta?.loadedAddresses;
+  const accountKeys = [
+    ...rawKeys.map((k) => (typeof k === "string" ? k : k?.pubkey || "")),
+    ...(Array.isArray(loaded?.writable) ? loaded.writable : []),
+    ...(Array.isArray(loaded?.readonly) ? loaded.readonly : []),
+  ];
+  const programOf = (ix) => (typeof ix?.programId === "string"
+    ? ix.programId
+    : Number.isInteger(ix?.programIdIndex) ? accountKeys[ix.programIdIndex] : null);
+  const namesPosition = (ix) => Array.isArray(ix?.accounts) && ix.accounts.some((a) =>
+    (typeof a === "number" ? accountKeys[a] : a) === position);
+
   const all = [
     ...(tx?.transaction?.message?.instructions || []),
     ...(tx?.meta?.innerInstructions || []).flatMap((inner) => inner.instructions || []),
   ];
   const out = [];
   for (const ix of all) {
-    if (ix?.programId !== DLMM_PROGRAM || typeof ix.data !== "string") continue;
-    if (!Array.isArray(ix.accounts) || !ix.accounts.includes(position)) continue;
+    if (programOf(ix) !== DLMM_PROGRAM || typeof ix.data !== "string") continue;
+    if (!namesPosition(ix)) continue;
     try {
       out.push(...decodeDlmmAdd(base58Decode(ix.data)));
     } catch {
@@ -268,28 +317,72 @@ const mirror = sessionMirror(KEYS.lpStrategies, {
   strategies: { cache: strategies, rows: 800 },
 });
 
-// At most RPC_CONCURRENCY transactions are asked for at once, across all positions
+// At most RPC_CONCURRENCY transactions are asked for at once, across all positions (and at most
+// MAINNET_CONCURRENCY concurrently on mainnet-beta so wave 0 doesn't trip its burst 429 limit).
+// Priority-ordered with a microtask drain so wave 0 (opening / largest deposit of every position
+// on the page) runs before wave 1..11 of position 1: even if mainnet-beta rate-limits on older
+// histories, every card gets its strategy and entryBin instead of position 1 eating the whole quota.
 let running = 0;
+let runningMainnet = 0;
+let waiterSeq = 0;
+let draining = false;
+/** @type {Array<{ priority: number, seq: number, mainnet: boolean, resolve: (v?: any) => void }>} */
 const waiting = [];
-async function limited(fn) {
-  if (running >= RPC_CONCURRENCY) {
-    await new Promise((resolve) => waiting.push(resolve));
-  } else {
+function drain() {
+  draining = false;
+  while (running < RPC_CONCURRENCY && waiting.length) {
+    let best = -1;
+    for (let i = 0; i < waiting.length; i++) {
+      const w = waiting[i];
+      if (w.mainnet && runningMainnet >= MAINNET_CONCURRENCY) continue;
+      if (best < 0 || w.priority < waiting[best].priority ||
+        (w.priority === waiting[best].priority && w.seq < waiting[best].seq)) {
+        best = i;
+      }
+    }
+    if (best < 0) break;
+    const next = waiting.splice(best, 1)[0];
     running++;
+    if (next.mainnet) runningMainnet++;
+    next.resolve();
   }
+}
+async function limited(fn, priority = 0, mainnet = false) {
+  await new Promise((resolve) => {
+    waiting.push({ priority, seq: waiterSeq++, mainnet, resolve });
+    if (!draining) {
+      draining = true;
+      Promise.resolve().then(drain);
+    }
+  });
   try {
     return await fn();
   } finally {
-    const next = waiting.shift();
-    if (next) next(); // hand slot directly to next waiter so running never drops below cap early
-    else running--;
+    running--;
+    if (mainnet) runningMainnet--;
+    drain();
   }
 }
 
-function readShapes(signature, position) {
-  // "2|": shapes with their activeId (entries cached before it lack it, and are read again)
-  return txShapes.load(`2|${signature}|${position}`, async () => {
-    const tx = await limited(() => rpcResult("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "confirmed" }]));
+// PublicNode keeps only ~3 days of transaction history: ask mainnet-beta first past 3 days,
+// and skip PublicNode altogether past 5 days so a mainnet-beta 429 never floods PublicNode with doomed calls.
+const PUBLICNODE_HISTORY_SEC = 3 * 86400;
+const MAINNET_ONLY_AGE_SEC = 5 * 86400;
+
+function eventTimestampSec(e) {
+  const raw = Number(e?.blockTime ?? e?.block_time ?? e?.timestamp);
+  if (!Number.isFinite(raw) || raw <= 0) return null;
+  return raw > 1e12 ? Math.floor(raw / 1000) : Math.floor(raw);
+}
+
+function readShapes(signature, position, { preferMainnet = false, mainnetOnly = false, priority = 0 } = {}) {
+  // "3|": includes add_liquidity_one_side / one_side_precise / by_weight2 + 2-bin shapes
+  return txShapes.load(`3|${signature}|${position}`, async () => {
+    const tx = await limited(() => rpcResult(
+      "getTransaction",
+      [signature, { encoding: "json", maxSupportedTransactionVersion: 1, commitment: "confirmed" }],
+      { preferMainnet, mainnetOnly }
+    ), priority, preferMainnet || mainnetOnly);
     if (!tx) throw new Error("Transaction unavailable"); // not kept: asked again next time
     return shapesInTransaction(tx, position);
   });
@@ -326,28 +419,58 @@ async function priceAtOpen({ pool, createdAt, binStep }) {
   return priceAtFromCandles(Array.isArray(data) ? data : data?.data, createdAt, binStep);
 }
 
-async function strategyOf(position, closed, price) {
+async function fetchHistoricalAdds(position) {
   const url = `${DLMM_API}/positions/${position}/historical?event_type=add&order_direction=desc`;
   const data = await fetchJson(url, { timeout: TIMEOUTS.walletLp });
   if (!Array.isArray(data?.events)) throw new Error("No events");
-  const events = data.events.filter((e) => e?.eventType === "add" && typeof e.signature === "string");
+  return data.events.filter((e) => e?.eventType === "add" && typeof e.signature === "string");
+}
+
+/** @param {string} position @param {boolean} closed @param {any} price @param {any[] | null} [prefetchedEvents] */
+async function strategyOf(position, closed, price, prefetchedEvents = null) {
+  const events = prefetchedEvents ?? await fetchHistoricalAdds(position);
   const newest = events.slice(0, LP_STRATEGY_MAX_ADDS);
+  const nowSec = Math.floor(Date.now() / 1000);
+  // If we have no events or more than LP_STRATEGY_MAX_ADDS events, the oldest deposit isn't among
+  // `newest` so entryBin is guaranteed null — launch the candle lookup in parallel with the RPC calls.
+  let priceFailed = false;
+  const eagerCandles = price && (events.length === 0 || events.length > newest.length)
+    ? priceAtOpen(price).catch(() => { priceFailed = true; return null; })
+    : null;
+  // Assign wave priorities across positions: wave 0 is the opening deposit (when all adds fit in
+  // LP_STRATEGY_MAX_ADDS, so one RPC yields both strategy and entryBin) or the largest deposit;
+  // remaining waves follow descending deposit USD so every position decodes before any 429 limit.
+  const hasOpening = events.length > 0 && events.length <= newest.length;
+  const openingIdx = hasOpening ? newest.length - 1 : -1;
+  const ranked = newest
+    .map((e, i) => ({ i, usd: (Number(e.amountXUsd) || 0) + (Number(e.amountYUsd) || 0) }))
+    .sort((a, b) => (a.i === openingIdx ? -1 : b.i === openingIdx ? 1 : b.usd - a.usd || a.i - b.i));
+  const priorityOf = new Array(newest.length);
+  ranked.forEach((item, rank) => { priorityOf[item.i] = rank; });
+
   let failed = 0;
-  const adds = await Promise.all(newest.map(async (e) => ({
-    shapes: await readShapes(e.signature, position).catch(() => { failed++; return []; }),
-    usdX: Number(e.amountXUsd) || 0,
-    usdY: Number(e.amountYUsd) || 0,
-  })));
+  const adds = await Promise.all(newest.map(async (e, i) => {
+    const ts = eventTimestampSec(e);
+    const age = ts != null ? nowSec - ts : null;
+    const preferMainnet = age != null && age > PUBLICNODE_HISTORY_SEC;
+    const mainnetOnly = age != null && age > MAINNET_ONLY_AGE_SEC;
+    return {
+      shapes: await readShapes(e.signature, position, { preferMainnet, mainnetOnly, priority: priorityOf[i] }).catch(() => { failed++; return []; }),
+      usdX: Number(e.amountXUsd) || 0,
+      usdY: Number(e.amountYUsd) || 0,
+    };
+  }));
   // The price the position was opened at: the active bin of its first deposit, known only when
   // that deposit is among those read (events are newest first)
   const first = events.length && events.length <= newest.length ? adds[adds.length - 1] : null;
   const entryBin = first?.shapes.find((sh) => Number.isInteger(sh.activeId))?.activeId ?? null;
   // Without it, the pool's price at the opening, when the view asks (no X was deposited, so the
   // deposits name no price)
-  let priceFailed = false;
-  const atOpen = entryBin == null && price
-    ? await priceAtOpen(price).catch(() => { priceFailed = true; return null; })
-    : null;
+  const atOpen = eagerCandles
+    ? await eagerCandles
+    : (entryBin == null && price
+        ? await priceAtOpen(price).catch(() => { priceFailed = true; return null; })
+        : null);
   const entryPrice = atOpen?.price ?? null;
   const entryExact = atOpen ? atOpen.exact : null;
   const result = combineShapes(adds, events.length);
@@ -370,11 +493,34 @@ async function strategyOf(position, closed, price) {
  */
 export function lpStrategies(positions) {
   return new Promise((resolve) => mirror.whenReady(resolve)).then(async () => {
-    const entries = await Promise.all(positions.map(async ({ address, closed, price = null }) => {
+    const items = positions.map(({ address, closed, price = null }) => ({
+      address,
+      closed,
+      price,
+      // "5|": includes closed/wantPrice + expanded one-side add decoders
+      key: `5|${address}|${closed ? 1 : 0}|${price ? 1 : 0}`,
+    }));
+    // Phase 1: fetch add-event histories for all uncached positions together so Phase 2 enqueues
+    // wave 0 (opening / largest add) of every position before any position starts wave 1..11.
+    /** @type {Map<string, any[] | Error>} */
+    const prefetched = new Map();
+    const uncachedAddrs = [...new Set(items.filter((it) => !strategies.has(it.key)).map((it) => it.address))];
+    if (uncachedAddrs.length > 1) {
+      await Promise.all(uncachedAddrs.map(async (address) => {
+        try {
+          prefetched.set(address, await fetchHistoricalAdds(address));
+        } catch (err) {
+          prefetched.set(address, err instanceof Error ? err : new Error("No events"));
+        }
+      }));
+    }
+    const entries = await Promise.all(items.map(async ({ address, closed, price, key }) => {
       try {
-        // "4|": includes closed and wantPrice in key so open/closed or price-less lookups never collide
-        const key = `4|${address}|${closed ? 1 : 0}|${price ? 1 : 0}`;
-        const result = await strategies.load(key, () => strategyOf(address, closed, price));
+        const result = await strategies.load(key, () => {
+          const got = prefetched.get(address);
+          if (got instanceof Error) return Promise.reject(got);
+          return strategyOf(address, closed, price, got || null);
+        });
         return [address, result];
       } catch {
         return [address, null];
