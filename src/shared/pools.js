@@ -31,6 +31,18 @@ export function isDammV1(pair) {
   return false;
 }
 
+/**
+ * Detects DLMM Pro pools, which DexScreener labels "DLMM Pro" (a separate array element, so the
+ * plain "DLMM" checks never matched it). Neither dlmm.datapi nor damm-v2.datapi serves them — they
+ * live on dlmm-pro.datapi.meteora.ag, which MetAgent does not read — so asking those two hosts about
+ * one always costs two requests and two 404s before the pool is rejected anyway. Classifying it out
+ * up front keeps it hidden exactly as before, without the wasted round trips.
+ */
+export function isDlmmPro(pair) {
+  const labels = (pair && pair.labels) || [];
+  return labels.includes("DLMM Pro") || labels.includes("DLMM-Pro");
+}
+
 // Mints other files name in code (Quick Fill quotes, the ignore list, institutional freeze whitelist).
 export const MINTS = Object.freeze({
   WSOL: "So11111111111111111111111111111111111111112",
@@ -77,17 +89,18 @@ export function baseTokenOf(x, y) {
   return rank(y) < rank(x) ? y : x;
 }
 
-// Solana Meteora pair that is not DAMM v1 (it may still be unlabeled until enrichment verifies it)
+// Solana Meteora pair that is neither DAMM v1 nor DLMM Pro (it may still be unlabeled until
+// enrichment verifies it)
 export function isSupportedMeteoraPair(p) {
-  return !!p && p.chainId === "solana" && isMeteoraDex(p.dexId) && !isDammV1(p);
+  return !!p && p.chainId === "solana" && isMeteoraDex(p.dexId) && !isDammV1(p) && !isDlmmPro(p);
 }
 
 /**
  * Classifies a Meteora pair strictly as "DLMM" or "DAMM v2".
- * Returns null if the pool is DAMM v1 or cannot be verified.
+ * Returns null if the pool is DAMM v1 or DLMM Pro, or cannot be verified.
  */
 export function classifyPoolType(pair) {
-  if (!pair || isDammV1(pair)) return null;
+  if (!pair || isDammV1(pair) || isDlmmPro(pair)) return null;
 
   const labels = pair.labels || [];
   const dexId = (pair.dexId || "").toLowerCase();

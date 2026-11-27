@@ -14,7 +14,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import { KEYS, MSG, DLMM_API, DAMM_API, POOL_TYPES } from "../shared/protocol.js";
-import { isMeteoraDex, isDammV1, isSupportedMeteoraPair, classifyPoolType, isShownPool } from "../shared/pools.js";
+import { isMeteoraDex, isDammV1, isDlmmPro, isSupportedMeteoraPair, classifyPoolType, isShownPool } from "../shared/pools.js";
 import { isPublicKey } from "../shared/solana.js";
 import { parseMintAccountRpc, needsTransferFeeEpoch, NO_MINT_ACCOUNT } from "../shared/rugcheck.js";
 import { TIMEOUTS, fetchJson, rpc, rpcResult } from "./http.js";
@@ -388,7 +388,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
 
   // DAMM v1 and rejected pools never count toward the benchmark, enriched or not
   const counted = allPairs.filter((p) => !(p.chainId === "solana" && isMeteoraDex(p.dexId) &&
-    (isDammV1(p) || p._meteoraData?.isRejected)));
+    (isDammV1(p) || isDlmmPro(p) || p._meteoraData?.isRejected)));
   if (needsEnrich) repairQuotePrices(counted, tokenMint); // enriched pools may know more quote prices now
   const prices = benchmark(counted, tokenMint);
   return makePayload({

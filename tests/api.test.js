@@ -231,6 +231,27 @@ test("isTrustedQuotePool checks the quote by address, not by symbol", () => {
   const spoof = { baseToken: { address: MINT }, quoteToken: { address: FAKE_USDC, symbol: "USDC" } };
   assert.equal(M.isTrustedQuotePool(real, MINT), true);
   assert.equal(M.isTrustedQuotePool(spoof, MINT), false);
+// "DLMM Pro" is its own array element, so the plain "DLMM" checks never matched it: the pool stayed
+// unlabelled and Phase 2 asked both datapi hosts about it, getting two 404s (it lives on
+// dlmm-pro.datapi.meteora.ag, which MetAgent does not read). It must classify out like DAMM v1 so
+// those two requests are never made, while the pool stays hidden as it already was.
+test("DLMM Pro is excluded up front, not probed as DLMM or DAMM v2", () => {
+  const pro = { chainId: "solana", dexId: "meteora", labels: ["DLMM Pro"] };
+  assert.equal(M.isDlmmPro(pro), true);
+  assert.equal(M.classifyPoolType(pro), null);
+  assert.equal(M.isSupportedMeteoraPair(pro), false, "Phase 2 only enriches supported pairs");
+  assert.equal(M.isShownPool(pro), false);
+  // A plain DLMM pool is untouched by the new check
+  const dlmm = { chainId: "solana", dexId: "meteora", labels: ["DLMM"] };
+  assert.equal(M.isDlmmPro(dlmm), false);
+  assert.equal(M.isSupportedMeteoraPair(dlmm), true);
+  assert.equal(M.classifyPoolType(dlmm), "DLMM");
+  // An unlabelled Meteora pool keeps the both-hosts probe: it may still be either type
+  const unknown = { chainId: "solana", dexId: "meteora", labels: [] };
+  assert.equal(M.isSupportedMeteoraPair(unknown), true);
+  assert.equal(M.classifyPoolType(unknown), null);
+});
+
 });
 
 function pair(overrides = {}) {

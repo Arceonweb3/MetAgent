@@ -419,11 +419,21 @@ function hostPageHtml(title) {
 </script></body></html>`;
 }
 
+// Hosts the extension itself fetches (src/manifest.json host_permissions). The host-page stub below
+// matches any subdomain of the trading sites, which also covers `api.dexscreener.com` — answering it
+// with a 204 silently removed DexScreener from the live suite, which still passed because the Meteora
+// search alone fills the pool cards. These hosts are never answered by the host-page stub: mocked
+// tests mock them explicitly (mockApis, registered later, so it runs first), live tests reach the
+// real API.
+const EXTENSION_API_HOSTS = /^https?:\/\/(api\.dexscreener\.com|[a-z0-9-]+\.datapi\.meteora\.ag|solana-rpc\.publicnode\.com|api\.mainnet-beta\.solana\.com|api\.telegram\.org|discord\.com)\//;
+
 async function stubHostPages(context) {
   const hosts = /^https?:\/\/(?:[a-z0-9-]+\.)*(dexscreener\.com|birdeye\.so|gmgn\.ai|pump\.fun|jup\.ag|solscan\.io|axiom\.trade)\//;
   await context.route(hosts, (route) => {
-    if (route.request().resourceType() !== "document") return route.fulfill({ status: 204, body: "" });
-    return route.fulfill({ status: 200, contentType: "text/html", body: hostPageHtml(new URL(route.request().url()).hostname) });
+    const req = route.request();
+    if (EXTENSION_API_HOSTS.test(req.url())) return route.fallback();
+    if (req.resourceType() !== "document") return route.fulfill({ status: 204, body: "" });
+    return route.fulfill({ status: 200, contentType: "text/html", body: hostPageHtml(new URL(req.url()).hostname) });
   });
 }
 
