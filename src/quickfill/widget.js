@@ -7,7 +7,7 @@
    Built with DOM calls and textContent only (no innerHTML).
    ────────────────────────────────────────────────────────────── */
 
-import { KEYS, URL_PARAMS, isContextAlive } from "../shared/protocol.js";
+import { KEYS, MSG, URL_PARAMS, isContextAlive, tell } from "../shared/protocol.js";
 import { h } from "../config.js";
 import {
   shadowHost, shadowReady, removeStaleHosts, UI_STYLES,
@@ -411,6 +411,10 @@ export const widget = {
     ui.lastSearch = location.search;
     setStatus(null);
     if (isCreate) loadToken();
+    // Pre-warm POOL_INFO in background as soon as a pool page opens so hotkeys don't wait for it
+    if (next?.kind === "dlmmPool" || next?.kind === "dammPool") {
+      tell({ type: MSG.POOL_INFO, kind: next.kind === "dlmmPool" ? "dlmm" : "damm", pool: next.pool });
+    }
     render();
     retryDock();
     maybeAutoFillDamm();

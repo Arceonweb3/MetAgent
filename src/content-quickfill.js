@@ -22,6 +22,8 @@ if (!window.__METAGENT_QUICKFILL_INJECTED__) {
   let tornDown = false;
   /** @type {(() => void) | null} */
   let onDomReady = null;
+  /** @type {((e: any) => void) | null} */
+  let onNavigate = null;
 
   const startRoutePoll = () => {
     if (tornDown || routeTimer != null || document.hidden) return;
@@ -47,6 +49,10 @@ if (!window.__METAGENT_QUICKFILL_INJECTED__) {
     if (onDomReady) {
       document.removeEventListener("DOMContentLoaded", onDomReady);
       onDomReady = null;
+    }
+    if (onNavigate) {
+      try { window.navigation?.removeEventListener("navigate", onNavigate); } catch {}
+      onNavigate = null;
     }
     window.removeEventListener("popstate", checkRoute);
     document.removeEventListener("visibilitychange", onVisibilityChange);
@@ -87,6 +93,13 @@ if (!window.__METAGENT_QUICKFILL_INJECTED__) {
       widget.mount();
       checkRoute();
       startRoutePoll();
+      try {
+        onNavigate = (e) => {
+          if (e.downloadRequest != null) return;
+          setTimeout(checkRoute, 0);
+        };
+        window.navigation?.addEventListener("navigate", onNavigate);
+      } catch {}
       window.addEventListener("popstate", checkRoute);
       document.addEventListener("visibilitychange", onVisibilityChange);
     };

@@ -116,6 +116,29 @@ const rememberPair = (pairAddr, mint) => {
   if (pairMints.get(pairAddr) !== mint) pairMints.set(pairAddr, mint);
 };
 
+// Immutable pool metadata (token mints, symbols, decimals, verified, binStep) shared with Quick Fill.
+// Populated from Meteora search and pool detail responses so opening a pool from the scanner skips a round-trip.
+const immutablePoolTokens = createCache({ ttl: 10 * 60e3, max: 300 });
+
+function parsePoolTokens(info) {
+  if (!info?.token_x?.address || !info?.token_y?.address) return null;
+  if (info.token_x.decimals == null || info.token_y.decimals == null) return null;
+  const side = (t) => ({ mint: t.address, symbol: t.symbol, decimals: t.decimals, verified: !!t.is_verified });
+  const binStep = Number(info.pool_config?.bin_step ?? info.bin_step);
+  return { tokenX: side(info.token_x), tokenY: side(info.token_y), binStep: binStep > 0 ? binStep : null };
+}
+
+function notePoolTokens(type, address, info) {
+  if (!address || !info) return;
+  const parsed = parsePoolTokens(info);
+  if (parsed) immutablePoolTokens.set(`${type}:${address}`, parsed);
+}
+
+/** @param {string} type @param {string} address */
+export function getCachedPoolTokens(type, address) {
+  return immutablePoolTokens.get(`${type}:${address}`) || null;
+}
+
 /**
  * One pool's Meteora Data API details, or null when the API doesn't know it. Rejects when the
  * request failed (timeout, 429, 5xx), so a caller can tell "unknown" from "not there".
@@ -131,6 +154,7 @@ export function datapiPool(type, address, { timeout = TIMEOUTS.poolDetail, retry
     const meta = { failed: false };
     const info = await fetchJson(`${DATAPI[type]}/pools/${encodeURIComponent(address)}`, { timeout, meta });
     if (!info && meta.failed) throw FETCH_FAILED;
+    if (info) notePoolTokens(type, address, info);
     return info;
   });
 }
