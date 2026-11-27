@@ -1,6 +1,6 @@
 # Release Notes
 
-## [v1.6.1] - 2026-11-26
+## [v1.6.1] - 2026-11-28
 
 **Download**: `MetAgent-v1.6.1.zip` from the GitHub release (install steps in the README).
 
@@ -15,6 +15,15 @@
 - **Modal hotkeys & unsaved edits**: Pool shortcuts (`Alt+1/2/3/C`) no longer fire behind open Filter or Alerts dialogs; Alerts preserves dirty edits if closed via Escape/`Alt+P` while storage is still loading; Settings → General commits a typed public wallet on leave/Escape and reports colour-preset or window-corner save errors on backup import.
 - **Wallet LP history & pricing**: Anchored DLMM `days_back` to each query's `startedAt` so preset ranges don't shift mid-pagination; fixed `summary.countable` on complete all-time summaries; updated `scanCapped` notice wording; extended `solUsdPriceFromPairs` to handle SOL-as-base pairs and pick the deepest-liquidity SOL price.
 - **Request timeouts & RPC hedging**: Added timeouts to remaining background `ask()` calls (`FETCH_TOKEN_META`, `WATCHLIST_MUTATE`, Quick Fill lookups), capped the tab's `metaDone` set, and guarded aborted hedged RPC losers before firing `fetch`.
+- **DLMM Pro pools no longer cost two failed requests each**: DexScreener labels them `DLMM Pro`, which the plain `DLMM` checks in `classifyPoolType` never matched, so every one of them was probed on both Meteora data API hosts and rejected anyway. `isDlmmPro` now classifies them out before the detail phase, like `isDammV1`, and they stay hidden exactly as before. On USDC: 10 detail requests with 6 of them 404 became 6 requests and no 404s, and the six detail slots now go to pools that can actually be shown.
+
+### ⚡ Startup & Scan Performance
+- **The scan starts before the page does**: The scanner content script moved from `document_idle` to `document_start` and fires the network scan ahead of the DOM and storage — `prefetchScan` for a token URL, `prefetchWallet` for a wallet URL — with hotkeys, widget corner and collapsed state read in one batched storage call instead of several. In the background, `servePools` answers from the recent-results cache immediately and pushes the fresh payload as `POOLS_ENRICHED` only when it differs, so a repeat view paints from cache. An ambiguous address starts the DexScreener, Meteora search and RPC lookups together but reacts as soon as DexScreener settles, aborting the wasted Meteora pair search; a pair address shares its cache entries with the mint it resolves to.
+- **Stylesheets are inlined instead of fetched**: `UI_STYLES` became DOM-free data (`src/ui/style-list.js`) that the build inlines into the bundle, and `shadowHost()` adopts it synchronously through `adoptedStyleSheets` (with a `<link>` fallback where constructable stylesheets are unavailable). No stylesheet requests and no unstyled first paint. The idle pre-warm of the filter, settings and alerts windows is gone — each is built lazily on first open.
+- **The pool list patches only what changed**: `renderPoolsView` skips the DOM write entirely when the markup is unchanged; otherwise `patchBlocks` keys top-level blocks by `data-patch-key` and re-parses only the differing ones, so unchanged pool cards and the scroll position survive a repaint (including opening the rug drawer).
+- **Wallet LP history caches and totals**: The background merge state gained per-stream cursors and real caching (per-query 5 min, identical URLs 60 s, a closed DLMM pool's positions 30 min, invalidated per pool by `lastClosedAt`), so counting 30D after 90D reads only the pool lists. An unfiltered closed summary takes its PnL and count from the APIs' all-time totals instead of walking every page, and `summaryOf` now follows every filter.
+- **Position shapes in fewer RPC calls**: Add events for every uncached position on the page are fetched up front with `encoding: "json"`, and the RPC limiter is wave-priority queued so one position's history cannot starve the rest. Routing follows PublicNode's retention: adds older than 3 days try `mainnet-beta` first with no hedge, and past 5 days PublicNode is skipped. Shape decoding also resolves compiled instructions against address-lookup-table `loadedAddresses`.
+- **Quick Fill reuses what the scan already read**: A pool's immutable metadata (mints, symbols, decimals, verified flag, bin step) is kept for 10 min as it arrives, so `quickFillPoolInfo` answers without a request; `POOL_INFO` is pre-warmed as soon as a pool page opens, and route changes come from the Navigation API where available instead of polling alone.
 
 ### ⚡ Performance & Maintenance
 - **Lighter wallet summary counting**: `countSummary` ticks now repaint only the summary strip and notes (`paintWalletSummary`) when the visible page is already settled, avoiding rebuilding cards and bin charts on every round.
