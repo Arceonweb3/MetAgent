@@ -165,18 +165,20 @@ async function request(url, { method = "GET", body = null, headers = null, timeo
  * GETs a JSON API. Resolves the parsed answer, or null when there is none.
  * `meta.failed` (optional) is set when the request failed for a reason other than "not found"
  * (timeout, network error, paused host, any non-404 error status, unreadable answer), so a
- * caller can tell "this doesn't exist" from "we don't know".
+ * caller can tell "this doesn't exist" from "we don't know". An explicit caller abort (`signal`)
+ * resolves null without flagging `meta.failed`.
  * @param {string} url
- * @param {{ timeout?: number, meta?: { failed?: boolean } | null }} [options]
+ * @param {{ timeout?: number, meta?: { failed?: boolean } | null, signal?: AbortSignal | null }} [options]
  */
-export async function fetchJson(url, { timeout = 8000, meta = null } = {}) {
+export async function fetchJson(url, { timeout = 8000, meta = null, signal = null } = {}) {
   /** @type {{ ok: boolean, status: number, json: any, paused?: boolean } | null} */
   let res = null;
   try {
-    res = await request(url, { timeout });
+    res = await request(url, { timeout, signal });
   } catch {
-    // timeout or network error
+    // timeout, network error, or caller abort
   }
+  if (signal?.aborted) return null;
   if (res?.ok && res.json !== undefined) return res.json;
   if (meta && (!res || res.paused || res.ok || res.status !== 404)) meta.failed = true;
   return null;

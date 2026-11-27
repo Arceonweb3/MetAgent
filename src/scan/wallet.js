@@ -23,6 +23,28 @@ import { setStatus } from "../widget/status.js";
 import { renderWalletView, paintWalletProgress, paintWalletSummary, paintWalletView, clearWalletFrameTimers } from "../cards/wallet.js";
 
 const WALLET_RANGE_SECONDS = Object.freeze({ "24h": DAY_SEC, "7d": 7 * DAY_SEC, "30d": 30 * DAY_SEC, "90d": 90 * DAY_SEC });
+const DEFAULT_OPEN_REQUEST = Object.freeze({ token: "", exclude: [], status: "open", from: null, to: null, showEmpty: false });
+
+// One-shot page-1 fetch started at document_start before DOM/storage settle, consumed by loadPage(1)
+/** @type {{ wallet: string, promise: Promise<any> } | null} */
+let prefetchedWallet = null;
+
+/** Starts fetching Page 1 (open tab) for `wallet` immediately at document_start. */
+export function prefetchWallet(wallet) {
+  if (!wallet) return;
+  const promise = ask({
+    type: MSG.FETCH_WALLET_LP,
+    wallet,
+    page: 1,
+    filter: DEFAULT_OPEN_REQUEST,
+    fresh: false,
+    readOn: false,
+  }, { timeoutMs: WALLET_LP_REPLY_TIMEOUT_MS }).catch((err) => ({
+    success: false,
+    error: err?.message || "No answer from MetAgent's background",
+  }));
+  prefetchedWallet = { wallet, promise };
+}
 
 // Pending strategy / bin / page retry timers so refresh, filter change or leaving cancels them all
 const retryTimers = new Set();
@@ -97,7 +119,7 @@ const validBinRange = (p) =>
   Math.abs(p.lowerBinId) <= LP_BINS_MAX_ID && Math.abs(p.upperBinId) <= LP_BINS_MAX_ID &&
   p.upperBinId >= p.lowerBinId && p.upperBinId - p.lowerBinId < LP_BINS_MAX_WIDTH;
 
-async function loadBins() {
+async function loadBins({ paintLoading = true } = {}) {
   const s = state;
   const v = s.walletView;
   const reply = v?.pages[v.page];
@@ -113,7 +135,7 @@ async function loadBins() {
   }
   if (!wanted.length) return;
   wanted.forEach((p) => { v.bins[p.address] = "loading"; });
-  paintWalletView();
+  if (paintLoading) paintWalletView();
   let answer;
   try {
     answer = await ask({
@@ -146,7 +168,7 @@ async function loadBins() {
 
 // The strategies of the DLMM positions on the page on screen that aren't known yet, or are due
 // another try
-async function loadStrategies() {
+async function loadStrategies({ paintLoading = true } = {}) {
   const s = state;
   const v = s.walletView;
   const reply = v?.pages[v.page];
@@ -160,7 +182,7 @@ async function loadStrategies() {
     // A partial result stays on screen while the rest loads
     if (!v.strategies[p.address]?.retry) v.strategies[p.address] = "loading";
   });
-  paintWalletView();
+  if (paintLoading) paintWalletView();
   let answer;
   try {
     answer = await ask({
@@ -264,8 +286,16 @@ async function countSummary(seq) {
       }
     }
     const nextPager = next.settled ? `${next.pagesKnown}|${next.lastPage}|${next.hasMore}|${next.scanCapped}` : prevPager;
-    if ((!prevSettled && next.settled) || nextPager !== prevPager) paint();
-    else paintWalletSummary();
+    if ((!prevSettled && next.settled) || nextPager !== prevPager) {
+      // Settling a previously cut-short page can bring in new positions whose strategies/bins haven't loaded yet
+      if (!prevSettled && next.settled) {
+        loadStrategies({ paintLoading: false });
+        loadBins({ paintLoading: false });
+      }
+      paint();
+    } else {
+      paintWalletSummary();
+    }
     if (next.waitMs > 0) await sleep(Math.min(next.waitMs, MAX_WAIT_MS));
   }
 }
@@ -285,9 +315,10 @@ async function loadPage(page, { fresh = false, round = 0, readOn = round > 0 } =
     v.page = page;
     v.error = null;
     setStatus(cached.failed?.length ? `${cached.failed.join(" and ")} data unavailable` : "Active", cached.failed?.length ? "error" : "success");
+    // Kick off strategies + bins with paintLoading: false so their loading state lands in one paint()
+    loadStrategies({ paintLoading: false });
+    loadBins({ paintLoading: false });
     paint();
-    loadStrategies();
-    loadBins();
     if (v.summary && !v.summary.complete && v.summary.countable !== false && !v.summaryStopped) countSummary(seq);
     return;
   }
@@ -299,16 +330,23 @@ async function loadPage(page, { fresh = false, round = 0, readOn = round > 0 } =
   setStatus("Loading", "loading");
   paint();
 
+  const filter = requestFilter(v);
+  const pre = prefetchedWallet;
+  prefetchedWallet = null;
+  const usePrefetch = pre && !fresh && !readOn && page === 1 && pre.wallet === wallet && deepEqual(filter, DEFAULT_OPEN_REQUEST);
+
   let reply;
   try {
-    reply = await ask({
-      type: MSG.FETCH_WALLET_LP,
-      wallet,
-      page,
-      filter: requestFilter(v),
-      fresh,
-      readOn, // continues a page cut short: the background mustn't start over
-    }, { timeoutMs: WALLET_LP_REPLY_TIMEOUT_MS });
+    reply = usePrefetch
+      ? await pre.promise
+      : await ask({
+          type: MSG.FETCH_WALLET_LP,
+          wallet,
+          page,
+          filter,
+          fresh,
+          readOn, // continues a page cut short: the background mustn't start over
+        }, { timeoutMs: WALLET_LP_REPLY_TIMEOUT_MS });
   } catch (err) {
     reply = { success: false, error: err?.message || "No answer from MetAgent's background" };
   }
@@ -339,12 +377,13 @@ async function loadPage(page, { fresh = false, round = 0, readOn = round > 0 } =
     v.error = reply?.error || "Request failed";
     setStatus(v.error, "error");
   }
-  paint();
-  // Skip strategy/bin RPC fetches on provisional pages that are immediately followed by another round
+  // Skip strategy/bin RPC fetches on provisional pages that are immediately followed by another round.
+  // Mark their loading state BEFORE painting so page + strategy shimmer + bin shimmer coalesce into 1 paint.
   if (reply?.success && (reply.settled || !again)) {
-    loadStrategies();
-    loadBins();
+    loadStrategies({ paintLoading: false });
+    loadBins({ paintLoading: false });
   }
+  paint();
   if (again) {
     // The API is rate limited: ask again once it may be asked (the reply says when)
     const wait = Math.min(reply.waitMs || 0, MAX_WAIT_MS);
@@ -420,6 +459,7 @@ export function walletScan(wallet) {
 export function leaveWalletMode() {
   clearRetryTimers();
   clearWalletFrameTimers();
+  prefetchedWallet = null;
   const s = state;
   s.mode = "token";
   s.wallet = null;

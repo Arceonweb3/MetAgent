@@ -27,8 +27,13 @@ export function sanitizeHotkeys(input) {
 
 export const hotkeyStore = createStore(KEYS.hotkeys, { sanitize: sanitizeHotkeys });
 
-// Reads the saved hotkeys into state.hotkeys
-export async function loadSavedHotkeys() {
+// Reads the saved hotkeys into state.hotkeys (or hydrates from a batched startup read)
+/** @param {{ hasInitial?: boolean, initial?: any }} [opts] */
+export async function loadSavedHotkeys(opts = undefined) {
+  if (opts?.hasInitial) {
+    state.hotkeys = sanitizeHotkeys(opts.initial);
+    return;
+  }
   state.hotkeys = await hotkeyStore.load();
 }
 

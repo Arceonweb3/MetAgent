@@ -39,6 +39,27 @@ const DEX_LISTING_WAIT_MS = 30000;
 let pollGeneration = 0;
 // Increases with every scan, so only the newest one may touch the loading state
 let scanGeneration = 0;
+// One-shot scan fired at document_start before document.body / storage finish, consumed by the first scan()
+/** @type {{ url: string, mint: string, addressKind: string, startedAt: number, promise: Promise<{ ok: boolean, value?: any, error?: any }> } | null} */
+let prefetchedScan = null;
+
+/**
+ * Fires the initial FETCH_POOLS request immediately at document_start (before DOM/storage are ready).
+ * The first scan() consumes this exact promise if the URL still matches, avoiding any duplicate request.
+ */
+export function prefetchScan(href = window.location.href) {
+  prefetchedScan = null;
+  if (extractWalletFromURL(href) || pumpProfileName(href)) return;
+  const mint = extractAddressesFromURL(href)[0] || null;
+  if (!mint) return;
+  const addressKind = detectAddressKindFromURL(mint, href);
+  const startedAt = performance.now();
+  const promise = fetchAllMeteoraPools(mint, { addressKind, fast: true }).then(
+    (value) => ({ ok: true, value }),
+    (error) => ({ ok: false, error })
+  );
+  prefetchedScan = { url: href, mint, addressKind, startedAt, promise };
+}
 
 // Hook table so unit tests can stub UI/poll side effects without global namespace patching
 /** @type {{ renderPoolsView: typeof renderPoolsView, renderNoPools: typeof renderNoPools, setStatus: typeof setStatus, startAutoPoll: (delay?: number) => void }} */
@@ -131,10 +152,9 @@ async function refreshLive() {
   s.isRefreshing = true;
 
   const targetAddr = s.currentMint;
-  const urlAddr = extractAddressesFromURL()[0];
-  const addressKind = urlAddr === targetAddr
-    ? detectAddressKindFromURL(targetAddr)
-    : (s.currentTokenMint === targetAddr ? "mint" : "unknown");
+  const addressKind = s.currentTokenMint === targetAddr
+    ? "mint"
+    : (s.currentAddressKind || "unknown");
   try {
     const result = await fetchAllMeteoraPools(targetAddr, { addressKind, fast: false });
     // Abort if user navigated to a different token while request was in-flight
@@ -210,6 +230,7 @@ export function stopAutoPoll() {
 export function stopScanController() {
   stopAutoPoll();
   scanGeneration++;
+  prefetchedScan = null;
   state.isScanning = false;
   stopProfileWatch?.();
   leaveWalletMode();
@@ -398,16 +419,24 @@ export async function scan({ closeAllModals = false, navigated = false, url = un
     return;
   }
 
+  const pre = prefetchedScan;
+  prefetchedScan = null;
+  const usePrefetch = pre && pre.mint === mint && pre.url === href;
+  const addressKind = usePrefetch ? pre.addressKind : detectAddressKindFromURL(mint, href);
+
   s.isScanning = true;
   s.currentMint = mint;
-  s.scanStartedAt = performance.now();
+  s.currentAddressKind = addressKind;
+  s.scanStartedAt = usePrefetch ? pre.startedAt : performance.now();
   s.dexListingWaitUntil = Date.now() + DEX_LISTING_WAIT_MS;
 
-  // Send the request first; building the widget and the skeleton happens while it travels
-  const request = fetchAllMeteoraPools(mint, {
-    addressKind: detectAddressKindFromURL(mint, href),
-    fast: true,
-  });
+  // Send the request first (or adopt the document_start prefetch); building the widget and skeleton overlaps it
+  const request = usePrefetch
+    ? pre.promise.then((settled) => {
+        if (settled.ok) return settled.value;
+        throw settled.error;
+      })
+    : fetchAllMeteoraPools(mint, { addressKind, fast: true });
 
   if (!s.widgetEl?.isConnected) {
     createWidget();

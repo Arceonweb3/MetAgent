@@ -82,12 +82,17 @@ test("detectAddressKindFromURL classifies mint, pair, and ambiguous URLs accurat
     `https://pump.fun/coin/${MINT}`,
     `https://solscan.io/token/${MINT}`,
     `https://jup.ag/swap?inputMint=${MINT}`,
+    `https://raydium.io/swap/?inputMint=sol&outputMint=${MINT}`,
     `https://fomo.family/tokens/solana/${MINT}?r=BundleUponYou`,
     `https://titan.exchange/pro?type=1&${MINT}`,
   ]) {
     const Mx = loadMetAgent(CORE, { url });
     assert.equal(Mx.detectAddressKindFromURL(MINT), "mint", url);
   }
+
+  // DexTools pair-explorer URLs always hold a pair address
+  const MxDexTools = loadMetAgent(CORE, { url: `https://www.dextools.io/app/en/solana/pair-explorer/${MINT}` });
+  assert.equal(MxDexTools.detectAddressKindFromURL(MINT), "pair");
 
   // Lowercased DexScreener pair containing non-Base58 'l' or '0' is guaranteed to be a pair
   const lowerPair = "5mxppt9pftdyk624qq5lxbw1hfgr4ycqeafudkmtkyvy";
@@ -226,11 +231,6 @@ test("classifyPoolType: DLMM, DAMM v2, and DAMM v1 excluded", () => {
   assert.equal(M.classifyPoolType({ labels: [] }), null);
 });
 
-test("isTrustedQuotePool checks the quote by address, not by symbol", () => {
-  const real = { baseToken: { address: MINT }, quoteToken: { address: USDC, symbol: "USDC" } };
-  const spoof = { baseToken: { address: MINT }, quoteToken: { address: FAKE_USDC, symbol: "USDC" } };
-  assert.equal(M.isTrustedQuotePool(real, MINT), true);
-  assert.equal(M.isTrustedQuotePool(spoof, MINT), false);
 // "DLMM Pro" is its own array element, so the plain "DLMM" checks never matched it: the pool stayed
 // unlabelled and Phase 2 asked both datapi hosts about it, getting two 404s (it lives on
 // dlmm-pro.datapi.meteora.ag, which MetAgent does not read). It must classify out like DAMM v1 so
@@ -252,6 +252,11 @@ test("DLMM Pro is excluded up front, not probed as DLMM or DAMM v2", () => {
   assert.equal(M.classifyPoolType(unknown), null);
 });
 
+test("isTrustedQuotePool checks the quote by address, not by symbol", () => {
+  const real = { baseToken: { address: MINT }, quoteToken: { address: USDC, symbol: "USDC" } };
+  const spoof = { baseToken: { address: MINT }, quoteToken: { address: FAKE_USDC, symbol: "USDC" } };
+  assert.equal(M.isTrustedQuotePool(real, MINT), true);
+  assert.equal(M.isTrustedQuotePool(spoof, MINT), false);
 });
 
 function pair(overrides = {}) {

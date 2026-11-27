@@ -451,10 +451,15 @@ test.describe("wallet view", () => {
     await deepRange(DEEP, 14);
     await expect(cards(page)).toHaveCount(5, { timeout: 15000 });
     await expect(inShadow(page, "#metagent-wallet-more")).toHaveCount(0);
+    // Settling via countSummary must also fetch strategies (never left permanently as "Strategy —")
+    await expect(cards(page).first().locator(".metagent-wallet-strategy")).toHaveText("Bid-Ask", { timeout: 10000 });
 
-    // When counting gets no answer (tried again, then given up), it stops, says so, and Keep searching goes on
+    // When counting gets no answer (tried again, then given up), it stops, says so, and Keep searching goes on.
+    // 3 requests/reply: 9 automatic readOn rounds read 27 of the 30 newer pools ("Still searching"),
+    // and one click of Keep searching reads through the remaining pools to find the 5 matching cards.
     await serviceWorker.evaluate(() => {
       const bg = self.MetAgent.bg;
+      bg.WALLET_LP_REQUESTS_PER_REPLY = 3;
       const history = bg.walletLpHistory;
       bg.walletLpHistory = (req) => (req.countAll ? Promise.reject(new Error("no answer")) : history(req));
     });

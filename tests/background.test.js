@@ -1279,3 +1279,110 @@ test("repeat live polls of a cached token do not re-serialize metagent_warm_cach
   await new Promise((r) => setTimeout(r, 1100));
   assert.equal(sessionWrites, writesAfterFirst, "no extra storage.session writes during 1.5s repeat polling");
 });
+
+test("unknown pair URL aborts wasted Meteora pair search once DexScreener resolves the mint", async () => {
+  const POOL_ADDR = DLMM_LISTED;
+  let pairSearchAborted = false;
+  let pairSearchSeen = false;
+  const ok = (json) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => structuredClone(json) });
+  const fetch = async (url, init = {}) => {
+    if (url.includes(`pools?query=${POOL_ADDR}`)) {
+      pairSearchSeen = true;
+      return await new Promise((_resolve, reject) => {
+        const onAbort = () => {
+          pairSearchAborted = true;
+          const err = new Error("Aborted");
+          err.name = "AbortError";
+          reject(err);
+        };
+        if (init.signal?.aborted) onAbort();
+        else init.signal?.addEventListener("abort", onAbort, { once: true });
+      });
+    }
+    if (url.includes(`/latest/dex/tokens/${POOL_ADDR}`)) return ok({ pairs: [] });
+    if (url.includes(`/latest/dex/pairs/solana/${POOL_ADDR}`)) return ok({ pair: dexPair("meteora", ["DLMM"], POOL_ADDR) });
+    if (url.includes(`/latest/dex/tokens/${MINT}`)) return ok({ pairs: [dexPair("meteora", ["DLMM"], POOL_ADDR)] });
+    if (url.includes(`dlmm.datapi.meteora.ag/pools?query=${MINT}`)) {
+      return ok({ data: [{
+        address: POOL_ADDR, current_price: 0.00001, tvl: "21000", fees: { "24h": "50" },
+        pool_config: { bin_step: 80, base_fee_pct: 1 }, volume: { "24h": 5000 },
+        token_x: { address: MINT, symbol: "TKN", price: 0.001, decimals: 6 },
+        token_y: { address: SOL, symbol: "SOL", price: 100, decimals: 9 },
+      }] });
+    }
+    if (url.includes(`damm-v2.datapi.meteora.ag/pools?query=${MINT}`)) return ok({ data: [] });
+    if (url.includes("solana-rpc.publicnode.com")) {
+      return ok({ result: { value: {
+        owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        data: { parsed: { type: "mint", info: { freezeAuthority: null, mintAuthority: null, decimals: 6, supply: "1" } } },
+      } } });
+    }
+    return { ok: false, status: 404, headers: { get: () => null }, json: async () => ({}) };
+  };
+  const bg = loadBackground({ fetch }).bg;
+  const data = await bg.getPools(POOL_ADDR, { addressKind: "unknown" });
+  assert.equal(data.tokenMint, MINT);
+  assert.equal(pairSearchSeen, true);
+  assert.equal(pairSearchAborted, true, "wasted Meteora search for the pair address was aborted");
+  assert.ok(addresses(data).includes(POOL_ADDR));
+});
+
+test("scanning a pair address shares justSettled cache with the resolved token mint", async () => {
+  const POOL_ADDR = DLMM_LISTED;
+  const { bg, net } = setup({
+    routes: {
+      [`api.dexscreener.com/latest/dex/pairs/solana/${POOL_ADDR}`]: { json: {
+        pair: dexPair("meteora", ["DLMM"], POOL_ADDR),
+      } },
+    },
+  });
+  const first = await bg.getPools(POOL_ADDR, { addressKind: "pair" });
+  assert.equal(first.tokenMint, MINT);
+  const callsAfterPair = net.calls.length;
+  const second = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(second.tokenMint, MINT);
+  assert.equal(net.calls.length, callsAfterPair, "second tab scanning the mint reuses justSettled from the pair scan");
+});
+
+test("scanForWatchlist queries only the watched pool type and skips RPC when no pools exist", async () => {
+  const empty = setup({
+    routes: {
+      "api.dexscreener.com/latest/dex/tokens/": { json: { pairs: [] } },
+      "dlmm.datapi.meteora.ag/pools?query=": { json: { data: [] } },
+      "damm-v2.datapi.meteora.ag/pools?query=": { json: { data: [] } },
+    },
+  });
+  const miss = await empty.bg.scanForWatchlist(MINT, "dlmm");
+  assert.equal(miss, null, "no candidate pool -> early null return");
+  assert.equal(urls(empty.net, "dlmm.datapi.meteora.ag"), 1);
+  assert.equal(urls(empty.net, "damm-v2.datapi.meteora.ag"), 0, "single-target watchlist skips the other Meteora API");
+  assert.equal(urls(empty.net, "solana-rpc.publicnode.com"), 0, "skips RPC mint check when no candidate pools exist");
+
+  // Once a matching pool appears, RPC mint security runs and the pool is returned
+  const hit = setup();
+  const found = await hit.bg.scanForWatchlist(MINT, "dlmm");
+  assert.ok(addresses(found).includes(DLMM_LISTED));
+  assert.equal(urls(hit.net, "damm-v2.datapi.meteora.ag/pools?query="), 0);
+  assert.equal(urls(hit.net, "solana-rpc.publicnode.com"), 1);
+});
+
+test("quickFillPoolInfo reuses pool token metadata cached by a scanner search without extra HTTP calls", async () => {
+  const { bg, net } = setup({
+    routes: {
+      "dlmm.datapi.meteora.ag/pools?query=": { json: { data: [{
+        address: DLMM_LISTED, current_price: 0.00001, tvl: "21000", fees: { "24h": "50" },
+        pool_config: { bin_step: 80, base_fee_pct: 1 }, volume: { "24h": 5000 },
+        token_x: { address: MINT, symbol: "TKN", price: 0.001, decimals: 6, is_verified: true },
+        token_y: { address: SOL, symbol: "SOL", price: 100, decimals: 9, is_verified: true },
+      }] } },
+    },
+  });
+  await bg.getPools(MINT, { addressKind: "mint" });
+  const callsBefore = net.calls.length;
+  const info = await bg.quickFillPoolInfo("dlmm", DLMM_LISTED);
+  assert.equal(net.calls.length, callsBefore, "Quick Fill reuses scanner-populated immutable pool tokens");
+  assert.equal(info.tokenX.mint, MINT);
+  assert.equal(info.tokenX.decimals, 6);
+  assert.equal(info.tokenY.decimals, 9);
+  assert.equal(info.binStep, 80);
+});

@@ -264,6 +264,11 @@ export function detectAddressKindFromURL(addr, href = window.location.href) {
     }
     return "unknown";
   }
+  if (onHost(hostname, "dextools.io") && /\/solana\/pair-explorer\/[A-Za-z0-9]{32,44}(?:\/|$)/.test(pathname)) return "pair";
+  if (onHost(hostname, "raydium.io")) {
+    const params = new URLSearchParams(loc.search);
+    if (addr && (params.get("outputMint") === addr || params.get("inputMint") === addr)) return "mint";
+  }
   if ((onHost(hostname, "birdeye.so") || onHost(hostname, "birdeyeterminal.com")) && BIRDEYE_TOKEN_PATH.test(pathname)) return "mint";
   if (onHost(hostname, "gmgn.ai") && GMGN_TOKEN_PATH.test(pathname)) return "mint";
   if (onHost(hostname, "pump.fun")) return "mint";

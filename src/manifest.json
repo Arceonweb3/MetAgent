@@ -88,7 +88,7 @@
         "*://*.dextools.io/*"
       ],
       "js": ["content.js"],
-      "run_at": "document_idle"
+      "run_at": "document_start"
     },
     {
       "matches": ["https://app.meteora.ag/*", "https://www.meteora.ag/*", "https://meteora.ag/*"],

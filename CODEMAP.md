@@ -42,16 +42,16 @@ Data flow: URL change (`src/content.js`) → `extractAddressesFromURL` → `FETC
 | Widget frame | `src/widget/shell.js` | `createWidget`, `updateHeaderTooltips`, `paintCollapsed` |
 | Widget position (corner) | `src/widget/position.js` | `loadWidgetCorner`, `stopWidgetCornerWatch`, `getWidgetCorner`, `applyWidgetCorner`, `saveWidgetCorner`; corners in `src/config.js` (`WIDGET_CORNERS`); picker in `src/settings/general.js` (legacy `metagent_widget_pos` dropped on `onInstalled` in `src/background.js`) |
 | Status pill, skeleton, filter dot, title blink | `src/widget/status.js` | `setStatus`, `flashStatusError`, `showLoading`, `syncFilterDot`, `startTitleBlink`, `stopStatusTimers` |
-| Scan, live poll, collapse | `src/scan/controller.js` | `scan`, `applyPoolsResult`, `receivePoolsPush`, `applyDeferredResult`, `refreshLive`, `startAutoPoll`, `stopAutoPoll`, `stopScanController`, `onWindowFocus`, `setCollapsed`, `toggleCollapse` |
+| Scan, live poll, collapse | `src/scan/controller.js` | `prefetchScan`, `scan`, `applyPoolsResult`, `receivePoolsPush`, `applyDeferredResult`, `refreshLive`, `startAutoPoll`, `stopAutoPoll`, `stopScanController`, `onWindowFocus`, `setCollapsed`, `toggleCollapse` |
 | Main window hotkeys | `src/widget/hotkeys.js`, `src/widget/hotkey-store.js` | `handleHotkey`; `hotkeyStore`, `sanitizeHotkeys`, `loadSavedHotkeys`, `saveHotkeys` |
 | Background messages, storage changes (content side) | `src/runtime/listeners.js` | `listenToExtension` (returns teardown function) |
-| Bootstrap, URL watching, lifecycle teardown | `src/content.js` | injection guard, pane side-effect imports, `init`, `watchUrl` (visibility-gated fallback poll), `teardown` |
+| Bootstrap, URL watching, lifecycle teardown | `src/content.js` | `run_at: document_start`, early `prefetchScan`/`prefetchWallet`, single batched startup storage read, injection guard, pane side-effect imports, `init`, `watchUrl` (visibility-gated fallback poll), `teardown` |
 | Router, toolbar click, alarm, install cleanup | `src/background.js` | message `Map`, `action.onClicked`, `pool_notifier` alarm, `onInstalled` legacy key cleanup |
-| Requests, 429 pause, RPC | `src/bg/http.js` | `fetchJson`, `postJson`, `postJsonResponse`, `mapLimit`, `rpc` (`{ value }` results), `rpcResult` (any result, e.g. getTransaction), `hedgedFirst`, `TIMEOUTS` |
+| Requests, 429 pause, RPC | `src/bg/http.js` | `fetchJson` (caller `signal` support), `postJson`, `postJsonResponse`, `mapLimit`, `rpc` (`{ value }` results), `rpcResult` (any result, `{ preferMainnet }` option), `hedgedFirst`, `TIMEOUTS` |
 | Caches | `src/bg/cache.js` | `createCache` (true LRU, lazy expiry sweep, restore preserves newer in-memory entries), `sessionMirror` |
 | Messages to tabs | `src/bg/tabs.js` | `sendToTab` (no-op on null tabId), `sendToWatchTab` (alert and alert failure: one MetAgent tab that confirms it) |
 | Reading API answers (pure; `repairQuotePrices` edits the pairs it gets) | `src/bg/parse.js` | `meteoraData`, `searchPairs`, `estimateMeteoraData`, `repairQuotePrices`, `benchmark`, `rugSignals`, `tokenNames`, `targetMintOfPair` |
-| Token scan & metadata | `src/bg/pools.js` | `resolveAndFetchPools`, `enrichMeteoraPools`, `getPools`, `servePools`, `fetchTokenMeta`, `datapiPool`, `onFreshPools` |
+| Token scan & metadata | `src/bg/pools.js` | `resolveAndFetchPools`, `enrichMeteoraPools`, `getPools`, `servePools`, `scanForWatchlist`, `fetchTokenMeta`, `datapiPool`, `getCachedPoolTokens`, `onFreshPools` |
 | Watchlist alerts, single-writer watchlist, Telegram | `src/bg/alerts.js` | `mutateWatchlist`, `alertFromPools`, `checkWatchlist`, `findAlertPool`, `buildPoolAlertMessage` (Telegram HTML) / `buildDiscordAlertMessage`, `getAlertChannels`, `escapeTgHtml`, `sendTelegram` (HTML + plain-text entity-error fallback), `sendTestAlert` |
 | Discord DMs | `src/bg/discord.js` | `sendDiscord`, `sendDiscordTest`, `discordIdentifyOnce` / `discordGatewayLogin` (one Gateway login per bot, deduplicated), `discordMessagePayload`, `escapeDiscordMarkdown` |
 | Quick Fill wallet balance, pool tokens | `src/bg/quickfill.js` | `walletBalance`, `quickFillPoolInfo` |

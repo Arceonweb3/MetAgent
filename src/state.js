@@ -47,6 +47,7 @@ export function cloneFilterState(fs = defaultFilterState) {
  *   wallet: string | null,
  *   walletView: any,
  *   currentMint: string | null,
+ *   currentAddressKind: string,
  *   currentTokenMint: string | null,
  *   currentTokenSymbol: string | null,
  *   currentTokenName: string | null,
@@ -85,6 +86,7 @@ export const state = {
   wallet: null,          // the wallet on screen in wallet mode
   walletView: null,      // wallet mode: { filter, unit, pages, summary, page, loading, error, seq } (newWalletView)
   currentMint: null,
+  currentAddressKind: "unknown",
   currentTokenMint: null,
   currentTokenSymbol: null,
   currentTokenName: null,

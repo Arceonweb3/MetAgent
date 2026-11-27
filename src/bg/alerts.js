@@ -26,7 +26,7 @@ import { TIMEOUTS, postJson, mapLimit } from "./http.js";
 import { createCache } from "./cache.js";
 import { sendToWatchTab } from "./tabs.js";
 import { num, meteoraData } from "./parse.js";
-import { datapiPool, getPools, onFreshPools } from "./pools.js";
+import { datapiPool, scanForWatchlist, onFreshPools } from "./pools.js";
 import { escapeDiscordMarkdown, sendDiscord } from "./discord.js";
 
 // Mints (lowercased) whose alert is being delivered right now
@@ -467,12 +467,21 @@ export async function checkWatchlist() {
   if (checking) return; // the alarm and CHECK_NOW can fire together
   checking = true;
   try {
-    // A failed alert waits for its retry time: no lookups until then. (A token listed twice
-    // joins its running scan in getPools, so it is still asked once.)
-    const queue = (await readWatchlist()).map((notif) => notif?.mint)
-      .filter((mint) => isPublicKey(mint) && !waitingForRetry(mint));
-    await mapLimit(queue, WATCH_SCANS_AT_ONCE, (mint) =>
-      getPools(mint, { addressKind: "mint" }).catch((e) =>
+    // A failed alert waits for its retry time: no lookups until then. Deduplicate by mint
+    // (merging targets if listed twice, e.g. dlmm + damm -> all) and scope single-type scans.
+    /** @type {Map<string, { mint: string, target: "all" | "dlmm" | "damm" }>} */
+    const byMint = new Map();
+    for (const notif of await readWatchlist()) {
+      const mint = notif?.mint;
+      if (!isPublicKey(mint) || waitingForRetry(mint)) continue;
+      const key = mint.toLowerCase();
+      const target = normalizeAlertTarget(notif.poolType);
+      const prev = byMint.get(key);
+      if (!prev) byMint.set(key, { mint, target });
+      else if (prev.target !== target) prev.target = "all";
+    }
+    await mapLimit([...byMint.values()], WATCH_SCANS_AT_ONCE, ({ mint, target }) =>
+      scanForWatchlist(mint, target).catch((e) =>
         console.warn("[MetAgent Background] Watchlist check failed for", mint, e?.message))
     );
   } finally {

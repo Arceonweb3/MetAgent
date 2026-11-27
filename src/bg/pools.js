@@ -254,8 +254,33 @@ const nextSeq = () => {
   return lastSeq;
 };
 
-// A copy, so a cached payload never shares objects with a later scan's pairs
-const copyPair = (p) => (p._meteoraData ? { ...p, _meteoraData: { ...p._meteoraData } } : { ...p });
+// Slim copy of a pair keeping only fields MetAgent reads: avoids sharing objects across scans
+// and trims unused DexScreener fields (txns, socials, websites, boosts) from IPC & session storage.
+function copyPair(p) {
+  const tok = (t) => (t ? { address: t.address, name: t.name, symbol: t.symbol } : undefined);
+  /** @type {Record<string, any>} */
+  const out = {
+    chainId: p.chainId,
+    dexId: p.dexId,
+    pairAddress: p.pairAddress,
+    labels: Array.isArray(p.labels) ? [...p.labels] : p.labels,
+    baseToken: tok(p.baseToken),
+    quoteToken: tok(p.quoteToken),
+    priceUsd: p.priceUsd,
+    priceNative: p.priceNative,
+    volume: p.volume ? { h24: p.volume.h24 } : undefined,
+    liquidity: p.liquidity ? { usd: p.liquidity.usd } : undefined,
+    priceChange: p.priceChange ? { h24: p.priceChange.h24 } : undefined,
+    marketCap: p.marketCap,
+    fdv: p.fdv,
+    pairCreatedAt: p.pairCreatedAt,
+  };
+  if (p._tokenMint !== undefined) out._tokenMint = p._tokenMint;
+  if (p._fromMeteoraSearch) out._fromMeteoraSearch = true;
+  if (p._priceRepaired) out._priceRepaired = true;
+  if (p._meteoraData) out._meteoraData = { ...p._meteoraData };
+  return out;
+}
 
 // The payload for the widget (PoolsPayload in src/shared/protocol.js). Only shown pools are sent.
 function makePayload({ tokenMint, pairs, names, prices, rugTelemetry, partial }) {
@@ -273,20 +298,39 @@ function makePayload({ tokenMint, pairs, names, prices, rugTelemetry, partial })
   };
 }
 
-// Shared Meteora DLMM + DAMM v2 search loader (reused for SEARCH_REUSE_MS; concurrent callers share one request)
-function searchMeteoraPools(mint, meta) {
-  return Promise.all(POOL_TYPES.map((type) =>
-    searchAnswers.load(`${type}:${mint}`, async () => {
-      const searchMeta = { failed: false };
-      const url = `${DATAPI[type]}/pools?query=${encodeURIComponent(mint)}&page_size=${SEARCH_PAGE_SIZE}`;
-      const answer = await fetchJson(url, { timeout: TIMEOUTS.meteoraSearch, meta: searchMeta });
-      if (searchMeta.failed) throw FETCH_FAILED;
-      return answer;
-    }).catch(() => {
-      meta.failed = true;
+// Shared Meteora DLMM + DAMM v2 search loader (reused for SEARCH_REUSE_MS; concurrent callers share one request).
+// When `signal` is supplied (ambiguous pair-address probes), an aborted probe never poisons `searchAnswers`.
+/**
+ * @param {string} mint
+ * @param {{ failed: boolean }} meta
+ * @param {{ signal?: AbortSignal | null, types?: readonly string[] }} [options]
+ */
+function searchMeteoraPools(mint, meta, { signal = null, types = POOL_TYPES } = {}) {
+  const fetchOne = async (type) => {
+    const searchMeta = { failed: false };
+    const url = `${DATAPI[type]}/pools?query=${encodeURIComponent(mint)}&page_size=${SEARCH_PAGE_SIZE}`;
+    const answer = await fetchJson(url, { timeout: TIMEOUTS.meteoraSearch, meta: searchMeta, signal });
+    if (signal?.aborted) throw FETCH_FAILED;
+    if (searchMeta.failed) throw FETCH_FAILED;
+    if (Array.isArray(answer?.data)) {
+      for (const mPool of answer.data) notePoolTokens(type, mPool?.address, mPool);
+    }
+    return answer;
+  };
+  return Promise.all(POOL_TYPES.map((type) => {
+    if (!types.includes(type)) return Promise.resolve(null);
+    const key = `${type}:${mint}`;
+    // Probes with an AbortSignal bypass shared cache.load() so aborting a pair probe never cancels another caller
+    const load = signal
+      ? (searchAnswers.get(key) !== undefined
+          ? Promise.resolve(searchAnswers.get(key))
+          : fetchOne(type).then((ans) => (ans ? searchAnswers.set(key, ans) : ans)))
+      : searchAnswers.load(key, () => fetchOne(type));
+    return load.catch(() => {
+      if (!signal?.aborted) meta.failed = true;
       return null;
-    })
-  ));
+    });
+  }));
 }
 
 /**
@@ -352,22 +396,28 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
       if (mint && mint !== tokenMint) await switchToMint(mint, pair);
     }
   } else {
-    // Ambiguous address: the token and pair lookups, the Meteora search and the RPC all start at once
+    // Ambiguous address: start DexScreener token + pair, Meteora search and RPC at once, but react as soon
+    // as DexScreener settles so a mixed-case pair URL aborts the wasted Meteora pair search immediately.
+    const probeAc = new AbortController();
     startMintCheck(addr);
-    const [tokens, pairAnswer, answers] = await Promise.all([fetchDexTokens(addr), fetchDexPair(TIMEOUTS.dexscreener), searchMeteora(addr)]);
-    searches = answers;
+    const searchMeta = { failed: false };
+    const searchP = searchMeteoraPools(addr, searchMeta, { signal: probeAc.signal });
+    const [tokens, pairAnswer] = await Promise.all([fetchDexTokens(addr), fetchDexPair(TIMEOUTS.dexscreener)]);
     allPairs = pairsOf(tokens);
-    const hasAnyPool = allPairs.length > 0 || hasSearchPoolForMint(addr);
-    // An existing mint account or Meteora pool also proves a mint: skips pair lookup on later polls
-    if (hasAnyPool || (await mintExists())) {
-      rememberMint(addr);
-    } else if (pairAnswer) {
-      const { pair, mint } = targetMintOfPair(pairAnswer);
-      if (mint && mint !== addr) {
-        await switchToMint(mint, pair);
-      } else if (mint) {
+    const resolvedPair = allPairs.length === 0 && pairAnswer ? targetMintOfPair(pairAnswer) : null;
+    if (resolvedPair?.mint && resolvedPair.mint !== addr) {
+      probeAc.abort();
+      await switchToMint(resolvedPair.mint, resolvedPair.pair);
+    } else {
+      searches = await searchP;
+      if (searchMeta.failed) meta.failed = true;
+      const hasAnyPool = allPairs.length > 0 || hasSearchPoolForMint(addr);
+      // An existing mint account or Meteora pool also proves a mint: skips pair lookup on later polls
+      if (hasAnyPool || (await mintExists())) {
         rememberMint(addr);
-        allPairs = [pair];
+      } else if (resolvedPair?.mint) {
+        rememberMint(addr);
+        allPairs = [resolvedPair.pair];
       }
     }
   }
@@ -442,10 +492,11 @@ export function onFreshPools(fn) {
 
 // The final payload for `addr`: one that settled within 1.2s, the scan already running for it, or a new scan
 export function getPools(addr, { addressKind = "unknown" } = {}) {
-  const settled = justSettled.get(addr);
+  const canonical = pairMints.get(addr);
+  const settled = justSettled.get(addr) || (canonical ? justSettled.get(canonical) : undefined);
   if (settled) return Promise.resolve(settled);
 
-  const running = scans.get(addr);
+  const running = scans.get(addr) || (canonical ? scans.get(canonical) : undefined);
   if (running) return running;
 
   /** @type {Promise<any> | null} */
@@ -460,7 +511,10 @@ export function getPools(addr, { addressKind = "unknown" } = {}) {
         const isNew = !recentResults.has(addr) || (!!data.tokenMint && data.tokenMint !== addr && !recentResults.has(data.tokenMint));
         justSettled.set(addr, data);
         recentResults.set(addr, data);
-        if (data.tokenMint && data.tokenMint !== addr) recentResults.set(data.tokenMint, data);
+        if (data.tokenMint && data.tokenMint !== addr) {
+          justSettled.set(data.tokenMint, data);
+          recentResults.set(data.tokenMint, data);
+        }
         maybeMirrorRecent(isNew);
       }
       for (const fn of freshListeners) {
@@ -475,6 +529,84 @@ export function getPools(addr, { addressKind = "unknown" } = {}) {
   );
   scans.set(addr, scan);
   return scan;
+}
+
+/**
+ * Lightweight scan for background watchlist checks (1-min alarm):
+ * - For "all", runs the normal getPools() path (reusing any active/settled scan).
+ * - For a single target ("dlmm" or "damm"), searches only that Meteora API + DexScreener, and
+ *   defers RPC mint security & Phase 2 enrichment until at least one candidate pool appears.
+ * @param {string} mint
+ * @param {"all" | "dlmm" | "damm"} [target]
+ */
+export async function scanForWatchlist(mint, target = "all") {
+  if (target === "all") return getPools(mint, { addressKind: "mint" });
+  const existing = justSettled.get(mint) || scans.get(mint);
+  if (existing) return existing;
+
+  await cachesReady;
+  const wantType = target === "dlmm" ? "DLMM" : "DAMM v2";
+  const meta = { failed: false };
+  const [tokens, searches] = await Promise.all([
+    fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: TIMEOUTS.dexscreener, meta }),
+    searchMeteoraPools(mint, meta, { types: [wantType] }),
+  ]);
+  const allPairs = Array.isArray(tokens?.pairs) ? tokens.pairs : [];
+  const pairsByAddr = new Map();
+  for (const p of allPairs) if (p?.pairAddress) pairsByAddr.set(p.pairAddress, p);
+  POOL_TYPES.forEach((type, i) => {
+    if (type !== wantType) return;
+    for (const { pair, exact } of searchPairs(searches[i], type, mint)) {
+      const hit = pairsByAddr.get(pair.pairAddress);
+      if (!hit) {
+        allPairs.push(pair);
+        if (pair.pairAddress) pairsByAddr.set(pair.pairAddress, pair);
+      } else if (isMeteoraDex(hit.dexId) && !isDammV1(hit)) {
+        hit._meteoraData = exact;
+        if (exact.tvl != null) hit.liquidity = { ...(hit.liquidity || {}), usd: exact.tvl };
+      }
+    }
+  });
+
+  // Check if any pool of the watched type (or an unlabelled Meteora pool that might be it) exists
+  const hasCandidate = allPairs.some((p) => {
+    if (!isSupportedMeteoraPair(p)) return false;
+    const type = classifyPoolType(p);
+    return type === wantType || type === null;
+  });
+  if (!hasCandidate) return null;
+
+  // A candidate pool appeared: run RPC safety check + Phase 2 enrichment, then notify freshListeners
+  const mintMetaP = isPublicKey(mint) ? fetchMintSecurity(mint).catch(() => null) : Promise.resolve(null);
+  const needsEnrich = allPairs.some((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact);
+  const [mintMeta] = await Promise.all([
+    mintMetaP,
+    needsEnrich ? enrichMeteoraPools(allPairs, mint, { meta }).catch(() => {}) : null,
+  ]);
+  repairQuotePrices(allPairs, mint);
+  const names = tokenNames(allPairs, mint);
+  const signals = rugSignals(mint, searches[0]?.data, searches[1]?.data, allPairs);
+  const counted = allPairs.filter((p) => !(p.chainId === "solana" && isMeteoraDex(p.dexId) &&
+    (isDammV1(p) || isDlmmPro(p) || p._meteoraData?.isRejected)));
+  const prices = benchmark(counted, mint);
+  const data = makePayload({
+    tokenMint: mint,
+    pairs: allPairs,
+    names,
+    prices,
+    rugTelemetry: {
+      mintMeta,
+      holders: signals.holders,
+      fdvUsd: signals.fdvUsd ?? prices.marketCap,
+      createdAtMs: signals.createdAtMs,
+      freezeAuthorityDisabledHint: signals.freezeAuthorityDisabledHint,
+    },
+    partial: meta.failed,
+  });
+  for (const fn of freshListeners) {
+    Promise.resolve().then(() => fn(data)).catch((e) => console.warn("[MetAgent Background] Pool result listener failed:", e.message));
+  }
+  return data;
 }
 
 /**

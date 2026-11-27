@@ -46,12 +46,17 @@ let stopCornerWatch = null;
 
 // Reads the saved corner before the widget is built (so it never appears in the wrong corner
 // first) and follows later changes from any tab. Resolves even if storage fails.
-export function loadWidgetCorner() {
+/** @param {{ hasInitial?: boolean, initial?: any }} [opts] */
+export function loadWidgetCorner(opts = undefined) {
   try {
     stopCornerWatch?.();
     stopCornerWatch = cornerStore.watch(applyWidgetCorner);
   } catch {
     // Extension context gone (reloaded extension): keep the current corner
+  }
+  if (opts?.hasInitial) {
+    applyWidgetCorner(opts.initial);
+    return Promise.resolve();
   }
   return cornerStore.load().then(applyWidgetCorner, () => applyWidgetCorner());
 }

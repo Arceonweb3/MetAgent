@@ -11,6 +11,7 @@ import { removeStaleHosts, shadowHost } from "./ui/shadow.js";
 import { setWindowHotkeyHandler, stopOverlayWindows } from "./ui/window.js";
 import { startTheme, stopTheme } from "./theme.js";
 import { state } from "./state.js";
+import { extractWalletFromURL } from "./url.js";
 import { loadWidgetCorner, stopWidgetCornerWatch } from "./widget/position.js";
 import { loadSavedHotkeys } from "./widget/hotkey-store.js";
 import { createWidget, updateHeaderTooltips } from "./widget/shell.js";
@@ -20,7 +21,8 @@ import { filterWindow } from "./filter/events.js";
 import { stopChannelWatchers } from "./notifications/storage.js";
 import { stopNotificationsModal } from "./notifications/modal.js";
 import { stopSettingsModal } from "./settings/window.js";
-import { applyDeferredResult, onWindowFocus, startAutoPoll, stopAutoPoll, stopScanController, scan } from "./scan/controller.js";
+import { applyDeferredResult, onWindowFocus, prefetchScan, startAutoPoll, stopAutoPoll, stopScanController, scan } from "./scan/controller.js";
+import { prefetchWallet } from "./scan/wallet.js";
 import { listenToExtension } from "./runtime/listeners.js";
 
 // Side-effect imports: register Settings panes on settingsUi.panes
@@ -42,13 +44,25 @@ if (!window.__METAGENT_INJECTED__) {
   // Remove windows left behind by an older copy of the script (e.g. after the extension was reloaded)
   removeStaleHosts();
 
-  // The saved colour preset (asked now, so it usually arrives before the widget is painted)
-  startTheme();
+  // Fire the initial network scan immediately at document_start (before DOM/storage settle)
+  const initialHref = window.location.href;
+  const initialWallet = extractWalletFromURL(initialHref);
+  if (initialWallet) prefetchWallet(initialWallet);
+  else prefetchScan(initialHref);
 
   const URL_POLL_MS = 150;
   let teardownFns = [];
+  let tornDown = false;
+  /** @type {(() => void) | null} */
+  let onDomReady = null;
 
   function teardown() {
+    if (tornDown) return;
+    tornDown = true;
+    if (onDomReady) {
+      document.removeEventListener("DOMContentLoaded", onDomReady);
+      onDomReady = null;
+    }
     stopScanController();
     stopStatusTimers();
     stopNotificationsModal();
@@ -68,9 +82,14 @@ if (!window.__METAGENT_INJECTED__) {
   }
 
   function init(startCollapsed) {
+    if (tornDown || !isContextAlive()) {
+      teardown();
+      return;
+    }
+    removeStaleHosts();
     state.isCollapsed = !!startCollapsed;
-    loadSavedHotkeys().then(updateHeaderTooltips);
     createWidget();
+    updateHeaderTooltips();
     scan();
 
     // Global keyboard shortcuts
@@ -158,11 +177,24 @@ if (!window.__METAGENT_INJECTED__) {
     return onUrlVisibility;
   }
 
-  // Read the shared collapsed state and the window corner first; without them (storage failed)
-  // start expanded in the default corner
-  const key = KEYS.widgetCollapsed;
-  Promise.all([
-    extStorage.get([key]).then((res) => res?.[key] === true, () => false),
-    loadWidgetCorner(),
-  ]).then(([collapsed]) => init(collapsed));
+  // Read all startup preferences in one batched extStorage.get while waiting for document.body
+  /** @type {Promise<void>} */
+  const bodyReady = document.body
+    ? Promise.resolve()
+    : new Promise((resolve) => {
+        onDomReady = () => { onDomReady = null; resolve(); };
+        document.addEventListener("DOMContentLoaded", onDomReady, { once: true });
+      });
+  const startupKeys = [KEYS.widgetCollapsed, KEYS.widgetCorner, KEYS.theme, KEYS.hotkeys];
+  const prefsReady = extStorage.get(startupKeys).then(
+    (res) => res || {},
+    () => ({})
+  );
+  Promise.all([prefsReady, bodyReady]).then(([prefs]) => {
+    if (tornDown) return;
+    startTheme({ hasInitial: true, initial: prefs[KEYS.theme] });
+    loadWidgetCorner({ hasInitial: true, initial: prefs[KEYS.widgetCorner] });
+    loadSavedHotkeys({ hasInitial: true, initial: prefs[KEYS.hotkeys] });
+    init(prefs[KEYS.widgetCollapsed] === true);
+  });
 }
