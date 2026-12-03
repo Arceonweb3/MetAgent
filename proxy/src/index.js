@@ -1,0 +1,187 @@
+// MetAgent CoinGecko proxy (Cloudflare Worker).
+// Holds the CoinGecko API key, forwards only allowlisted routes, caches answers and rate-limits callers.
+// The key never leaves this worker: it is not logged, not echoed in errors and not sent to the client.
+
+import { matchRoute, BadRequest } from "./routes.js";
+
+const UPSTREAM_BASE = "https://pro-api.coingecko.com/api/v3";
+const UPSTREAM_TIMEOUT_MS = 10_000;
+const MEMORY_CACHE_MAX = 500;
+const NOT_FOUND_TTL = 30;
+const INSTALL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// Per-isolate memory cache and in-flight requests. Isolates are short-lived, so this is a best-effort first layer.
+/** @type {Map<string, { expires: number, status: number, body: string }>} */
+const memory = new Map();
+/** @type {Map<string, Promise<{ status: number, body: string, retryAfter?: string }>>} */
+const inFlight = new Map();
+
+export function resetForTests() {
+  memory.clear();
+  inFlight.clear();
+}
+
+/** Origin allowlist from ALLOWED_ORIGINS (comma-separated). An entry ending in "*" matches as a prefix. */
+export function isAllowedOrigin(origin, env) {
+  if (!origin) return env.ALLOW_NO_ORIGIN === "true"; // only for local testing with curl
+  const entries = (env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  return entries.some((e) => (e.endsWith("*") ? origin.startsWith(e.slice(0, -1)) : origin === e));
+}
+
+function baseHeaders(origin) {
+  const h = new Headers({
+    "content-type": "application/json; charset=utf-8",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+    vary: "Origin",
+  });
+  if (origin) h.set("access-control-allow-origin", origin);
+  return h;
+}
+
+function json(status, data, origin, extra = {}) {
+  const h = baseHeaders(origin);
+  for (const [k, v] of Object.entries(extra)) h.set(k, v);
+  return new Response(typeof data === "string" ? data : JSON.stringify(data), { status, headers: h });
+}
+
+const errorBody = (code, message) => ({ error: code, message });
+
+function rememberInMemory(key, entry) {
+  if (memory.size >= MEMORY_CACHE_MAX) memory.delete(memory.keys().next().value); // drop the oldest
+  memory.set(key, entry);
+}
+
+/** Calls CoinGecko once per cache key, even when several requests arrive at the same time. */
+function fetchUpstream(route, env) {
+  const existing = inFlight.get(route.upstream);
+  if (existing) return existing;
+  const started = Date.now();
+  const p = (async () => {
+    const key = String(env.CG_API_KEY);
+    const res = await fetch(UPSTREAM_BASE + route.upstream, {
+      headers: { accept: "application/json", "user-agent": "MetAgent-Proxy/1.0", "x-cg-pro-api-key": key },
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+    const body = res.ok ? await res.text() : "";
+    // Logs only: route name, status and, on failure, CoinGecko's error text with the key scrubbed out.
+    // Never the key itself, never the upstream URL with its addresses. Nothing here goes to the client.
+    const log = { event: "upstream", route: route.name, status: res.status, ms: Date.now() - started };
+    if (!res.ok) {
+      log.detail = (await res.text().catch(() => "")).slice(0, 300).split(key).join("[key]");
+      log.keyFormatOk = /^CG-[A-Za-z0-9]{20,40}$/.test(key); // true/false only: catches stray spaces or quotes
+    }
+    console.log(JSON.stringify(log));
+    return { status: res.status, body, retryAfter: res.headers.get("retry-after") || undefined };
+  })().finally(() => inFlight.delete(route.upstream));
+  inFlight.set(route.upstream, p);
+  return p;
+}
+
+async function rateLimited(env, request, installId) {
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const checks = [];
+  if (env.RL_INSTALL) checks.push(env.RL_INSTALL.limit({ key: `install:${installId}` }));
+  if (env.RL_IP) checks.push(env.RL_IP.limit({ key: `ip:${ip}` }));
+  const results = await Promise.all(checks);
+  return results.some((r) => !r.success);
+}
+
+export default {
+  /**
+   * @param {Request} request
+   * @param {Record<string, any>} env
+   * @param {{ waitUntil(p: Promise<any>): void }} ctx
+   */
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const origin = request.headers.get("origin");
+    const allowed = isAllowedOrigin(origin, env);
+    const corsOrigin = allowed ? origin : null;
+
+    if (url.pathname === "/health") return json(200, { ok: true }, corsOrigin);
+    if (!allowed) return json(403, errorBody("forbidden", "origin not allowed"), null);
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": origin || "",
+          "access-control-allow-methods": "GET, OPTIONS",
+          "access-control-allow-headers": "x-metagent-install",
+          "access-control-max-age": "86400",
+          vary: "Origin",
+        },
+      });
+    }
+    if (request.method !== "GET") return json(405, errorBody("method_not_allowed", "only GET"), corsOrigin, { allow: "GET, OPTIONS" });
+
+    const installId = request.headers.get("x-metagent-install") || "";
+    if (!INSTALL_ID.test(installId)) return json(400, errorBody("bad_request", "missing or invalid install id"), corsOrigin);
+
+    let route;
+    try {
+      route = matchRoute(url);
+    } catch (err) {
+      if (err instanceof BadRequest) return json(400, errorBody("bad_request", err.message), corsOrigin);
+      throw err;
+    }
+    if (!route) return json(404, errorBody("not_found", "unknown route"), corsOrigin);
+    if (!env.CG_API_KEY) return json(500, errorBody("not_configured", "proxy is not configured"), corsOrigin);
+
+    if (await rateLimited(env, request, installId)) {
+      return json(429, errorBody("rate_limited", "too many requests"), corsOrigin, { "retry-after": "60" });
+    }
+
+    const served = (entry, source) =>
+      entry.status === 200
+        ? json(200, entry.body, corsOrigin, { "cache-control": `max-age=${route.ttl}`, "x-cache": source, "x-data-source": "CoinGecko" })
+        : json(404, errorBody("not_found", "not found on CoinGecko"), corsOrigin, { "x-cache": source });
+
+    // Layer 1: this isolate's memory.
+    const now = Date.now();
+    const hit = memory.get(route.upstream);
+    if (hit && hit.expires > now) return served(hit, "HIT-MEMORY");
+
+    // Layer 2: Cloudflare's cache in this data center (missing in tests and some environments).
+    const edge = typeof caches !== "undefined" ? caches.default : null;
+    const cacheKey = new Request(`${url.origin}/__cache${route.upstream}`);
+    if (edge) {
+      const cached = await edge.match(cacheKey);
+      if (cached) {
+        const entry = { status: 200, body: await cached.text(), expires: now + route.ttl * 1000 };
+        rememberInMemory(route.upstream, entry);
+        return served(entry, "HIT-EDGE");
+      }
+    }
+
+    // Layer 3: CoinGecko.
+    let upstream;
+    try {
+      upstream = await fetchUpstream(route, env);
+    } catch {
+      return json(504, errorBody("upstream_timeout", "CoinGecko did not answer in time"), corsOrigin);
+    }
+
+    if (upstream.status === 200) {
+      const entry = { status: 200, body: upstream.body, expires: Date.now() + route.ttl * 1000 };
+      rememberInMemory(route.upstream, entry);
+      if (edge) {
+        const toStore = new Response(upstream.body, { headers: { "content-type": "application/json", "cache-control": `max-age=${route.ttl}` } });
+        ctx.waitUntil(edge.put(cacheKey, toStore));
+      }
+      return served(entry, "MISS");
+    }
+    if (upstream.status === 404) {
+      const entry = { status: 404, body: "", expires: Date.now() + NOT_FOUND_TTL * 1000 };
+      rememberInMemory(route.upstream, entry);
+      return served(entry, "MISS");
+    }
+    if (upstream.status === 429) {
+      return json(429, errorBody("rate_limited", "CoinGecko rate limit reached"), corsOrigin, { "retry-after": upstream.retryAfter || "30" });
+    }
+    // 401/403 here means the key is wrong or expired: report it generically, never with details.
+    return json(502, errorBody("upstream_error", "CoinGecko request failed"), corsOrigin);
+  },
+};

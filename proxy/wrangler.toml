@@ -1,0 +1,32 @@
+name = "metagent-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[vars]
+# Extension origins allowed to call the proxy. An entry ending in "*" matches as a prefix.
+# Chrome: add the exact chrome-extension://<id> once the Web Store ID is known.
+# Firefox gives every install a random moz-extension:// UUID, so it can only be matched by prefix.
+ALLOWED_ORIGINS = "chrome-extension://*,moz-extension://*"
+
+# CG_API_KEY is a secret: set it with `npx wrangler secret put CG_API_KEY`, never here.
+
+# Per install: 120 requests per minute. Per IP: 300 per minute (several installs can share one IP).
+[[ratelimits]]
+name = "RL_INSTALL"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 120
+  period = 60
+
+[[ratelimits]]
+name = "RL_IP"
+namespace_id = "1002"
+
+  [ratelimits.simple]
+  limit = 300
+  period = 60

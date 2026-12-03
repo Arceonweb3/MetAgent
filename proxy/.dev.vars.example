@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `npm run dev` (that file is gitignored). Placeholder values only.
+CG_API_KEY=CG-your-key-here
+# Lets curl call the local proxy without an Origin header. Never set this in production.
+ALLOW_NO_ORIGIN=true

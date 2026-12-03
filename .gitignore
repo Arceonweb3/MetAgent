@@ -32,6 +32,13 @@ build/
 *wallet*.json
 *keypair*.json
 id.json
+# Cloudflare Worker local secrets and state
+.dev.vars
+.dev.vars.*
+.wrangler/
+# Placeholder-only templates must stay committed (required by the hackathon)
+!.env.example
+!.dev.vars.example
 
 # Local analysis dumps
 *_sigs.json
