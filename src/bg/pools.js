@@ -1,8 +1,9 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Background: finding a token's pools
    One scan (resolveAndFetchPools) per token address:
-   1. resolve the address (token mint or pair) and ask DexScreener,
-      the Meteora search and the Solana RPC at once (Round 1);
+   1. resolve the address (token mint or pair) and ask CoinGecko
+      (DexScreener when CoinGecko fails or knows no pool), the Meteora
+      search and the Solana RPC at once (Round 1);
    2. fetch exact details for pools that still lack them (Phase 2).
    The Meteora search answer is reused for 5s (SEARCH_REUSE_MS).
    A widget gets the final result only: its window fills in all at
@@ -19,6 +20,7 @@ import { isPublicKey } from "../shared/solana.js";
 import { parseMintAccountRpc, needsTransferFeeEpoch, NO_MINT_ACCOUNT } from "../shared/rugcheck.js";
 import { TIMEOUTS, fetchJson, rpc, rpcResult } from "./http.js";
 import { createCache, sessionMirror } from "./cache.js";
+import { tokenPools, poolByAddress, tokenMarket, tokenName } from "./coingecko.js";
 import { sendToTab } from "./tabs.js";
 import {
   mintSide, meteoraData, estimateMeteoraData, searchPairs, rugSignals,
@@ -26,6 +28,8 @@ import {
 } from "./parse.js";
 
 const DEXSCREENER = "https://api.dexscreener.com/latest/dex";
+// Where a payload's pool list came from (PoolsPayload.dataSource); null when only Meteora's own search found pools
+const DATA_SOURCES = Object.freeze({ coingecko: "coingecko", dexscreener: "dexscreener" });
 const DATAPI = { "DLMM": DLMM_API, "DAMM v2": DAMM_API };
 // Pools per Meteora `pools?query=<mint>` search. The API sorts by TVL, and many $0 pools tie, so their
 // order changes between requests: a page that cuts off inside that tail returns a different set each poll
@@ -283,7 +287,8 @@ function copyPair(p) {
 }
 
 // The payload for the widget (PoolsPayload in src/shared/protocol.js). Only shown pools are sent.
-function makePayload({ tokenMint, pairs, names, prices, rugTelemetry, partial }) {
+/** @param {{ tokenMint: string, pairs: any[], names: any, prices: any, rugTelemetry: any, dataSource?: string | null, coingeckoData?: boolean, partial: boolean }} args */
+function makePayload({ tokenMint, pairs, names, prices, rugTelemetry, dataSource = null, coingeckoData = false, partial }) {
   return {
     tokenMint,
     tokenSymbol: names.tokenSymbol,
@@ -293,6 +298,9 @@ function makePayload({ tokenMint, pairs, names, prices, rugTelemetry, partial })
     marketCap: prices.marketCap,
     solPrice: prices.solPrice ?? null,
     rugTelemetry,
+    dataSource,
+    // True when anything shown came from CoinGecko (pools or market data): the widget shows the credit
+    coingeckoData,
     partial,
     seq: nextSeq(),
   };
@@ -333,6 +341,46 @@ function searchMeteoraPools(mint, meta, { signal = null, types = POOL_TYPES } = 
   }));
 }
 
+// A lookup (CoinGecko, then DexScreener) keeps the DexScreener timeout as its whole budget, so the
+// slowest scan stays as before: the fallback gets what CoinGecko left, but never less than this
+const FALLBACK_MIN_MS = 2500;
+const fallbackTimeout = (budget, started) => Math.max(FALLBACK_MIN_MS, budget - (Date.now() - started));
+
+/**
+ * #1 A token's pools from CoinGecko, or from DexScreener when CoinGecko fails or knows none.
+ * Resolves { answer: { pairs } | null, source }. Only the DexScreener request sets `meta.failed`:
+ * a CoinGecko failure is covered by the fallback.
+ */
+async function fetchTokenPairs(mint, meta) {
+  const started = Date.now();
+  try {
+    const answer = await tokenPools(mint);
+    if (answer) return { answer, source: DATA_SOURCES.coingecko };
+  } catch { /* CoinGecko failed: fall back */ }
+  const timeout = fallbackTimeout(TIMEOUTS.dexscreener, started);
+  const answer = await fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout, meta });
+  return { answer, source: answer?.pairs?.length ? DATA_SOURCES.dexscreener : null };
+}
+
+/**
+ * #2 One pool by address from CoinGecko, or from DexScreener (which also takes the lowercased
+ * addresses of its own URLs). Resolves { answer: { pair } | null, source }.
+ */
+async function fetchPairByAddress(addr, meta, budget) {
+  const started = Date.now();
+  if (isPublicKey(addr)) {
+    try {
+      const answer = await poolByAddress(addr);
+      if (answer) return { answer, source: DATA_SOURCES.coingecko };
+    } catch { /* CoinGecko failed: fall back */ }
+  }
+  const answer = await fetchJson(`${DEXSCREENER}/pairs/solana/${addr}`, { timeout: fallbackTimeout(budget, started), meta });
+  return { answer, source: answer?.pair || answer?.pairs?.length ? DATA_SOURCES.dexscreener : null };
+}
+
+// #3 CoinGecko's price, market cap and FDV of a mint, or null (never rejects: it only refines the result)
+const fetchTokenMarket = (mint) => (isPublicKey(mint) ? tokenMarket(mint).catch(() => null) : Promise.resolve(null));
+
 /**
  * One scan of `addr` (a token mint or a pair address): Round 1, then Phase 2 and the RPC safety
  * check together. Resolves the final payload.
@@ -344,12 +392,28 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
   let allPairs = [];
   /** @type {any[]} */
   let searches = [null, null]; // Meteora search answers, in POOL_TYPES order
+  /** @type {string | null} */
+  let dataSource = null; // where allPairs came from (DATA_SOURCES)
 
   // ── Round 1 requests ──
   const pairsOf = (answer) => (Array.isArray(answer?.pairs) ? answer.pairs : []);
-  const fetchDexTokens = (mint) => fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: TIMEOUTS.dexscreener, meta });
-  const fetchDexPair = (timeout) => fetchJson(`${DEXSCREENER}/pairs/solana/${addr}`, { timeout, meta });
+  const fetchTokens = async (mint) => {
+    const { answer, source } = await fetchTokenPairs(mint, meta);
+    return { pairs: pairsOf(answer), source };
+  };
+  // Resolves { pair, mint, source } for `addr` as a pool address
+  const fetchPair = async (timeout) => {
+    const { answer, source } = await fetchPairByAddress(addr, meta, timeout);
+    return { ...targetMintOfPair(answer), source };
+  };
   const searchMeteora = (mint) => searchMeteoraPools(mint, meta);
+
+  // CoinGecko's market data for the mint, started with the pool lookups (#3)
+  /** @type {any} */
+  let market = null;
+  const startMarket = (mint) => {
+    if (market?.mint !== mint) market = { mint, promise: fetchTokenMarket(mint) };
+  };
 
   // Started in Round 1 so it overlaps DexScreener/Meteora, then awaited alongside Phase 2 before returning the payload
   /** @type {{ current: { mint: string, promise: Promise<any> } | null }} */
@@ -358,17 +422,23 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
     mintCheck.current = isPublicKey(mint) ? { mint, promise: fetchMintSecurity(mint) } : null;
   };
   const mintExists = async () => !!(await mintCheck.current?.promise)?.exists;
+  /** @param {string} mint @param {{ pair: any, source: string | null } | null} [fallbackPair] */
   const fetchByMint = async (mint, fallbackPair = null) => {
     startMintCheck(mint);
-    const [tokens, answers] = await Promise.all([fetchDexTokens(mint), searchMeteora(mint)]);
+    startMarket(mint);
+    const [tokens, answers] = await Promise.all([fetchTokens(mint), searchMeteora(mint)]);
     searches = answers;
-    allPairs = pairsOf(tokens);
-    if (allPairs.length === 0 && fallbackPair) allPairs = [fallbackPair];
+    allPairs = tokens.pairs;
+    dataSource = tokens.source;
+    if (allPairs.length === 0 && fallbackPair) {
+      allPairs = [fallbackPair.pair];
+      dataSource = fallbackPair.source;
+    }
   };
-  const switchToMint = async (mint, pair) => {
-    tokenMint = mint;
-    rememberPair(addr, mint);
-    await fetchByMint(mint, pair);
+  const switchToMint = async (resolved) => {
+    tokenMint = resolved.mint;
+    rememberPair(addr, resolved.mint);
+    await fetchByMint(resolved.mint, resolved);
   };
 
   const hasSearchPoolForMint = (mint) =>
@@ -380,10 +450,10 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
 
   if (addressKind === "pair" && !knownPairMint && !knownMint) {
     // Lowercased DexScreener pair URL: resolve pair → mint first, then ask everything about the mint
-    const { pair, mint } = targetMintOfPair(await fetchDexPair(TIMEOUTS.dexscreener));
-    if (mint) await switchToMint(mint, pair);
+    const resolved = await fetchPair(TIMEOUTS.dexscreener);
+    if (resolved.mint) await switchToMint(resolved);
   } else if (knownMint || knownPairMint || addressKind === "mint") {
-    // Known mint, or a URL that only holds mints: DexScreener, the Meteora search and the RPC all start at once
+    // Known mint, or a URL that only holds mints: the pool lookup, the Meteora search and the RPC all start at once
     tokenMint = knownPairMint || addr;
     await fetchByMint(tokenMint);
     const hasAnyPool = allPairs.length > 0 || hasSearchPoolForMint(tokenMint);
@@ -392,22 +462,24 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
       if (!knownPairMint) rememberMint(addr);
     } else if (!knownMint && !knownPairMint) {
       // Safety net: a pair address in a /token/-style URL
-      const { pair, mint } = targetMintOfPair(await fetchDexPair(TIMEOUTS.pairRecheck));
-      if (mint && mint !== tokenMint) await switchToMint(mint, pair);
+      const resolved = await fetchPair(TIMEOUTS.pairRecheck);
+      if (resolved.mint && resolved.mint !== tokenMint) await switchToMint(resolved);
     }
   } else {
-    // Ambiguous address: start DexScreener token + pair, Meteora search and RPC at once, but react as soon
-    // as DexScreener settles so a mixed-case pair URL aborts the wasted Meteora pair search immediately.
+    // Ambiguous address: start the token + pair lookups, Meteora search and RPC at once, but react as soon
+    // as the lookups settle so a mixed-case pair URL aborts the wasted Meteora pair search immediately.
     const probeAc = new AbortController();
     startMintCheck(addr);
+    startMarket(addr);
     const searchMeta = { failed: false };
     const searchP = searchMeteoraPools(addr, searchMeta, { signal: probeAc.signal });
-    const [tokens, pairAnswer] = await Promise.all([fetchDexTokens(addr), fetchDexPair(TIMEOUTS.dexscreener)]);
-    allPairs = pairsOf(tokens);
-    const resolvedPair = allPairs.length === 0 && pairAnswer ? targetMintOfPair(pairAnswer) : null;
+    const [tokens, pairAnswer] = await Promise.all([fetchTokens(addr), fetchPair(TIMEOUTS.dexscreener)]);
+    allPairs = tokens.pairs;
+    dataSource = tokens.source;
+    const resolvedPair = allPairs.length === 0 && pairAnswer.pair ? pairAnswer : null;
     if (resolvedPair?.mint && resolvedPair.mint !== addr) {
       probeAc.abort();
-      await switchToMint(resolvedPair.mint, resolvedPair.pair);
+      await switchToMint(resolvedPair);
     } else {
       searches = await searchP;
       if (searchMeta.failed) meta.failed = true;
@@ -418,6 +490,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
       } else if (resolvedPair?.mint) {
         rememberMint(addr);
         allPairs = [resolvedPair.pair];
+        dataSource = resolvedPair.source;
       }
     }
   }
@@ -451,20 +524,21 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
   // Phase 2 is only needed when some Meteora pools still lack exact details
   const needsEnrich = allPairs.some((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact);
 
-  // ── Phase 2, while the RPC finishes ──
-  await Promise.all([
+  // ── Phase 2, while the RPC and CoinGecko's market data finish ──
+  const [, , marketData] = await Promise.all([
     needsEnrich
       ? enrichMeteoraPools(allPairs, tokenMint, { meta })
           .catch((e) => console.warn("[MetAgent Background] Error enriching Meteora pools:", e.message))
       : null,
     mintMetaReady,
+    market?.mint === tokenMint ? market.promise : null,
   ]);
 
   // DAMM v1 and rejected pools never count toward the benchmark, enriched or not
   const counted = allPairs.filter((p) => !(p.chainId === "solana" && isMeteoraDex(p.dexId) &&
     (isDammV1(p) || isDlmmPro(p) || p._meteoraData?.isRejected)));
   if (needsEnrich) repairQuotePrices(counted, tokenMint); // enriched pools may know more quote prices now
-  const prices = benchmark(counted, tokenMint);
+  const prices = withMarket(benchmark(counted, tokenMint, { refPrice: marketData?.priceUsd }), marketData);
   return makePayload({
     tokenMint,
     pairs: allPairs,
@@ -477,8 +551,16 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
       createdAtMs: signals.createdAtMs,
       freezeAuthorityDisabledHint: signals.freezeAuthorityDisabledHint,
     },
+    dataSource,
+    coingeckoData: dataSource === DATA_SOURCES.coingecko || !!marketData,
     partial: meta.failed,
   });
+}
+
+// CoinGecko's market cap (else its FDV) replaces the one read off the top pair, when it has one
+function withMarket(prices, marketData) {
+  const cap = marketData?.marketCap ?? marketData?.fdv ?? null;
+  return cap ? { ...prices, marketCap: cap } : prices;
 }
 
 // ── Serving results ──
@@ -534,7 +616,7 @@ export function getPools(addr, { addressKind = "unknown" } = {}) {
 /**
  * Lightweight scan for background watchlist checks (1-min alarm):
  * - For "all", runs the normal getPools() path (reusing any active/settled scan).
- * - For a single target ("dlmm" or "damm"), searches only that Meteora API + DexScreener, and
+ * - For a single target ("dlmm" or "damm"), searches only that Meteora API + the pool lookup, and
  *   defers RPC mint security & Phase 2 enrichment until at least one candidate pool appears.
  * @param {string} mint
  * @param {"all" | "dlmm" | "damm"} [target]
@@ -548,10 +630,10 @@ export async function scanForWatchlist(mint, target = "all") {
   const wantType = target === "dlmm" ? "DLMM" : "DAMM v2";
   const meta = { failed: false };
   const [tokens, searches] = await Promise.all([
-    fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: TIMEOUTS.dexscreener, meta }),
+    fetchTokenPairs(mint, meta),
     searchMeteoraPools(mint, meta, { types: [wantType] }),
   ]);
-  const allPairs = Array.isArray(tokens?.pairs) ? tokens.pairs : [];
+  const allPairs = Array.isArray(tokens.answer?.pairs) ? tokens.answer.pairs : [];
   const pairsByAddr = new Map();
   for (const p of allPairs) if (p?.pairAddress) pairsByAddr.set(p.pairAddress, p);
   POOL_TYPES.forEach((type, i) => {
@@ -579,16 +661,17 @@ export async function scanForWatchlist(mint, target = "all") {
   // A candidate pool appeared: run RPC safety check + Phase 2 enrichment, then notify freshListeners
   const mintMetaP = isPublicKey(mint) ? fetchMintSecurity(mint).catch(() => null) : Promise.resolve(null);
   const needsEnrich = allPairs.some((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact);
-  const [mintMeta] = await Promise.all([
+  const [mintMeta, , marketData] = await Promise.all([
     mintMetaP,
     needsEnrich ? enrichMeteoraPools(allPairs, mint, { meta }).catch(() => {}) : null,
+    fetchTokenMarket(mint),
   ]);
   repairQuotePrices(allPairs, mint);
   const names = tokenNames(allPairs, mint);
   const signals = rugSignals(mint, searches[0]?.data, searches[1]?.data, allPairs);
   const counted = allPairs.filter((p) => !(p.chainId === "solana" && isMeteoraDex(p.dexId) &&
     (isDammV1(p) || isDlmmPro(p) || p._meteoraData?.isRejected)));
-  const prices = benchmark(counted, mint);
+  const prices = withMarket(benchmark(counted, mint, { refPrice: marketData?.priceUsd }), marketData);
   const data = makePayload({
     tokenMint: mint,
     pairs: allPairs,
@@ -601,6 +684,8 @@ export async function scanForWatchlist(mint, target = "all") {
       createdAtMs: signals.createdAtMs,
       freezeAuthorityDisabledHint: signals.freezeAuthorityDisabledHint,
     },
+    dataSource: tokens.source,
+    coingeckoData: tokens.source === DATA_SOURCES.coingecko || !!marketData,
     partial: meta.failed,
   });
   for (const fn of freshListeners) {
@@ -646,14 +731,19 @@ export function servePools(addr, { addressKind = "unknown", fast = true, tabId =
 }
 
 /**
- * Lightweight token metadata lookup for watchlist backfill: reads symbol/name from recentResults or
- * DexScreener/Meteora search without running RPC safety checks, Phase 2 enrichment, or triggering alerts.
+ * Lightweight token metadata lookup for watchlist backfill: reads symbol/name from recentResults, then
+ * CoinGecko (lookups batched into one call, #6), then DexScreener and the Meteora search. Runs no RPC
+ * safety check, no Phase 2 enrichment and triggers no alert.
  */
 export async function fetchTokenMeta(mint) {
   await cachesReady;
   const cached = recentResults.get(mint);
   if (cached && (cached.tokenSymbol || cached.tokenName)) {
     return { tokenSymbol: cached.tokenSymbol || "", tokenName: cached.tokenName || "", failed: false };
+  }
+  const fromCg = await tokenName(mint).catch(() => null);
+  if (fromCg && (fromCg.symbol || fromCg.name)) {
+    return { tokenSymbol: fromCg.symbol, tokenName: fromCg.name, failed: false };
   }
   const meta = { failed: false };
   const tokens = await fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: TIMEOUTS.dexscreener, meta });

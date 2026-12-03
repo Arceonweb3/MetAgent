@@ -62,6 +62,13 @@ function patchBlocks(container, blocks) {
   }
 }
 
+// CoinGecko's attribution (brand.coingecko.com/resources/attribution-guide): below the data it applies to,
+// only when the data shown came from CoinGecko. "Powered by CoinGecko API" covers both its market and on-chain data.
+const COINGECKO_CREDIT_URL = "https://www.coingecko.com/en/api/";
+function coingeckoCreditHtml() {
+  return html`<p class="metagent-data-credit" data-patch-key="cg-credit">Powered by <a href="${COINGECKO_CREDIT_URL}" target="_blank" rel="noopener noreferrer">CoinGecko API</a></p>`;
+}
+
 export function renderNoPools(mint, symbol, name, otherChain) {
   const content = $("metagent-content");
   if (!content) return;
@@ -79,6 +86,7 @@ export function renderNoPools(mint, symbol, name, otherChain) {
         ${renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap: resolvedMarketCap })}
         ${renderTokenRugBannerHtml(rugCheck)}
         ${missingPoolCardHtml(tokenMint, tokenSymbol, tokenName)}
+        ${resolvedMarketCap && state.cachedCoingeckoData ? coingeckoCreditHtml() : ""}
       </div>
     `;
   } else {
@@ -184,6 +192,8 @@ export function renderPoolsView() {
       blocks.push(["missing-bar", missingPoolBarHtml(resolvedMint, tokenSymbol, state.currentTokenName || "", notifyTargets[0])]);
     }
   }
+
+  if (state.cachedCoingeckoData) blocks.push(["cg-credit", coingeckoCreditHtml()]);
 
   // Read layout before any style write, so the browser doesn't have to lay out the page twice
   const scrollTop = content.scrollTop;

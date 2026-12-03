@@ -86,6 +86,7 @@ export function applyPoolsResult(result, requestedMint) {
   s.currentTokenName = tokenName || s.currentTokenName || null;
   s.cachedAllPools = pools;
   s.cachedMarketCap = marketCap;
+  s.cachedCoingeckoData = !!result.coingeckoData;
   s.cachedRugCheck = rugCheck || null;
 
   if (pools.length === 0) {
@@ -277,6 +278,7 @@ function resetTokenSession({ closeAllModals = false } = {}) {
   s.currentTokenName = null;
   s.cachedAllPools = [];
   s.cachedMarketCap = null;
+  s.cachedCoingeckoData = false;
   s.cachedRugCheck = null;
   s.rugGateDismissedMint = null;
   s.isRugDrawerOpen = false;

@@ -133,6 +133,7 @@ export function normalizePoolsPayload(res) {
   const partial = !!res.partial;
   const stale = !!res.stale;
   const seq = res.seq || 0;
+  const coingeckoData = !!res.coingeckoData;
   const rawTelemetry = res.rugTelemetry || null;
 
   if (!allPairs || allPairs.length === 0) {
@@ -146,7 +147,7 @@ export function normalizePoolsPayload(res) {
     const rugCheck = hasTokenEvidence
       ? evaluateTokenRugRisk({ ...(rawTelemetry || {}), mint: tokenMint, fdvUsd: resolvedMc })
       : null;
-    return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, partial, stale, seq };
+    return { tokenMint, tokenSymbol, tokenName, pools: [], benchmarkPrice: null, marketCap: resolvedMc, rugCheck, coingeckoData, partial, stale, seq };
   }
 
   // The background sends only shown pools. Kept as the guard normalizePair relies on: every pool here has a
@@ -161,7 +162,7 @@ export function normalizePoolsPayload(res) {
     mint: tokenMint,
     fdvUsd: rawTelemetry?.fdvUsd ?? marketCap,
   });
-  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, partial, stale, seq };
+  return { tokenMint, tokenSymbol, tokenName, pools, benchmarkPrice, marketCap, rugCheck, coingeckoData, partial, stale, seq };
 }
 
 export async function fetchAllMeteoraPools(addr, opts = {}) {

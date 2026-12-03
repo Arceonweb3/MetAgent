@@ -1,0 +1,266 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Background: CoinGecko data (through our proxy)
+   The extension never holds a CoinGecko key: every request goes to
+   MetAgent's proxy (proxy/ in this repo), which adds the key, caches
+   and rate-limits. This module:
+   - sends each request with this install's random ID (the proxy
+     refuses requests without one, so abuse can be traced);
+   - gives each request one timeout (TIMEOUTS.coingecko) and retries
+     once inside it after a quick network or 5xx failure;
+   - keeps answers 10s in memory (live polls ask every 1.5s);
+   - stops asking for 60s after a failure (circuit breaker), so a
+     dead proxy or an expired key costs one timeout, not one per scan;
+   - turns CoinGecko pools into the DexScreener pair shape the rest
+     of the code already reads (see copyPair in src/bg/pools.js).
+   A rejected promise means "failed, use the fallback"; null means
+   "CoinGecko doesn't know this".
+   Like every src/bg/ file, it registers no browser listeners.
+   ────────────────────────────────────────────────────────────── */
+
+import { KEYS, PROXY_URL, extApi, toFiniteNumber } from "../shared/protocol.js";
+import { request, TIMEOUTS } from "./http.js";
+import { createCache } from "./cache.js";
+
+// How long an answer is reused, and how long a "not found" is remembered
+const ANSWER_TTL_MS = 10_000;
+const MISSING_TTL_MS = 30_000;
+// After a failure, CoinGecko is skipped for this long and callers go straight to their fallback
+const BREAKER_MS = 60_000;
+// A retry is only worth it when at least this much of the timeout is left
+const MIN_RETRY_MS = 800;
+// The proxy's limit for one /v1/tokens?mints= call
+const MULTI_MAX = 50;
+// Watchlist name lookups arriving within this window share one batched call
+const BATCH_WAIT_MS = 40;
+
+const CG_FAILED = new Error("CoinGecko unavailable");
+
+// ── Install ID ──
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/** @type {Promise<string> | null} */
+let installIdP = null;
+
+/** This install's random ID, made once and kept in storage.local. Holds nothing about the user. */
+export function installId() {
+  if (!installIdP) {
+    installIdP = (async () => {
+      const store = extApi?.storage?.local;
+      try {
+        const saved = (await store?.get(KEYS.installId))?.[KEYS.installId];
+        if (typeof saved === "string" && UUID.test(saved)) return saved;
+      } catch { /* storage unavailable: use a fresh ID for this session */ }
+      const id = crypto.randomUUID();
+      try {
+        await store?.set({ [KEYS.installId]: id });
+      } catch { /* kept in memory only */ }
+      return id;
+    })();
+  }
+  return installIdP;
+}
+
+// ── Requests ──
+let downUntil = 0;
+/** True while CoinGecko is being skipped after a failure. */
+const coingeckoDown = () => Date.now() < downUntil;
+
+const answers = createCache({ ttl: (v) => (v ? ANSWER_TTL_MS : MISSING_TTL_MS), max: 300 });
+
+// One GET to the proxy. Resolves the JSON, or null for "not found" (404) and "bad address" (400).
+// Rejects on any other failure.
+async function getOnce(path, timeout) {
+  const res = await request(PROXY_URL + path, {
+    timeout,
+    headers: { "X-MetAgent-Install": await installId() },
+  });
+  if (res.ok && res.json !== undefined) return res.json;
+  if (res.status === 404 || res.status === 400) return null;
+  const err = new Error(`proxy answered ${res.status}`);
+  /** @type {any} */ (err).status = res.status;
+  throw err;
+}
+
+/**
+ * GETs a proxy route (path starts with /v1/). Resolves the JSON answer, or null when CoinGecko doesn't
+ * know the address. Rejects when the request failed or CoinGecko is being skipped; the caller then
+ * uses its fallback. Concurrent callers of one path share one request.
+ * @param {string} path
+ * @param {{ timeout?: number }} [options]
+ */
+function cgGet(path, { timeout = TIMEOUTS.coingecko } = {}) {
+  const cached = answers.get(path);
+  if (cached !== undefined) return Promise.resolve(cached);
+  if (coingeckoDown()) return Promise.reject(CG_FAILED);
+  return answers.load(path, async () => {
+    const started = Date.now();
+    try {
+      return await getOnce(path, timeout);
+    } catch (first) {
+      // Retry once after a quick failure (network error, 5xx); a 429 or a timeout is not retried
+      const left = timeout - (Date.now() - started);
+      const status = /** @type {any} */ (first)?.status;
+      const retryable = status == null ? first?.name !== "AbortError" : status >= 500;
+      if (retryable && left >= MIN_RETRY_MS) {
+        try {
+          return await getOnce(path, left);
+        } catch { /* fall through */ }
+      }
+      downUntil = Date.now() + BREAKER_MS;
+      console.warn("[MetAgent Background] CoinGecko proxy unavailable, using the fallback for a minute");
+      throw CG_FAILED;
+    }
+  });
+}
+
+// ── CoinGecko → MetAgent shapes ──
+
+// CoinGecko dex IDs that need a different dexId or labels to match the DexScreener shape.
+// `meteora` covers DLMM pools and may also cover DAMM v1, so it stays unlabelled: the Meteora search
+// or the Data API check in src/bg/pools.js decides its type, and a pool neither API knows is hidden.
+const DEX_MAP = Object.freeze({
+  "meteora": { dexId: "meteora", labels: [] },
+  "meteora-damm-v2": { dexId: "meteora", labels: ["DYN2"] },
+  "meteora-dlmm-pro": { dexId: "meteora", labels: ["DLMM Pro"] },
+  "pump-fun": { dexId: "pumpfun", labels: [] },
+});
+
+const stripNetwork = (id) => (typeof id === "string" ? id.replace(/^solana_/, "") : "");
+const num = (v) => toFiniteNumber(v);
+const priceText = (v) => (num(v) != null ? String(v) : undefined);
+
+// Tokens from a JSON:API `included` list, by their CoinGecko id ("solana_<mint>")
+function tokensById(included) {
+  const map = new Map();
+  for (const item of Array.isArray(included) ? included : []) {
+    if (item?.type === "token" && item.id) map.set(item.id, item.attributes || {});
+  }
+  return map;
+}
+
+/**
+ * One CoinGecko pool as a DexScreener-style pair (only the fields MetAgent reads).
+ * @param {any} pool a `data` item of /pools or /tokens/{mint}/pools
+ * @param {Map<string, any>} tokens from tokensById
+ */
+export function poolToPair(pool, tokens) {
+  const a = pool?.attributes;
+  if (!a?.address) return null;
+  const rel = pool.relationships || {};
+  const side = (ref) => {
+    const id = ref?.data?.id;
+    const t = tokens.get(id) || {};
+    return { address: t.address || stripNetwork(id), name: t.name, symbol: t.symbol };
+  };
+  const dex = rel.dex?.data?.id || "";
+  const mapped = DEX_MAP[dex] || { dexId: dex, labels: [] };
+  const created = Date.parse(a.pool_created_at);
+  return {
+    chainId: "solana",
+    dexId: mapped.dexId,
+    pairAddress: a.address,
+    labels: [...mapped.labels],
+    baseToken: side(rel.base_token),
+    quoteToken: side(rel.quote_token),
+    // Like DexScreener: the base token's USD price, and quote tokens per base token
+    priceUsd: priceText(a.base_token_price_usd),
+    priceNative: priceText(a.base_token_price_quote_token),
+    volume: { h24: num(a.volume_usd?.h24) ?? 0 },
+    liquidity: { usd: num(a.reserve_in_usd) ?? 0 },
+    priceChange: { h24: num(a.price_change_percentage?.h24) },
+    // The base token's market cap and FDV, like DexScreener's
+    marketCap: num(a.market_cap_usd) ?? undefined,
+    fdv: num(a.fdv_usd) ?? undefined,
+    pairCreatedAt: Number.isFinite(created) ? created : undefined,
+  };
+}
+
+/**
+ * #1 Every pool of a token (CoinGecko's top 20), as `{ pairs }` like DexScreener's /tokens answer.
+ * Resolves null when CoinGecko knows no pool of it.
+ * @param {string} mint
+ */
+export async function tokenPools(mint) {
+  const answer = await cgGet(`/v1/token/${encodeURIComponent(mint)}/pools`);
+  const tokens = tokensById(answer?.included);
+  const pairs = (Array.isArray(answer?.data) ? answer.data : []).map((p) => poolToPair(p, tokens)).filter(Boolean);
+  return pairs.length ? { pairs } : null;
+}
+
+/**
+ * #2 One pool by its address, as `{ pair }` like DexScreener's /pairs answer, or null.
+ * @param {string} address
+ */
+export async function poolByAddress(address) {
+  const answer = await cgGet(`/v1/pool/${encodeURIComponent(address)}`);
+  const pair = answer?.data ? poolToPair(answer.data, tokensById(answer.included)) : null;
+  return pair ? { pair } : null;
+}
+
+/**
+ * #3 A token's USD price, market cap and FDV, or null.
+ * @param {string} mint
+ * @returns {Promise<{ priceUsd: number | null, marketCap: number | null, fdv: number | null } | null>}
+ */
+export async function tokenMarket(mint) {
+  const a = (await cgGet(`/v1/token/${encodeURIComponent(mint)}`))?.data?.attributes;
+  if (!a) return null;
+  const positive = (v) => {
+    const n = num(v);
+    return n != null && n > 0 ? n : null;
+  };
+  return { priceUsd: positive(a.price_usd), marketCap: positive(a.market_cap_usd), fdv: positive(a.fdv_usd) };
+}
+
+/**
+ * #6 Symbols and names of up to MULTI_MAX tokens in one call: Map mint -> { symbol, name }.
+ * @param {string[]} mints
+ */
+async function tokenNamesMulti(mints) {
+  const list = [...new Set(mints)].sort();
+  const answer = await cgGet(`/v1/tokens?mints=${list.map(encodeURIComponent).join(",")}`);
+  const out = new Map();
+  for (const item of Array.isArray(answer?.data) ? answer.data : []) {
+    const a = item?.attributes;
+    if (a?.address) out.set(a.address, { symbol: a.symbol || "", name: a.name || "" });
+  }
+  return out;
+}
+
+// ── Batched name lookups ──
+/** @type {Map<string, { resolve: (v: any) => void, reject: (e: any) => void }[]>} */
+let pending = new Map();
+/** @type {ReturnType<typeof setTimeout> | null} */
+let batchTimer = null;
+
+function flushNames() {
+  const batch = pending;
+  pending = new Map();
+  batchTimer = null;
+  const mints = [...batch.keys()];
+  for (let i = 0; i < mints.length; i += MULTI_MAX) {
+    const chunk = mints.slice(i, i + MULTI_MAX);
+    tokenNamesMulti(chunk).then(
+      (found) => chunk.forEach((m) => batch.get(m)?.forEach((w) => w.resolve(found.get(m) || null))),
+      (err) => chunk.forEach((m) => batch.get(m)?.forEach((w) => w.reject(err)))
+    );
+  }
+}
+
+/**
+ * One token's { symbol, name } (or null when CoinGecko doesn't know it). Lookups made within
+ * BATCH_WAIT_MS of each other go out as one /v1/tokens?mints= call. Rejects when CoinGecko failed.
+ * @param {string} mint
+ */
+export function tokenName(mint) {
+  return new Promise((resolve, reject) => {
+    const waiting = pending.get(mint) || [];
+    waiting.push({ resolve, reject });
+    pending.set(mint, waiting);
+    if (pending.size >= MULTI_MAX) {
+      if (batchTimer) clearTimeout(batchTimer);
+      flushNames();
+    } else if (!batchTimer) {
+      batchTimer = setTimeout(flushNames, BATCH_WAIT_MS);
+    }
+  });
+}

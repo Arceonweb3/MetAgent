@@ -800,6 +800,8 @@ test("the widget waits longer for a scan than the slowest scan can take", () => 
   const T = M.bg.TIMEOUTS;
   // RPC answers (≤ 350ms hedge + one RPC timeout) overlap the DexScreener lookups, so they add nothing
   assert.ok(M.bg.TIMEOUTS.rpc + 350 < T.dexscreener, "the mint check finishes inside the first lookup");
+  // A lookup tries CoinGecko first; the DexScreener fallback gets the rest of the same budget (≥ 2500ms)
+  assert.ok(T.coingecko + 2500 <= T.pairRecheck, "CoinGecko and its fallback fit inside one lookup's budget");
   const slowest = Math.max(
     T.dexscreener + T.dexscreener + T.poolDetail,                 // lowercased pair URL: pair → mint lookups → details
     T.dexscreener + T.pairRecheck + T.dexscreener + T.poolDetail, // a pair in a token-style URL (safety net)
@@ -1385,4 +1387,106 @@ test("quickFillPoolInfo reuses pool token metadata cached by a scanner search wi
   assert.equal(info.tokenX.decimals, 6);
   assert.equal(info.tokenY.decimals, 9);
   assert.equal(info.binStep, 80);
+});
+
+// ── CoinGecko through the proxy (src/bg/coingecko.js) ──
+
+const PROXY = "metagent-proxy.metagent.workers.dev";
+const cgToken = (address, symbol, name) => ({ id: `solana_${address}`, type: "token", attributes: { address, symbol, name } });
+const cgPool = (address, dex, extra = {}) => ({
+  id: `solana_${address}`, type: "pool",
+  attributes: {
+    address, base_token_price_usd: "0.001", base_token_price_quote_token: "0.00001",
+    volume_usd: { h24: "5000" }, reserve_in_usd: "20000", price_change_percentage: { h24: "2.5" },
+    market_cap_usd: "1000000", fdv_usd: "1200000", pool_created_at: "2026-11-01T00:00:00Z", ...extra,
+  },
+  relationships: {
+    base_token: { data: { id: `solana_${MINT}`, type: "token" } },
+    quote_token: { data: { id: `solana_${SOL}`, type: "token" } },
+    dex: { data: { id: dex, type: "dex" } },
+  },
+});
+const cgPoolsAnswer = { data: [
+  cgPool(DLMM_LISTED, "meteora"),
+  cgPool(RAYDIUM, "raydium", { volume_usd: { h24: "90000" }, reserve_in_usd: "50000" }),
+  cgPool(DAMM_UNLABELLED, "meteora-damm-v2", { volume_usd: { h24: "3000" }, reserve_in_usd: "1000" }),
+], included: [cgToken(MINT, "TKN", "Token"), cgToken(SOL, "SOL", "Wrapped SOL")] };
+const cgRoutes = (extra = {}) => ({
+  [`${PROXY}/v1/token/${MINT}/pools`]: { json: cgPoolsAnswer },
+  [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { price_usd: "0.001", market_cap_usd: "950000", fdv_usd: "1200000" } } } },
+  ...extra,
+});
+
+test("CoinGecko pools become DexScreener-shaped pairs", () => {
+  const { bg } = setup();
+  const tokens = new Map([[`solana_${MINT}`, token], [`solana_${SOL}`, sol]]);
+  const dlmm = bg.poolToPair(cgPool(DLMM_LISTED, "meteora"), tokens);
+  assert.equal(dlmm.dexId, "meteora");
+  assert.deepEqual(plain(dlmm.labels), [], "plain meteora stays unlabelled: the Meteora APIs decide DLMM or DAMM v1");
+  assert.equal(dlmm.baseToken.symbol, "TKN");
+  assert.equal(dlmm.priceUsd, "0.001");
+  assert.equal(dlmm.priceNative, "0.00001");
+  assert.equal(dlmm.volume.h24, 5000);
+  assert.equal(dlmm.liquidity.usd, 20000);
+  assert.equal(dlmm.marketCap, 1_000_000);
+  assert.equal(dlmm.pairCreatedAt, Date.parse("2026-11-01T00:00:00Z"));
+  assert.deepEqual(plain(bg.poolToPair(cgPool(DAMM_UNLABELLED, "meteora-damm-v2"), tokens).labels), ["DYN2"]);
+  assert.deepEqual(plain(bg.poolToPair(cgPool(DAMM_V1, "meteora-dlmm-pro"), tokens).labels), ["DLMM Pro"]);
+  assert.equal(bg.poolToPair(cgPool(RAYDIUM, "pump-fun"), tokens).dexId, "pumpfun");
+  assert.equal(bg.poolToPair({ attributes: {} }, tokens), null);
+});
+
+test("a scan takes its pools from CoinGecko, with the install ID, and skips DexScreener", async () => {
+  const { bg, net, browser } = setup({ routes: cgRoutes() });
+  const data = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(data.dataSource, "coingecko");
+  assert.equal(urls(net, "api.dexscreener.com"), 0, "DexScreener is not asked");
+  assert.deepEqual(addresses(data), [DLMM_SEARCH_ONLY, DLMM_LISTED, DAMM_UNLABELLED].sort());
+  assert.equal(data.marketCap, 950_000, "CoinGecko's market cap is used");
+  assert.equal(data.partial, false);
+
+  const proxyCalls = net.calls.filter((c) => c.url.includes(PROXY));
+  assert.ok(proxyCalls.length >= 2);
+  const id = browser.data.local.metagent_install_id;
+  assert.match(id, /^[0-9a-f-]{36}$/);
+  for (const c of proxyCalls) assert.equal(c.headers["X-MetAgent-Install"], id);
+});
+
+test("a failing proxy falls back to DexScreener and is skipped for a minute", async () => {
+  const fail = { status: 502, json: { error: "upstream_error" } };
+  const { bg, net, tick } = setup({ routes: cgRoutes({ [`${PROXY}/v1/token/${MINT}/pools`]: fail, [`${PROXY}/v1/token/${MINT}`]: fail }) });
+  const data = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(data.dataSource, "dexscreener");
+  assert.equal(data.partial, false, "a CoinGecko failure covered by the fallback is not a partial result");
+  assert.deepEqual(addresses(data), [DLMM_SEARCH_ONLY, DLMM_LISTED, DAMM_UNLABELLED].sort());
+
+  const asked = urls(net, PROXY);
+  tick(5_000);
+  await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(urls(net, PROXY), asked, "the proxy is not asked again within a minute");
+
+  tick(61_000);
+  await bg.getPools(MINT, { addressKind: "mint" });
+  assert.ok(urls(net, PROXY) > asked, "after a minute CoinGecko is tried again");
+});
+
+test("CoinGecko's token price is the benchmark's safety net when Meteora has no oracle price", () => {
+  const M = loadBackground();
+  // A far-off price slipped through; the live Meteora pools sit near the real price, but Meteora has no oracle
+  const md = { _meteoraData: { poolUsdPrice: 0.0000179 } };
+  assert.ok(M.bg.benchmark(metcatPairs(md, md), METCAT).benchmarkPrice > 0.01, "without a reference the bad price stays");
+  assert.equal(M.bg.benchmark(metcatPairs(md, md), METCAT, { refPrice: 0.0000176 }).benchmarkPrice, 0.0000176);
+});
+
+test("watchlist name lookups arriving together share one CoinGecko call", async () => {
+  const OTHER = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
+  const { bg, net } = setup({ routes: { [`${PROXY}/v1/tokens?mints=`]: { json: { data: [
+    { attributes: { address: MINT, symbol: "TKN", name: "Token" } },
+    { attributes: { address: OTHER, symbol: "JUP", name: "Jupiter" } },
+  ] } } } });
+  const [a, b] = await Promise.all([bg.fetchTokenMeta(MINT), bg.fetchTokenMeta(OTHER)]);
+  assert.deepEqual(plain(a), { tokenSymbol: "TKN", tokenName: "Token", failed: false });
+  assert.deepEqual(plain(b), { tokenSymbol: "JUP", tokenName: "Jupiter", failed: false });
+  assert.equal(urls(net, "/v1/tokens?mints="), 1);
+  assert.equal(urls(net, "api.dexscreener.com"), 0);
 });

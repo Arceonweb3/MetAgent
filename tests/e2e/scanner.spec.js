@@ -1,5 +1,6 @@
 // @ts-check
 // The scanner widget on a trading site: mount, scan, filters, token switch, collapse, errors
+import AxeBuilder from "@axe-core/playwright";
 import { test, expect, token, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet } from "./fixtures.js";
 
 const BASIC = token({
@@ -426,4 +427,53 @@ test("a window not in use polls 4× slower and speeds up again on focus", async 
   test.info().annotations.push({ type: "DexScreener requests per 6.5s", description: `unfocused ${unfocused}, focused ${focused}` });
   expect(unfocused).toBeLessThanOrEqual(2);
   expect(focused).toBeGreaterThanOrEqual(4);
+});
+
+test.describe("CoinGecko credit", () => {
+  // Shared by the desktop and the @mobile run: credit, link, focus ring, axe, and screenshots in light and dark
+  const checkCredit = async ({ context, page }, testInfo, width) => {
+    await mockApis(context, ALL, { coingecko: true });
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    const credit = inShadow(page, ".metagent-data-credit");
+    await expect(credit).toHaveText("Powered by CoinGecko API");
+    const link = credit.locator("a");
+    await expect(link).toHaveAttribute("href", "https://www.coingecko.com/en/api/");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+    await expect(inShadow(page, ".metagent-market-ref strong")).toHaveText("$4.20M", { message: "the market cap comes from CoinGecko" });
+
+    // Keyboard: the link takes focus and shows a ring
+    await link.focus();
+    const outline = await link.evaluate((el) => getComputedStyle(el).outlineStyle);
+    expect(outline).toBe("solid");
+
+    const axe = await new AxeBuilder({ page }).include("metagent-host").withTags(["wcag2a", "wcag2aa"]).analyze();
+    const bad = axe.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""));
+    expect(bad.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    for (const scheme of /** @type {const} */ (["light", "dark"])) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForTimeout(150);
+      await page.screenshot({ path: testInfo.outputPath(`coingecko-credit-${width}-${scheme}.png`) });
+    }
+    expect(page.metagentErrors).toEqual([]);
+  };
+
+  test("is shown under the pools when CoinGecko data is used, and links to the CoinGecko API", async ({ context, page }, testInfo) => {
+    await checkCredit({ context, page }, testInfo, 1280);
+  });
+
+  test("@mobile fits a 375px screen", async ({ context, page }, testInfo) => {
+    await checkCredit({ context, page }, testInfo, 375);
+  });
+
+  test("is not shown when nothing came from CoinGecko", async ({ context, page }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3);
+    await expect(inShadow(page, ".metagent-data-credit")).toHaveCount(0);
+  });
 });

@@ -123,3 +123,31 @@
   white-space: nowrap;
 }
 
+
+/* ── Data credit (CoinGecko attribution, below the pool list) ── */
+
+#metagent-widget .metagent-data-credit {
+  margin: 4px 0 0;
+  padding: 0 2px;
+  font-size: 8px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--metagent-ui-muted);
+}
+
+#metagent-widget .metagent-data-credit a {
+  color: var(--metagent-ui-soft);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 1.5px;
+}
+
+#metagent-widget .metagent-data-credit a:hover {
+  color: var(--metagent-ui-text);
+}
+
+#metagent-widget .metagent-data-credit a:focus-visible {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}

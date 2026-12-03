@@ -15,7 +15,8 @@ import { extApi } from "../shared/protocol.js";
 // Request timeouts in ms. The slowest scan they add up to must stay under the widget's
 // SCAN_REPLY_TIMEOUT_MS (src/shared/protocol.js; checked in tests/background.test.js).
 export const TIMEOUTS = Object.freeze({
-  dexscreener: 6000,     // token and pair lookups
+  coingecko: 2500,       // one CoinGecko lookup through the proxy, retry included (src/bg/coingecko.js)
+  dexscreener: 6000,     // token and pair lookups (the fallback when CoinGecko fails)
   pairRecheck: 5000,     // the pair lookup for a "mint" that turned out to have no pools
   meteoraSearch: 3000,   // Meteora pools?query=<mint>
   poolDetail: 1500,      // one pool's details during a scan: a slow pool keeps its estimate
@@ -119,7 +120,7 @@ export async function mapLimit(items, limit, fn) {
  * @param {string} url
  * @param {{ method?: string, body?: string | null, headers?: Record<string, string> | null, timeout: number, signal?: AbortSignal | null, pauseOn429?: boolean }} options
  */
-async function request(url, { method = "GET", body = null, headers = null, timeout, signal = null, pauseOn429 = true }) {
+export async function request(url, { method = "GET", body = null, headers = null, timeout, signal = null, pauseOn429 = true }) {
   if (signal?.aborted) {
     const err = new Error("Aborted");
     err.name = "AbortError";

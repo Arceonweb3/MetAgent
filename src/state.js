@@ -53,6 +53,7 @@ export function cloneFilterState(fs = defaultFilterState) {
  *   currentTokenName: string | null,
  *   cachedAllPools: any[],
  *   cachedMarketCap: number | null,
+ *   cachedCoingeckoData: boolean,
  *   cachedRugCheck: any,
  *   dexListingWaitUntil: number,
  *   scanStartedAt: number,
@@ -92,6 +93,7 @@ export const state = {
   currentTokenName: null,
   cachedAllPools: [],
   cachedMarketCap: null,
+  cachedCoingeckoData: false, // the shown data came (partly) from CoinGecko: show its credit
   cachedRugCheck: null,
   dexListingWaitUntil: 0,   // Date.now() limit for a pool DexScreener hasn't listed yet to keep shimmering
   scanStartedAt: 0, // performance.now() of the last token scan, for the timing log

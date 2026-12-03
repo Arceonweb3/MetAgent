@@ -309,7 +309,12 @@ export function repairQuotePrices(pairs, mint) {
  * pump.fun pairs, Raydium, Meteora, …): a liquidity + volume weighted median of the top 5.
  * Pool price gaps on the cards are measured against it. Run repairQuotePrices on `pairs` first.
  */
-export function benchmark(pairs, mint) {
+/**
+ * @param {any} pairs
+ * @param {string} mint
+ * @param {{ refPrice?: number | null }} [options] refPrice: CoinGecko's token price, a fallback oracle
+ */
+export function benchmark(pairs, mint, { refPrice = null } = {}) {
   if (!pairs || pairs.length === 0) return { benchmarkPrice: null, marketCap: null, solPrice: null };
   let benchmarkPrice = null;
   let marketCap = null;
@@ -351,7 +356,9 @@ export function benchmark(pairs, mint) {
     // Safety net for bad prices repairQuotePrices could not catch: when the benchmark is
     // BENCHMARK_ORACLE_FACTOR or more away from the token's oracle price (Meteora Data API) and
     // the live Meteora pool prices sit closer to the oracle, the oracle becomes the benchmark.
-    const oracle = median(pairs.map((p) => num(p?._meteoraData?.tokenOracleUsd)).filter((v) => v > 0));
+    // CoinGecko's token price (refPrice) stands in when Meteora has no oracle price
+    const oracle = median(pairs.map((p) => num(p?._meteoraData?.tokenOracleUsd)).filter((v) => v > 0)) ??
+      ((num(refPrice) ?? 0) > 0 ? num(refPrice) : null);
     const live = median(pairs.map((p) => num(p?._meteoraData?.poolUsdPrice)).filter((v) => v > 0));
     if (
       oracle != null && live != null &&

@@ -79,6 +79,7 @@ export const KEYS = Object.freeze({
   recentResults: "metagent_recent_results",  // storage.session (background): recent scan payloads (throttled)
   lpStrategies: "metagent_lp_strategies",    // storage.session (background): decoded LP strategies
   qfToken: "metagent_qf_token",              // meteora.ag's own sessionStorage (Quick Fill)
+  installId: "metagent_install_id",          // background: random ID sent to the CoinGecko proxy (src/bg/coingecko.js)
 });
 
 // URL parameters MetAgent adds to links it opens
@@ -89,6 +90,8 @@ export const URL_PARAMS = Object.freeze({
 // Shared API endpoints, pool types & time constants
 export const DLMM_API = "https://dlmm.datapi.meteora.ag";
 export const DAMM_API = "https://damm-v2.datapi.meteora.ag";
+// MetAgent's CoinGecko proxy (proxy/ in this repo). It holds the API key; the extension never does.
+export const PROXY_URL = "https://metagent-proxy.metagent.workers.dev";
 export const DLMM_PROGRAM = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
 export const POOL_TYPES = Object.freeze(["DLMM", "DAMM v2"]);
 export const POOL_TYPE_BY_KEY = Object.freeze({ dlmm: "DLMM", damm: "DAMM v2" });

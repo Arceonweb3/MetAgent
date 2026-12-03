@@ -290,6 +290,7 @@ function mintAccount(t) {
  * Installs the mocked APIs on a browser context. Returns a recorder with every API request made.
  *   tokens: token() results
  *   opts.fail: { dexscreener?: number (status), meteora?: number, rpc?: boolean }
+ *   opts.coingecko: the mocked CoinGecko proxy knows the tokens' market data
  *   opts.delayMs: added to every API answer
  *   opts.wallets: wallet() results the wallet endpoints know
  */
@@ -302,6 +303,19 @@ async function mockApis(context, tokens, opts = {}) {
   const json = (route, body, status = 200, headers = {}) =>
     route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", ...headers }, body: JSON.stringify(body) });
 
+  // The CoinGecko proxy answers "not found" in mocked tests, so the scan falls back to the DexScreener
+  // mock below and the existing fixtures keep driving the pool cards. Never reaches the real proxy.
+  // opts.coingecko: the proxy also knows each token's market data (/v1/token/:mint), so the widget
+  // shows CoinGecko's market cap and its credit.
+  await context.route("https://metagent-proxy.metagent.workers.dev/**", async (route) => {
+    const url = new URL(route.request().url());
+    calls.push({ api: "coingecko", path: url.pathname, at: Date.now() });
+    const [, kind, mint, sub] = url.pathname.split("/").filter(Boolean);
+    if (opts.coingecko && kind === "token" && !sub && byMint.has(mint)) {
+      return json(route, { data: { attributes: { address: mint, price_usd: "0.001", market_cap_usd: "4200000", fdv_usd: "5000000" } } });
+    }
+    return json(route, { error: "not_found" }, 404);
+  });
   await context.route("https://api.dexscreener.com/**", async (route) => {
     const url = new URL(route.request().url());
     calls.push({ api: "dexscreener", path: url.pathname, at: Date.now() });
@@ -425,7 +439,7 @@ function hostPageHtml(title) {
 // search alone fills the pool cards. These hosts are never answered by the host-page stub: mocked
 // tests mock them explicitly (mockApis, registered later, so it runs first), live tests reach the
 // real API.
-const EXTENSION_API_HOSTS = /^https?:\/\/(api\.dexscreener\.com|[a-z0-9-]+\.datapi\.meteora\.ag|solana-rpc\.publicnode\.com|api\.mainnet-beta\.solana\.com|api\.telegram\.org|discord\.com)\//;
+const EXTENSION_API_HOSTS = /^https?:\/\/(metagent-proxy\.metagent\.workers\.dev|api\.dexscreener\.com|[a-z0-9-]+\.datapi\.meteora\.ag|solana-rpc\.publicnode\.com|api\.mainnet-beta\.solana\.com|api\.telegram\.org|discord\.com)\//;
 
 async function stubHostPages(context) {
   const hosts = /^https?:\/\/(?:[a-z0-9-]+\.)*(dexscreener\.com|birdeye\.so|gmgn\.ai|pump\.fun|jup\.ag|solscan\.io|axiom\.trade)\//;
