@@ -429,6 +429,60 @@ test("a window not in use polls 4× slower and speeds up again on focus", async 
   expect(focused).toBeGreaterThanOrEqual(4);
 });
 
+test.describe("CoinGecko holder data in the rug drawer", () => {
+  // A token whose top 10 holders own 72.7%: one caution, the CoinGecko row and its Beta label
+  const info = {
+    holders: { count: 985, distribution_percentage: { top_10: "72.6599" } },
+    mint_authority: "no", freeze_authority: "no", is_honeypot: "unknown",
+    developer_holding_percentage: "1.2", gt_score: 36.4,
+  };
+  const checkDrawer = async ({ context, page }, testInfo, width) => {
+    await mockApis(context, ALL, { coingecko: true, coingeckoInfo: info });
+    await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
+    await waitForWidget(page);
+    const pill = inShadow(page, "#metagent-rug-pill");
+    await expect(pill).toHaveText("Warn (1)");
+    await pill.click();
+    const drawer = inShadow(page, "#metagent-rug-drawer");
+    await expect(drawer).toBeVisible();
+    const tile = (label) => drawer.locator(".metagent-tile", { hasText: label }).locator(".metagent-tile-val");
+    await expect(tile("HOLDERS")).toHaveText("985 ✓");
+    await expect(tile("TOP 10")).toHaveText("72.7% !");
+    await expect(tile("DEV HOLDS")).toHaveText("1.2% ✓");
+    await expect(tile("GT SCORE")).toHaveText("36/100");
+    await expect(drawer.locator(".metagent-rug-note-caution")).toContainText("The 10 largest holders own 72.7%");
+    const label = drawer.locator(".metagent-rug-source");
+    await expect(label).toHaveText("Holders, top 10, dev & GT Score: Beta (CoinGecko)");
+    const link = label.locator("a");
+    await expect(link).toHaveAttribute("href", "https://www.coingecko.com/en/api/");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+    // Keyboard: Tab from the pill reaches the link, which shows a focus ring
+    await pill.focus();
+    for (let i = 0; i < 10 && !(await link.evaluate((el) => el.matches(":focus"))); i++) await page.keyboard.press("Tab");
+    expect(await link.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+    expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+
+    const axe = await new AxeBuilder({ page }).include("metagent-host").withTags(["wcag2a", "wcag2aa"]).analyze();
+    const bad = axe.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""));
+    expect(bad.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    for (const scheme of /** @type {const} */ (["light", "dark"])) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForTimeout(150);
+      await page.screenshot({ path: testInfo.outputPath(`rug-drawer-coingecko-${width}-${scheme}.png`) });
+    }
+    expect(page.metagentErrors).toEqual([]);
+  };
+
+  test("shows CoinGecko's holder signals with a Beta label", async ({ context, page }, testInfo) => {
+    await checkDrawer({ context, page }, testInfo, 1280);
+  });
+
+  test("@mobile fits a 375px screen", async ({ context, page }, testInfo) => {
+    await checkDrawer({ context, page }, testInfo, 375);
+  });
+});
+
 test.describe("CoinGecko credit", () => {
   // Shared by the desktop and the @mobile run: credit, link, focus ring, axe, and screenshots in light and dark
   const checkCredit = async ({ context, page }, testInfo, width) => {

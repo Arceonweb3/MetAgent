@@ -1495,7 +1495,8 @@ test("a slow proxy answer doesn't switch to DexScreener for a minute; three in a
   const timeout = () => Object.assign(new Error("The operation was aborted"), { name: "AbortError" });
   // Both CoinGecko requests of a scan (pools and market data) time out: 2 timeouts per scan
   const { bg, net, tick } = setup({ routes: { [`${PROXY}/v1/token/${MINT}`]: timeout } });
-  const proxyCalls = () => urls(net, PROXY);
+  // The token info request (/info) times out too, but never counts toward skipping CoinGecko
+  const proxyCalls = () => urls(net, PROXY) - urls(net, "/info");
   const data = await bg.getPools(MINT, { addressKind: "mint" });
   assert.equal(data.dataSource, "dexscreener", "a timed-out request falls back");
   assert.equal(proxyCalls(), 2);
@@ -1517,4 +1518,57 @@ test("an unlabelled CoinGecko meteora pool the Meteora search doesn't know is hi
   assert.ok(!addresses(data).includes(DAMM_V1), "the DAMM v1 pool is not shown");
   assert.equal(urls(net, `pools/${DAMM_V1}`), 0, "no Data API request for it");
   assert.ok(addresses(data).includes(DLMM_LISTED), "the unlabelled pool the search knows is still shown");
+});
+
+// ── CoinGecko token info for the rug check (#4) ──
+
+const cgInfoAnswer = { data: { attributes: {
+  address: MINT, holders: { count: 5000, distribution_percentage: { top_10: "26.0888", "11_20": "6.4" } },
+  mint_authority: "no", freeze_authority: "no", is_honeypot: "unknown",
+  developer_holding_percentage: "1.17", gt_score: 69.48,
+} } };
+// The /info route goes first: routes match by substring, and /v1/token/<mint> would match it too
+const withInfo = (info) => ({ [`${PROXY}/v1/token/${MINT}/info`]: info, ...cgRoutes() });
+
+test("CoinGecko token info parses into the rug check's fields", () => {
+  const { bg } = setup();
+  assert.deepEqual(plain(bg.parseTokenInfo(cgInfoAnswer.data.attributes)), {
+    holders: 5000, top10Pct: 26.0888, devHoldingPct: 1.17, honeypot: null, gtScore: 69.48,
+    mintAuthority: false, freezeAuthority: false,
+  });
+  // A brand-new token: no holder data, no GT Score yet
+  assert.deepEqual(plain(bg.parseTokenInfo({ mint_authority: "yes", freeze_authority: null, is_honeypot: "yes", developer_holding_percentage: "0.17" })), {
+    holders: null, top10Pct: null, devHoldingPct: 0.17, honeypot: true, gtScore: null,
+    mintAuthority: true, freezeAuthority: null,
+  });
+  assert.equal(bg.parseTokenInfo(null), null);
+});
+
+test("a scan prefers CoinGecko's holder count and passes its token info to the rug check", async () => {
+  const { bg, net, browser } = setup({ routes: withInfo({ json: cgInfoAnswer }) });
+  const data = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(data.rugTelemetry.holders, 5000, "CoinGecko's 5000 beats the Meteora search's 1200");
+  assert.equal(data.rugTelemetry.holdersSource, "coingecko");
+  assert.equal(data.rugTelemetry.coingeckoInfo.top10Pct, 26.0888);
+  assert.equal(data.rugTelemetry.mintMeta.exists, true, "the RPC check still runs");
+  assert.equal(data.coingeckoData, true);
+  const infoCalls = net.calls.filter((c) => c.url.includes("/info"));
+  assert.equal(infoCalls.length, 1);
+  assert.equal(infoCalls[0].headers["X-MetAgent-Install"], browser.data.local.metagent_install_id);
+
+  await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(urls(net, "/info"), 1, "token info is reused for minutes, not asked on every poll");
+});
+
+test("a failing token info lookup keeps Meteora's holders and never switches the pools to DexScreener", async () => {
+  const { bg, net, tick } = setup({ routes: withInfo({ status: 502, json: { error: "upstream_error" } }) });
+  const data = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(data.dataSource, "coingecko");
+  assert.equal(data.rugTelemetry.holders, 1200);
+  assert.equal(data.rugTelemetry.holdersSource, "meteora");
+  assert.equal(data.rugTelemetry.coingeckoInfo, null);
+  tick(5_000);
+  const again = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(again.dataSource, "coingecko", "CoinGecko's pools are still used after the info failure");
+  assert.equal(urls(net, "api.dexscreener.com"), 0);
 });

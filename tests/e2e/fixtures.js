@@ -291,6 +291,7 @@ function mintAccount(t) {
  *   tokens: token() results
  *   opts.fail: { dexscreener?: number (status), meteora?: number, rpc?: boolean }
  *   opts.coingecko: the mocked CoinGecko proxy knows the tokens' market data
+ *   opts.coingeckoInfo: attributes the proxy's /v1/token/:mint/info answers for every known token
  *   opts.delayMs: added to every API answer
  *   opts.wallets: wallet() results the wallet endpoints know
  */
@@ -311,6 +312,9 @@ async function mockApis(context, tokens, opts = {}) {
     const url = new URL(route.request().url());
     calls.push({ api: "coingecko", path: url.pathname, at: Date.now() });
     const [, kind, mint, sub] = url.pathname.split("/").filter(Boolean);
+    if (opts.coingeckoInfo && kind === "token" && sub === "info" && byMint.has(mint)) {
+      return json(route, { data: { attributes: { address: mint, ...opts.coingeckoInfo } } });
+    }
     if (opts.coingecko && kind === "token" && !sub && byMint.has(mint)) {
       return json(route, { data: { attributes: { address: mint, price_usd: "0.001", market_cap_usd: "4200000", fdv_usd: "5000000" } } });
     }

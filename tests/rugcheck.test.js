@@ -491,3 +491,92 @@ test("evaluateTokenRugRisk keeps pool blacklists pool-level and never escalates 
   assert.equal(res.status, "safe");
   assert.equal(res.hardFlags.length, 0);
 });
+
+// ── CoinGecko token info (Beta) ──
+
+const cleanMeta = { exists: true, freezeAuthority: null, mintAuthority: null, transferFeePct: 0, isToken2022: false };
+const cgInfo = (extra = {}) => ({
+  holders: 3000, top10Pct: 26, devHoldingPct: 0, honeypot: null, gtScore: 69,
+  mintAuthority: false, freezeAuthority: false, ...extra,
+});
+const matureToken = (coingeckoInfo, extra = {}) => M.evaluateTokenRugRisk({
+  mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+  mintMeta: cleanMeta, holders: 3000, holdersSource: "coingecko", fdvUsd: 500000, poolAgeHours: 48,
+  coingeckoInfo, ...extra,
+});
+const codes = (flags) => Array.from(flags, (f) => f.code);
+
+test("CoinGecko info on a typical memecoin adds no flags and fills the metrics", () => {
+  const res = matureToken(cgInfo());
+  assert.equal(res.status, "safe");
+  assert.equal(res.infoFlags.length, 0);
+  assert.equal(res.metrics.coingeckoChecked, true);
+  assert.equal(res.metrics.holdersSource, "coingecko");
+  assert.equal(res.metrics.top10Pct, 26);
+  assert.equal(res.metrics.devHoldingPct, 0);
+  assert.equal(res.metrics.gtScore, 69);
+  assert.equal(res.metrics.honeypot, null);
+});
+
+test("CoinGecko's honeypot verdict is a hard flag; 'unknown' is not", () => {
+  const yes = matureToken(cgInfo({ honeypot: true }));
+  assert.equal(yes.status, "danger");
+  assert.deepEqual(codes(yes.hardFlags), ["honeypot"]);
+  assert.equal(matureToken(cgInfo({ honeypot: null })).status, "safe");
+  assert.equal(matureToken(cgInfo({ honeypot: false })).status, "safe");
+});
+
+test("top 10 holding over 50% is a caution, unless the token has 1,000+ holders", () => {
+  const concentrated = matureToken(cgInfo({ top10Pct: 72.66 }), { holders: 985 });
+  assert.equal(concentrated.status, "caution");
+  assert.deepEqual(codes(concentrated.cautionFlags), ["top10_concentration"]);
+  assert.equal(concentrated.cautionFlags[0].short, "Top 10 hold 73%");
+  assert.equal(matureToken(cgInfo({ top10Pct: 50 })).status, "safe", "exactly the threshold passes");
+  // JUP-like: 65% in the top 10 (locked team supply), 825k holders
+  assert.equal(matureToken(cgInfo({ top10Pct: 64.6 }), { holders: 825204 }).status, "safe");
+  assert.equal(matureToken(cgInfo({ top10Pct: 64.6 }), { holders: 1000 }).status, "safe", "exemption starts at 1,000 holders");
+  assert.equal(matureToken(cgInfo({ top10Pct: 64.6 }), { holders: 999 }).status, "caution");
+  // Holders unknown: no exemption
+  assert.equal(matureToken(cgInfo({ top10Pct: 64.6 }), { holders: null }).status, "caution");
+});
+
+test("a creator wallet holding over 40% is a caution, unless the token has 1,000+ holders", () => {
+  const res = matureToken(cgInfo({ devHoldingPct: 45 }), { holders: 500 });
+  assert.equal(res.status, "caution");
+  assert.deepEqual(codes(res.cautionFlags), ["dev_holding"]);
+  assert.equal(res.cautionFlags[0].short, "Dev holds 45%");
+  assert.equal(matureToken(cgInfo({ devHoldingPct: 40 }), { holders: 500 }).status, "safe", "exactly the threshold passes");
+  assert.equal(matureToken(cgInfo({ devHoldingPct: 45 }), { holders: 1000 }).status, "safe", "exemption starts at 1,000 holders");
+  assert.equal(matureToken(cgInfo({ devHoldingPct: 45 }), { holders: null }).status, "caution", "holders unknown: no exemption");
+});
+
+test("the chain wins when CoinGecko's authorities disagree, with an info note", () => {
+  // CoinGecko says freeze is set, the RPC read none: no hard flag
+  const res = matureToken(cgInfo({ freezeAuthority: true, mintAuthority: true }));
+  assert.equal(res.status, "safe");
+  assert.equal(res.metrics.freezeActive, false);
+  assert.deepEqual(codes(res.infoFlags), ["coingecko_authority_mismatch"]);
+  assert.match(res.infoFlags[0].detail, /freeze and mint authority/);
+  // Unknown CoinGecko values are no disagreement
+  assert.equal(matureToken(cgInfo({ freezeAuthority: null, mintAuthority: null })).infoFlags.length, 0);
+});
+
+test("without an RPC result, CoinGecko's freeze authority fills in", () => {
+  const noRpc = { mintMeta: { ...M.NO_MINT_ACCOUNT, rpcFailed: true } };
+  const frozen = matureToken(cgInfo({ freezeAuthority: true }), noRpc);
+  assert.equal(frozen.status, "danger");
+  assert.deepEqual(codes(frozen.hardFlags), ["freeze_authority"]);
+  const renounced = matureToken(cgInfo({ freezeAuthority: false }), noRpc);
+  assert.equal(renounced.status, "unknown", "CoinGecko alone never makes a token Safe");
+  assert.equal(renounced.metrics.freezeKnown, true);
+  assert.equal(renounced.metrics.freezeActive, false);
+});
+
+test("without CoinGecko info the rug check is unchanged", () => {
+  const res = matureToken(null, { holdersSource: "meteora" });
+  assert.equal(res.status, "safe");
+  assert.equal(res.metrics.coingeckoChecked, false);
+  assert.equal(res.metrics.holdersSource, "meteora");
+  assert.equal(res.metrics.top10Pct, null);
+  assert.equal(res.metrics.gtScore, null);
+});

@@ -18,7 +18,22 @@ export const RUG_THRESHOLDS = {
   ACCEL_MIN_HOLDERS: 200,
   ACCEL_MIN_FDV_USD: 20000,
   MAX_TRANSFER_FEE_PCT: 7.5,  // > 7.5% Token-2022 fee indicates honeypot tax risk
+  // CoinGecko holder data (sampled 4 Dec 2026): memecoins' top 10 usually hold 15–30% (the pool's own
+  // vault included); blue chips with locked team supply hold 50–88% (JUP 65%, TRUMP 88%). Creator
+  // wallets of the sampled tokens held 0–3.6%. Both checks are skipped once a token has
+  // CONCENTRATION_EXEMPT_HOLDERS holders.
+  MAX_TOP10_PCT: 50,
+  MAX_DEV_HOLDING_PCT: 40,
+  CONCENTRATION_EXEMPT_HOLDERS: 1000,
 };
+
+/**
+ * CoinGecko's token info (src/bg/coingecko.js parseTokenInfo); every field null when unknown.
+ * Authorities: true = still set, false = renounced.
+ * @typedef {{ holders: number | null, top10Pct: number | null, devHoldingPct: number | null,
+ *   honeypot: boolean | null, gtScore: number | null, mintAuthority: boolean | null,
+ *   freezeAuthority: boolean | null }} CoingeckoTokenInfo
+ */
 
 // Regulated institutional mints that legitimately retain compliance freeze authorities
 const INSTITUTIONAL_FREEZE_MINTS = new Set([
@@ -209,6 +224,8 @@ export function evaluateTokenRugRisk(input = {}) {
   const mint = String(input.mint || "");
   const mintMeta = input.mintMeta || null;
   const rpcFailed = !!(mintMeta && mintMeta.rpcFailed);
+  /** @type {CoingeckoTokenInfo | null} */
+  const cg = input.coingeckoInfo && typeof input.coingeckoInfo === "object" ? input.coingeckoInfo : null;
 
   const rawHolders = toFiniteNumber(input.holders);
   const holders = rawHolders != null ? Math.max(0, Math.round(rawHolders)) : null;
@@ -239,14 +256,15 @@ export function evaluateTokenRugRisk(input = {}) {
   const cautionFlags = [];
   const infoFlags = [];
 
-  // 1. Freeze Authority check (RPC primary, Meteora datapi `freeze_authority_disabled` fallback)
+  // 1. Freeze Authority check (RPC primary; without it, Meteora datapi `freeze_authority_disabled` or
+  // CoinGecko's `freeze_authority`, either one reporting it set is enough)
   let freezeActive = false;
   /** @type {string | null} */
   let freezeAddr = null;
   if (mintMeta && mintMeta.exists) {
     freezeAddr = mintMeta.freezeAuthority || null;
     freezeActive = !!freezeAddr;
-  } else if (input.freezeAuthorityDisabledHint === false) {
+  } else if (input.freezeAuthorityDisabledHint === false || cg?.freezeAuthority === true) {
     freezeActive = true;
   }
 
@@ -359,6 +377,16 @@ export function evaluateTokenRugRisk(input = {}) {
     });
   }
 
+  // 2c. CoinGecko honeypot verdict (only "yes" counts; "unknown" is the usual answer on Solana)
+  const honeypot = cg?.honeypot ?? null;
+  if (honeypot === true) {
+    hardFlags.push({
+      code: "honeypot",
+      short: "Honeypot (CoinGecko)",
+      detail: "CoinGecko flags this token as a honeypot — it can be bought but not sold",
+    });
+  }
+
   // 3. Maturity / Caution checks (Holders, FDV, Pool Age with Accelerated 24m tier)
   if (holders != null && holders < T.MIN_HOLDERS) {
     cautionFlags.push({
@@ -387,8 +415,43 @@ export function evaluateTokenRugRisk(input = {}) {
     });
   }
 
+  // 4. Holder concentration (CoinGecko). A broad holder base (CONCENTRATION_EXEMPT_HOLDERS) exempts the
+  // top-10 and dev checks: there the large wallets are usually locked team or treasury supply.
+  const broadHolderBase = holders != null && holders >= T.CONCENTRATION_EXEMPT_HOLDERS;
+  const top10Pct = cg?.top10Pct ?? null;
+  if (top10Pct != null && top10Pct > T.MAX_TOP10_PCT && !broadHolderBase) {
+    cautionFlags.push({
+      code: "top10_concentration",
+      short: `Top 10 hold ${Math.round(top10Pct)}%`,
+      detail: `The 10 largest holders own ${top10Pct.toFixed(1)}% of the supply (over ${T.MAX_TOP10_PCT}%) — a few wallets can move the price`,
+    });
+  }
+
+  const devHoldingPct = cg?.devHoldingPct ?? null;
+  if (devHoldingPct != null && devHoldingPct > T.MAX_DEV_HOLDING_PCT && !broadHolderBase) {
+    cautionFlags.push({
+      code: "dev_holding",
+      short: `Dev holds ${Math.round(devHoldingPct)}%`,
+      detail: `The creator's wallet holds ${devHoldingPct.toFixed(1)}% of the supply (over ${T.MAX_DEV_HOLDING_PCT}%)`,
+    });
+  }
+
   // 5. Informational notes (Mint Authority is explicitly NOT penalized)
   const mintAuthority = mintMeta?.exists ? (mintMeta.mintAuthority || null) : null;
+
+  // CoinGecko's authority data is only a cross-check: when it disagrees with the chain, the chain wins
+  if (mintMeta?.exists && cg) {
+    const differs = [];
+    if (cg.freezeAuthority != null && cg.freezeAuthority !== !!mintMeta.freezeAuthority) differs.push("freeze");
+    if (cg.mintAuthority != null && cg.mintAuthority !== !!mintMeta.mintAuthority) differs.push("mint");
+    if (differs.length) {
+      infoFlags.push({
+        code: "coingecko_authority_mismatch",
+        short: "CoinGecko authority data differs",
+        detail: `CoinGecko reports a different ${differs.join(" and ")} authority than the chain — the on-chain result is used`,
+      });
+    }
+  }
   if (mintAuthority) {
     infoFlags.push({
       code: "mint_authority",
@@ -430,7 +493,8 @@ export function evaluateTokenRugRisk(input = {}) {
       isAccelerated,
       freezeAuthority: freezeAddr,
       freezeActive,
-      freezeKnown: !!(mintMeta && mintMeta.exists) || typeof input.freezeAuthorityDisabledHint === "boolean",
+      freezeKnown: !!(mintMeta && mintMeta.exists) || typeof input.freezeAuthorityDisabledHint === "boolean" ||
+        typeof cg?.freezeAuthority === "boolean",
       isWhitelistedFreeze,
       mintAuthority,
       transferFeePct,
@@ -442,6 +506,13 @@ export function evaluateTokenRugRisk(input = {}) {
       transferHookProgramId,
       isToken2022,
       rpcChecked,
+      // CoinGecko (Beta): where `holders` came from, and the extra holder signals
+      holdersSource: holders == null ? null : (input.holdersSource || null),
+      coingeckoChecked: !!cg,
+      top10Pct,
+      devHoldingPct,
+      honeypot,
+      gtScore: cg?.gtScore ?? null,
     },
   };
 }

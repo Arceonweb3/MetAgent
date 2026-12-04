@@ -141,6 +141,7 @@ export function normalizePoolsPayload(res) {
     const hasTokenEvidence = !!(
       rawTelemetry?.mintMeta?.exists ||
       rawTelemetry?.holders != null ||
+      rawTelemetry?.coingeckoInfo != null ||
       rawTelemetry?.fdvUsd != null ||
       marketCap != null
     );

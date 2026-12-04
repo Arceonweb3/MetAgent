@@ -89,17 +89,19 @@ async function getOnce(path, timeout) {
  * GETs a proxy route (path starts with /v1/). Resolves the JSON answer, or null when CoinGecko doesn't
  * know the address. Rejects when the request failed or CoinGecko is being skipped; the caller then
  * uses its fallback. Concurrent callers of one path share one request.
+ * `trips: false` is for optional extras (token info): their failures never make CoinGecko skipped,
+ * so a slow extra can't push the pool lookups onto the fallback.
  * @param {string} path
- * @param {{ timeout?: number }} [options]
+ * @param {{ timeout?: number, trips?: boolean }} [options]
  */
-function cgGet(path, { timeout = TIMEOUTS.coingecko } = {}) {
+function cgGet(path, { timeout = TIMEOUTS.coingecko, trips = true } = {}) {
   const cached = answers.get(path);
   if (cached !== undefined) return Promise.resolve(cached);
   if (coingeckoDown()) return Promise.reject(CG_FAILED);
   return answers.load(path, async () => {
     const started = Date.now();
     const answered = (json) => {
-      timeoutsInRow = 0;
+      if (trips) timeoutsInRow = 0;
       return json;
     };
     let last;
@@ -119,6 +121,7 @@ function cgGet(path, { timeout = TIMEOUTS.coingecko } = {}) {
         }
       }
     }
+    if (!trips) throw CG_FAILED;
     const timedOut = last?.name === "AbortError";
     timeoutsInRow = timedOut ? timeoutsInRow + 1 : 0;
     if (!timedOut || timeoutsInRow >= TIMEOUTS_TO_TRIP) {
@@ -227,6 +230,49 @@ export async function tokenMarket(mint) {
     return n != null && n > 0 ? n : null;
   };
   return { priceUsd: positive(a.price_usd), marketCap: positive(a.market_cap_usd), fdv: positive(a.fdv_usd) };
+}
+
+// Answers of /tokens/{mint}/info only change every few minutes (the proxy keeps them 10 min)
+const INFO_TTL_MS = 5 * 60_000;
+const infos = createCache({ ttl: (v) => (v ? INFO_TTL_MS : MISSING_TTL_MS), max: 100 });
+
+const yesNo = (v) => (v === "yes" ? true : v === "no" ? false : null);
+const percent = (v) => {
+  const n = num(v);
+  return n != null && n >= 0 && n <= 100 ? n : null;
+};
+
+/**
+ * The rug-check fields of a /tokens/{mint}/info answer's attributes, or null. Every field is null when
+ * CoinGecko doesn't know it (brand-new tokens have no holder data or GT Score yet; `is_honeypot` is
+ * mostly "unknown" on Solana). Authorities: true = still set, false = renounced.
+ * @param {any} a
+ * @returns {import("../shared/rugcheck.js").CoingeckoTokenInfo | null}
+ */
+export function parseTokenInfo(a) {
+  if (!a || typeof a !== "object") return null;
+  const count = num(a.holders?.count);
+  return {
+    holders: count != null && count >= 0 ? Math.round(count) : null,
+    top10Pct: percent(a.holders?.distribution_percentage?.top_10),
+    devHoldingPct: percent(a.developer_holding_percentage),
+    honeypot: yesNo(a.is_honeypot),
+    gtScore: percent(a.gt_score),
+    mintAuthority: yesNo(a.mint_authority),
+    freezeAuthority: yesNo(a.freeze_authority),
+  };
+}
+
+/**
+ * #4 A token's holder and safety data for the rug check, or null when CoinGecko doesn't know it or
+ * failed. Never rejects: the rug check works without it. A failure is remembered for 30s.
+ * @param {string} mint
+ */
+export function tokenInfo(mint) {
+  return infos.load(mint, async () => {
+    const answer = await cgGet(`/v1/token/${encodeURIComponent(mint)}/info`, { trips: false }).catch(() => null);
+    return parseTokenInfo(answer?.data?.attributes);
+  });
 }
 
 /**

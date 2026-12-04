@@ -3,7 +3,8 @@
    One scan (resolveAndFetchPools) per token address:
    1. resolve the address (token mint or pair) and ask CoinGecko
       (DexScreener when CoinGecko fails or knows no pool), the Meteora
-      search and the Solana RPC at once (Round 1);
+      search and the Solana RPC at once (Round 1), with CoinGecko's
+      token info for the rug check alongside the RPC;
    2. fetch exact details for pools that still lack them (Phase 2).
    The Meteora search answer is reused for 5s (SEARCH_REUSE_MS).
    A widget gets the final result only: its window fills in all at
@@ -20,7 +21,7 @@ import { isPublicKey } from "../shared/solana.js";
 import { parseMintAccountRpc, needsTransferFeeEpoch, NO_MINT_ACCOUNT } from "../shared/rugcheck.js";
 import { TIMEOUTS, fetchJson, rpc, rpcResult } from "./http.js";
 import { createCache, sessionMirror } from "./cache.js";
-import { tokenPools, poolByAddress, tokenMarket, tokenName } from "./coingecko.js";
+import { tokenPools, poolByAddress, tokenMarket, tokenName, tokenInfo } from "./coingecko.js";
 import { sendToTab } from "./tabs.js";
 import {
   mintSide, meteoraData, estimateMeteoraData, searchPairs, rugSignals,
@@ -395,6 +396,25 @@ function rejectUnverifiedCoingeckoPools(pairs, source) {
 
 // #3 CoinGecko's price, market cap and FDV of a mint, or null (never rejects: it only refines the result)
 const fetchTokenMarket = (mint) => (isPublicKey(mint) ? tokenMarket(mint).catch(() => null) : Promise.resolve(null));
+// #4 CoinGecko's holder and safety data of a mint for the rug check, or null (never rejects)
+const fetchTokenInfo = (mint) => (isPublicKey(mint) ? tokenInfo(mint) : Promise.resolve(null));
+
+/**
+ * The rug check's input (evaluateTokenRugRisk in src/shared/rugcheck.js). CoinGecko's holder count is
+ * preferred over the Meteora search's; its other fields go in as `coingeckoInfo`.
+ */
+function rugTelemetryOf({ signals, mintMeta, info, prices }) {
+  const cgHolders = info?.holders ?? null;
+  return {
+    mintMeta,
+    holders: cgHolders ?? signals.holders,
+    holdersSource: cgHolders != null ? "coingecko" : signals.holders != null ? "meteora" : null,
+    fdvUsd: signals.fdvUsd ?? prices.marketCap,
+    createdAtMs: signals.createdAtMs,
+    freezeAuthorityDisabledHint: signals.freezeAuthorityDisabledHint,
+    coingeckoInfo: info || null,
+  };
+}
 
 /**
  * One scan of `addr` (a token mint or a pair address): Round 1, then Phase 2 and the RPC safety
@@ -433,8 +453,12 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
   // Started in Round 1 so it overlaps DexScreener/Meteora, then awaited alongside Phase 2 before returning the payload
   /** @type {{ current: { mint: string, promise: Promise<any> } | null }} */
   const mintCheck = { current: null };
+  // CoinGecko's token info (#4) starts with the mint check and is awaited with it
+  /** @type {{ current: { mint: string, promise: Promise<any> } | null }} */
+  const infoCheck = { current: null };
   const startMintCheck = (mint) => {
     mintCheck.current = isPublicKey(mint) ? { mint, promise: fetchMintSecurity(mint) } : null;
+    if (infoCheck.current?.mint !== mint) infoCheck.current = { mint, promise: fetchTokenInfo(mint) };
   };
   const mintExists = async () => !!(await mintCheck.current?.promise)?.exists;
   /** @param {string} mint @param {{ pair: any, source: string | null } | null} [fallbackPair] */
@@ -541,13 +565,14 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
   const needsEnrich = allPairs.some((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact && !p._meteoraData?.isRejected);
 
   // ── Phase 2, while the RPC and CoinGecko's market data finish ──
-  const [, , marketData] = await Promise.all([
+  const [, , marketData, info] = await Promise.all([
     needsEnrich
       ? enrichMeteoraPools(allPairs, tokenMint, { meta })
           .catch((e) => console.warn("[MetAgent Background] Error enriching Meteora pools:", e.message))
       : null,
     mintMetaReady,
     market?.mint === tokenMint ? market.promise : null,
+    infoCheck.current && infoCheck.current.mint === tokenMint ? infoCheck.current.promise : null,
   ]);
 
   // DAMM v1 and rejected pools never count toward the benchmark, enriched or not
@@ -560,15 +585,9 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
     pairs: allPairs,
     names,
     prices,
-    rugTelemetry: {
-      mintMeta,
-      holders: signals.holders,
-      fdvUsd: signals.fdvUsd ?? prices.marketCap,
-      createdAtMs: signals.createdAtMs,
-      freezeAuthorityDisabledHint: signals.freezeAuthorityDisabledHint,
-    },
+    rugTelemetry: rugTelemetryOf({ signals, mintMeta, info, prices }),
     dataSource,
-    coingeckoData: dataSource === DATA_SOURCES.coingecko || !!marketData,
+    coingeckoData: dataSource === DATA_SOURCES.coingecko || !!marketData || !!info,
     partial: meta.failed,
   });
 }
@@ -678,10 +697,11 @@ export async function scanForWatchlist(mint, target = "all") {
   // A candidate pool appeared: run RPC safety check + Phase 2 enrichment, then notify freshListeners
   const mintMetaP = isPublicKey(mint) ? fetchMintSecurity(mint).catch(() => null) : Promise.resolve(null);
   const needsEnrich = allPairs.some((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact && !p._meteoraData?.isRejected);
-  const [mintMeta, , marketData] = await Promise.all([
+  const [mintMeta, , marketData, info] = await Promise.all([
     mintMetaP,
     needsEnrich ? enrichMeteoraPools(allPairs, mint, { meta }).catch(() => {}) : null,
     fetchTokenMarket(mint),
+    fetchTokenInfo(mint),
   ]);
   repairQuotePrices(allPairs, mint);
   const names = tokenNames(allPairs, mint);
@@ -694,15 +714,9 @@ export async function scanForWatchlist(mint, target = "all") {
     pairs: allPairs,
     names,
     prices,
-    rugTelemetry: {
-      mintMeta,
-      holders: signals.holders,
-      fdvUsd: signals.fdvUsd ?? prices.marketCap,
-      createdAtMs: signals.createdAtMs,
-      freezeAuthorityDisabledHint: signals.freezeAuthorityDisabledHint,
-    },
+    rugTelemetry: rugTelemetryOf({ signals, mintMeta, info, prices }),
     dataSource: tokens.source,
-    coingeckoData: tokens.source === DATA_SOURCES.coingecko || !!marketData,
+    coingeckoData: tokens.source === DATA_SOURCES.coingecko || !!marketData || !!info,
     partial: meta.failed,
   });
   for (const fn of freshListeners) {

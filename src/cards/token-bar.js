@@ -12,6 +12,9 @@ import { iconHtml } from "../ui/icons.js";
 import { copyText } from "../ui/helpers.js";
 import { state } from "../state.js";
 
+// Where CoinGecko credits link to (the pool list's "Powered by CoinGecko API" and the drawer's Beta label)
+export const COINGECKO_CREDIT_URL = "https://www.coingecko.com/en/api/";
+
 function formatPoolAge(hours) {
   if (hours == null || !Number.isFinite(hours) || hours < 0) return "—";
   if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`;
@@ -127,6 +130,45 @@ export function renderRugDrawerHtml(rugCheck) {
     }
   }
 
+  // CoinGecko holder signals (Beta): one more row, only when CoinGecko knew the token
+  /** @type {any} */
+  let cgRow = "";
+  if (m.coingeckoChecked) {
+    let top10Val = "—";
+    let top10Cls = "";
+    if (m.top10Pct != null) {
+      const flagged = rugCheck.cautionFlags.some((f) => f.code === "top10_concentration");
+      top10Val = `${m.top10Pct.toFixed(1)}% ${flagged ? "!" : "✓"}`;
+      top10Cls = flagged ? "metagent-gap-mild-text" : "metagent-green";
+    }
+    let devVal = "—";
+    let devCls = "";
+    if (m.devHoldingPct != null) {
+      const flagged = rugCheck.cautionFlags.some((f) => f.code === "dev_holding");
+      devVal = `${m.devHoldingPct.toFixed(1)}% ${flagged ? "!" : "✓"}`;
+      devCls = flagged ? "metagent-gap-mild-text" : "metagent-green";
+    }
+    const gtVal = m.gtScore != null ? `${Math.round(m.gtScore)}/100` : "—";
+    cgRow = html`
+        <div class="metagent-tile">
+          <span class="metagent-tile-lbl">TOP 10</span>
+          <span class="metagent-tile-val ${top10Cls}">${top10Val}</span>
+        </div>
+        <div class="metagent-tile">
+          <span class="metagent-tile-lbl">DEV HOLDS</span>
+          <span class="metagent-tile-val ${devCls}">${devVal}</span>
+        </div>
+        <div class="metagent-tile">
+          <span class="metagent-tile-lbl">GT SCORE</span>
+          <span class="metagent-tile-val">${gtVal}</span>
+        </div>`;
+  }
+  const cgFields = [m.holdersSource === "coingecko" ? "Holders" : "", m.coingeckoChecked ? "top 10, dev & GT Score" : ""]
+    .filter(Boolean).join(", ");
+  const cgLabel = cgFields
+    ? html`<p class="metagent-rug-source">${cgFields}: Beta (<a href="${COINGECKO_CREDIT_URL}" target="_blank" rel="noopener noreferrer">CoinGecko</a>)</p>`
+    : "";
+
   const notes = [
     ...rugCheck.hardFlags.map((f) => html`<div class="metagent-rug-note metagent-rug-note-danger">• ${f.detail}</div>`),
     ...rugCheck.cautionFlags.map((f) => html`<div class="metagent-rug-note metagent-rug-note-caution">• ${f.detail}</div>`),
@@ -160,7 +202,9 @@ export function renderRugDrawerHtml(rugCheck) {
           <span class="metagent-tile-lbl">MINT AUTH</span>
           <span class="metagent-tile-val ${mintAuthCls}">${mintAuthVal}</span>
         </div>
+        ${cgRow}
       </div>
+      ${cgLabel}
       ${notes.length ? html`<div class="metagent-rug-notes">${notes}</div>` : ""}
     </div>
   `;
