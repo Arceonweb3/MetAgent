@@ -118,6 +118,9 @@ test("ohlcv route builds the expected upstream query", () => {
   const r = matchRoute(new URL(`https://p/v1/pool/${POOL}/ohlcv/hour?limit=1000&before_timestamp=1796331600`));
   assert.equal(r.upstream, `/onchain/networks/solana/pools/${POOL}/ohlcv/hour?aggregate=1&limit=1000&before_timestamp=1796331600&token=base&currency=usd`);
   assert.throws(() => matchRoute(new URL(`https://p/v1/pool/${POOL}/ohlcv/day?aggregate=4`)), BadRequest);
+  const inToken = matchRoute(new URL(`https://p/v1/pool/${POOL}/ohlcv/day?currency=token&limit=1000`));
+  assert.equal(inToken.upstream, `/onchain/networks/solana/pools/${POOL}/ohlcv/day?aggregate=1&limit=1000&token=base&currency=token`);
+  assert.throws(() => matchRoute(new URL(`https://p/v1/pool/${POOL}/ohlcv/day?currency=eur`)), BadRequest);
 });
 
 test("maps CoinGecko errors to safe responses", async () => {

@@ -88,7 +88,10 @@ export function matchRoute(url) {
       const token = q.get("token") || "base";
       if (token !== "base" && token !== "quote") throw new BadRequest("token must be base or quote");
       params.set("token", token);
-      params.set("currency", "usd");
+      // usd: prices in dollars; token: in the pool's other token (what a DLMM bin price is in)
+      const currency = q.get("currency") || "usd";
+      if (currency !== "usd" && currency !== "token") throw new BadRequest("currency must be usd or token");
+      params.set("currency", currency);
       return { name: "pool_ohlcv", upstream: `${NETWORK}/pools/${pool}/ohlcv/${arg}?${params}`, ttl: TTL.history };
     }
     // #8 /v1/pool/:address/trades → recent trades for slippage and fee estimates

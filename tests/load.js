@@ -14,7 +14,7 @@ const BACKGROUND = [
   "src/shared/protocol.js", "src/shared/pools.js", "src/shared/solana.js", "src/shared/rugcheck.js",
   "src/bg/http.js", "src/bg/cache.js", "src/bg/tabs.js", "src/bg/parse.js", "src/bg/coingecko.js",
   "src/bg/pools.js", "src/bg/discord.js", "src/bg/alerts.js", "src/bg/quickfill.js",
-  "src/bg/wallet.js", "src/bg/strategy.js", "src/bg/bins.js",
+  "src/bg/wallet.js", "src/bg/strategy.js", "src/bg/bins.js", "src/bg/lpplanner.js",
 ];
 
 const bundleCache = new Map();

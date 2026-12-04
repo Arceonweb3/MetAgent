@@ -269,3 +269,59 @@ export async function lpBins(positions) {
   }
   return result;
 }
+
+// ── A pool's live liquidity around its price (LP Planner) ──
+
+const liveCache = createCache({ ttl: 10_000, max: 30 }); // bins move with every swap: 10 s
+
+/**
+ * @typedef {{ activeId: number, binStep: number, bins: Array<{ id: number, x: number, y: number }> }} LiveBins
+ */
+
+/**
+ * The bins of the arrays [first, last] that hold any liquidity, by bin id (pure). x, y: raw token
+ * amounts (no decimals applied). Arrays missing from `arrays` are skipped, so the range may have holes.
+ * @param {Map<number, { bins: Array<{ x: bigint, y: bigint }> }>} arrays index -> decoded BinArray
+ * @returns {Array<{ id: number, x: number, y: number }>}
+ */
+function liquidBins(arrays) {
+  const out = [];
+  for (const index of [...arrays.keys()].sort((a, b) => a - b)) {
+    arrays.get(index)?.bins.forEach((bin, i) => {
+      if (bin.x > 0n || bin.y > 0n) out.push({ id: index * BINS_PER_ARRAY + i, x: Number(bin.x), y: Number(bin.y) });
+    });
+  }
+  return out;
+}
+
+/**
+ * A DLMM pool's active bin, bin step and the liquidity in the bin arrays around it (the active
+ * array and `spread` arrays each side: 70 bins each), read in two RPC calls (the pool first,
+ * then its arrays). null when the pool account isn't a DLMM pool. Rejects when the RPC failed.
+ * @param {string} pool
+ * @param {{ spread?: number }} [options]
+ * @returns {Promise<LiveBins | null>}
+ */
+export function poolLiveBins(pool, { spread = 1 } = {}) {
+  return liveCache.load(`${pool}:${spread}`, async () => {
+    const first = await readAccounts([pool]);
+    if (!first) throw new Error("RPC unavailable");
+    const pair = decodeLbPair(first.get(pool));
+    if (!pair) return null;
+    const center = binArrayIndex(pair.activeId);
+    const plan = await Promise.all(Array.from({ length: spread * 2 + 1 }, async (_, k) => {
+      const index = center - spread + k;
+      return { index, address: await binArrayAddress(pool, index) };
+    }));
+    const accounts = await readAccounts(plan.map((p) => p.address));
+    if (!accounts) throw new Error("RPC unavailable");
+    const poolKey = base58Decode(pool);
+    const arrays = new Map();
+    for (const p of plan) {
+      const array = decodeBinArray(accounts.get(p.address), poolKey);
+      // An array nobody has added to yet doesn't exist on-chain: those bins are empty
+      if (array && array.index === p.index) arrays.set(p.index, array);
+    }
+    return { activeId: pair.activeId, binStep: pair.binStep, bins: liquidBins(arrays) };
+  });
+}
