@@ -13,6 +13,7 @@ export const UI_STYLES = Object.freeze({
     "styles/filter.css",
     "styles/settings/shell.css", "styles/settings/forms.css", "styles/settings/hotkeys.css", "styles/settings/narrow.css",
     "styles/notifications/frame.css", "styles/notifications/channels.css", "styles/notifications/watchlist.css",
+    "styles/planner.css",
   ],
   quickfill: ["styles/base.css", "styles/quickfill.css"],
 });

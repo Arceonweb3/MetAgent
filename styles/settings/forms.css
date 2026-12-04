@@ -30,7 +30,8 @@
 /* Text fields and dropdowns share one look: a light tint of the window with a hairline,
    so they sit in the same surface as the slot rows and colour cards instead of cutting holes in it */
 #metagent-settings-overlay,
-#metagent-notifications-overlay {
+#metagent-notifications-overlay,
+#metagent-planner-overlay {
   --metagent-sw-field-bg: rgba(255, 255, 255, 0.04);
   --metagent-sw-field-border: rgba(255, 255, 255, 0.1);
   --metagent-sw-field-hover: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent);

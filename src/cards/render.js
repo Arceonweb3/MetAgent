@@ -13,6 +13,7 @@ import { visiblePools, getFilteredAndSortedPools } from "../filter/apply.js";
 import { notifyTargetsFor, missingPoolCardHtml, missingPoolBarHtml, bindNotifyCard } from "./notify.js";
 import { renderTokenBarHtml, renderTokenBarOnlyHtml, renderRugDrawerHtml, renderTokenRugBannerHtml, onClickOnce, bindTokenBarEvents, COINGECKO_CREDIT_URL } from "./token-bar.js";
 import { rugGateHtml, poolCardHtml } from "./pool-card.js";
+import { openPlanner } from "../planner/window.js";
 
 // Replaces only top-level blocks (token bar, rug drawer, each card, notify bar) whose source markup
 // changed, matched by stable key BEFORE parsing HTML (no full-list <template> parse or outerHTML
@@ -209,6 +210,16 @@ export function renderPoolsView() {
   }
 
   bindTokenBarEvents(resolvedMint, () => renderPoolsView());
+
+  // Plan buttons: one listener on the list, since cards are patched in place and keep no listeners of their own
+  if (!content._metagentPlanBound) {
+    content._metagentPlanBound = true;
+    content.addEventListener("click", (e) => {
+      const btn = /** @type {any} */ (e.target)?.closest?.("[data-plan-pool]");
+      if (!btn || !content.contains(btn)) return;
+      openPlanner({ address: btn.dataset.planPool, type: btn.dataset.planType, name: btn.dataset.planName });
+    });
+  }
 
   // Option B: Bypass protective rug warning gate for the active token
   onClickOnce($("metagent-rug-bypass"), () => {

@@ -51,6 +51,7 @@ export const MSG = Object.freeze({
   FETCH_WALLET_LP: "METAGENT_FETCH_WALLET_LP",     // { wallet, page, filter, fresh, readOn, countAll } → WalletLpReply
   FETCH_LP_STRATEGIES: "METAGENT_FETCH_LP_STRATEGIES", // { positions } → { success, strategies }
   FETCH_LP_BINS: "METAGENT_FETCH_LP_BINS",         // { positions } → { success, bins }
+  FETCH_LP_PLAN: "METAGENT_FETCH_LP_PLAN",         // LP Planner: { kind: "dlmm" | "damm", pool } → { success, data }
   // background → tab
   WALLET_LP_PROGRESS: "metagent_wallet_lp_progress", // { wallet, done, total }
   POOLS_ENRICHED: "metagent_pools_enriched",       // { requestedAddr, data: PoolsPayload }

@@ -822,6 +822,25 @@ test("FETCH_LP_BINS refuses positions it can't check, before any request", async
   assert.equal(net.calls.length, 0);
 });
 
+test("FETCH_LP_PLAN refuses a bad pool or type before any request, and lists what failed", async () => {
+  const { M, send, net } = setup({ router: true, routes: {
+    [`dlmm.datapi.meteora.ag/pools/${DLMM_LISTED}`]: { json: { address: DLMM_LISTED, current_price: 0.5,
+      token_x: { address: MINT, symbol: "TKN", decimals: 6 }, token_y: { address: SOL, symbol: "SOL", decimals: 9 },
+      pool_config: { bin_step: 80, base_fee_pct: 0.2 } } },
+  } });
+  const type = M.MSG.FETCH_LP_PLAN;
+  for (const msg of [{ kind: "dlmm", pool: "not-a-key" }, { kind: "damm-v1", pool: DLMM_LISTED }, { pool: DLMM_LISTED }]) {
+    assert.deepEqual(plain((await send({ type, ...msg })).reply), { success: false, error: "Invalid pool" });
+  }
+  assert.equal(net.calls.length, 0, "nothing was fetched for a rejected request");
+  M.bg.rpc = async () => null; // RPC down
+  const { keptOpen, reply } = await send({ type, kind: "dlmm", pool: DLMM_LISTED });
+  assert.equal(keptOpen, true);
+  assert.equal(reply.success, true);
+  assert.deepEqual([reply.data.type, reply.data.binStep, reply.data.baseFeePct, reply.data.price], ["DLMM", 80, 0.2, 0.5]);
+  assert.deepEqual(plain(reply.data.missing), ["hour", "day", "trades", "bins"], "CoinGecko and RPC failed; Meteora answered");
+});
+
 // ── Alerts to Telegram and Discord ──
 
 const DC_TOKEN = "MTIzNDU2Nzg5MDEyMzQ1Njc4.GfakeX.fake_discord_token_not_a_real_bot_00";

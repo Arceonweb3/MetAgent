@@ -41,7 +41,7 @@ export function rugGateHtml(rugCheck, totalCount) {
   `;
 }
 
-// One pool: header with the Trade button, then the 4x2 grid of metric tiles
+// One pool: header with the Plan (LP Planner) and Trade buttons, then the 4x2 grid of metric tiles
 export function poolCardHtml(pool, isTop) {
   const feeRateStr = formatFeeRate(pool.fee24hPct);
   const feeUsdStr = formatUSD(pool.fee24h);
@@ -79,6 +79,7 @@ export function poolCardHtml(pool, isTop) {
           </div>
         </div>
         <div class="metagent-head-right">
+          ${pool.type === "DLMM" || pool.type === "DAMM v2" ? html`<button type="button" class="metagent-quick-plan" data-plan-pool="${pool.address}" data-plan-type="${pool.type}" data-plan-name="${pool.name}" aria-label="Plan an LP range for ${pool.name}">Plan</button>` : ""}
           <a class="metagent-quick-trade" href="${pool.meteoraUrl}" target="_blank" rel="noopener noreferrer">
             <span>Trade</span>
             ${iconHtml("arrowUpRight", { size: 7.5 })}

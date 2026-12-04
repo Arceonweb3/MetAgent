@@ -1,0 +1,332 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — LP Planner (new feature, built from 1 Dec 2026)
+   The pool card's Plan button and the planner window. Colours only
+   from the theme variables (styles/base.css), so every preset works.
+   Fields and segmented controls reuse styles/settings/forms.css and
+   shell.css.
+   ────────────────────────────────────────────────────────────── */
+
+/* ── Plan button on a pool card, beside Trade ── */
+#metagent-widget .metagent-quick-plan {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 9px;
+  margin-right: 6px;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--metagent-ui-text);
+  background: var(--metagent-ui-surface);
+  border: 1px solid var(--metagent-ui-border);
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+#metagent-widget .metagent-quick-plan:hover {
+  background: var(--metagent-ui-hover);
+  border-color: var(--metagent-ui-soft);
+}
+
+#metagent-widget .metagent-quick-plan:focus-visible {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: 2px;
+}
+
+/* ── Window ── */
+#metagent-planner-overlay .metagent-plan-card {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100vw - 24px));
+  max-width: min(640px, calc(100vw - 24px));
+  max-height: min(720px, calc(100vh - 24px));
+  overflow: hidden;
+}
+
+#metagent-planner-overlay .metagent-plan-header {
+  min-height: 48px;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--metagent-ui-line);
+}
+
+#metagent-planner-overlay .metagent-modal-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-plan-beta {
+  flex: none;
+  padding: 2px 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--metagent-ui-soft);
+  border: 1px solid var(--metagent-ui-border);
+  border-radius: 6px;
+}
+
+.metagent-plan-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 14px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.metagent-plan-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.metagent-plan-amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+
+/* Settings' inputs have a fixed width; here they fill their grid column */
+.metagent-plan-body .metagent-sw-field { min-width: 0; }
+.metagent-plan-body .metagent-sw-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.metagent-plan-seg {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+}
+
+.metagent-plan-static {
+  margin: 0;
+  padding: 5px 0;
+  font-size: 12px;
+  color: var(--metagent-ui-text);
+}
+
+/* ── Chart ── */
+.metagent-plan-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.metagent-plan-svg {
+  display: block;
+  width: 100%;
+  height: 180px;
+  background: var(--metagent-ui-surface);
+  border: 1px solid var(--metagent-ui-surface-border);
+  border-radius: 10px;
+}
+
+.metagent-plan-svg line,
+.metagent-plan-svg rect {
+  vector-effect: non-scaling-stroke;
+}
+
+.metagent-plan-up { stroke: var(--metagent-ui-ok); fill: var(--metagent-ui-ok); }
+.metagent-plan-down { stroke: var(--metagent-ui-error); fill: var(--metagent-ui-error); }
+.metagent-plan-up line, .metagent-plan-down line { stroke-width: 1; }
+.metagent-plan-up rect, .metagent-plan-down rect { stroke-width: 0; }
+
+.metagent-plan-band {
+  fill: color-mix(in srgb, var(--metagent-ui-soft) 14%, transparent);
+  stroke: none;
+}
+
+.metagent-plan-edge {
+  stroke: var(--metagent-ui-soft);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.metagent-plan-now {
+  stroke: var(--metagent-ui-warn);
+  stroke-width: 1.5;
+}
+
+.metagent-plan-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--metagent-ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.metagent-plan-key {
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-radius: 2px;
+}
+
+.metagent-plan-key-now { height: 2px; background: var(--metagent-ui-warn); }
+.metagent-plan-key-band {
+  background: color-mix(in srgb, var(--metagent-ui-soft) 30%, transparent);
+  border: 1px dashed var(--metagent-ui-soft);
+}
+.metagent-plan-unit { margin-left: auto; }
+
+/* ── Result tiles ── */
+.metagent-plan-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.metagent-plan-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.metagent-plan-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px 10px;
+  background: var(--metagent-ui-surface);
+  border: 1px solid var(--metagent-ui-surface-border);
+  border-radius: 10px;
+}
+
+.metagent-plan-tile-warn { border-color: var(--metagent-ui-warn); }
+
+.metagent-plan-tile-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--metagent-ui-muted);
+}
+
+.metagent-plan-tile-val {
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+  color: var(--metagent-ui-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.metagent-plan-tile-sub {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--metagent-ui-muted);
+  overflow-wrap: anywhere;
+}
+
+.metagent-plan-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.metagent-plan-note {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--metagent-ui-muted);
+}
+
+.metagent-plan-note-warn,
+.metagent-plan-msg-error { color: var(--metagent-ui-error); }
+.metagent-plan-msg-ok { color: var(--metagent-ui-ok); }
+.metagent-plan-msg { margin: 0; font-size: 12px; }
+
+/* ── Loading and error ── */
+.metagent-plan-loading { display: flex; flex-direction: column; gap: 12px; }
+.metagent-plan-skel-chart { display: block; height: 180px; border-radius: 10px; }
+.metagent-plan-skel-tile { display: block; height: 58px; border-radius: 10px; }
+
+.metagent-plan-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--metagent-ui-text);
+}
+
+.metagent-plan-error p { margin: 0; }
+
+/* ── Footer: fine print and the Quick Fill button ── */
+.metagent-plan-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--metagent-ui-line);
+}
+
+.metagent-plan-fineprint {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--metagent-ui-muted);
+}
+
+.metagent-plan-fineprint a { color: var(--metagent-ui-soft); }
+.metagent-plan-fineprint a:focus-visible {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: 2px;
+}
+
+/* The window's buttons: Quick Fill's send (primary, like Trade) and Retry */
+.metagent-plan-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--metagent-on-tertiary, #FFFFFF);
+  background: var(--metagent-ui-primary);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: filter 0.18s ease;
+}
+
+.metagent-plan-btn:hover:not(:disabled) { filter: brightness(1.1); }
+.metagent-plan-btn:focus-visible {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: 2px;
+}
+.metagent-plan-send { flex: none; }
+.metagent-plan-btn[hidden] { display: none; }
+.metagent-plan-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ── Narrow screens ── */
+@media (max-width: 560px) {
+  .metagent-plan-inputs,
+  .metagent-plan-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metagent-plan-body { padding: 12px; }
+  .metagent-plan-footer { flex-direction: column; align-items: stretch; padding: 10px 12px; }
+  .metagent-plan-svg, .metagent-plan-skel-chart { height: 150px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #metagent-widget .metagent-quick-plan,
+  .metagent-plan-btn { transition: none; }
+}
