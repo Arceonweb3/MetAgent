@@ -212,7 +212,7 @@ function fetchMintSecurity(mint) {
  */
 async function enrichMeteoraPools(pairs, mint, { meta }) {
   const todo = pairs
-    .filter((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact)
+    .filter((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact && !p._meteoraData?.isRejected)
     .sort((a, b) => (b.volume?.h24 || 0) - (a.volume?.h24 || 0));
   const estimate = (p, type) => {
     p._meteoraData = type ? estimateMeteoraData(p, type) : { isRejected: true };
@@ -378,6 +378,21 @@ async function fetchPairByAddress(addr, meta, budget) {
   return { answer, source: answer?.pair || answer?.pairs?.length ? DATA_SOURCES.dexscreener : null };
 }
 
+/**
+ * CoinGecko's `meteora` dex ID covers DLMM and DAMM v1 pools alike, so those pools arrive unlabelled. The
+ * Meteora search (merged just before) already gave every DLMM and DAMM v2 pool it knows exact data; an
+ * unlabelled CoinGecko pool it didn't return is almost always DAMM v1, so it is hidden here instead of
+ * being checked against the Data API one by one.
+ * @param {any[]} pairs
+ * @param {string | null} source
+ */
+function rejectUnverifiedCoingeckoPools(pairs, source) {
+  if (source !== DATA_SOURCES.coingecko) return;
+  for (const p of pairs) {
+    if (isSupportedMeteoraPair(p) && !p._meteoraData && classifyPoolType(p) === null) p._meteoraData = { isRejected: true };
+  }
+}
+
 // #3 CoinGecko's price, market cap and FDV of a mint, or null (never rejects: it only refines the result)
 const fetchTokenMarket = (mint) => (isPublicKey(mint) ? tokenMarket(mint).catch(() => null) : Promise.resolve(null));
 
@@ -511,6 +526,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
     }
   });
 
+  rejectUnverifiedCoingeckoPools(allPairs, dataSource);
   repairQuotePrices(allPairs, tokenMint);
   const names = tokenNames(allPairs, tokenMint);
   const signals = rugSignals(tokenMint, searches[0]?.data, searches[1]?.data, allPairs);
@@ -522,7 +538,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
     : Promise.resolve();
 
   // Phase 2 is only needed when some Meteora pools still lack exact details
-  const needsEnrich = allPairs.some((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact);
+  const needsEnrich = allPairs.some((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact && !p._meteoraData?.isRejected);
 
   // ── Phase 2, while the RPC and CoinGecko's market data finish ──
   const [, , marketData] = await Promise.all([
@@ -650,9 +666,10 @@ export async function scanForWatchlist(mint, target = "all") {
     }
   });
 
+  rejectUnverifiedCoingeckoPools(allPairs, tokens.source);
   // Check if any pool of the watched type (or an unlabelled Meteora pool that might be it) exists
   const hasCandidate = allPairs.some((p) => {
-    if (!isSupportedMeteoraPair(p)) return false;
+    if (!isSupportedMeteoraPair(p) || p._meteoraData?.isRejected) return false;
     const type = classifyPoolType(p);
     return type === wantType || type === null;
   });
@@ -660,7 +677,7 @@ export async function scanForWatchlist(mint, target = "all") {
 
   // A candidate pool appeared: run RPC safety check + Phase 2 enrichment, then notify freshListeners
   const mintMetaP = isPublicKey(mint) ? fetchMintSecurity(mint).catch(() => null) : Promise.resolve(null);
-  const needsEnrich = allPairs.some((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact);
+  const needsEnrich = allPairs.some((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact && !p._meteoraData?.isRejected);
   const [mintMeta, , marketData] = await Promise.all([
     mintMetaP,
     needsEnrich ? enrichMeteoraPools(allPairs, mint, { meta }).catch(() => {}) : null,

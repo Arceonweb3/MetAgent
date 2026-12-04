@@ -1506,3 +1506,15 @@ test("a slow proxy answer doesn't switch to DexScreener for a minute; three in a
   await bg.getPools(MINT, { addressKind: "mint" });
   assert.equal(proxyCalls(), 4, "after three or more timeouts in a row CoinGecko is skipped");
 });
+
+test("an unlabelled CoinGecko meteora pool the Meteora search doesn't know is hidden without a Data API check", async () => {
+  // DAMM_V1 arrives as plain `meteora` (CoinGecko uses that ID for DLMM and DAMM v1 alike) and isn't in the search
+  const answer = structuredClone(cgPoolsAnswer);
+  answer.data.push(cgPool(DAMM_V1, "meteora", { reserve_in_usd: "900000", volume_usd: { h24: "500000" } }));
+  const { bg, net } = setup({ routes: cgRoutes({ [`${PROXY}/v1/token/${MINT}/pools`]: { json: answer } }) });
+  const data = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(data.dataSource, "coingecko");
+  assert.ok(!addresses(data).includes(DAMM_V1), "the DAMM v1 pool is not shown");
+  assert.equal(urls(net, `pools/${DAMM_V1}`), 0, "no Data API request for it");
+  assert.ok(addresses(data).includes(DLMM_LISTED), "the unlabelled pool the search knows is still shown");
+});
