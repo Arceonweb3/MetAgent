@@ -189,6 +189,9 @@ test.describe("LP Planner, live @live", () => {
 
   test("JUP/SOL gets a full plan from CoinGecko's candles and trades @live", async ({ context, page }) => {
     const dialog = await openLive(page, JUP, JUP_DLMM_POOL);
+    // The scan itself came from CoinGecko through the proxy (its credit shows only then), not the
+    // DexScreener fallback: catches a proxy that refuses the extension, as on 4 Dec 2026
+    await expect(inShadow(page, "#metagent-content .metagent-data-credit")).toBeVisible();
     await expect(tile(page, "Range")).toHaveText(/^−\d+\.\d\d% \/ \+\d+\.\d\d%$/);
     await expect(tile(page, "Bins")).toHaveText(/^\d+$/);
     await expect(tile(page, "Time in range")).toHaveText(/^\d+%$/);

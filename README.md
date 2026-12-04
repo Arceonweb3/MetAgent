@@ -33,6 +33,25 @@ A browser extension (Chromium + Firefox) that reads the Solana token on the page
 
 ---
 
+## 🆕 Built from 1 Dec 2026: LP Planner (Beta)
+
+The **LP Planner** is new, built from 1 Dec 2026 for the CoinGecko x Superteam hackathon. Click **Plan** on any DLMM or DAMM v2 pool card to see which range to set and what it might earn and risk over 1, 7 or 30 days.
+
+<img src="docs/media/lp-planner.png" alt="The LP Planner for JUP/SOL: hourly candles with the suggested range as a band, and tiles for range, bins, time in range, fees per day, value at each edge, typical trade and volatility" width="480">
+
+- **Suggested range** from the pool's own volatility (CoinGecko's hourly candles), at 80% or 95% confidence, shown as a band on the price chart. You can also type your own range.
+- **Bins**: how many bins the range covers, and a warning when it needs more than one position (over 1,400 bins).
+- **Time in range**: how often a range that wide held the price for the whole period in the past.
+- **Fees per day**: base fee × volume traded inside the range × your share of the live liquidity there. Dynamic fees are left out, so this is a floor.
+- **Value at each edge**: what a Spot position is worth at the lower and upper edge compared with just holding.
+- **Typical trade**: median and 90th percentile trade size from the last 24 h of CoinGecko trades, and how many bins such a trade moves the price.
+- **Send to Quick Fill** saves the range as an "LP Planner" Spot strategy, ready for its hotkey on meteora.ag.
+- DAMM v2 pools have no bins, so they get volatility and a full-range fee estimate only. Pools under a day old show "not enough history" instead of a guess.
+
+Every number is an estimate, not financial advice. Price history and trades come from the CoinGecko API, through MetAgent's proxy, which holds the API key. Fee, bin step and live liquidity come from Meteora and Solana RPC.
+
+---
+
 ## 🎬 A Look Inside
 
 <table>
