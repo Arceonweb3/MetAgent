@@ -11,7 +11,7 @@ import { test, expect, token, mockApis, inShadow, waitForWidget, storageGet, sto
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.resolve(__dirname, "../fixtures/coingecko");
-const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
+const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"; // also the live test's token
 const SHOTS = process.env.METAGENT_PLANNER_SHOTS; // a folder: save screenshots of the window there
 
 const T = token({
@@ -165,5 +165,47 @@ test.describe("LP Planner", () => {
     });
     expect(sideways).toBe(false);
     if (SHOTS) await dialog.screenshot({ path: path.join(SHOTS, "planner-dlmm-375.png") });
+  });
+});
+
+// Against the real proxy, Meteora and Solana RPC: npm run test:e2e:live -- tests/e2e/planner.spec.js
+// A pool under a day old changes every day, so it comes from the environment:
+//   METAGENT_YOUNG_MINT=<token mint> METAGENT_YOUNG_POOL=<its Meteora pool>
+test.describe("LP Planner, live @live", () => {
+  const JUP_DLMM_POOL = "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg";
+
+  async function openLive(page, mint, pool) {
+    await page.goto(`https://dexscreener.com/solana/${mint}`);
+    await waitForWidget(page);
+    const button = inShadow(page, `.metagent-quick-plan[data-plan-pool="${pool}"]`);
+    await expect(button).toBeVisible({ timeout: 30000 });
+    await button.click();
+    const dialog = inShadow(page, "#metagent-planner-overlay [role='dialog']");
+    await expect(dialog).toBeVisible();
+    await expect(inShadow(page, ".metagent-plan-loading")).toHaveCount(0, { timeout: 30000 });
+    await expect(inShadow(page, ".metagent-plan-error")).toHaveCount(0);
+    return dialog;
+  }
+
+  test("JUP/SOL gets a full plan from CoinGecko's candles and trades @live", async ({ context, page }) => {
+    const dialog = await openLive(page, JUP, JUP_DLMM_POOL);
+    await expect(tile(page, "Range")).toHaveText(/^−\d+\.\d\d% \/ \+\d+\.\d\d%$/);
+    await expect(tile(page, "Bins")).toHaveText(/^\d+$/);
+    await expect(tile(page, "Time in range")).toHaveText(/^\d+%$/);
+    await expect(tile(page, "Volatility")).toHaveText(/^\d+\.\d\d%$/);
+    await expect(tile(page, "Typical trade")).toHaveText(/^\$/);
+    await expect(tile(page, "Fees per day (est.)")).toHaveText(/SOL$/);
+    expect(await inShadow(page, ".metagent-plan-svg g").count()).toBeGreaterThan(24);
+    await expect(dialog).not.toContainText("Not enough price history");
+    if (SHOTS) await dialog.screenshot({ path: path.join(SHOTS, "planner-live-jup.png") });
+  });
+
+  test("a pool under a day old says it has not enough history @live", async ({ context, page }) => {
+    const mint = process.env.METAGENT_YOUNG_MINT, pool = process.env.METAGENT_YOUNG_POOL;
+    test.skip(!mint || !pool, "set METAGENT_YOUNG_MINT and METAGENT_YOUNG_POOL");
+    const dialog = await openLive(page, mint, pool);
+    await expect(inShadow(page, ".metagent-plan-notes")).toContainText("Not enough price history yet");
+    await expect(tile(page, "Volatility")).toHaveText("—");
+    if (SHOTS) await dialog.screenshot({ path: path.join(SHOTS, "planner-live-young.png") });
   });
 });

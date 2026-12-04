@@ -79,11 +79,21 @@ test("refuses unknown routes, other origins and missing install ids", async () =
   assert.equal((await get("/v1/search?q=x")).status, 404);
   assert.equal((await get("/api/v3/ping")).status, 404);
   assert.equal((await get(`/v1/token/${JUP}`, { origin: "https://evil.example" })).status, 403);
-  assert.equal((await get(`/v1/token/${JUP}`, { origin: null })).status, 403);
+  assert.equal((await get(`/v1/token/${JUP}`, { origin: null, install: null })).status, 403, "no origin and no install id");
+  assert.equal((await get(`/v1/token/${JUP}`, { origin: null, install: "not-a-uuid" })).status, 403);
   assert.equal((await get(`/v1/token/${JUP}`, { install: null })).status, 400);
   assert.equal((await get(`/v1/token/${JUP}`, { install: "not-a-uuid" })).status, 400);
   assert.equal((await get(`/v1/token/${JUP}`, { method: "POST" })).status, 405);
   assert.equal(calls.length, 0);
+});
+
+// Chrome's extension service worker sends no Origin for hosts in host_permissions (seen 4 Dec 2026 in
+// the live e2e tests: every proxy call was refused until this)
+test("a request without Origin but with a valid install id is the extension's service worker: allowed", async () => {
+  const res = await get(`/v1/token/${JUP}/pools`, { origin: null });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("access-control-allow-origin"), null, "no Origin, so no CORS header to send");
+  assert.equal(calls.length, 1);
 });
 
 test("rejects bad input before calling CoinGecko", async () => {
@@ -163,6 +173,9 @@ test("origin allowlist: prefix entries and exact entries", () => {
   assert.equal(isAllowedOrigin("chrome-extension://abcd", e), false);
   assert.equal(isAllowedOrigin("moz-extension://1234", e), true);
   assert.equal(isAllowedOrigin(null, e), false);
+  assert.equal(isAllowedOrigin(null, e, INSTALL), true, "no Origin + a valid install id");
+  assert.equal(isAllowedOrigin(null, e, "nope"), false);
+  assert.equal(isAllowedOrigin("https://evil.example", e, INSTALL), false, "a page's Origin is still checked");
   assert.equal(isAllowedOrigin(null, { ...e, ALLOW_NO_ORIGIN: "true" }), true);
 });
 

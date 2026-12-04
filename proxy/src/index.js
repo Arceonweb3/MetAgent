@@ -21,9 +21,19 @@ export function resetForTests() {
   inFlight.clear();
 }
 
-/** Origin allowlist from ALLOWED_ORIGINS (comma-separated). An entry ending in "*" matches as a prefix. */
-export function isAllowedOrigin(origin, env) {
-  if (!origin) return env.ALLOW_NO_ORIGIN === "true"; // only for local testing with curl
+/**
+ * Origin allowlist from ALLOWED_ORIGINS (comma-separated). An entry ending in "*" matches as a prefix.
+ * No Origin at all: Chrome's extension service worker sends none for hosts in its host_permissions,
+ * so such a request is let through when it carries a valid install id. A web page can't do the same:
+ * the install id is a custom header, which makes the browser send a CORS preflight with the page's
+ * Origin. Scripts outside a browser can send any header (including a fake Origin) either way; the
+ * per-install and per-IP rate limits, not this check, are what bound them.
+ * @param {string | null} origin
+ * @param {Record<string, any>} env
+ * @param {string} [installId]
+ */
+export function isAllowedOrigin(origin, env, installId = "") {
+  if (!origin) return INSTALL_ID.test(installId) || env.ALLOW_NO_ORIGIN === "true";
   const entries = (env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
   return entries.some((e) => (e.endsWith("*") ? origin.startsWith(e.slice(0, -1)) : origin === e));
 }
@@ -119,7 +129,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = request.headers.get("origin");
-    const allowed = isAllowedOrigin(origin, env);
+    const allowed = isAllowedOrigin(origin, env, request.headers.get("x-metagent-install") || "");
     const corsOrigin = allowed ? origin : null;
 
     if (url.pathname === "/health") return json(200, { ok: true }, corsOrigin);
