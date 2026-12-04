@@ -1490,3 +1490,19 @@ test("watchlist name lookups arriving together share one CoinGecko call", async 
   assert.equal(urls(net, "/v1/tokens?mints="), 1);
   assert.equal(urls(net, "api.dexscreener.com"), 0);
 });
+
+test("a slow proxy answer doesn't switch to DexScreener for a minute; three in a row do", async () => {
+  const timeout = () => Object.assign(new Error("The operation was aborted"), { name: "AbortError" });
+  // Both CoinGecko requests of a scan (pools and market data) time out: 2 timeouts per scan
+  const { bg, net, tick } = setup({ routes: { [`${PROXY}/v1/token/${MINT}`]: timeout } });
+  const proxyCalls = () => urls(net, PROXY);
+  const data = await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(data.dataSource, "dexscreener", "a timed-out request falls back");
+  assert.equal(proxyCalls(), 2);
+  tick(2_000);
+  await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(proxyCalls(), 4, "two timeouts were not enough to skip CoinGecko");
+  tick(2_000);
+  await bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(proxyCalls(), 4, "after three or more timeouts in a row CoinGecko is skipped");
+});

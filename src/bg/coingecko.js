@@ -8,8 +8,9 @@
    - gives each request one timeout (TIMEOUTS.coingecko) and retries
      once inside it after a quick network or 5xx failure;
    - keeps answers 10s in memory (live polls ask every 1.5s);
-   - stops asking for 60s after a failure (circuit breaker), so a
-     dead proxy or an expired key costs one timeout, not one per scan;
+   - stops asking for 60s after an error answer or 3 timeouts in a
+     row (circuit breaker), so a dead proxy or an expired key doesn't
+     cost a wait on every scan, while one slow answer skips only itself;
    - turns CoinGecko pools into the DexScreener pair shape the rest
      of the code already reads (see copyPair in src/bg/pools.js).
    A rejected promise means "failed, use the fallback"; null means
@@ -26,6 +27,9 @@ const ANSWER_TTL_MS = 10_000;
 const MISSING_TTL_MS = 30_000;
 // After a failure, CoinGecko is skipped for this long and callers go straight to their fallback
 const BREAKER_MS = 60_000;
+// A timeout alone is often a passing slow moment: CoinGecko is only skipped after this many in a row.
+// An error answer (5xx, 401/403 from an expired key, 429) skips it at once.
+const TIMEOUTS_TO_TRIP = 3;
 // A retry is only worth it when at least this much of the timeout is left
 const MIN_RETRY_MS = 800;
 // The proxy's limit for one /v1/tokens?mints= call
@@ -61,6 +65,7 @@ export function installId() {
 
 // ── Requests ──
 let downUntil = 0;
+let timeoutsInRow = 0;
 /** True while CoinGecko is being skipped after a failure. */
 const coingeckoDown = () => Date.now() < downUntil;
 
@@ -93,22 +98,35 @@ function cgGet(path, { timeout = TIMEOUTS.coingecko } = {}) {
   if (coingeckoDown()) return Promise.reject(CG_FAILED);
   return answers.load(path, async () => {
     const started = Date.now();
+    const answered = (json) => {
+      timeoutsInRow = 0;
+      return json;
+    };
+    let last;
     try {
-      return await getOnce(path, timeout);
+      return answered(await getOnce(path, timeout));
     } catch (first) {
+      last = first;
       // Retry once after a quick failure (network error, 5xx); a 429 or a timeout is not retried
       const left = timeout - (Date.now() - started);
       const status = /** @type {any} */ (first)?.status;
       const retryable = status == null ? first?.name !== "AbortError" : status >= 500;
       if (retryable && left >= MIN_RETRY_MS) {
         try {
-          return await getOnce(path, left);
-        } catch { /* fall through */ }
+          return answered(await getOnce(path, left));
+        } catch (second) {
+          last = second;
+        }
       }
+    }
+    const timedOut = last?.name === "AbortError";
+    timeoutsInRow = timedOut ? timeoutsInRow + 1 : 0;
+    if (!timedOut || timeoutsInRow >= TIMEOUTS_TO_TRIP) {
+      timeoutsInRow = 0;
       downUntil = Date.now() + BREAKER_MS;
       console.warn("[MetAgent Background] CoinGecko proxy unavailable, using the fallback for a minute");
-      throw CG_FAILED;
     }
+    throw CG_FAILED;
   });
 }
 

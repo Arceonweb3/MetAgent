@@ -40,6 +40,28 @@ function baseHeaders(origin) {
   return h;
 }
 
+/**
+ * Times the steps of one request for the Server-Timing header (durations only: no addresses, no key).
+ * Example: "rl;dur=3, mem;dur=0, edge;dur=41, total;dur=45". Shown in curl -D - and browser devtools.
+ */
+function stepTimer() {
+  const started = Date.now();
+  /** @type {string[]} */
+  const steps = [];
+  return {
+    /** @template T @param {string} name @param {() => Promise<T> | T} fn @returns {Promise<T>} */
+    async time(name, fn) {
+      const t = Date.now();
+      try {
+        return await fn();
+      } finally {
+        steps.push(`${name};dur=${Date.now() - t}`);
+      }
+    },
+    header: () => [...steps, `total;dur=${Date.now() - started}`].join(", "),
+  };
+}
+
 function json(status, data, origin, extra = {}) {
   const h = baseHeaders(origin);
   for (const [k, v] of Object.entries(extra)) h.set(k, v);
@@ -130,14 +152,17 @@ export default {
     if (!route) return json(404, errorBody("not_found", "unknown route"), corsOrigin);
     if (!env.CG_API_KEY) return json(500, errorBody("not_configured", "proxy is not configured"), corsOrigin);
 
-    if (await rateLimited(env, request, installId)) {
-      return json(429, errorBody("rate_limited", "too many requests"), corsOrigin, { "retry-after": "60" });
+    const timer = stepTimer();
+    const timing = () => ({ "server-timing": timer.header() });
+
+    if (await timer.time("rl", () => rateLimited(env, request, installId))) {
+      return json(429, errorBody("rate_limited", "too many requests"), corsOrigin, { "retry-after": "60", ...timing() });
     }
 
     const served = (entry, source) =>
       entry.status === 200
-        ? json(200, entry.body, corsOrigin, { "cache-control": `max-age=${route.ttl}`, "x-cache": source, "x-data-source": "CoinGecko" })
-        : json(404, errorBody("not_found", "not found on CoinGecko"), corsOrigin, { "x-cache": source });
+        ? json(200, entry.body, corsOrigin, { "cache-control": `max-age=${route.ttl}`, "x-cache": source, "x-data-source": "CoinGecko", ...timing() })
+        : json(404, errorBody("not_found", "not found on CoinGecko"), corsOrigin, { "x-cache": source, ...timing() });
 
     // Layer 1: this isolate's memory.
     const now = Date.now();
@@ -148,9 +173,9 @@ export default {
     const edge = typeof caches !== "undefined" ? caches.default : null;
     const cacheKey = new Request(`${url.origin}/__cache${route.upstream}`);
     if (edge) {
-      const cached = await edge.match(cacheKey);
+      const cached = await timer.time("edge", () => edge.match(cacheKey));
       if (cached) {
-        const entry = { status: 200, body: await cached.text(), expires: now + route.ttl * 1000 };
+        const entry = { status: 200, body: await timer.time("read", () => cached.text()), expires: now + route.ttl * 1000 };
         rememberInMemory(route.upstream, entry);
         return served(entry, "HIT-EDGE");
       }
@@ -159,9 +184,9 @@ export default {
     // Layer 3: CoinGecko.
     let upstream;
     try {
-      upstream = await fetchUpstream(route, env);
+      upstream = await timer.time("cg", () => fetchUpstream(route, env));
     } catch {
-      return json(504, errorBody("upstream_timeout", "CoinGecko did not answer in time"), corsOrigin);
+      return json(504, errorBody("upstream_timeout", "CoinGecko did not answer in time"), corsOrigin, timing());
     }
 
     if (upstream.status === 200) {
@@ -179,9 +204,9 @@ export default {
       return served(entry, "MISS");
     }
     if (upstream.status === 429) {
-      return json(429, errorBody("rate_limited", "CoinGecko rate limit reached"), corsOrigin, { "retry-after": upstream.retryAfter || "30" });
+      return json(429, errorBody("rate_limited", "CoinGecko rate limit reached"), corsOrigin, { "retry-after": upstream.retryAfter || "30", ...timing() });
     }
     // 401/403 here means the key is wrong or expired: report it generically, never with details.
-    return json(502, errorBody("upstream_error", "CoinGecko request failed"), corsOrigin);
+    return json(502, errorBody("upstream_error", "CoinGecko request failed"), corsOrigin, timing());
   },
 };

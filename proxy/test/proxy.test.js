@@ -168,3 +168,14 @@ test("CORS preflight answers for allowed origins", async () => {
   assert.equal(res.status, 204);
   assert.equal(res.headers.get("access-control-allow-headers"), "x-metagent-install");
 });
+
+test("Server-Timing reports each step's duration and nothing else", async () => {
+  const miss = await get(`/v1/token/${JUP}/pools`);
+  const missTiming = miss.headers.get("server-timing");
+  assert.match(missTiming, /^rl;dur=\d+, cg;dur=\d+, total;dur=\d+$/);
+  const hit = await get(`/v1/token/${JUP}/pools`);
+  assert.match(hit.headers.get("server-timing"), /^rl;dur=\d+, total;dur=\d+$/);
+  for (const t of [missTiming, hit.headers.get("server-timing")]) {
+    assert.ok(!t.includes(JUP) && !t.includes(KEY), "no address or key in the header");
+  }
+});
