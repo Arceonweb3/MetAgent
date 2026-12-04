@@ -15,7 +15,7 @@
    get enough: false, so the planner shows "not enough history"
    instead of a number.
    This module holds no planner math (ranges, IL, fee estimates):
-   that comes with the planner's UI.
+   that is in src/shared/lpmath.js.
    ────────────────────────────────────────────────────────────── */
 
 import { poolOhlcv, poolTrades } from "./coingecko.js";
