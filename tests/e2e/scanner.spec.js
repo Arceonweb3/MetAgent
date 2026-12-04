@@ -448,7 +448,7 @@ test.describe("CoinGecko holder data in the rug drawer", () => {
     const tile = (label) => drawer.locator(".metagent-tile", { hasText: label }).locator(".metagent-tile-val");
     await expect(tile("HOLDERS")).toHaveText("985 ✓");
     await expect(tile("TOP 10")).toHaveText("72.7% !");
-    await expect(tile("DEV HOLDS")).toHaveText("1.2% ✓");
+    await expect(tile("DEV HOLDS")).toHaveText("1.2%");
     await expect(tile("GT SCORE")).toHaveText("36/100");
     await expect(drawer.locator(".metagent-rug-note-caution")).toContainText("The 10 largest holders own 72.7%");
     const label = drawer.locator(".metagent-rug-source");

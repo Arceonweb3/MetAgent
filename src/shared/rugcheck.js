@@ -19,11 +19,10 @@ export const RUG_THRESHOLDS = {
   ACCEL_MIN_FDV_USD: 20000,
   MAX_TRANSFER_FEE_PCT: 7.5,  // > 7.5% Token-2022 fee indicates honeypot tax risk
   // CoinGecko holder data (sampled 4 Dec 2026): memecoins' top 10 usually hold 15–30% (the pool's own
-  // vault included); blue chips with locked team supply hold 50–88% (JUP 65%, TRUMP 88%). Creator
-  // wallets of the sampled tokens held 0–3.6%. Both checks are skipped once a token has
-  // CONCENTRATION_EXEMPT_HOLDERS holders.
+  // vault included); blue chips with locked team supply hold 50–88% (JUP 65%, TRUMP 88%). The check
+  // is skipped once a token has CONCENTRATION_EXEMPT_HOLDERS holders. The creator wallet's share is
+  // shown in the drawer but never flagged: the top-10 share already covers it.
   MAX_TOP10_PCT: 50,
-  MAX_DEV_HOLDING_PCT: 40,
   CONCENTRATION_EXEMPT_HOLDERS: 1000,
 };
 
@@ -416,7 +415,7 @@ export function evaluateTokenRugRisk(input = {}) {
   }
 
   // 4. Holder concentration (CoinGecko). A broad holder base (CONCENTRATION_EXEMPT_HOLDERS) exempts the
-  // top-10 and dev checks: there the large wallets are usually locked team or treasury supply.
+  // top-10 check: there the large wallets are usually locked team or treasury supply.
   const broadHolderBase = holders != null && holders >= T.CONCENTRATION_EXEMPT_HOLDERS;
   const top10Pct = cg?.top10Pct ?? null;
   if (top10Pct != null && top10Pct > T.MAX_TOP10_PCT && !broadHolderBase) {
@@ -427,14 +426,8 @@ export function evaluateTokenRugRisk(input = {}) {
     });
   }
 
+  // The creator wallet's share is shown only (metrics), never flagged
   const devHoldingPct = cg?.devHoldingPct ?? null;
-  if (devHoldingPct != null && devHoldingPct > T.MAX_DEV_HOLDING_PCT && !broadHolderBase) {
-    cautionFlags.push({
-      code: "dev_holding",
-      short: `Dev holds ${Math.round(devHoldingPct)}%`,
-      detail: `The creator's wallet holds ${devHoldingPct.toFixed(1)}% of the supply (over ${T.MAX_DEV_HOLDING_PCT}%)`,
-    });
-  }
 
   // 5. Informational notes (Mint Authority is explicitly NOT penalized)
   const mintAuthority = mintMeta?.exists ? (mintMeta.mintAuthority || null) : null;

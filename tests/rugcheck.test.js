@@ -540,14 +540,11 @@ test("top 10 holding over 50% is a caution, unless the token has 1,000+ holders"
   assert.equal(matureToken(cgInfo({ top10Pct: 64.6 }), { holders: null }).status, "caution");
 });
 
-test("a creator wallet holding over 40% is a caution, unless the token has 1,000+ holders", () => {
-  const res = matureToken(cgInfo({ devHoldingPct: 45 }), { holders: 500 });
-  assert.equal(res.status, "caution");
-  assert.deepEqual(codes(res.cautionFlags), ["dev_holding"]);
-  assert.equal(res.cautionFlags[0].short, "Dev holds 45%");
-  assert.equal(matureToken(cgInfo({ devHoldingPct: 40 }), { holders: 500 }).status, "safe", "exactly the threshold passes");
-  assert.equal(matureToken(cgInfo({ devHoldingPct: 45 }), { holders: 1000 }).status, "safe", "exemption starts at 1,000 holders");
-  assert.equal(matureToken(cgInfo({ devHoldingPct: 45 }), { holders: null }).status, "caution", "holders unknown: no exemption");
+test("the creator wallet's share is shown but never flagged; only the top-10 share counts", () => {
+  const res = matureToken(cgInfo({ devHoldingPct: 90 }), { holders: 50 });
+  assert.equal(res.metrics.devHoldingPct, 90);
+  assert.equal(res.cautionFlags.some((f) => f.code === "dev_holding"), false);
+  assert.deepEqual(codes(res.cautionFlags), ["low_holders"], "only the existing holder-count caution");
 });
 
 test("the chain wins when CoinGecko's authorities disagree, with an info note", () => {

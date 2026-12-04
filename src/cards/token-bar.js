@@ -141,13 +141,8 @@ export function renderRugDrawerHtml(rugCheck) {
       top10Val = `${m.top10Pct.toFixed(1)}% ${flagged ? "!" : "✓"}`;
       top10Cls = flagged ? "metagent-gap-mild-text" : "metagent-green";
     }
-    let devVal = "—";
-    let devCls = "";
-    if (m.devHoldingPct != null) {
-      const flagged = rugCheck.cautionFlags.some((f) => f.code === "dev_holding");
-      devVal = `${m.devHoldingPct.toFixed(1)}% ${flagged ? "!" : "✓"}`;
-      devCls = flagged ? "metagent-gap-mild-text" : "metagent-green";
-    }
+    // Shown for information only: the rug check doesn't flag it
+    const devVal = m.devHoldingPct != null ? `${m.devHoldingPct.toFixed(1)}%` : "—";
     const gtVal = m.gtScore != null ? `${Math.round(m.gtScore)}/100` : "—";
     cgRow = html`
         <div class="metagent-tile">
@@ -156,7 +151,7 @@ export function renderRugDrawerHtml(rugCheck) {
         </div>
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">DEV HOLDS</span>
-          <span class="metagent-tile-val ${devCls}">${devVal}</span>
+          <span class="metagent-tile-val">${devVal}</span>
         </div>
         <div class="metagent-tile">
           <span class="metagent-tile-lbl">GT SCORE</span>
