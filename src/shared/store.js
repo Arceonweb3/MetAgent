@@ -65,6 +65,14 @@ export function createStore(key, { sanitize }) {
       return store.update(() => value);
     },
 
+    // Writes at once, without the fresh read update() waits for: for a page that is closing (the
+    // toolbar popup), where a queued read would never come back. Only for a caller that holds the
+    // latest stored value (kept current through watch), since nothing is merged.
+    writeNow(value) {
+      const clean = sanitize(value);
+      return call("set", { [key]: clean }).then(() => clean);
+    },
+
     // fn(value) after every change of this key, in any tab (this one too). Returns an unsubscribe fn.
     watch(fn) {
       const onChanged = extApi?.storage?.onChanged;

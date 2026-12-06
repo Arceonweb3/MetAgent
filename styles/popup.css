@@ -1,0 +1,404 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Toolbar popup (src/popup/)
+   A wallet-style frame: header with the preset's mascot, one panel,
+   bottom nav. Settings and Alerts reuse their window stylesheets
+   (the panels keep the ids #metagent-settings-overlay and
+   #metagent-notifications-overlay); the rules here only make their
+   card fill the panel instead of floating over a page.
+   Colours come from the --metagent-* tokens (styles/base.css) and
+   the preset painted on #metagent-popup (src/theme.js).
+   ────────────────────────────────────────────────────────────── */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #07060d;
+}
+
+/* The popup's size; the browser fits the window to it */
+#metagent-popup {
+  --metagent-popup-w: 360px;
+  --metagent-popup-h: 600px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: var(--metagent-popup-w);
+  height: var(--metagent-popup-h);
+  overflow: hidden;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  color: var(--metagent-ui-text);
+  background: var(--metagent-ui-bg);
+  background-image: var(--metagent-ui-bg-gradient);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+#metagent-popup *,
+#metagent-popup *::before,
+#metagent-popup *::after {
+  box-sizing: border-box;
+}
+
+/* The same page opened in a browser tab (popup.html?view=tab): the frame centred on the screen */
+.metagent-popup-in-tab body {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+}
+
+.metagent-popup-in-tab #metagent-popup {
+  --metagent-popup-w: min(400px, 100vw);
+  --metagent-popup-h: min(640px, 100vh);
+  border: 1px solid var(--metagent-ui-border);
+  border-radius: 14px;
+  box-shadow: var(--metagent-ui-shadow);
+}
+
+/* The 2px coloured line along the top edge, as on every MetAgent window */
+#metagent-popup::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--metagent-ui-top-line);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* ── Header ── */
+.metagent-popup-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--metagent-ui-line);
+  background: var(--metagent-ui-header);
+}
+
+.metagent-popup-logo {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 55%, transparent));
+}
+
+.metagent-popup-brand {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.metagent-popup-name {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.metagent-popup-version {
+  font-size: 11px;
+  color: var(--metagent-ui-muted);
+}
+
+.metagent-popup-plan {
+  margin-left: auto;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  color: var(--metagent-ui-soft);
+  background: var(--metagent-ui-surface);
+  border: 1px solid var(--metagent-ui-surface-border);
+}
+
+/* ── Panels ── */
+.metagent-popup-main {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.metagent-popup-panel {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.metagent-popup-panel[hidden] {
+  display: none;
+}
+
+.metagent-popup-panel:focus {
+  outline: none;
+}
+
+#metagent-popup-panel-home,
+#metagent-popup-panel-account {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+
+#metagent-popup-panel-home[hidden],
+#metagent-popup-panel-account[hidden] {
+  display: none;
+}
+
+/* Settings and Alerts: their card fills the panel (two ids beat the narrow layout's id + class) */
+#metagent-popup #metagent-settings-overlay,
+#metagent-popup #metagent-notifications-overlay {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+
+#metagent-popup #metagent-settings-overlay[hidden],
+#metagent-popup #metagent-notifications-overlay[hidden] {
+  display: none;
+}
+
+#metagent-popup #metagent-settings-overlay .metagent-settings-card,
+#metagent-popup #metagent-notifications-overlay .metagent-notifications-card {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  animation: none;
+}
+
+/* The popup draws the top line once */
+#metagent-popup .metagent-popup-panel .metagent-modal-card::before {
+  display: none;
+}
+
+/* ── Cards (Home, Account) ── */
+.metagent-popup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--metagent-ui-surface);
+  border: 1px solid var(--metagent-ui-surface-border);
+}
+
+.metagent-popup-eyebrow {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--metagent-ui-muted);
+}
+
+.metagent-popup-page-host {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-popup-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.metagent-popup-text,
+.metagent-popup-hint {
+  margin: 0;
+  line-height: 1.45;
+  color: var(--metagent-ui-muted);
+}
+
+.metagent-popup-hint {
+  font-size: 12px;
+}
+
+.metagent-popup-hint.is-error {
+  color: var(--metagent-ui-error);
+}
+
+.metagent-popup-list {
+  margin: 2px 0;
+  padding-left: 18px;
+  line-height: 1.6;
+  color: var(--metagent-ui-text);
+}
+
+.metagent-popup-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.metagent-popup-status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--metagent-ui-muted);
+}
+
+.metagent-popup-status.is-ok { color: var(--metagent-ui-ok); }
+.metagent-popup-status.is-ok .metagent-popup-status-dot {
+  background: var(--metagent-ui-ok);
+  box-shadow: 0 0 8px var(--metagent-ui-ok);
+}
+.metagent-popup-status.is-idle { color: var(--metagent-ui-muted); }
+.metagent-popup-status.is-off { color: var(--metagent-ui-warn); }
+.metagent-popup-status.is-off .metagent-popup-status-dot { background: var(--metagent-ui-warn); }
+
+/* Main action: the same gradient as Apply / Run / Notify me */
+.metagent-popup-primary {
+  margin: 4px 0 0;
+  height: 40px;
+  border: none;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+  background: var(--metagent-ui-primary);
+  cursor: pointer;
+}
+
+.metagent-popup-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.metagent-popup-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Overview rows: each opens the tab and section it names */
+.metagent-popup-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.metagent-popup-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 4px;
+  border: none;
+  border-top: 1px solid var(--metagent-ui-line);
+  background: none;
+  font: inherit;
+  color: var(--metagent-ui-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.metagent-popup-row:first-child {
+  border-top: none;
+}
+
+.metagent-popup-row:hover {
+  background: var(--metagent-ui-hover);
+}
+
+.metagent-popup-row-label {
+  flex: 1 1 auto;
+}
+
+.metagent-popup-row-value {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.metagent-popup-row-value.is-ok { color: var(--metagent-ui-ok); }
+.metagent-popup-row-value.is-muted { color: var(--metagent-ui-muted); }
+
+.metagent-popup-row-arrow {
+  color: var(--metagent-ui-icon);
+  font-size: 16px;
+}
+
+/* ── Bottom nav ── */
+.metagent-popup-nav {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(4, 1fr);
+  height: 60px;
+  border-top: 1px solid var(--metagent-ui-line);
+  background: color-mix(in srgb, var(--metagent-ui-bg) 85%, transparent);
+}
+
+.metagent-popup-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--metagent-ui-icon);
+  cursor: pointer;
+}
+
+.metagent-popup-tab:hover {
+  color: var(--metagent-ui-text);
+}
+
+.metagent-popup-tab.active {
+  color: var(--metagent-ui-soft);
+}
+
+/* The active tab carries the windows' top line */
+.metagent-popup-tab.active::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 22%;
+  right: 22%;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--metagent-ui-top-line);
+}
+
+.metagent-popup-tab-icon {
+  display: inline-flex;
+}
+
+/* Keyboard focus, as in the other windows */
+#metagent-popup :is(button, [tabindex]):focus-visible {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #metagent-popup *,
+  #metagent-popup *::before,
+  #metagent-popup *::after {
+    animation: none;
+    transition: none;
+  }
+}

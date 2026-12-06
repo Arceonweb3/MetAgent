@@ -19,17 +19,9 @@ import { stopStatusTimers } from "./widget/status.js";
 import { handleHotkey } from "./widget/hotkeys.js";
 import { filterWindow } from "./filter/events.js";
 import { stopChannelWatchers } from "./notifications/storage.js";
-import { stopNotificationsModal } from "./notifications/modal.js";
-import { stopSettingsModal } from "./settings/window.js";
 import { applyDeferredResult, onWindowFocus, prefetchScan, startAutoPoll, stopAutoPoll, stopScanController, scan } from "./scan/controller.js";
 import { prefetchWallet } from "./scan/wallet.js";
 import { listenToExtension } from "./runtime/listeners.js";
-
-// Side-effect imports: register Settings panes on settingsUi.panes
-import "./settings/general.js";
-import "./settings/strategies.js";
-import "./settings/damm-pane.js";
-import { stopHotkeyRecorder } from "./settings/hotkeys.js";
 
 // Prevent double-injection within the same JS execution realm.
 // This must run before the DOM cleanup and cross-bundle hooks below, or a second injection would interfere.
@@ -65,13 +57,10 @@ if (!window.__METAGENT_INJECTED__) {
     }
     stopScanController();
     stopStatusTimers();
-    stopNotificationsModal();
-    stopSettingsModal();
     stopTheme();
     stopWidgetCornerWatch();
     stopChannelWatchers();
     stopOverlayWindows();
-    stopHotkeyRecorder();
     for (const fn of teardownFns) {
       try { fn(); } catch {}
     }

@@ -52,6 +52,7 @@ export const MSG = Object.freeze({
   FETCH_LP_STRATEGIES: "METAGENT_FETCH_LP_STRATEGIES", // { positions } → { success, strategies }
   FETCH_LP_BINS: "METAGENT_FETCH_LP_BINS",         // { positions } → { success, bins }
   FETCH_LP_PLAN: "METAGENT_FETCH_LP_PLAN",         // LP Planner: { kind: "dlmm" | "damm", pool } → { success, data }
+  OPEN_POPUP: "metagent_open_popup",               // { tab: "home" | "alerts" | "settings" | "account", section? } opens the toolbar popup there
   // background → tab
   WALLET_LP_PROGRESS: "metagent_wallet_lp_progress", // { wallet, done, total }
   POOLS_ENRICHED: "metagent_pools_enriched",       // { requestedAddr, data: PoolsPayload }
@@ -79,6 +80,7 @@ export const KEYS = Object.freeze({
   warmCache: "metagent_warm_cache",          // storage.session (background): mints, pairs, security & seq
   recentResults: "metagent_recent_results",  // storage.session (background): recent scan payloads (throttled)
   lpStrategies: "metagent_lp_strategies",    // storage.session (background): decoded LP strategies
+  popupTab: "metagent_popup_tab",            // storage.session: { tab, section } the popup opens on (OPEN_POPUP), read once
   qfToken: "metagent_qf_token",              // meteora.ag's own sessionStorage (Quick Fill)
   installId: "metagent_install_id",          // background: random ID sent to the CoinGecko proxy (src/bg/coingecko.js)
 });

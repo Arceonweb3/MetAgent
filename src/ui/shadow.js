@@ -17,6 +17,9 @@
      eventTarget(e)      what was really clicked or typed in: a
                          listener on window or document only sees
                          the host in e.target
+     useDocumentRoot()   the popup: an extension page of its own, so
+                         the helpers above look in its document and
+                         no shadow host is created
    The host page's own DOM (Quick Fill reading Meteora's forms) is
    still looked up on document.
    ────────────────────────────────────────────────────────────── */
@@ -57,6 +60,8 @@ function createShadowSingleton() {
   /** @type {Map<string, CSSStyleSheet>} */
   const adopted = new Map();
   let ready = Promise.resolve();
+
+  let documentMode = false; // the popup page: its own document is the root
 
   /** @type {string | null} */
   let hostVisibility = null; // Set by addSheet while sheets load
@@ -178,6 +183,7 @@ function createShadowSingleton() {
   // <body>) is attached again, with everything inside it still in place.
   /** @param {string[]} [styles] @param {string[] | null} [bundles] @returns {ShadowRoot} */
   function shadowHost(styles = [], bundles = null) {
+    if (documentMode) return /** @type {any} */ (document.body);
     if (!host) createHost();
     if (host && !host.isConnected) (document.body || document.documentElement).appendChild(host);
     if (styles.length && !styles.every((f) => linked.has(f))) {
@@ -195,6 +201,12 @@ function createShadowSingleton() {
     document.querySelectorAll(LEGACY_WINDOWS).forEach((el) => el.remove());
   }
 
+  // The popup page's stylesheets are <link>s in popup.html, so nothing is adopted here
+  function useDocumentRoot() {
+    documentMode = true;
+    root = /** @type {any} */ (document);
+  }
+
   /** @type {(id: string) => any} */
   const $ = (id) => root?.getElementById(id) ?? null;
   /** @type {(selector: string) => any[]} */
@@ -210,11 +222,11 @@ function createShadowSingleton() {
   // composedPath() is only filled while the event is being dispatched, so call this inside the handler
   const eventTarget = (e) => e.composedPath?.()[0] ?? e.target;
 
-  return { shadowHost, shadowReady, removeStaleHosts, $, $$, activeElement, eventTarget };
+  return { shadowHost, shadowReady, removeStaleHosts, useDocumentRoot, $, $$, activeElement, eventTarget };
 }
 
 // Both content-script bundles (scanner + Quick Fill) can run in the same page on meteora.ag;
 // sharing one singleton keeps one shadow host and prevents removeStaleHosts() from deleting it.
 const singleton = globalThis.__METAGENT_SHADOW__ || (globalThis.__METAGENT_SHADOW__ = createShadowSingleton());
 
-export const { shadowHost, shadowReady, removeStaleHosts, $, $$, activeElement, eventTarget } = singleton;
+export const { shadowHost, shadowReady, removeStaleHosts, useDocumentRoot, $, $$, activeElement, eventTarget } = singleton;

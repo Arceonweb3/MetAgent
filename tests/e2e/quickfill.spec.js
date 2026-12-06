@@ -2,7 +2,7 @@
 // Quick Fill on meteora.ag: which pages show the strategy window, and a full DLMM fill on a stub of
 // Meteora's form that must never click a submit / wallet control, except the start button when a
 // strategy has auto-start on.
-import { test, expect, token, mockApis, inShadow } from "./fixtures.js";
+import { test, expect, token, mockApis, inShadow, openPopup } from "./fixtures.js";
 
 const T = token({ seed: "qf", symbol: "QFT", pools: [{ type: "DLMM", quote: "SOL", binStep: 80, baseFee: 0.25 }] });
 const POOL = T.pools[0].address;
@@ -354,22 +354,23 @@ test.describe("Quick Fill", () => {
     await expect(page.locator("#price")).toHaveValue("0.5");
   });
 
-  test("a single-key strategy hotkey is noted in Settings, types in fields and fills outside them", async ({ context, page }) => {
+  test("a single-key strategy hotkey is noted in Settings, types in fields and fills outside them", async ({ context, page, extensionId }) => {
     await mockApis(context, [T]);
     await stubMeteora(context, meteoraDlmmPage);
 
     // Record a bare "1" for strategy hotkey 1: accepted, with a note instead of an error
     await page.goto(`https://dexscreener.com/solana/${T.mint}`);
     await expect(inShadow(page, "#metagent-widget")).toBeVisible({ timeout: 15000 });
-    await page.keyboard.press("Alt+S");
-    await inShadow(page, "#metagent-sw-tab-hotkeys").click();
-    await inShadow(page, "#metagent-sw-hk-slots-0").click();
-    await page.keyboard.press("1");
-    await expect(inShadow(page, "#metagent-sw-hk-slots-0")).toHaveAttribute("aria-label", /currently 1\. No Alt or Ctrl/);
-    await expect(inShadow(page, ".metagent-hotkey-warn-msg")).toHaveCount(1);
-    await expect(inShadow(page, ".metagent-hotkey-conflict-msg")).toHaveCount(0);
-    await inShadow(page, "#metagent-sw-hk-save").click();
-    await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeHidden();
+    const pop = await openPopup(context, extensionId, { tab: "settings" });
+    await pop.locator("#metagent-sw-tab-hotkeys").click();
+    await pop.locator("#metagent-sw-hk-slots-0").click();
+    await pop.keyboard.press("1");
+    await expect(pop.locator("#metagent-sw-hk-slots-0")).toHaveAttribute("aria-label", /currently 1\. No Alt or Ctrl/);
+    await expect(pop.locator(".metagent-hotkey-warn-msg")).toHaveCount(1);
+    await expect(pop.locator(".metagent-hotkey-conflict-msg")).toHaveCount(0);
+    await pop.locator("#metagent-sw-hk-save").click();
+    await expect(pop.locator(".metagent-sw-message")).toHaveText("Hotkeys saved ✓");
+    await pop.close();
 
     await page.goto(`https://app.meteora.ag/dlmm/${POOL}`);
     await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
@@ -391,20 +392,17 @@ test.describe("Quick Fill", () => {
     expect(page.metagentErrors).toEqual([]);
   });
 
-  test("a private key pasted as the wallet is refused and never stored or echoed", async ({ context, page, serviceWorker }) => {
-    await mockApis(context, [T]);
-    await page.goto(`https://dexscreener.com/solana/${T.mint}`);
-    await expect(inShadow(page, "#metagent-widget")).toBeVisible({ timeout: 15000 });
-    await inShadow(page, "#metagent-btn-settings").click();
-    const wallet = inShadow(page, "#metagent-sw-wallet");
+  test("a private key pasted as the wallet is refused and never stored or echoed", async ({ context, serviceWorker, extensionId }) => {
+    const pop = await openPopup(context, extensionId, { tab: "settings" });
+    const wallet = pop.locator("#metagent-sw-wallet");
     await expect(wallet).toBeVisible();
     const fakeSecret = "5".repeat(30) + "Kj9vXq7nT2mR8sLw4yZc6bHd3fGa1eNp" + "4".repeat(26); // 88 chars, key-shaped
     await wallet.fill(fakeSecret);
     await wallet.blur();
-    await page.waitForTimeout(500);
+    await pop.waitForTimeout(500);
     const stored = JSON.stringify(await serviceWorker.evaluate(() => chrome.storage.local.get(null)));
     expect(stored).not.toContain(fakeSecret);
-    const panelText = await inShadow(page, "#metagent-settings-overlay").textContent();
+    const panelText = await pop.locator("#metagent-settings-overlay").textContent();
     expect(panelText).not.toContain(fakeSecret);
     expect(panelText).toContain("private key");
     await expect(wallet).not.toHaveValue(fakeSecret);

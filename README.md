@@ -21,11 +21,11 @@ A browser extension (Chromium + Firefox) that reads the Solana token on the page
 
 ## ⚡ Key Features
 
-- **Auto-detection**: Finds the token address in the URL on DexScreener, Birdeye (`birdeye.so` and Birdeye Terminal), GMGN, BullX, Photon, pump.fun, Axiom, Jupiter, Raydium, Solscan, FOMO, Titan and DEXTools (Solana pairs). On any other site, click the toolbar icon to scan.
+- **Auto-detection**: Finds the token address in the URL on DexScreener, Birdeye (`birdeye.so` and Birdeye Terminal), GMGN, BullX, Photon, pump.fun, Axiom, Jupiter, Raydium, Solscan, FOMO, Titan and DEXTools (Solana pairs). On any other site, click the toolbar icon and press **Scan this page**.
 - **Top Meteora pools**: Lists DLMM and DAMM v2 pools with 24h yield, fees, volume, TVL, base fee and bin step, plus a 1-click **Trade** link. Refreshes live while the widget is open.
 - **Filter & sort**: By pool type, bin step, fee tier, minimum volume and yield. **Verified Quotes Only** hides spoofed or exotic quote tokens, and pools priced away from the market are flagged.
 - **Wallet LP history**: On a wallet or profile page (GMGN `/sol/address/…`, pump.fun `/profile/…`, Solscan `/account/…`, Jupiter `/portfolio/…`) the widget shows that wallet's Meteora LP positions, DLMM and DAMM v2, newest first, Open or Closed. Each position card shows in/out of range, entry range bar and live bin liquidity chart (for open DLMM positions), decoded **strategy** (Spot, Curve, Bid-Ask, or weighted mixes), PnL in $ and %, size, fees earned, bin step and base fee, hold time, and Hide / Meteora buttons. Switch amounts between **USD and SOL**, search by ticker/CA/pool, hide tokens, and filter by time (24H, 7D, 30D, 90D or custom dates). Covers the last 12 months.
-- **Alerts**: Watch a token that has no pool yet and get a Telegram message, a Discord DM, or a browser alert when a DLMM pool, a DAMM v2 pool, or either goes live. Telegram and Discord each use your own bot; the alerts window (bell button, `Alt + P`) includes a step-by-step **How to** guide for both.
+- **Alerts**: Watch a token that has no pool yet and get a Telegram message, a Discord DM, or a browser alert when a DLMM pool, a DAMM v2 pool, or either goes live. Telegram and Discord each use your own bot; the Alerts tab of the toolbar popup (bell button, `Alt + P`) includes a step-by-step **How to** guide for both.
 - **Quick Fill on meteora.ag**: Hotkeys fill the position and pool-creation forms from your saved strategies. **By default it only fills the form and never submits.** On position pages (DLMM and DAMM v2) you can optionally turn on **Auto-submit** per strategy: the hotkey then fills, verifies the form, and clicks Meteora's Add Liquidity. Pool creation never submits automatically, and your wallet always has to confirm.
 - **Hotkeys, layout & colour presets**: `Alt + M` collapse/expand, `Alt + S` settings, `Alt + F` filters, `Alt + P` alerts, `Alt + C` copy top pool address, `Alt + 1/2/3` open top pools. All hotkeys, widget corner position, 7 colour presets, and JSON backup export/import live in Settings.
 
@@ -161,7 +161,7 @@ After pulling updates, run `npm run build`, then click the **Reload** icon on th
    - Change widget corner, colour preset, and all shortcuts.
    - Configure Quick Fill strategies and optional **public** wallet address (for % of balance).
    - Use **Export / Import Backup** before upgrading or moving to another browser so you keep your strategies, hotkeys, and alert settings.
-5. **Set up alerts (`Alt + P`)**: Click the bell icon to configure Telegram or Discord DMs (step-by-step instructions are built into the window) and manage your watched tokens.
+5. **Set up alerts (`Alt + P`)**: Click the bell icon (or the MetAgent toolbar icon → Alerts) to configure Telegram or Discord DMs (step-by-step instructions are built in) and manage your watched tokens.
 
 ---
 
@@ -186,7 +186,7 @@ For contributor setup, coding rules, and PR guidelines, see [CONTRIBUTING.md](CO
 - **Read-only**: Fetches public pool data from DexScreener and Meteora APIs, and mint info from public Solana RPCs. Only token and pool addresses are sent, plus, on a wallet or profile page, that page's public wallet address to Meteora's data API (for the LP history) and the public signatures of its add-liquidity transactions to a public Solana RPC (for the strategy).
 - **Quick Fill wallet**: Optional, **public** address only, stored in your browser. Never enter a private key; MetAgent refuses anything shaped like one.
 - **Alert bots**: Your Telegram and Discord bot tokens are stored only in this browser (and in a backup file you export) and are sent only to Telegram or Discord. Credentials are validated locally before any request is sent, and messages never mention anyone so a token's name can't ping a server.
-- **Permissions**: `activeTab`, `storage`, `scripting` (toolbar-click scan) and `alarms` (background alert checks).
+- **Permissions**: `activeTab`, `storage`, `scripting` ("Scan this page" in the toolbar popup) and `alarms` (background alert checks).
   `declarativeNetRequestWithHostAccess` removes the `Origin` header from MetAgent's own requests to `api.mainnet-beta.solana.com` (that public RPC refuses extension origins). Only requests the extension's background makes are changed, never a website's.
 - **Meteora DLMM Referral Code**: Links to Meteora DLMM pools opened through MetAgent include the project's referral parameter (`?referral_code=9AY32DUVFD`). This comes at no extra cost to you and helps support ongoing maintenance and development of MetAgent.
 

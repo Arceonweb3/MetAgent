@@ -1,6 +1,6 @@
 // @ts-check
 // Token creators control names and symbols: none of it may become markup
-import { test, expect, token, mockApis, inShadow, waitForWidget, storageSet } from "./fixtures.js";
+import { test, expect, token, mockApis, inShadow, waitForWidget, storageSet, openPopup } from "./fixtures.js";
 
 const XSS = `<img src=x onerror="window.__pwned=1">"'><svg onload=window.__pwned=2>`;
 const EVIL = token({
@@ -12,18 +12,23 @@ const EVIL = token({
 const EVIL_EMPTY = token({ seed: "evil-empty", symbol: XSS, name: XSS, pools: [] });
 
 test.describe("untrusted token data", () => {
-  test("hostile symbols and names render as text in cards, token bar and watchlist", async ({ context, page, serviceWorker }) => {
+  test("hostile symbols and names render as text in cards, token bar and watchlist", async ({ context, page, serviceWorker, extensionId }) => {
     await mockApis(context, [EVIL, EVIL_EMPTY]);
     await page.goto(`https://dexscreener.com/solana/${EVIL.mint}`);
     await waitForWidget(page);
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(2);
     await expect(inShadow(page, ".metagent-token-addr-label strong")).toHaveText(XSS);
 
-    // A watchlist entry with the hostile name, rendered in the alerts window
+    // A watchlist entry with the hostile name, rendered in the popup's Alerts tab
     await storageSet(serviceWorker, { metagent_pending_notifs: [{ mint: EVIL_EMPTY.mint, symbol: XSS, name: XSS, poolType: "all", addedAt: Date.now() }] });
-    await inShadow(page, "#metagent-btn-notifications").click();
-    await inShadow(page, "#metagent-notif-tab-watchlist").click();
-    await expect(inShadow(page, "#metagent-pending-notifs-list")).toContainText("<img", { timeout: 5000 });
+    const pop = await openPopup(context, extensionId, { tab: "alerts" });
+    await pop.locator("#metagent-notif-tab-watchlist").click();
+    await expect(pop.locator("#metagent-pending-notifs-list")).toContainText("<img", { timeout: 5000 });
+    expect(await pop.evaluate(() => ({
+      pwned: window.__pwned ?? null,
+      imgs: document.querySelectorAll("#metagent-pending-notifs-list img, [onerror], svg[onload]").length,
+    }))).toEqual({ pwned: null, imgs: 0 });
+    await page.bringToFront();
 
     // The token-free page too
     await page.evaluate((m) => window.go(`/solana/${m}`), EVIL_EMPTY.mint);

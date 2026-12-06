@@ -23,8 +23,6 @@ import { setStatus, showLoading, syncFilterDot } from "../widget/status.js";
 import { createWidget, paintCollapsed } from "../widget/shell.js";
 import { renderPoolsView, renderNoPools, renderError } from "../cards/render.js";
 import { closeFilterModal } from "../filter/events.js";
-import { closeSettingsModal } from "../settings/window.js";
-import { closeNotificationsModal } from "../notifications/modal.js";
 import { normalizePoolsPayload, fetchAllMeteoraPools } from "./payload.js";
 import { walletScan, leaveWalletMode } from "./wallet.js";
 
@@ -251,8 +249,6 @@ export function setCollapsed(collapsed, { persist = true } = {}) {
 
   if (s.isCollapsed) {
     if (s.isFilterMenuOpen) closeFilterModal();
-    // Settings stays open: it doesn't depend on the pool view, and the gear works while collapsed
-    if (s.isNotificationsOpen) closeNotificationsModal();
     stopAutoPoll();
   } else {
     // Data may be stale after being collapsed: refresh right away, then keep polling
@@ -287,10 +283,6 @@ function resetTokenSession({ closeAllModals = false } = {}) {
   resetFilterState();
   syncFilterDot();
   if (s.isFilterMenuOpen) closeFilterModal();
-  if (closeAllModals) {
-    if (s.isSettingsOpen) closeSettingsModal();
-    if (s.isNotificationsOpen) closeNotificationsModal();
-  }
 }
 
 // The error screen's Retry: a cleared currentMint makes scan() reset the token session and fetch again

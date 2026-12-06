@@ -3,7 +3,7 @@
    page in Firefox)
    Makes every cross-origin request, so page CSPs (e.g. pump.fun)
    never block MetAgent. This file only wires things up: the
-   message router, the toolbar click and the watchlist alarm.
+   message router, the popup opener and the watchlist alarm.
    Bundled to dist/background.js by esbuild.
    The work lives in src/bg/:
      http.js       requests, timeouts, 429 pause, Solana RPC
@@ -60,6 +60,7 @@ dropRpcOrigin();
 // Each handler returns the reply: a value, a Promise of one, or undefined for no reply.
 const handlers = new Map([
   [MSG.PING, () => ({ alive: true })],
+  [MSG.OPEN_POPUP, (msg, sender) => openPopupAt(msg, sender)],
 
   [MSG.GET_TAB_ID, (_, sender) => ({ tabId: sender.tab?.id })],
 
@@ -190,23 +191,34 @@ extApi.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return false;
 });
 
-// ── Toolbar click: inject the widget into a tab that doesn't have it yet ──
-extApi.action.onClicked.addListener(async (tab) => {
-  if (tab.id == null) return;
+// ── Toolbar popup ──
+// Clicking the toolbar icon opens the popup (manifest "default_popup"); its Home tab starts the
+// scanner on a page that doesn't have it yet (src/shared/inject.js). The gear and bell buttons in
+// the page's window and their hotkeys open it on Settings or Alerts through OPEN_POPUP.
+const POPUP_TABS = new Set(["home", "alerts", "settings", "account"]);
+const POPUP_SECTION_RE = /^[A-Za-z]{1,24}$/;
+
+async function openPopupAt(msg, sender) {
+  const tab = POPUP_TABS.has(msg?.tab) ? msg.tab : "home";
+  const section = typeof msg?.section === "string" && POPUP_SECTION_RE.test(msg.section) ? msg.section : null;
   try {
-    // A tab with MetAgent running answers the ping
-    await extApi.tabs.sendMessage(tab.id, { type: MSG.PING });
+    await extApi.storage.session.set({ [KEYS.popupTab]: { tab, section } });
+  } catch {}
+  try {
+    const windowId = sender?.tab?.windowId;
+    await extApi.action.openPopup(windowId != null ? { windowId } : undefined);
+    return { ok: true };
   } catch {
+    // No openPopup here (Firefox without a click on the icon, older Chrome): the same page in a tab
     try {
-      // Same bundled file as the manifest's content script, so there is only one list to maintain
-      // Only the scripts: the windows load their own stylesheets inside the shadow root
-      const { js = [] } = extApi.runtime.getManifest().content_scripts[0];
-      await extApi.scripting.executeScript({ target: { tabId: tab.id }, files: js });
+      await extApi.tabs.create({ url: extApi.runtime.getURL("popup.html?view=tab") });
+      return { ok: true, inTab: true };
     } catch (e) {
-      console.warn("[MetAgent] Could not inject into tab:", e.message);
+      console.warn("[MetAgent] Could not open the popup:", e?.message);
+      return { ok: false };
     }
   }
-});
+}
 
 // ── Watchlist alarm ──
 // Only created if missing: re-creating it on every service worker start would reset its timer.

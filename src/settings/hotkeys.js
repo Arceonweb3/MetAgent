@@ -19,7 +19,7 @@ import { defaultHotkeys, state } from "../state.js";
 import { saveHotkeys } from "../widget/hotkey-store.js";
 import { checkKey, checkHotkey, hotkeyNote } from "../quickfill/validate.js";
 import { defaultSettings } from "../quickfill/defaults.js";
-import { settingsUi as sw, closeSettingsModal } from "./window.js";
+import { settingsUi as sw } from "./window.js";
 
 const MODIFIER = /^(Alt|Control|Shift|Meta|OS)(Left|Right)?$/;
 const clone = (v) => structuredClone(v);
@@ -213,7 +213,8 @@ async function save() {
   const stored = await saveHotkeys(clone(local.main));
   if (stored) {
     initDrafts();
-    closeSettingsModal();
+    sw.message = { text: "Hotkeys saved ✓", kind: "ok" };
+    sw.render();
     return;
   }
   // Keep local.main dirty so the user can retry Save & Apply; slots already saved above

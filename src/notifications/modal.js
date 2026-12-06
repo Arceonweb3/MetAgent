@@ -3,7 +3,9 @@
    Wires the window (markup in markup.js): the section nav (Telegram,
    Discord, Watchlist), each channel's Setup | How to switch, and
    one set of channel controls (autosave, status chip, masked token,
-   Test button) used by both channels. Runs the window's lifecycle.
+   Test button) used by both channels. Lives in the toolbar popup's
+   Alerts tab (src/popup/popup.js); the bell button and the alerts
+   hotkey open the popup there.
    ────────────────────────────────────────────────────────────── */
 
 import {
@@ -13,9 +15,7 @@ import {
 import { html, setHtml } from "../config.js";
 import { $ } from "../ui/shadow.js";
 import { flashLabel, bindTablistKeys } from "../ui/helpers.js";
-import { overlayWindow } from "../ui/window.js";
 import { state } from "../state.js";
-import { flashStatusError } from "../widget/status.js";
 import {
   getNotificationSettings, saveNotificationSettings,
   getDiscordSettings, saveDiscordSettings, watchlist,
@@ -90,7 +90,7 @@ const SAVED_NOTE = "Saved automatically ✓";
 let noteTimer = null;
 let errorUntil = 0; // a problem stays readable until then
 
-export function showAlertsNote(text, { error = false, ms = 1500 } = {}) {
+function showAlertsNote(text, { error = false, ms = 1500 } = {}) {
   const note = $("metagent-autosave-indicator");
   if (!note) return;
   // A save confirmation never covers a problem still on screen (pressing Test saves the typed
@@ -229,13 +229,11 @@ function wireChannel(overlayEl, prefix) {
           return;
         }
         const err = res?.error || `Unknown ${ch.label} Error`;
-        flashStatusError(`${ch.label} error: ${err}`, 5000);
         showAlertsNote(`${ch.label}: ${err}`, { error: true, ms: 8000 });
         flashTestButton(ch.id, "Failed ✕");
       },
       (err) => {
         const msg = err?.message || "No answer from MetAgent's background";
-        flashStatusError(`${ch.label} error: ${msg}`, 5000);
         showAlertsNote(`${ch.label}: ${msg}`, { error: true, ms: 8000 });
         flashTestButton(ch.id, "Failed ✕");
       }
@@ -243,15 +241,11 @@ function wireChannel(overlayEl, prefix) {
   });
 }
 
-// Fills the alerts window's overlay (created by overlayWindow) and returns its card
+// Fills the Alerts panel's container and returns its card
 function buildNotificationsWindow(overlayEl) {
   overlayEl.replaceChildren(notificationsWindowCard());
   fieldsLoaded = { tg: false, dc: false };
   dirtyFields = { tg: new Set(), dc: new Set() };
-
-  overlayEl.querySelector("#metagent-close-notifications")?.addEventListener("click", () => closeNotificationsModal());
-  // Done (closing saves the settings)
-  overlayEl.querySelector("#metagent-btn-save-notifications")?.addEventListener("click", closeNotificationsModal);
 
   const title = overlayEl.querySelector("#metagent-notif-title");
   activeSwitchTab = function(name) {
@@ -319,40 +313,52 @@ function loadNotificationsData() {
   watchlist.load().then(renderWatchlist);
 }
 
-const notificationsWindow = overlayWindow({
-  id: "metagent-notifications-overlay",
-  flag: "isNotificationsOpen",
-  label: "Alerts & Watchlist",
-  returnFocus: "#metagent-btn-notifications",
-  build: buildNotificationsWindow,
-  onOpen(_, tab) {
-    loadNotificationsData();
-    switchNotifTab((typeof tab === "string" ? tab : null) || state.notificationsActiveTab || "telegram");
-  },
-  initialFocus: (card) => card.querySelector(".metagent-sw-tab.active"),
-  // Closing cancels pending autosave timers and saves loaded fields (or any dirty edits if storage hasn't finished loading)
-  onClose() {
-    for (const [prefix, ch] of Object.entries(CHANNELS)) {
-      ch.cancelAutoSave?.();
-      if (!ch.read) continue;
-      if (fieldsLoaded[prefix]) {
-        ch.save(ch.read());
-      } else if (dirtyFields[prefix].size) {
-        const values = ch.read();
-        const partial = {};
-        for (const field of dirtyFields[prefix]) partial[field] = values[field];
-        ch.save(partial);
-      }
-    }
-  },
-});
+// ── Panel ──
+// The popup builds the panel once (mountNotifications) and shows or hides it with its tab.
+// state.isNotificationsOpen is true only while it is on screen.
 
-export const closeNotificationsModal = () => notificationsWindow.close();
-export const toggleNotificationsModal = (tab) => notificationsWindow.toggle(tab);
-export function stopNotificationsModal() {
-  if (noteTimer != null) clearTimeout(noteTimer);
-  noteTimer = null;
-  errorUntil = 0;
-  for (const ch of Object.values(CHANNELS)) ch.cancelAutoSave?.();
-  if (notificationsWindow.isOpen()) notificationsWindow.close({ restoreFocus: false, instant: true });
+/** @type {(() => void) | null} */
+let unwatchList = null;
+
+/** Builds the panel into `container`, loads the saved channels and the watchlist. */
+export function mountNotifications(container, tab) {
+  buildNotificationsWindow(container);
+  state.isNotificationsOpen = true;
+  loadNotificationsData();
+  switchNotifTab((typeof tab === "string" ? tab : null) || state.notificationsActiveTab || "telegram");
+  // Writes from the background or a tab (a token added with Notify me, an alert sent) redraw only the list
+  unwatchList?.();
+  unwatchList = watchlist.watch((list) => {
+    if (state.isNotificationsOpen) renderWatchlist(list);
+  });
+}
+
+/** The Alerts tab came back on screen, optionally on a given section. */
+export function showNotifications(tab) {
+  state.isNotificationsOpen = true;
+  if (typeof tab === "string") switchNotifTab(tab);
+  watchlist.load().then(renderWatchlist);
+}
+
+/** The Alerts tab left the screen, or the popup is closing: saves what was typed. */
+export function hideNotifications() {
+  if (!state.isNotificationsOpen) return;
+  state.isNotificationsOpen = false;
+  saveChannelsNow();
+}
+
+// Cancels pending autosave timers and saves loaded fields (or only the edited ones if storage hasn't finished loading)
+function saveChannelsNow() {
+  for (const [prefix, ch] of Object.entries(CHANNELS)) {
+    ch.cancelAutoSave?.();
+    if (!ch.read) continue;
+    if (fieldsLoaded[prefix]) {
+      ch.save(ch.read());
+    } else if (dirtyFields[prefix].size) {
+      const values = ch.read();
+      const partial = {};
+      for (const field of dirtyFields[prefix]) partial[field] = values[field];
+      ch.save(partial);
+    }
+  }
 }

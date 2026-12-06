@@ -1,8 +1,9 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Settings Window (shell)
-   One large window for every setting: Quick Fill strategies,
-   wallet, backup and all hotkeys. Opened by the gear button in
-   the main window's header or the Open Settings hotkey.
+   MetAgent — Settings (shell)
+   Every setting in one panel: Quick Fill strategies, wallet,
+   backup and all hotkeys. Lives in the toolbar popup's Settings
+   tab (src/popup/popup.js); the gear button in the main window's
+   header and the Open Settings hotkey open the popup there.
    The panes live in general.js, strategies.js, damm-pane.js and
    hotkeys.js and register themselves in `settingsUi.panes`.
    Built with DOM calls and textContent only (no innerHTML): strategy
@@ -10,15 +11,13 @@
    ────────────────────────────────────────────────────────────── */
 
 import { deepEqual } from "../shared/protocol.js";
+import { NO_CHANGE } from "../shared/store.js";
 import { h } from "../config.js";
 import { $, activeElement } from "../ui/shadow.js";
 import { icon } from "../ui/icons.js";
 import { versionLabel, bindTablistKeys } from "../ui/helpers.js";
-import { overlayWindow } from "../ui/window.js";
 import { state } from "../state.js";
 import { qfStore } from "../quickfill/store.js";
-
-const OVERLAY_ID = "metagent-settings-overlay";
 
 // The segmented control above the list shows one group at a time
 const GROUPS = [
@@ -46,6 +45,7 @@ export const settingsUi = {
   loading: null,       // Promise while the first load runs
   message: null,       // { text, kind: "ok" | "error" } in the footer
   enterPending: false,
+  closing: false,      // the popup is closing: saveQf writes at once
   root: null,
   card: null,
   panes: {},
@@ -78,6 +78,19 @@ let lastRenderedQf = null;
 // while panes that rely on watch (damm-pane switches) still get one render via microtask.
 // Resolves with the saved settings, or null when saving failed.
 sw.saveQf = async function(mutate) {
+  // The popup is closing: one direct write from the last known settings (a queued update's read
+  // would never come back)
+  if (sw.closing && sw.qf) {
+    const draft = structuredClone(sw.qf);
+    const next = mutate(draft);
+    if (next === NO_CHANGE) return sw.qf;
+    try {
+      sw.qf = await qfStore.writeNow(next === undefined ? draft : next);
+      return sw.qf;
+    } catch {
+      return null;
+    }
+  }
   ownSaves++;
   try {
     sw.qf = await qfStore.update(mutate);
@@ -146,13 +159,6 @@ function build(overlay) {
   sw.card = h("div", { class: "metagent-modal-card metagent-settings-card", "aria-labelledby": "metagent-sw-title" },
     h("div", { class: "metagent-modal-header" },
       h("div", { class: "metagent-modal-title-wrap" }, titleEl),
-      h("button", {
-        type: "button",
-        id: "metagent-sw-close",
-        class: "metagent-btn-icon metagent-modal-close-btn",
-        "aria-label": "Close Settings",
-        onclick: () => closeSettingsModal(),
-      }, icon("close", { size: 8 })),
     ),
     h("div", { class: "metagent-sw-layout" }, navEl, paneEl),
     h("div", { class: "metagent-modal-footer metagent-sw-footer" }, msgEl, actionsEl),
@@ -335,51 +341,47 @@ sw.goTo = function(tabId) {
   if (pane) pane.scrollTop = 0;
 };
 
-// ── Window ──
-const settingsWindow = overlayWindow({
-  id: OVERLAY_ID,
-  flag: "isSettingsOpen",
-  returnFocus: "#metagent-btn-settings",
-  build,
-  onOpen({ alreadyOpen }, tabId) {
-    if (!alreadyOpen) {
-      sw.message = null;
-      if (tabId) sw.tab = tabId;
-      sw.panes[sw.tab]?.onEnter?.();
-    }
-    sw.render();
-  },
-  onClose() {
-    sw.panes[sw.tab]?.onLeave?.();
-  },
-  // The innermost thing closes first: an open dropdown or armed delete, then the window
-  onEscape: () => !!sw.panes[sw.tab]?.onEscape?.(),
-  initialFocus: (card) => card.querySelector(`#metagent-sw-tab-${sw.tab}`),
-});
+// ── Panel ──
+// The popup builds the panel once (mountSettings) and shows or hides it with its tab
+// (showSettings / hideSettings). state.isSettingsOpen is true only while it is on screen.
 
-async function openSettingsModal(tabId) {
-  const alreadyLoaded = !!sw.qf;
-  if (alreadyLoaded) sw.enterPending = true;
-  settingsWindow.open(tabId);
-  if (alreadyLoaded) return;
+/** Builds the panel into `container` and loads the saved settings. */
+export async function mountSettings(container, tabId) {
+  if (tabId && TABS.some((t) => t.id === tabId)) sw.tab = tabId;
+  build(container);
+  state.isSettingsOpen = true;
+  sw.message = null;
+  sw.render();
   await ensureLoaded();
-  if (!settingsWindow.isOpen()) return;
   sw.panes[sw.tab]?.onEnter?.();
-  sw.enterPending = true; // Here, not on the first render: this one replaces it before it is painted
+  sw.enterPending = true;
   sw.render();
 }
 
-export const closeSettingsModal = () => settingsWindow.close();
-export function toggleSettingsModal() {
-  if (settingsWindow.isOpen()) settingsWindow.close();
-  else openSettingsModal();
+/** The Settings tab came back on screen, optionally on a given section. */
+export function showSettings(tabId) {
+  if (!sw.card) return;
+  state.isSettingsOpen = true;
+  if (tabId && tabId !== sw.tab && TABS.some((t) => t.id === tabId)) {
+    sw.goTo(tabId);
+    return;
+  }
+  sw.panes[sw.tab]?.onEnter?.();
+  sw.render();
 }
-export function stopSettingsModal() {
-  try { unwatchQf?.(); } catch {}
-  unwatchQf = null;
-  sw.loading = null;
-  pendingWatchRender = false;
-  lastRenderedQf = null;
-  renderedGroup = null;
-  if (settingsWindow.isOpen()) settingsWindow.close({ restoreFocus: false, instant: true });
+
+/** The Settings tab left the screen (another popup tab, or the popup is closing). */
+export function hideSettings() {
+  if (!state.isSettingsOpen) return;
+  sw.panes[sw.tab]?.onLeave?.();
+  state.isSettingsOpen = false;
 }
+
+/** The popup is closing: leaves Settings, saving what its sections still hold. */
+export function closeSettings() {
+  sw.closing = true;
+  try { hideSettings(); } finally { sw.closing = false; }
+}
+
+/** Escape: closes the innermost thing (an open dropdown or armed delete). True when handled. */
+export const settingsEscape = () => !!sw.panes[sw.tab]?.onEscape?.();

@@ -15,8 +15,6 @@ import { flashStatusError, startTitleBlink } from "../widget/status.js";
 import { updateHeaderTooltips } from "../widget/shell.js";
 import { syncNotifyButtonState } from "../cards/notify.js";
 import { watchlist } from "../notifications/storage.js";
-import { renderWatchlist } from "../notifications/watchlist.js";
-import { showAlertsNote } from "../notifications/modal.js";
 import { receiveWalletProgress } from "../scan/wallet.js";
 import { receivePoolsPush, setCollapsed } from "../scan/controller.js";
 
@@ -41,14 +39,12 @@ function onMessage(msg, _, sendResponse) {
       sendResponse?.({ shown: true });
       return false;
     case MSG.TG_ERROR:
-      // Background watchlist alert failure: pill shows "Error", alerts window footer shows the reason
+      // Background watchlist alert failure: the pill shows "Error" with the reason
       flashStatusError(`Telegram error: ${msg.error}`, 5000);
-      showAlertsNote(`Telegram: ${msg.error}`, { error: true, ms: 8000 });
       sendResponse?.({ shown: true });
       return false;
     case MSG.DC_ERROR:
       flashStatusError(`Discord error: ${msg.error}`, 5000);
-      showAlertsNote(`Discord: ${msg.error}`, { error: true, ms: 8000 });
       sendResponse?.({ shown: true });
       return false;
     default:
@@ -76,7 +72,6 @@ function onHotkeysChanged(hotkeys) {
 // Only the list is redrawn: reloading the Telegram inputs here would overwrite what the user is typing.
 function onWatchlistChanged(list) {
   syncNotifyButtonState(list);
-  if (state.isNotificationsOpen) renderWatchlist(list);
 }
 
 export function listenToExtension() {

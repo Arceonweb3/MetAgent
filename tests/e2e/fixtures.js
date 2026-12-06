@@ -519,6 +519,24 @@ async function waitForWidget(page) {
   }, null, { timeout: 15000 });
 }
 
+// The toolbar popup, opened as its own page at its real size (360 × 600). `tab` clicks a nav tab.
+// Collects errors like the page fixture (popup.metagentErrors).
+async function openPopup(context, extensionId, { tab = null, query = "" } = {}) {
+  const popup = await context.newPage();
+  const errors = [];
+  popup.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  popup.on("console", (m) => { if (m.type() === "error") errors.push(`console: ${m.text()}`); });
+  popup.metagentErrors = errors;
+  await popup.setViewportSize({ width: 360, height: 600 });
+  await popup.goto(`chrome-extension://${extensionId}/popup.html${query}`);
+  await expect(popup.locator("#metagent-popup-tab-home")).toBeVisible();
+  if (tab) {
+    await popup.locator(`#metagent-popup-tab-${tab}`).click();
+    await expect(popup.locator(`#metagent-popup-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
+  }
+  return popup;
+}
+
 async function storageGet(serviceWorker, keys) {
   return serviceWorker.evaluate((k) => chrome.storage.local.get(k), keys);
 }
@@ -527,6 +545,6 @@ async function storageSet(serviceWorker, values) {
 }
 
 export {
-  test, expect, token, wallet, mockApis, mockTelegram, mockDiscord, address, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet,
+  test, expect, token, wallet, mockApis, mockTelegram, mockDiscord, address, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet, openPopup,
   datapiPool, dexPair, WSOL, USDC,
 };

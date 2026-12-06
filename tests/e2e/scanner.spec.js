@@ -1,7 +1,7 @@
 // @ts-check
 // The scanner widget on a trading site: mount, scan, filters, token switch, collapse, errors
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect, token, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet } from "./fixtures.js";
+import { test, expect, token, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet, openPopup } from "./fixtures.js";
 
 const BASIC = token({
   seed: "basic",
@@ -272,7 +272,7 @@ test.describe("scanner widget", () => {
     await expect(second.locator("metagent-host #metagent-body")).toBeVisible();
   });
 
-  test("window position: each corner places the widget, and collapsing folds toward its edge", async ({ context, page, serviceWorker }) => {
+  test("window position: each corner places the widget, and collapsing folds toward its edge", async ({ context, page, serviceWorker, extensionId }) => {
     await mockApis(context, ALL);
     await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
     await waitForWidget(page);
@@ -282,12 +282,12 @@ test.describe("scanner widget", () => {
       const b = await widget.boundingBox();
       return { top: Math.round(b.y), left: Math.round(b.x), right: Math.round(view.w - b.x - b.width), bottom: Math.round(view.h - b.y - b.height), height: Math.round(b.height) };
     };
+    // The corner picker is in the toolbar popup's Settings
+    const pop = await openPopup(context, extensionId, { tab: "settings" });
     const pick = async (corner) => {
-      await page.keyboard.press("Alt+S");
-      await inShadow(page, `#metagent-sw-corner-${corner}`).click();
-      await expect(inShadow(page, `#metagent-sw-corner-${corner}`)).toHaveAttribute("aria-checked", "true");
-      await page.keyboard.press("Escape");
-      await expect(inShadow(page, "#metagent-settings-overlay [role='dialog']")).toBeHidden();
+      await pop.locator(`#metagent-sw-corner-${corner}`).click();
+      await expect(pop.locator(`#metagent-sw-corner-${corner}`)).toHaveAttribute("aria-checked", "true");
+      await page.bringToFront();
     };
     const collapse = async (folded) => {
       await page.keyboard.press("Alt+M");
@@ -304,23 +304,23 @@ test.describe("scanner widget", () => {
     // Top left: folds up (top edge stays)
     await pick("top-left");
     expect((await storageGet(serviceWorker, ["metagent_widget_corner"])).metagent_widget_corner).toBe("top-left");
-    expect(await edges()).toMatchObject({ top: 0, left: 0 });
+    await expect.poll(edges).toMatchObject({ top: 0, left: 0 });
     await collapse(true);
     expect(await edges()).toMatchObject({ top: 0, left: 0, height: 34 });
     await collapse(false);
     expect(await edges()).toMatchObject({ top: 0, left: 0 });
 
     // Arrow keys move across the 2×2 picker like the corners on screen
-    await page.keyboard.press("Alt+S");
-    await inShadow(page, "#metagent-sw-corner-top-left").focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(inShadow(page, "#metagent-sw-corner-top-right")).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(inShadow(page, "#metagent-sw-corner-bottom-right")).toHaveAttribute("aria-checked", "true");
-    await page.keyboard.press("ArrowLeft");
-    await expect(inShadow(page, "#metagent-sw-corner-bottom-left")).toHaveAttribute("aria-checked", "true");
-    await page.keyboard.press("Escape");
-    expect(await edges()).toMatchObject({ bottom: 0, left: 0 });
+    await pop.bringToFront();
+    await pop.locator("#metagent-sw-corner-top-left").focus();
+    await pop.keyboard.press("ArrowRight");
+    await expect(pop.locator("#metagent-sw-corner-top-right")).toBeFocused();
+    await pop.keyboard.press("ArrowDown");
+    await expect(pop.locator("#metagent-sw-corner-bottom-right")).toHaveAttribute("aria-checked", "true");
+    await pop.keyboard.press("ArrowLeft");
+    await expect(pop.locator("#metagent-sw-corner-bottom-left")).toHaveAttribute("aria-checked", "true");
+    await page.bringToFront();
+    await expect.poll(edges).toMatchObject({ bottom: 0, left: 0 });
 
     // Kept after a reload, and another tab follows a change
     await storageSet(serviceWorker, { metagent_widget_corner: "top-right" });

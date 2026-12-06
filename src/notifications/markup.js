@@ -200,9 +200,6 @@ export function notificationsWindowCard() {
       h("div", { class: "metagent-modal-title-wrap" },
         h("h2", { id: "metagent-notif-title", class: "metagent-modal-title", text: NOTIF_SECTIONS[0].title }),
       ),
-      h("button", { class: "metagent-btn-icon metagent-modal-close-btn", id: "metagent-close-notifications", type: "button", "aria-label": "Close Alerts" },
-        icon("close", { size: 8 }),
-      ),
     ),
     h("div", { class: "metagent-sw-layout" }, nav, telegram, discord, watchlistPane),
     h("div", { class: "metagent-modal-footer metagent-notif-footer" },
@@ -210,7 +207,6 @@ export function notificationsWindowCard() {
         h("span", { class: "metagent-autosave-dot" }),
         h("span", { text: "Saved automatically ✓" }),
       ),
-      h("button", { class: "metagent-btn-done", id: "metagent-btn-save-notifications", type: "button", text: "Done" }),
     ),
   );
 }

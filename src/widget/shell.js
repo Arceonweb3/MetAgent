@@ -16,8 +16,7 @@ import { paintTheme, themeLogo } from "../theme.js";
 import { defaultHotkeys, state } from "../state.js";
 import { getWidgetCorner, applyWidgetCorner } from "./position.js";
 import { toggleFilterModal } from "../filter/events.js";
-import { toggleSettingsModal } from "../settings/window.js";
-import { toggleNotificationsModal } from "../notifications/modal.js";
+import { openPopup } from "./open-popup.js";
 
 const skeletonTiles = Array(8).fill(html`<span class="metagent-skel metagent-skel-tile"></span>`);
 
@@ -82,9 +81,10 @@ export function createWidget() {
   if (state.isCollapsed) paintCollapsed(true);
 
   // Attach header action listeners
-  $("metagent-btn-notifications")?.addEventListener("click", () => toggleNotificationsModal());
+  // Alerts and Settings live in the toolbar popup
+  $("metagent-btn-notifications")?.addEventListener("click", () => openPopup("alerts"));
   $("metagent-btn-filter")?.addEventListener("click", toggleFilterModal);
-  $("metagent-btn-settings")?.addEventListener("click", toggleSettingsModal);
+  $("metagent-btn-settings")?.addEventListener("click", () => openPopup("settings"));
 
   // Refresh tooltips with active shortcut keys
   updateHeaderTooltips();

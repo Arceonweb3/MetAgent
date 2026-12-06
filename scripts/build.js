@@ -1,8 +1,9 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Extension build script (esbuild + static assets)
-   Bundles the 3 ES-module entrypoints (src/background.js,
-   src/content.js, src/content-quickfill.js) into unminified IIFE
-   files in dist/, copies manifest.json, styles/, icons/ and docs,
+   Bundles the 4 ES-module entrypoints (src/background.js,
+   src/content.js, src/content-quickfill.js, src/popup/popup.js)
+   into unminified IIFE files in dist/, copies manifest.json,
+   popup.html, styles/, icons/ and docs,
    and checks that every asset referenced by manifest.json exists.
    Run with `npm run build` or `npm run watch`.
    ────────────────────────────────────────────────────────────── */
@@ -52,10 +53,12 @@ const ENTRY_POINTS = {
   background: path.join(ROOT, "src/background.js"),
   content: path.join(ROOT, "src/content.js"),
   "content-quickfill": path.join(ROOT, "src/content-quickfill.js"),
+  popup: path.join(ROOT, "src/popup/popup.js"),
 };
 
 const STATIC_FILES = [
   ["src/manifest.json", "manifest.json"],
+  ["src/popup/popup.html", "popup.html"],
   ["README.md", "README.md"],
   ["RELEASE_NOTES.md", "RELEASE_NOTES.md"],
   ["LICENSE", "LICENSE"],
@@ -95,6 +98,7 @@ export function verifyManifestAssets(outDir) {
     manifest.background?.service_worker,
     ...Object.values(manifest.icons || {}),
     ...Object.values(manifest.action?.default_icon || {}),
+    manifest.action?.default_popup,
     ...(manifest.web_accessible_resources || []).flatMap((w) => w.resources || []),
   ].filter((p) => typeof p === "string");
 

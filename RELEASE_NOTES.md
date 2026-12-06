@@ -1,5 +1,12 @@
 # Release Notes
 
+## [Unreleased]
+
+### 🧭 Toolbar popup
+- **A wallet-style popup on the toolbar icon**: Home (this page's status, **Scan this page**, your alert and hotkey setup at a glance), Alerts, Settings and Account, with a bottom nav. The colour preset and mascot follow your theme.
+- **Settings and Alerts moved into the popup**: the gear and bell buttons on the pool window and their hotkeys (`Alt + S`, `Alt + P`) open the popup on that tab; the windows over the page are gone. What you type is saved when you switch tabs or the popup closes.
+- **Account tab (preview)**: accounts will use one account number, with no email, password or wallet connection. Everything that works today stays free and works without an account.
+
 ## [v1.6.1] - 2026-11-28
 
 **Download**: `MetAgent-v1.6.1.zip` from the GitHub release (install steps in the README).

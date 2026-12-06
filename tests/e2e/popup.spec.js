@@ -1,0 +1,521 @@
+// @ts-check
+// The toolbar popup (src/popup/): tabs, Home, opening it from the page, and the Settings and Alerts
+// panels that moved into it from the page's windows
+import fs from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { test, expect, token, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet, openPopup } from "./fixtures.js";
+
+const T = token({
+  seed: "popup",
+  symbol: "POP",
+  pools: [
+    { type: "DLMM", quote: "SOL", binStep: 80, baseFee: 0.25 },
+    { type: "DAMM v2", quote: "USDC", baseFee: 2 },
+  ],
+});
+
+// Opens a Settings section. A section of the other group (General / Quick Fill) is hidden until its group is picked.
+async function settingsTab(pop, tab) {
+  const btn = pop.locator(`#metagent-sw-tab-${tab}`);
+  if (!(await btn.isVisible())) {
+    const group = ["general", "hotkeys"].includes(tab) ? "general" : "quickfill";
+    await pop.locator(`#metagent-sw-seg-${group}`).click();
+  }
+  await btn.click();
+}
+
+const settingsCard = (pop) => pop.locator("#metagent-settings-overlay .metagent-settings-card");
+const sessionGet = (serviceWorker, key) => serviceWorker.evaluate((k) => chrome.storage.session.get(k).then((r) => r[k] ?? null), key);
+
+test.describe("popup", () => {
+  test("four tabs; arrow keys move between them; every control shows a focus ring", async ({ context, extensionId }) => {
+    const pop = await openPopup(context, extensionId);
+    await expect(pop.locator("#metagent-popup-tab-home")).toHaveAttribute("aria-selected", "true");
+    await expect(pop.locator("#metagent-popup-version")).toHaveText(/^v\d/);
+
+    await pop.locator("#metagent-popup-tab-home").focus();
+    for (const [key, tab] of [["ArrowRight", "alerts"], ["ArrowRight", "settings"], ["ArrowRight", "account"], ["Home", "home"], ["End", "account"]]) {
+      await pop.keyboard.press(key);
+      await expect(pop.locator(`#metagent-popup-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
+      await expect(pop.locator(`#metagent-popup-tab-${tab}`)).toBeFocused();
+    }
+    await expect(pop.locator("#metagent-popup-panel-account")).toContainText("No email, no password");
+
+    for (const tab of ["home", "alerts", "settings", "account"]) {
+      await pop.locator(`#metagent-popup-tab-${tab}`).click();
+      const missing = [];
+      for (let i = 0; i < 25; i++) {
+        await pop.keyboard.press("Tab");
+        const r = await pop.evaluate(() => {
+          const el = document.activeElement;
+          if (!el || el === document.body) return null;
+          const cs = getComputedStyle(el);
+          return { id: el.id || el.className, visible: cs.outlineStyle !== "none" || cs.boxShadow !== "none" };
+        });
+        if (r && !r.visible && !missing.includes(r.id)) missing.push(r.id);
+      }
+      expect(missing, `${tab}: controls without a visible focus indicator`).toEqual([]);
+    }
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("Home shows this page's status and the setup; a row opens its tab and section", async ({ context, page, extensionId, serviceWorker }) => {
+    await mockApis(context, [T]);
+    await storageSet(serviceWorker, { metagent_tg_token: "123456789:FAKE_saved_token_not_a_real_bot_00", metagent_tg_chat_id: "777" });
+    await page.goto(`https://dexscreener.com/solana/${T.mint}`);
+    await waitForWidget(page);
+    const pop = await openPopup(context, extensionId);
+    // Opened as a page, the popup is the active tab itself: a browser page
+    await expect(pop.locator("#metagent-popup-panel-home")).toContainText("can't run on browser pages");
+    await expect(pop.locator(".metagent-popup-row").first()).toContainText("On");
+    // With the trading page in front, Home sees the scanner running there. (Its address shows only
+    // after a real click on the toolbar icon, which grants activeTab; here it says "Current page".)
+    await page.bringToFront();
+    await pop.locator("#metagent-popup-tab-account").click();
+    await pop.locator("#metagent-popup-tab-home").click();
+    await expect(pop.locator(".metagent-popup-status.is-ok")).toContainText("Scanning");
+
+    await pop.locator(".metagent-popup-row", { hasText: "Watchlist" }).click();
+    await expect(pop.locator("#metagent-popup-tab-alerts")).toHaveAttribute("aria-selected", "true");
+    await expect(pop.locator("#metagent-notif-title")).toHaveText("Watchlist");
+    await pop.locator("#metagent-popup-tab-home").click();
+    await pop.locator(".metagent-popup-row", { hasText: "Hotkeys" }).click();
+    await expect(pop.locator("#metagent-sw-panel-hotkeys")).toBeVisible();
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("the page's gear, bell and their hotkeys open the popup on Settings and Alerts", async ({ context, page, serviceWorker }) => {
+    await mockApis(context, [T]);
+    await page.goto(`https://dexscreener.com/solana/${T.mint}`);
+    await waitForWidget(page);
+    // Record the open requests instead of opening a real popup (Playwright can't reach it)
+    await serviceWorker.evaluate(() => {
+      globalThis.__popupOpens = 0;
+      chrome.action.openPopup = async () => { globalThis.__popupOpens++; };
+    });
+    const opens = () => serviceWorker.evaluate(() => globalThis.__popupOpens);
+
+    await inShadow(page, "#metagent-btn-settings").click();
+    await expect.poll(opens).toBe(1);
+    expect(await sessionGet(serviceWorker, "metagent_popup_tab")).toEqual({ tab: "settings", section: null });
+    await inShadow(page, "#metagent-btn-notifications").click();
+    await expect.poll(opens).toBe(2);
+    expect(await sessionGet(serviceWorker, "metagent_popup_tab")).toEqual({ tab: "alerts", section: null });
+    await page.keyboard.press("Alt+S");
+    await expect.poll(opens).toBe(3);
+    expect(await sessionGet(serviceWorker, "metagent_popup_tab")).toEqual({ tab: "settings", section: null });
+    // No in-page Settings or Alerts window any more
+    await expect(inShadow(page, "#metagent-settings-overlay")).toHaveCount(0);
+    await expect(inShadow(page, "#metagent-notifications-overlay")).toHaveCount(0);
+    expect(page.metagentErrors).toEqual([]);
+  });
+
+  test("without openPopup the popup opens in a tab; a requested tab and section are read once", async ({ context, page, serviceWorker }) => {
+    await mockApis(context, [T]);
+    await page.goto(`https://dexscreener.com/solana/${T.mint}`);
+    await waitForWidget(page);
+    await serviceWorker.evaluate(() => { chrome.action.openPopup = async () => { throw new Error("no popup"); }; });
+    const [tabPage] = await Promise.all([context.waitForEvent("page"), inShadow(page, "#metagent-btn-notifications").click()]);
+    await tabPage.waitForLoadState();
+    expect(tabPage.url()).toMatch(/popup\.html\?view=tab$/);
+    await expect(tabPage.locator("#metagent-popup-tab-alerts")).toHaveAttribute("aria-selected", "true");
+    await expect(tabPage.locator("#metagent-notif-pane-telegram")).toBeVisible();
+    await expect.poll(() => sessionGet(serviceWorker, "metagent_popup_tab")).toBeNull();
+    const scrollX = await tabPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(scrollX).toBe(false);
+  });
+
+  test("accessibility: axe on every tab (serious + critical)", async ({ context, extensionId }) => {
+    const pop = await openPopup(context, extensionId);
+    const bad = {};
+    for (const tab of ["home", "alerts", "settings", "account"]) {
+      await pop.locator(`#metagent-popup-tab-${tab}`).click();
+      await pop.waitForTimeout(300);
+      const result = await new AxeBuilder({ page: pop }).withTags(["wcag2a", "wcag2aa"]).analyze();
+      bad[tab] = result.violations.filter((v) => ["serious", "critical"].includes(v.impact))
+        .map((v) => `${v.id} (${v.impact}, ${v.nodes.length}x): ${v.help}`);
+      test.info().annotations.push({ type: `axe ${tab}`, description: bad[tab].join(" | ") || "clean" });
+    }
+    const total = Object.values(bad).reduce((n, r) => n + r.length, 0);
+    expect.soft(total, "serious/critical axe violations (see annotations)").toBe(0);
+  });
+
+  test("every tab fits 360 × 600 in every colour preset (screenshots)", async ({ context, extensionId, serviceWorker }, testInfo) => {
+    const pop = await openPopup(context, extensionId);
+    for (const theme of ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"]) {
+      await storageSet(serviceWorker, { metagent_theme: theme });
+      await expect(pop.locator(".metagent-popup-logo")).toHaveAttribute("src", new RegExp(`/icons/logos/${theme}\\.png$`));
+      for (const tab of theme === "default" ? ["home", "alerts", "settings", "account"] : ["home", "settings"]) {
+        await pop.locator(`#metagent-popup-tab-${tab}`).click();
+        await pop.waitForTimeout(250);
+        const overflow = await pop.evaluate(() => {
+          const root = document.getElementById("metagent-popup");
+          return { x: document.documentElement.scrollWidth > window.innerWidth, w: root.offsetWidth, h: root.offsetHeight };
+        });
+        expect.soft(overflow, `${theme} ${tab}`).toEqual({ x: false, w: 360, h: 600 });
+        await pop.screenshot({ path: testInfo.outputPath(`popup-${tab}-${theme}.png`) });
+      }
+    }
+    expect(pop.metagentErrors).toEqual([]);
+  });
+});
+
+test.describe("popup settings", () => {
+  test("every section renders; a hotkey edit is saved and a conflict is flagged", async ({ context, extensionId, serviceWorker }) => {
+    const pop = await openPopup(context, extensionId, { tab: "settings" });
+    for (const tab of ["general", "hotkeys", "dlmm", "damm", "createDlmm", "createDamm"]) {
+      await settingsTab(pop, tab);
+      await expect(pop.locator(`#metagent-sw-panel-${tab}`)).toBeVisible();
+    }
+
+    await settingsTab(pop, "hotkeys");
+    const recorders = pop.locator(".metagent-hotkey-btn");
+    // Record Alt+F (already "Open Filters") on the first main hotkey: a conflict
+    await recorders.first().click();
+    await pop.keyboard.press("Alt+F");
+    await expect(pop.locator(".metagent-hotkey-conflict-msg").first()).toBeVisible();
+    // A bare Tab would break the page: refused, the key stays as it was
+    await recorders.first().click();
+    await pop.keyboard.press("Tab");
+    await expect(pop.locator(".metagent-hotkey-conflict-msg").first()).toHaveText("Without Alt or Ctrl/Cmd, use a letter or digit");
+    await expect(recorders.first()).toContainText("F");
+    // Record Alt+K instead: valid, then save
+    await recorders.first().click();
+    await pop.keyboard.press("Alt+K");
+    await pop.locator("#metagent-sw-hk-save").click();
+    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_hotkeys"])).metagent_hotkeys?.toggleWidget?.code).toBe("KeyK");
+    await expect(pop.locator(".metagent-sw-message")).toHaveText("Hotkeys saved ✓");
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("the DAMM % saves when the field is left or the popup closes, not per keystroke", async ({ context, extensionId, serviceWorker }) => {
+    const stored = async () => (await storageGet(serviceWorker, ["metagent_quickfill"])).metagent_quickfill?.dammPercent;
+    let pop = await openPopup(context, extensionId, { tab: "settings" });
+    await settingsTab(pop, "damm");
+    let field = pop.locator("#metagent-sw-damm-percent");
+    const before = await stored();
+    await field.fill("37");
+    await pop.waitForTimeout(300);
+    expect(await stored(), "typing doesn't save").toBe(before);
+    // Another popup tab: leaving Settings saves it
+    await pop.locator("#metagent-popup-tab-home").click();
+    await expect.poll(stored).toBe("37");
+
+    // The popup closes while the field still has focus (a click outside the popup)
+    await pop.locator("#metagent-popup-tab-settings").click();
+    field = pop.locator("#metagent-sw-damm-percent");
+    await field.fill("41");
+    await field.focus();
+    await pop.close({ runBeforeUnload: true });
+    await expect.poll(stored).toBe("41");
+    pop = await openPopup(context, extensionId, { tab: "settings" });
+    await settingsTab(pop, "damm");
+    await expect(pop.locator("#metagent-sw-damm-percent")).toHaveValue("41");
+  });
+
+  test("a DAMM % change from another tab isn't overwritten when Settings is left", async ({ context, extensionId, serviceWorker }) => {
+    const pop = await openPopup(context, extensionId, { tab: "settings" });
+    await settingsTab(pop, "damm");
+    const field = pop.locator("#metagent-sw-damm-percent");
+    const stored = async () => (await storageGet(serviceWorker, ["metagent_quickfill"])).metagent_quickfill?.dammPercent;
+    await field.fill("37");
+    await field.blur();
+    await expect.poll(stored).toBe("37");
+    // Simulate another tab saving a newer DAMM %
+    const current = (await storageGet(serviceWorker, ["metagent_quickfill"])).metagent_quickfill;
+    await storageSet(serviceWorker, { metagent_quickfill: { ...current, dammPercent: "55" } });
+    await expect(field).toHaveValue("55");
+    // Leaving Settings must not write the old "37" draft back over "55"
+    await pop.locator("#metagent-popup-tab-home").click();
+    await pop.waitForTimeout(250);
+    expect(await stored()).toBe("55");
+  });
+
+  test("an open dropdown closes on a click elsewhere, and Escape closes only the list", async ({ context, extensionId }) => {
+    const pop = await openPopup(context, extensionId, { tab: "settings" });
+    await settingsTab(pop, "dlmm");
+    const trigger = pop.locator(".metagent-sw-select-trigger").first();
+    const list = pop.locator(".metagent-sw-select-list");
+    await trigger.click();
+    await expect(list).toBeVisible();
+    // A click in another field: the list closes and that field keeps the focus. In the popup's one
+    // column the open list covers the field under it, so this is the last field of the section.
+    const nameField = pop.locator("#metagent-sw-panel-dlmm input[type='text']").last();
+    await nameField.click();
+    await expect(list).toHaveCount(0);
+    await expect(nameField).toBeFocused();
+    // Escape: the list closes, Settings stays
+    await trigger.click();
+    await expect(list).toBeVisible();
+    await pop.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(settingsCard(pop)).toBeVisible();
+    // Clicking a section while a dropdown is open must switch at once (not swallow the click)
+    await trigger.click();
+    await expect(list).toBeVisible();
+    await pop.locator("#metagent-sw-tab-damm").click();
+    await expect(pop.locator("#metagent-sw-panel-damm")).toBeVisible();
+  });
+
+  test("in-group edits and section switches reuse header, nav, and footer DOM nodes", async ({ context, extensionId }) => {
+    const pop = await openPopup(context, extensionId, { tab: "settings" });
+    await settingsTab(pop, "dlmm");
+    const parts = [".metagent-modal-header", ".metagent-sw-nav", ".metagent-sw-footer"];
+    await pop.evaluate((sels) => sels.forEach((s) => { document.querySelector(`#metagent-settings-overlay ${s}`).__keep = s; }), parts);
+    await pop.locator("#metagent-sw-tab-damm").click();
+    await expect(pop.locator("#metagent-sw-panel-damm")).toBeVisible();
+    await expect(pop.locator("#metagent-sw-damm-autofill")).toBeChecked();
+    await pop.locator("label[for='metagent-sw-damm-autofill']").click();
+    await expect(pop.locator("#metagent-sw-damm-autofill")).not.toBeChecked();
+    const kept = await pop.evaluate((sels) => sels.map((s) => document.querySelector(`#metagent-settings-overlay ${s}`)?.__keep ?? null), parts);
+    expect(kept).toEqual(parts);
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("the trash button deletes a strategy on the second click", async ({ context, extensionId }) => {
+    const pop = await openPopup(context, extensionId, { tab: "settings" });
+    await settingsTab(pop, "createDlmm");
+    const trash = (slot) => pop.locator(`#metagent-sw-createDlmm-delete-${slot}`);
+    // The only strategy can't be deleted
+    await expect(trash(0)).toBeDisabled();
+    await pop.locator("#metagent-sw-createDlmm-add").click();
+    await expect(trash(1)).toBeEnabled();
+
+    // First click arms it; Escape disarms it without deleting
+    await trash(1).click();
+    await expect(trash(1)).toHaveClass(/metagent-sw-delete-armed/);
+    await expect(trash(1)).toHaveAttribute("aria-label", "Confirm deleting strategy 2");
+    await expect(trash(1).locator("span")).toHaveCount(0);
+    await pop.keyboard.press("Escape");
+    await expect(trash(1)).not.toHaveClass(/metagent-sw-delete-armed/);
+    await expect(settingsCard(pop)).toBeVisible();
+
+    // Two clicks delete it; deleting the first one gives the long "… moved up one hotkey." message
+    await trash(0).click();
+    await trash(0).click();
+    await expect(trash(1)).toHaveCount(0);
+    await expect(trash(0)).toBeDisabled();
+    await expect(pop.locator(".metagent-sw-message")).toContainText("moved up one hotkey");
+    const [discard, save] = await Promise.all(["discard", "save"].map((b) => pop.locator(`#metagent-sw-createDlmm-${b}`).boundingBox()));
+    expect(Math.abs(discard.y - save.y)).toBeLessThan(2);
+  });
+
+  test("backup export and import round-trip", async ({ context, extensionId, serviceWorker }) => {
+    await storageSet(serviceWorker, { metagent_tg_chat_id: "777" });
+    const pop = await openPopup(context, extensionId, { tab: "settings" });
+    await settingsTab(pop, "general");
+    const [download] = await Promise.all([pop.waitForEvent("download"), pop.locator("#metagent-sw-export").click()]);
+    const file = await download.path();
+    const backup = JSON.parse(fs.readFileSync(file, "utf8"));
+    test.info().annotations.push({ type: "backup keys", description: Object.keys(backup).join(", ") });
+    expect(JSON.stringify(backup)).toContain("777");
+    await expect(settingsCard(pop)).toBeVisible();
+
+    // Changed elsewhere after the export: the import must still restore the backup
+    await storageSet(serviceWorker, { metagent_tg_chat_id: "changed" });
+    await pop.locator("#metagent-sw-import-file").setInputFiles(file);
+    const replace = pop.locator("#metagent-sw-import-replace");
+    await expect(replace).toBeVisible();
+    await replace.click();
+    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_tg_chat_id"])).metagent_tg_chat_id).toBe("777");
+  });
+});
+
+test.describe("popup alerts", () => {
+  const SAVED = { metagent_tg_token: "123456789:FAKE_saved_token_not_a_real_bot_00", metagent_tg_chat_id: "777" };
+
+  test("leaving Alerts before the saved Telegram settings load keeps them", async ({ context, extensionId, serviceWorker }) => {
+    await storageSet(serviceWorker, SAVED);
+    const pop = await openPopup(context, extensionId);
+    // Open and leave in one task: the panel is left while its fields are still empty
+    await pop.evaluate(() => {
+      document.getElementById("metagent-popup-tab-alerts").click();
+      document.getElementById("metagent-popup-tab-home").click();
+    });
+    await pop.waitForTimeout(500); // a leave-save would have landed by now
+    expect(await storageGet(serviceWorker, Object.keys(SAVED))).toEqual(SAVED);
+    await pop.locator("#metagent-popup-tab-alerts").click();
+    await expect(pop.locator("#metagent-tg-token")).toHaveValue(SAVED.metagent_tg_token);
+  });
+
+  test("blurring an input before saved Telegram settings load keeps them", async ({ context, extensionId, serviceWorker }) => {
+    await storageSet(serviceWorker, SAVED);
+    const pop = await openPopup(context, extensionId);
+    await pop.evaluate(() => {
+      document.getElementById("metagent-popup-tab-alerts").click();
+      for (const id of ["metagent-tg-token", "metagent-tg-chatid"]) {
+        const el = document.getElementById(id);
+        el?.focus();
+        el?.dispatchEvent(new FocusEvent("blur"));
+      }
+    });
+    await pop.waitForTimeout(500);
+    expect(await storageGet(serviceWorker, Object.keys(SAVED))).toEqual(SAVED);
+    await expect(pop.locator("#metagent-tg-token")).toHaveValue(SAVED.metagent_tg_token);
+  });
+
+  test("editing chat ID before saved Telegram token loads preserves the stored token", async ({ context, extensionId, serviceWorker }) => {
+    await storageSet(serviceWorker, SAVED);
+    const pop = await openPopup(context, extensionId);
+    await pop.evaluate(() => {
+      document.getElementById("metagent-popup-tab-alerts").click();
+      const chat = /** @type {HTMLInputElement} */ (document.getElementById("metagent-tg-chatid"));
+      chat.value = "888";
+      chat.dispatchEvent(new Event("input", { bubbles: true }));
+      chat.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await pop.waitForTimeout(500);
+    expect(await storageGet(serviceWorker, Object.keys(SAVED))).toEqual({
+      metagent_tg_token: SAVED.metagent_tg_token,
+      metagent_tg_chat_id: "888",
+    });
+    await expect(pop.locator("#metagent-tg-token")).toHaveValue(SAVED.metagent_tg_token);
+    await expect(pop.locator("#metagent-tg-chatid")).toHaveValue("888");
+  });
+
+  test("Telegram test goes to the mocked API and reports Delivered", async ({ context, extensionId }) => {
+    const apis = await mockApis(context, [T]);
+    const pop = await openPopup(context, extensionId, { tab: "alerts" });
+    await pop.locator("#metagent-tg-token").fill("123456789:FAKE_test_token_not_a_real_bot_00");
+    await pop.locator("#metagent-tg-chatid").fill("42");
+    await pop.locator("#metagent-btn-test-telegram").click();
+    await expect(pop.locator("#metagent-btn-test-telegram")).toContainText("Delivered");
+    expect(apis.calls.filter((c) => c.api === "telegram")).toHaveLength(1);
+    // The token field is masked and not a password field (no password-manager prompt)
+    await expect(pop.locator("#metagent-tg-token")).toHaveAttribute("type", "text");
+    await expect(pop.locator("#metagent-tg-token")).toHaveClass(/metagent-is-masked/);
+  });
+
+  test("a failed Telegram test and missing credentials say why", async ({ context, extensionId }) => {
+    await mockApis(context, [T], { telegramError: "Bad Request: chat not found" });
+    const pop = await openPopup(context, extensionId, { tab: "alerts" });
+    const note = pop.locator("#metagent-autosave-indicator");
+
+    // No chat ID: named in the footer, the field gets focus. Pressed before the token's auto-save ran.
+    await pop.locator("#metagent-tg-token").fill("123456789:FAKE_test_token_not_a_real_bot_00");
+    await pop.locator("#metagent-btn-test-telegram").evaluate((b) => b.click());
+    await expect(note).toHaveText("Enter the chat ID first.");
+    await expect(note).toHaveClass(/is-error/);
+    // The token's "Saved ✓" from the same click must not cover the problem
+    await pop.waitForTimeout(1000);
+    await expect(note).toHaveText("Enter the chat ID first.");
+    await expect(pop.locator("#metagent-tg-chatid")).toBeFocused();
+    await expect(pop.locator("#metagent-tg-chatid")).toHaveClass(/is-invalid/);
+    await expect.poll(async () => { const [v, want] = await computedVsExpected(pop.locator("#metagent-tg-chatid"), "border-top-color", "var(--metagent-ui-field-error, #EF4444)"); return v === want || v; }, { timeout: 1500 }).toBe(true);
+
+    // The eye button shows the token and stays highlighted while it is shown
+    const eye = pop.locator(".metagent-input-eye-btn").first();
+    await eye.click();
+    await expect(eye).toHaveClass(/is-revealed/);
+
+    // Telegram refuses: the button says Failed, the footer says why, then returns to the saved note
+    await pop.locator("#metagent-tg-chatid").fill("42");
+    await pop.locator("#metagent-btn-test-telegram").click();
+    await expect(pop.locator("#metagent-btn-test-telegram")).toContainText("Failed");
+    await expect(note).toHaveText("Telegram: Bad Request: chat not found");
+    await expect(note).toHaveClass(/is-error/);
+    await expect(note).toHaveText("Saved automatically ✓", { timeout: 10000 });
+    await expect(note).not.toHaveClass(/is-error/);
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  // Fake Discord credentials in the valid shapes (not a real bot); the bot id is the token's first part
+  const DC_TOKEN = "MTIzNDU2Nzg5MDEyMzQ1Njc4.GfakeX.fake_discord_token_not_a_real_bot_00";
+  const DC_USER = "123456789012345678";
+  // Playwright can't route the service worker's WebSockets: mark the bot as logged in (login: tests/discord.test.js)
+  const loggedIn = (serviceWorker) => storageSet(serviceWorker, { metagent_dc_identified: [DC_TOKEN.split(".")[0]] });
+
+  test("sections, keyboard nav and the Setup | How to switch", async ({ context, extensionId }) => {
+    const pop = await openPopup(context, extensionId, { tab: "alerts" });
+    const title = pop.locator("#metagent-notif-title");
+    await expect(title).toHaveText("Telegram alerts");
+    await pop.locator("#metagent-notif-tab-telegram").focus();
+    await expect(pop.locator("#metagent-notif-pane-telegram")).toBeVisible();
+
+    // Arrow keys move through the sections, Home and End jump
+    await pop.keyboard.press("ArrowDown");
+    await expect(title).toHaveText("Discord alerts");
+    await expect(pop.locator("#metagent-notif-pane-discord")).toBeVisible();
+    await expect(pop.locator("#metagent-notif-pane-telegram")).toBeHidden();
+    await expect(pop.locator("#metagent-notif-tab-discord")).toHaveAttribute("aria-selected", "true");
+    await pop.keyboard.press("End");
+    await expect(title).toHaveText("Watchlist");
+    await expect(pop.locator("#metagent-pending-notifs-list")).toBeVisible();
+    await pop.keyboard.press("Home");
+    await expect(title).toHaveText("Telegram alerts");
+
+    // How to, and back; "From @BotFather" opens it too
+    await pop.locator("#metagent-tg-view-guide").click();
+    await expect(pop.locator("#metagent-tg-guide")).toBeVisible();
+    await expect(pop.locator("#metagent-tg-setup")).toBeHidden();
+    await expect(pop.locator("#metagent-tg-view-guide")).toHaveAttribute("aria-pressed", "true");
+    await pop.locator("#metagent-tg-view-setup").click();
+    await expect(pop.locator("#metagent-tg-token")).toBeVisible();
+    await pop.locator("#metagent-notif-pane-telegram [data-open-guide='tg']").click();
+    await expect(pop.locator("#metagent-tg-guide")).toBeVisible();
+
+    await pop.locator("#metagent-notif-tab-discord").click();
+    await expect(pop.locator("#metagent-dc-token")).toBeVisible();
+    await pop.locator("#metagent-dc-view-guide").click();
+    await expect(pop.locator("#metagent-dc-guide")).toContainText("Copy User ID");
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("Discord test DMs through the mocked API and reports Delivered", async ({ context, extensionId, serviceWorker }) => {
+    const apis = await mockApis(context, [T]);
+    await loggedIn(serviceWorker);
+    const pop = await openPopup(context, extensionId, { tab: "alerts" });
+    await pop.locator("#metagent-notif-tab-discord").click();
+    await expect(pop.locator("#metagent-dc-status-chip")).toContainText("Setup Required");
+    await pop.locator("#metagent-dc-token").fill(DC_TOKEN);
+    await pop.locator("#metagent-dc-userid").fill(DC_USER);
+    await expect(pop.locator("#metagent-dc-status-chip")).toContainText("Active");
+    await pop.locator("#metagent-btn-test-discord").click();
+    await expect(pop.locator("#metagent-btn-test-discord")).toContainText("Delivered", { timeout: 15000 });
+
+    const rest = apis.calls.filter((c) => c.api === "discord");
+    expect(rest.map((c) => c.path)).toEqual(["/users/@me/channels", "/channels/111111111111111111/messages"]);
+    expect(rest.every((c) => c.auth === `Bot ${DC_TOKEN}`)).toBe(true);
+    expect(rest[0].body).toEqual({ recipient_id: DC_USER });
+    // Only the bot's public id is stored for the login, never the token
+    expect(await storageGet(serviceWorker, ["metagent_dc_identified", "metagent_dc_token", "metagent_dc_user_id"])).toEqual({
+      metagent_dc_identified: [DC_TOKEN.split(".")[0]],
+      metagent_dc_token: DC_TOKEN,
+      metagent_dc_user_id: DC_USER,
+    });
+    await expect(pop.locator("#metagent-dc-token")).toHaveClass(/metagent-is-masked/);
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("Discord names a malformed ID before sending, and says why Discord refused", async ({ context, extensionId, serviceWorker }) => {
+    const apis = await mockApis(context, [T], { discordError: { status: 403, code: 50007, message: "Cannot send messages to this user" } });
+    await loggedIn(serviceWorker);
+    const pop = await openPopup(context, extensionId, { tab: "alerts" });
+    await pop.locator("#metagent-notif-tab-discord").click();
+    const note = pop.locator("#metagent-autosave-indicator");
+
+    await pop.locator("#metagent-dc-token").fill(DC_TOKEN);
+    await pop.locator("#metagent-dc-userid").fill("@me");
+    await pop.locator("#metagent-btn-test-discord").click();
+    await expect(note).toHaveText("Your user ID is 17–20 digits.");
+    await expect(pop.locator("#metagent-dc-userid")).toBeFocused();
+    expect(apis.calls.filter((c) => c.api === "discord")).toHaveLength(0);
+
+    await pop.locator("#metagent-dc-userid").fill(DC_USER);
+    await pop.locator("#metagent-btn-test-discord").click();
+    await expect(pop.locator("#metagent-btn-test-discord")).toContainText("Failed", { timeout: 15000 });
+    await expect(note).toContainText("Discord: Discord won't deliver a DM");
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("a watchlist change from the page shows in the open Alerts panel", async ({ context, extensionId, serviceWorker }) => {
+    const pop = await openPopup(context, extensionId, { tab: "alerts" });
+    await pop.locator("#metagent-notif-tab-watchlist").click();
+    const list = pop.locator("#metagent-pending-notifs-list");
+    await expect(list).not.toContainText("POP");
+    await storageSet(serviceWorker, {
+      metagent_pending_notifs: [{ mint: T.mint, symbol: "POP", name: "Popup Token", poolType: "dlmm", addedAt: Date.now() }],
+    });
+    await expect(list).toContainText("POP");
+  });
+});

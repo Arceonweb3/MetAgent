@@ -13,8 +13,7 @@ import { flashStatusError } from "./status.js";
 import { createWidget } from "./shell.js";
 import { getFilteredAndSortedPools } from "../filter/apply.js";
 import { toggleFilterModal } from "../filter/events.js";
-import { toggleSettingsModal } from "../settings/window.js";
-import { toggleNotificationsModal } from "../notifications/modal.js";
+import { openPopup } from "./open-popup.js";
 import { toggleCollapse, scan } from "../scan/controller.js";
 
 const RUG_GATE_BLOCK_MSG = "Blocked: High rug risk — click Show Pools Anyway first";
@@ -52,12 +51,9 @@ export function handleHotkey(e) {
   if (matchesHotkey(e, hk.openSettings)) {
     e.preventDefault();
     e.stopPropagation();
-    toggleSettingsModal();
+    openPopup("settings");
     return;
   }
-
-  // Settings covers the page: pool shortcuts would act on a view the user can't see
-  if (s.isSettingsOpen) return;
 
   // If widget is not mounted or collapsed, other in-widget shortcuts don't fire
   if (!s.widgetEl || s.isCollapsed) return;
@@ -66,7 +62,7 @@ export function handleHotkey(e) {
   if (matchesHotkey(e, hk.toggleNotifications)) {
     e.preventDefault();
     e.stopPropagation();
-    toggleNotificationsModal();
+    openPopup("alerts");
     return;
   }
 
@@ -81,8 +77,8 @@ export function handleHotkey(e) {
     return;
   }
 
-  // Filter / Alerts cover the page: pool shortcuts would act on cards behind the open dialog
-  if (s.isFilterMenuOpen || s.isNotificationsOpen) return;
+  // The filter window covers the page: pool shortcuts would act on cards behind the open dialog
+  if (s.isFilterMenuOpen) return;
 
   // 5. Copy Top Pool Address
   if (matchesHotkey(e, hk.copyTopPool)) {
