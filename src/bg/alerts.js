@@ -28,6 +28,8 @@ import { sendToWatchTab } from "./tabs.js";
 import { num, meteoraData } from "./parse.js";
 import { datapiPool, scanForWatchlist, onFreshPools } from "./pools.js";
 import { escapeDiscordMarkdown, sendDiscord } from "./discord.js";
+import { newMeteoraPools } from "./coingecko.js";
+import { createFeedTracker } from "./newpools.js";
 
 // Mints (lowercased) whose alert is being delivered right now
 const alertsInFlight = new Set();
@@ -459,9 +461,15 @@ let checking = false;
 // (DexScreener, Meteora); a host answering 429 is paused anyway (src/bg/http.js).
 const WATCH_SCANS_AT_ONCE = 3;
 
+// Which watched tokens need their own scan this minute (src/bg/newpools.js)
+const feedTracker = createFeedTracker();
+
 /**
- * The 1-min alarm (and CHECK_NOW): scans every watched token, so a token nobody has open still
- * alerts. The scan's result reaches alertFromPools through onFreshPools, like a widget's.
+ * The 1-min alarm (and CHECK_NOW): checks every watched token, so a token nobody has open still
+ * alerts. First reads CoinGecko's shared list of new Meteora pools; a token is scanned on its own
+ * only when it is in that list, the list can't vouch for it, or its last full scan is 10 min old.
+ * Without the list (CoinGecko down) every token is scanned. The scan's result reaches
+ * alertFromPools through onFreshPools, like a widget's.
  */
 export async function checkWatchlist() {
   if (checking) return; // the alarm and CHECK_NOW can fire together
@@ -480,10 +488,20 @@ export async function checkWatchlist() {
       if (!prev) byMint.set(key, { mint, target });
       else if (prev.target !== target) prev.target = "all";
     }
-    await mapLimit([...byMint.values()], WATCH_SCANS_AT_ONCE, ({ mint, target }) =>
-      scanForWatchlist(mint, target).catch((e) =>
-        console.warn("[MetAgent Background] Watchlist check failed for", mint, e?.message))
-    );
+    if (byMint.size === 0) return;
+    const feed = await newMeteoraPools().catch(() => null);
+    const entries = [...byMint.values()];
+    const { scan } = feedTracker.plan(feed, entries.map((e) => e.mint), Date.now());
+    const toScan = new Set(scan);
+    await mapLimit(entries.filter((e) => toScan.has(e.mint)), WATCH_SCANS_AT_ONCE, async ({ mint, target }) => {
+      const startedAt = Date.now();
+      try {
+        const data = await scanForWatchlist(mint, target);
+        if (!data?.partial) feedTracker.scanned(mint, startedAt); // a partial scan is checked again next minute
+      } catch (e) {
+        console.warn("[MetAgent Background] Watchlist check failed for", mint, e?.message);
+      }
+    });
   } finally {
     checking = false;
   }

@@ -43,6 +43,28 @@ async function waitForSelectors(page, fn, { timeout = 30000 } = {}) {
 }
 
 test.describe("live APIs @live", () => {
+  // Phase 5: the shared new-pool feed the 1-min watchlist check reads. Called from the extension's
+  // service worker (no Origin header, like the real check), through the deployed proxy.
+  test("the proxy's new Meteora pools feed is fresh and Meteora-only @live", async ({ serviceWorker }) => {
+    const res = await serviceWorker.evaluate(async () => {
+      const r = await fetch("https://metagent-proxy.metagent.workers.dev/v1/new-meteora-pools", {
+        headers: { "X-MetAgent-Install": crypto.randomUUID() },
+      });
+      return { status: r.status, source: r.headers.get("x-data-source"), body: r.ok ? await r.json() : null };
+    });
+    expect(res.status).toBe(200);
+    expect(res.source).toBe("CoinGecko");
+    const pools = res.body.data;
+    expect(pools.length).toBeGreaterThan(0);
+    for (const p of pools) expect(["meteora", "meteora-damm-v2"]).toContain(p.relationships.dex.data.id);
+    const created = pools.map((p) => Date.parse(p.attributes.pool_created_at));
+    expect(created).toEqual([...created].sort((a, b) => b - a)); // newest first
+    const newestMin = (Date.now() - created[0]) / 60000;
+    const pageSpanMin = (created[0] - created[created.length - 1]) / 60000;
+    test.info().annotations.push({ type: "live result", description: JSON.stringify({ pools: pools.length, newestMin, pageSpanMin }) });
+    expect(newestMin).toBeLessThan(30); // Meteora gets about one new pool a minute
+  });
+
   test("a real token gets real Meteora pools @live", async ({ context, page }) => {
     await mockTelegram(context);
     await mockDiscord(context);

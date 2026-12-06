@@ -21,6 +21,7 @@
 import { KEYS, PROXY_URL, extApi, toFiniteNumber } from "../shared/protocol.js";
 import { request, TIMEOUTS } from "./http.js";
 import { createCache } from "./cache.js";
+import { parseNewPools } from "./newpools.js";
 
 // How long an answer is reused, and how long a "not found" is remembered
 const ANSWER_TTL_MS = 10_000;
@@ -446,4 +447,14 @@ export function poolTrades(address) {
     const answer = await cgGet(path, { timeout: TIMEOUTS.coingeckoHistory, trips: false });
     return answer ? parseTrades(answer) : null;
   });
+}
+
+/**
+ * #9 The 20 newest Meteora DLMM and DAMM v2 pools on Solana, newest first, as `{ pools }` (see
+ * parseNewPools), or null when the answer is not a list. Rejects when the request failed. One answer
+ * shared by every install (the proxy caches it 30s); the watchlist check reads it once a minute.
+ * An optional extra: its failure never makes CoinGecko skipped for the pool lookups.
+ */
+export async function newMeteoraPools() {
+  return parseNewPools(await cgGet("/v1/new-meteora-pools", { trips: false }));
 }

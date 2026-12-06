@@ -653,6 +653,8 @@ export function getPools(addr, { addressKind = "unknown" } = {}) {
  * - For "all", runs the normal getPools() path (reusing any active/settled scan).
  * - For a single target ("dlmm" or "damm"), searches only that Meteora API + the pool lookup, and
  *   defers RPC mint security & Phase 2 enrichment until at least one candidate pool appears.
+ * Resolves null for "no pool of that type yet", or the result (`partial` when a source failed).
+ * Rejects when it found nothing and a source failed, so the watchlist doesn't count it as checked.
  * @param {string} mint
  * @param {"all" | "dlmm" | "damm"} [target]
  */
@@ -692,7 +694,12 @@ export async function scanForWatchlist(mint, target = "all") {
     const type = classifyPoolType(p);
     return type === wantType || type === null;
   });
-  if (!hasCandidate) return null;
+  if (!hasCandidate) {
+    // "No pool yet" only counts when every source answered: the watchlist then trusts the shared
+    // new-pool feed for this token until its next full scan (src/bg/newpools.js)
+    if (meta.failed) throw new Error("watchlist scan incomplete: a pool source failed");
+    return null;
+  }
 
   // A candidate pool appeared: run RPC safety check + Phase 2 enrichment, then notify freshListeners
   const mintMetaP = isPublicKey(mint) ? fetchMintSecurity(mint).catch(() => null) : Promise.resolve(null);
