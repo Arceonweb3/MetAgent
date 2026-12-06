@@ -33,7 +33,11 @@ A browser extension (Chromium + Firefox) that reads the Solana token on the page
 
 ---
 
-## 🆕 Built from 1 Dec 2026: LP Planner (Beta)
+## 🆕 Built from 1 Dec 2026
+
+Two features are new, built from 1 Dec 2026 for the CoinGecko x Superteam hackathon: the LP Planner and faster pool alerts from a shared CoinGecko feed.
+
+### LP Planner (Beta)
 
 The **LP Planner** is new, built from 1 Dec 2026 for the CoinGecko x Superteam hackathon. Click **Plan** on any DLMM or DAMM v2 pool card to see which range to set and what it might earn and risk over 1, 7 or 30 days.
 
@@ -49,6 +53,17 @@ The **LP Planner** is new, built from 1 Dec 2026 for the CoinGecko x Superteam h
 - DAMM v2 pools have no bins, so they get volatility and a full-range fee estimate only. Pools under a day old show "not enough history" instead of a guess.
 
 Every number is an estimate, not financial advice. Price history and trades come from the CoinGecko API, through MetAgent's proxy, which holds the API key. Fee, bin step and live liquidity come from Meteora and Solana RPC.
+
+### Pool alerts from a shared CoinGecko feed
+
+Watchlist alerts now start from one shared list of new Meteora pools instead of asking about each watched token every minute.
+
+- **One list for everyone**: MetAgent's proxy reads CoinGecko's pool megafilter (Solana, Meteora DLMM and DAMM v2, newest first) and keeps the answer for 30 seconds. Every install shares that one answer, so more users don't mean more CoinGecko calls.
+- **Fast**: CoinGecko lists a new Meteora pool within about 20 seconds of its creation (measured 6 Dec 2026). The watchlist check runs every minute.
+- **Fewer requests**: a watched token gets its own full scan only when one of its pools shows up in the list, or every 10 minutes as a safety net. Before, every watched token was scanned every minute.
+- **Nothing missed**: one page reaches back about 18 minutes. If two pages in a row don't overlap, or the list can't be loaded, every watched token is scanned as before.
+
+The alert itself still confirms the pool with Meteora and carries the rug check result to Telegram, Discord or the browser.
 
 ---
 
