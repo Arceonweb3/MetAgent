@@ -51,6 +51,19 @@ export function matchRoute(url) {
     return { name: "tokens_multi", upstream: `${NETWORK}/tokens/multi/${mints.join(",")}`, ttl: TTL.live };
   }
 
+  // #9 /v1/new-meteora-pools → the 20 newest Meteora DLMM and DAMM v2 pools on Solana, newest first.
+  // One fixed URL for every install, so all of them share one cached answer (30 s): the extension
+  // checks its watchlist against this instead of asking for each watched token. It takes no
+  // parameters (a `since` would split the cache); the extension filters what it has already seen.
+  // `meteora` also covers some DAMM v1 pools: the extension's per-token scan sorts them out.
+  if (kind === "new-meteora-pools" && parts.length === 2) {
+    return {
+      name: "new_meteora_pools",
+      upstream: "/onchain/pools/megafilter?networks=solana&dexes=meteora,meteora-damm-v2&sort=pool_created_at_desc&page=1",
+      ttl: TTL.live,
+    };
+  }
+
   if (kind === "token" && id) {
     const mint = address(id, "mint");
     // #3 /v1/token/:mint → price, market cap, FDV

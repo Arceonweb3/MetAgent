@@ -133,6 +133,18 @@ test("ohlcv route builds the expected upstream query", () => {
   assert.throws(() => matchRoute(new URL(`https://p/v1/pool/${POOL}/ohlcv/day?currency=eur`)), BadRequest);
 });
 
+test("new Meteora pools route: one fixed upstream query, whatever the caller adds", async () => {
+  const plain = matchRoute(new URL("https://p/v1/new-meteora-pools"));
+  const extra = matchRoute(new URL("https://p/v1/new-meteora-pools?since=1&networks=eth&dexes=raydium"));
+  assert.equal(plain.upstream, "/onchain/pools/megafilter?networks=solana&dexes=meteora,meteora-damm-v2&sort=pool_created_at_desc&page=1");
+  assert.equal(extra.upstream, plain.upstream); // same cache entry for every install
+  assert.equal(plain.ttl, 30);
+  assert.equal(matchRoute(new URL("https://p/v1/new-meteora-pools/x")), null);
+  const res = await get("/v1/new-meteora-pools");
+  assert.equal(res.status, 200);
+  assert.equal(calls[0].url, "https://pro-api.coingecko.com/api/v3" + plain.upstream);
+});
+
 test("maps CoinGecko errors to safe responses", async () => {
   upstream = () => new Response("", { status: 404 });
   assert.equal((await get(`/v1/token/${JUP}`)).status, 404);
