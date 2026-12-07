@@ -7,7 +7,7 @@
 import { ask, KEYS, MSG } from "../shared/protocol.js";
 import { extStorage } from "../shared/store.js";
 import { h } from "../config.js";
-import { mascot } from "./mascot.js";
+import { statsMascot } from "./mascot.js";
 
 const PERIODS = [
   { id: "7d", label: "7 days", span: "this week" },
@@ -65,10 +65,8 @@ export function statsCard() {
   let seq = 0;
 
   const bubble = h("p", { class: "metagent-stats-bubble", "aria-live": "polite", text: "Hi! Let's see what we did together." });
-  const hero = h("div", { class: "metagent-stats-hero" },
-    h("div", { class: "metagent-stats-mascot" }, mascot()),
-    bubble,
-  );
+  const figure = statsMascot();
+  const hero = h("div", { class: "metagent-stats-hero" }, figure.el, bubble);
 
   const radios = PERIODS.map((p) => h("button", {
     type: "button",
@@ -121,7 +119,9 @@ export function statsCard() {
 
   async function refresh() {
     const mine = ++seq;
+    const loaded = figure.loading();
     const stats = await fetchStats(period);
+    loaded();
     if (mine !== seq) return;
     const span = periodOf(period).span;
     if (!stats) {

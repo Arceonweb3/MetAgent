@@ -467,10 +467,11 @@ body {
   gap: 12px;
 }
 
+/* The poses animate themselves (src/popup/mascot-poses.js); 392 × 410 frame */
 .metagent-stats-mascot {
   flex: none;
-  width: 64px;
-  height: 66px;
+  width: 88px;
+  height: 92px;
 }
 
 .metagent-stats-mascot .metagent-mascot {
@@ -579,27 +580,6 @@ body {
 
 .metagent-stats-empty[hidden] {
   display: none;
-}
-
-/* Gentle life: the mascot bobs and its antenna bulb glows; nothing moves with reduced motion */
-@media (prefers-reduced-motion: no-preference) {
-  .metagent-stats-mascot .metagent-mascot {
-    animation: metagent-mascot-bob 3.2s ease-in-out infinite;
-  }
-
-  .metagent-stats-mascot .metagent-mascot-bulb {
-    animation: metagent-mascot-glow 2.4s ease-in-out infinite;
-  }
-}
-
-@keyframes metagent-mascot-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
-}
-
-@keyframes metagent-mascot-glow {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
 }
 
 /* ── Bottom nav ── */
