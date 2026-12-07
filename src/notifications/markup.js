@@ -1,7 +1,7 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Alerts window: markup
    The window's fixed layout, built with h(): Settings' frame
-   (header with the open section's name, a navigation rail, a pane,
+   (header with the open section's name, a pane,
    the footer) with three sections: Telegram, Discord, Watchlist.
    Each channel pane has a Setup | How to switch. modal.js wires the
    controls and fills saved values. Every pane stays in the DOM, so
@@ -10,21 +10,18 @@
 
 import { h } from "../config.js";
 import { icon } from "../ui/icons.js";
-import { versionLabel } from "../ui/helpers.js";
 
 const tgIcon = (size) => icon("telegram", { size });
 const dcIcon = (size) => icon("discord", { size });
-const clockIcon = (size) => icon("clock", { size });
 const arrowIcon = () => icon("arrowUpRight", { size: 10, strokeWidth: 1.5 });
 const eyeIcon = () => icon("eye", { size: 13 });
 
 // The window's sections, in nav order. `title` is the header text while the section is open.
 export const NOTIF_SECTIONS = Object.freeze([
-  { id: "telegram", label: "Telegram", title: "Telegram alerts" },
-  { id: "discord", label: "Discord", title: "Discord alerts" },
-  { id: "watchlist", label: "Watchlist", title: "Watchlist" },
+  { id: "telegram", group: "Channels", icon: "telegram", label: "Telegram", title: "Telegram alerts" },
+  { id: "discord", group: "Channels", icon: "discord", label: "Discord", title: "Discord alerts" },
+  { id: "watchlist", group: "Tracking", icon: "clock", label: "Watchlist", title: "Watchlist" },
 ]);
-const NAV_ICONS = { telegram: tgIcon, discord: dcIcon, watchlist: clockIcon };
 
 // A link that opens a page in a new tab
 const extLink = (href, ...children) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, ...children);
@@ -74,8 +71,8 @@ function channelPane({ id, prefix, name, icon: channelIcon, intro, fields, guide
   return h("section", {
     id: `metagent-notif-pane-${id}`,
     class: "metagent-sw-pane metagent-notif-pane is-hidden",
-    role: "tabpanel",
-    "aria-labelledby": `metagent-notif-tab-${id}`,
+    role: "region",
+    "aria-labelledby": "metagent-notif-title",
   },
     // Setup | How to
     h("div", { class: "metagent-sw-seg metagent-notif-seg", role: "group", "aria-label": `${name} view` },
@@ -89,8 +86,7 @@ function channelPane({ id, prefix, name, icon: channelIcon, intro, fields, guide
       h("div", { class: "metagent-channel-head" },
         h("div", { class: `metagent-channel-icon is-${id}`, "aria-hidden": "true" }, channelIcon(16)),
         h("div", { class: "metagent-channel-text" },
-          h("div", { class: "metagent-sw-card-title", text: `${name} alerts` }),
-          h("p", { class: "metagent-sw-hint", text: intro }),
+          h("p", { class: "metagent-sw-hint", text: intro }), // the header above names the channel
         ),
         h("div", { id: `metagent-${prefix}-status-chip`, class: "metagent-permission-chip is-setup", role: "status" },
           h("span", { class: "metagent-chip-content" },
@@ -120,28 +116,9 @@ function channelPane({ id, prefix, name, icon: channelIcon, intro, fields, guide
   );
 }
 
-// The alerts window's card (header, nav, three panes, footer), as an element
+// The alerts window's card (header, three panes, footer), as an element. The popup lists the
+// sections and adds a Back button to the header (src/popup/menus.js).
 export function notificationsWindowCard() {
-  const nav = h("nav", { class: "metagent-sw-nav", "aria-label": "Alerts" },
-    h("div", { class: "metagent-sw-nav-label", text: versionLabel("Alerts") }),
-    h("div", { class: "metagent-sw-tabs", role: "tablist", "aria-orientation": "vertical", "aria-label": "Alert sections" },
-      NOTIF_SECTIONS.map((s) => h("button", {
-        type: "button",
-        id: `metagent-notif-tab-${s.id}`,
-        class: "metagent-sw-tab",
-        role: "tab",
-        "aria-selected": "false",
-        "aria-controls": `metagent-notif-pane-${s.id}`,
-        tabindex: "-1",
-        "data-section": s.id,
-      },
-        h("span", { class: "metagent-sw-tab-icon", "aria-hidden": "true" }, NAV_ICONS[s.id](15)),
-        h("span", { class: "metagent-sw-tab-label" }, h("span", { text: s.label })),
-        s.id === "watchlist" && h("span", { class: "metagent-notif-count-badge", id: "metagent-notif-tab-badge", "aria-label": "tokens watched", text: "0" }),
-      )),
-    ),
-  );
-
   const telegram = channelPane({
     id: "telegram",
     prefix: "tg",
@@ -185,8 +162,8 @@ export function notificationsWindowCard() {
   const watchlistPane = h("section", {
     id: "metagent-notif-pane-watchlist",
     class: "metagent-sw-pane metagent-notif-pane is-hidden",
-    role: "tabpanel",
-    "aria-labelledby": "metagent-notif-tab-watchlist",
+    role: "region",
+    "aria-labelledby": "metagent-notif-title",
   },
     h("div", { class: "metagent-watchlist-header" },
       h("span", { class: "metagent-watchlist-title", id: "metagent-watchlist-header-text", text: "Active Watchlist" }),
@@ -201,7 +178,7 @@ export function notificationsWindowCard() {
         h("h2", { id: "metagent-notif-title", class: "metagent-modal-title", text: NOTIF_SECTIONS[0].title }),
       ),
     ),
-    h("div", { class: "metagent-sw-layout" }, nav, telegram, discord, watchlistPane),
+    h("div", { class: "metagent-sw-layout" }, telegram, discord, watchlistPane),
     h("div", { class: "metagent-modal-footer metagent-notif-footer" },
       h("div", { class: "metagent-autosave-tag", id: "metagent-autosave-indicator", role: "status", "aria-live": "polite" },
         h("span", { class: "metagent-autosave-dot" }),

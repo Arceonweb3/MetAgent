@@ -14,29 +14,23 @@ import { deepEqual } from "../shared/protocol.js";
 import { NO_CHANGE } from "../shared/store.js";
 import { h } from "../config.js";
 import { $, activeElement } from "../ui/shadow.js";
-import { icon } from "../ui/icons.js";
-import { versionLabel, bindTablistKeys } from "../ui/helpers.js";
 import { state } from "../state.js";
 import { qfStore } from "../quickfill/store.js";
 
-// The segmented control above the list shows one group at a time
-const GROUPS = [
-  { id: "general", label: "General" },
-  { id: "quickfill", label: "Quick Fill" },
-];
-
-const TABS = [
-  { id: "general", group: "general", icon: "sliders", label: "General" },
-  { id: "hotkeys", group: "general", icon: "keyboard", label: "Hotkeys" },
-  { id: "dlmm", group: "quickfill", icon: "bars", label: "DLMM positions" },
-  { id: "damm", group: "quickfill", icon: "droplet", label: "DAMM v2 positions" },
-  { id: "createDlmm", group: "quickfill", icon: "plusSquare", label: "Create DLMM" },
-  { id: "createDamm", group: "quickfill", icon: "plusCircle", label: "Create DAMM v2" },
-];
+// The sections, in the popup's list order and groups (src/popup/menus.js)
+export const SETTINGS_SECTIONS = Object.freeze([
+  { id: "general", group: "General", icon: "sliders", label: "General", hint: "Theme, wallet, backup" },
+  { id: "hotkeys", group: "General", icon: "keyboard", label: "Hotkeys", hint: "Keyboard shortcuts" },
+  { id: "dlmm", group: "Quick Fill", icon: "bars", label: "DLMM positions", hint: "Strategies for new positions" },
+  { id: "damm", group: "Quick Fill", icon: "droplet", label: "DAMM v2 positions", hint: "Deposit amount" },
+  { id: "createDlmm", group: "Quick Fill", icon: "plusSquare", label: "Create DLMM", hint: "New pool defaults" },
+  { id: "createDamm", group: "Quick Fill", icon: "plusCircle", label: "Create DAMM v2", hint: "New pool defaults" },
+]);
+const TABS = SETTINGS_SECTIONS;
 
 const tabOf = (id) => TABS.find((t) => t.id === id) || TABS[0];
-const tabsIn = (group) => TABS.filter((t) => t.group === group);
-const isTabDirty = (id) => settingsUi.panes[id]?.isDirty?.() || false;
+/** True while the section holds edits that aren't saved yet */
+export const isSettingsSectionDirty = (id) => settingsUi.panes[id]?.isDirty?.() || false;
 
 /** @type {any} */
 export const settingsUi = {
@@ -132,27 +126,22 @@ async function ensureLoaded() {
 }
 
 // ── Build ──
-// Builds the persistent frame (header, nav rail, pane container, footer) once; sw.render() updates
-// only the active pane, footer actions/message, title, and nav state without rebuilding the whole card.
+// Builds the persistent frame (header, pane container, footer) once; sw.render() updates only the
+// active pane, footer actions/message and title without rebuilding the whole card. The popup lists
+// the sections and adds a Back button to the header (src/popup/menus.js).
 /** @type {any} */
 let titleEl = null;
-/** @type {any} */
-let navEl = null;
 /** @type {any} */
 let paneEl = null;
 /** @type {any} */
 let msgEl = null;
 /** @type {any} */
 let actionsEl = null;
-/** @type {string | null} */
-let renderedGroup = null;
 
 function build(overlay) {
   sw.root = overlay;
-  renderedGroup = null;
   titleEl = h("h2", { id: "metagent-sw-title", class: "metagent-modal-title" });
-  navEl = h("nav", { class: "metagent-sw-nav", "aria-label": "Settings" });
-  paneEl = h("section", { class: "metagent-sw-pane", role: "tabpanel" });
+  paneEl = h("section", { class: "metagent-sw-pane", role: "region", "aria-labelledby": "metagent-sw-title" });
   msgEl = h("p", { class: "metagent-sw-message", role: "status", "aria-live": "polite" });
   actionsEl = h("div", { class: "metagent-sw-actions" });
 
@@ -160,7 +149,7 @@ function build(overlay) {
     h("div", { class: "metagent-modal-header" },
       h("div", { class: "metagent-modal-title-wrap" }, titleEl),
     ),
-    h("div", { class: "metagent-sw-layout" }, navEl, paneEl),
+    h("div", { class: "metagent-sw-layout" }, paneEl),
     h("div", { class: "metagent-modal-footer metagent-sw-footer" }, msgEl, actionsEl),
   );
   overlay.append(sw.card);
@@ -170,7 +159,7 @@ function build(overlay) {
 const toNodes = (val) => (Array.isArray(val) ? val : [val]).flat(Infinity).filter(Boolean);
 
 // ── Render ──
-// Updates the open section, footer, and nav state in place. Focus and caret survive by element id.
+// Updates the open section and footer in place. Focus and caret survive by element id.
 sw.render = function() {
   if (!sw.card || !paneEl) return;
   pendingWatchRender = false;
@@ -189,28 +178,19 @@ sw.render = function() {
 
   if (titleEl) titleEl.textContent = currentTab.label;
 
-  // Rebuild nav only when first rendered or when switching between General and Quick Fill groups
-  if (renderedGroup !== currentTab.group) {
-    navEl.replaceChildren(...buildNavContents(currentTab.group));
-    renderedGroup = currentTab.group;
-  } else {
-    updateNavState(currentTab.group);
-  }
-
   const paneContent = toNodes(sw.qf && pane ? pane.render() : h("p", { class: "metagent-sw-hint", text: "Loading…" }));
   if (enter) {
     const freshPane = h("section", {
       id: `metagent-sw-panel-${sw.tab}`,
       class: "metagent-sw-pane metagent-stagger",
-      role: "tabpanel",
-      "aria-labelledby": `metagent-sw-tab-${sw.tab}`,
+      role: "region",
+      "aria-labelledby": "metagent-sw-title",
     }, paneContent);
     paneEl.replaceWith(freshPane);
     paneEl = freshPane;
   } else {
     paneEl.id = `metagent-sw-panel-${sw.tab}`;
     paneEl.className = "metagent-sw-pane";
-    paneEl.setAttribute("aria-labelledby", `metagent-sw-tab-${sw.tab}`);
     paneEl.replaceChildren(...paneContent);
   }
 
@@ -218,13 +198,6 @@ sw.render = function() {
   actionsEl.replaceChildren(...toNodes(sw.qf && pane?.actions ? pane.actions() : []));
 
   paneEl.scrollTop = paneScroll;
-  // On narrow screens the tabs scroll sideways: keep the current one visible
-  const navList = navEl.querySelector(".metagent-sw-tabs");
-  const activeTab = navList?.querySelector(".metagent-sw-tab.active");
-  if (navList && activeTab && navList.scrollWidth > navList.clientWidth) {
-    const offset = activeTab.getBoundingClientRect().left - navList.getBoundingClientRect().left;
-    navList.scrollLeft += offset - (navList.clientWidth - activeTab.offsetWidth) / 2;
-  }
   if (focusId && activeElement()?.id !== focusId) {
     const el = $(focusId);
     if (el) {
@@ -234,99 +207,13 @@ sw.render = function() {
       }
     }
   }
+  sw.onDirtyChange?.();
 };
 
-const dirtyDot = () => h("span", { class: "metagent-sw-dirty-dot", "aria-label": "Unsaved changes" });
-
-function buildNavContents(group) {
-  // Segmented control: picks the group, opens its first section
-  const seg = h("div", { class: "metagent-sw-seg", role: "group", "aria-label": "Settings groups" },
-    GROUPS.map((g) => {
-      const current = g.id === group;
-      return h("button", {
-        type: "button",
-        id: `metagent-sw-seg-${g.id}`,
-        class: `metagent-sw-seg-btn${current ? " active" : ""}`,
-        "aria-pressed": current ? "true" : "false",
-        onclick: () => {
-          if (tabOf(sw.tab).group !== g.id) sw.goTo(tabsIn(g.id)[0].id);
-        },
-      },
-        h("span", { text: g.label }),
-        !current && tabsIn(g.id).some((t) => isTabDirty(t.id)) && dirtyDot(),
-      );
-    }),
-  );
-
-  const visible = tabsIn(group);
-  const list = h("div", { class: "metagent-sw-tabs", role: "tablist", "aria-orientation": "vertical", "aria-label": "Settings sections" });
-  for (const tab of visible) {
-    const selected = tab.id === sw.tab;
-    list.append(h("button", {
-      type: "button",
-      id: `metagent-sw-tab-${tab.id}`,
-      class: `metagent-sw-tab${selected ? " active" : ""}`,
-      role: "tab",
-      "aria-selected": selected ? "true" : "false",
-      "aria-controls": `metagent-sw-panel-${tab.id}`,
-      tabindex: selected ? "0" : "-1",
-      onclick: () => sw.goTo(tab.id),
-    },
-      h("span", { class: "metagent-sw-tab-icon", "aria-hidden": "true" }, icon(tab.icon, { size: 15 })),
-      h("span", { class: "metagent-sw-tab-label" },
-        h("span", { text: tab.label }),
-        isTabDirty(tab.id) && dirtyDot(),
-      ),
-    ));
-  }
-  // Arrow keys stay inside the group on screen
-  bindTablistKeys(
-    list,
-    () => visible.map((t) => t.id),
-    () => sw.tab,
-    (id) => sw.goTo(id),
-    (id) => $(`metagent-sw-tab-${id}`)?.focus(),
-  );
-
-  return [
-    h("div", { class: "metagent-sw-nav-label", text: versionLabel("Settings") }),
-    seg,
-    list,
-  ];
-}
-
-function updateNavState(group) {
-  for (const tab of tabsIn(group)) {
-    const btn = navEl.querySelector(`#metagent-sw-tab-${tab.id}`);
-    if (!btn) continue;
-    const selected = tab.id === sw.tab;
-    btn.classList.toggle("active", selected);
-    btn.setAttribute("aria-selected", selected ? "true" : "false");
-    btn.tabIndex = selected ? 0 : -1;
-  }
-  sw.refreshNavDirty();
-}
-
-// Updates the unsaved dots in the navigation without a full render (keeps typing smooth)
+// A section's unsaved state changed: the popup's list redraws its dots (set by src/popup/menus.js)
+sw.onDirtyChange = null;
 sw.refreshNavDirty = function() {
-  if (!sw.card) return;
-  const group = tabOf(sw.tab).group;
-  for (const g of GROUPS) {
-    const segBtn = sw.card.querySelector(`#metagent-sw-seg-${g.id}`);
-    if (!segBtn) continue;
-    const dot = segBtn.querySelector(".metagent-sw-dirty-dot");
-    const dirty = g.id !== group && tabsIn(g.id).some((t) => isTabDirty(t.id));
-    if (dirty && !dot) segBtn.append(dirtyDot());
-    if (!dirty && dot) dot.remove();
-  }
-  for (const tab of tabsIn(group)) {
-    const label = sw.card.querySelector(`#metagent-sw-tab-${tab.id} .metagent-sw-tab-label`);
-    if (!label) continue;
-    const dot = label.querySelector(".metagent-sw-dirty-dot");
-    const dirty = isTabDirty(tab.id);
-    if (dirty && !dot) label.append(dirtyDot());
-    if (!dirty && dot) dot.remove();
-  }
+  sw.onDirtyChange?.();
 };
 
 sw.goTo = function(tabId) {

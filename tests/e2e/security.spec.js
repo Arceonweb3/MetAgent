@@ -22,7 +22,7 @@ test.describe("untrusted token data", () => {
     // A watchlist entry with the hostile name, rendered in the popup's Alerts tab
     await storageSet(serviceWorker, { metagent_pending_notifs: [{ mint: EVIL_EMPTY.mint, symbol: XSS, name: XSS, poolType: "all", addedAt: Date.now() }] });
     const pop = await openPopup(context, extensionId, { tab: "alerts" });
-    await pop.locator("#metagent-notif-tab-watchlist").click();
+    await pop.locator("#metagent-popup-row-watchlist").click();
     await expect(pop.locator("#metagent-pending-notifs-list")).toContainText("<img", { timeout: 5000 });
     expect(await pop.evaluate(() => ({
       pwned: window.__pwned ?? null,

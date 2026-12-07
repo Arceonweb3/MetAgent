@@ -1,7 +1,7 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Alerts window: controller
-   Wires the window (markup in markup.js): the section nav (Telegram,
-   Discord, Watchlist), each channel's Setup | How to switch, and
+   Wires the window (markup in markup.js): which section shows
+   (Telegram, Discord, Watchlist; the popup lists them), each channel's Setup | How to switch, and
    one set of channel controls (autosave, status chip, masked token,
    Test button) used by both channels. Lives in the toolbar popup's
    Alerts tab (src/popup/popup.js); the bell button and the alerts
@@ -14,7 +14,7 @@ import {
 } from "../shared/protocol.js";
 import { html, setHtml } from "../config.js";
 import { $ } from "../ui/shadow.js";
-import { flashLabel, bindTablistKeys } from "../ui/helpers.js";
+import { flashLabel } from "../ui/helpers.js";
 import { state } from "../state.js";
 import {
   getNotificationSettings, saveNotificationSettings,
@@ -243,7 +243,7 @@ function wireChannel(overlayEl, prefix) {
 
 // Fills the Alerts panel's container and returns its card
 function buildNotificationsWindow(overlayEl) {
-  overlayEl.replaceChildren(notificationsWindowCard());
+  overlayEl.append(notificationsWindowCard()); // after the popup's section list
   fieldsLoaded = { tg: false, dc: false };
   dirtyFields = { tg: new Set(), dc: new Set() };
 
@@ -252,10 +252,6 @@ function buildNotificationsWindow(overlayEl) {
     const id = NOTIF_SECTIONS.some((s) => s.id === name) ? name : "telegram";
     for (const s of NOTIF_SECTIONS) {
       const on = s.id === id;
-      const tab = overlayEl.querySelector(`#metagent-notif-tab-${s.id}`);
-      tab?.classList.toggle("active", on);
-      tab?.setAttribute("aria-selected", on ? "true" : "false");
-      tab?.setAttribute("tabindex", on ? "0" : "-1");
       const pane = overlayEl.querySelector(`#metagent-notif-pane-${s.id}`);
       pane?.classList.toggle("is-hidden", !on);
       if (on && pane) pane.scrollTop = 0;
@@ -263,19 +259,6 @@ function buildNotificationsWindow(overlayEl) {
     }
     state.notificationsActiveTab = id;
   };
-
-  const tablist = overlayEl.querySelector(".metagent-sw-tabs");
-  tablist?.querySelectorAll("[data-section]").forEach((tab) =>
-    tab.addEventListener("click", () => switchNotifTab(tab.dataset.section)));
-  if (tablist) {
-    bindTablistKeys(
-      tablist,
-      () => NOTIF_SECTIONS.map((s) => s.id),
-      () => state.notificationsActiveTab || NOTIF_SECTIONS[0].id,
-      switchNotifTab,
-      (id) => overlayEl.querySelector(`#metagent-notif-tab-${id}`)?.focus(),
-    );
-  }
 
   wireChannel(overlayEl, "tg");
   wireChannel(overlayEl, "dc");

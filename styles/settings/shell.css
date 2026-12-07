@@ -80,35 +80,11 @@
   min-height: 0;
 }
 
-/* ── Navigation rail: label, group switch, one-line items ── */
-.metagent-sw-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  flex: 0 0 184px;
-  padding: 12px 8px;
-  overflow-y: auto;
-  background: rgba(0, 0, 0, 0.28);
-  border-right: 1px solid var(--metagent-ui-line);
-  scrollbar-width: none;
-}
-
-.metagent-sw-nav::-webkit-scrollbar,
-.metagent-sw-pane::-webkit-scrollbar,
-.metagent-sw-tabs::-webkit-scrollbar {
+.metagent-sw-pane::-webkit-scrollbar {
   display: none;
 }
 
-.metagent-sw-nav-label {
-  padding: 0 10px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: var(--metagent-ui-muted);
-}
-
-/* Segmented control: a track with the chosen half raised */
+/* Segmented control: a track with the chosen half raised (LP Planner) */
 .metagent-sw-seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -145,61 +121,6 @@
   border-color: var(--metagent-ui-surface-border);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   cursor: default;
-}
-
-.metagent-sw-tabs {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.metagent-sw-tab {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-height: 32px;
-  padding: 0 10px;
-  text-align: left;
-  color: #94A3B8;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
-}
-
-.metagent-sw-tab:hover {
-  color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.05);
-}
-
-/* The brand tint, flat: no shadow, no gradient sweep */
-.metagent-sw-tab.active {
-  color: #FFFFFF;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent) 0%, color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 18%, transparent) 100%);
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent);
-}
-
-.metagent-sw-tab-icon {
-  display: inline-flex;
-  flex: none;
-  color: var(--metagent-ui-icon);
-  transition: color 0.15s ease;
-}
-
-.metagent-sw-tab:hover .metagent-sw-tab-icon,
-.metagent-sw-tab.active .metagent-sw-tab-icon {
-  color: currentColor;
-}
-
-.metagent-sw-tab-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 12.5px;
-  font-weight: 500;
 }
 
 .metagent-sw-dirty-dot {
@@ -463,10 +384,4 @@
   color: var(--metagent-ui-text);
   background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
   border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent);
-}
-
-/* ── Preset emphasis (see the matching block in cards/emphasis.css) ── */
-.metagent-sw-tab.active:not(:focus-visible) {
-  outline: var(--metagent-ring, none);
-  outline-offset: -1px;
 }

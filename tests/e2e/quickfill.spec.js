@@ -362,7 +362,7 @@ test.describe("Quick Fill", () => {
     await page.goto(`https://dexscreener.com/solana/${T.mint}`);
     await expect(inShadow(page, "#metagent-widget")).toBeVisible({ timeout: 15000 });
     const pop = await openPopup(context, extensionId, { tab: "settings" });
-    await pop.locator("#metagent-sw-tab-hotkeys").click();
+    await pop.locator("#metagent-popup-row-hotkeys").click();
     await pop.locator("#metagent-sw-hk-slots-0").click();
     await pop.keyboard.press("1");
     await expect(pop.locator("#metagent-sw-hk-slots-0")).toHaveAttribute("aria-label", /currently 1\. No Alt or Ctrl/);
@@ -393,7 +393,7 @@ test.describe("Quick Fill", () => {
   });
 
   test("a private key pasted as the wallet is refused and never stored or echoed", async ({ context, serviceWorker, extensionId }) => {
-    const pop = await openPopup(context, extensionId, { tab: "settings" });
+    const pop = await openPopup(context, extensionId, { tab: "settings", section: "general" });
     const wallet = pop.locator("#metagent-sw-wallet");
     await expect(wallet).toBeVisible();
     const fakeSecret = "5".repeat(30) + "Kj9vXq7nT2mR8sLw4yZc6bHd3fGa1eNp" + "4".repeat(26); // 88 chars, key-shaped

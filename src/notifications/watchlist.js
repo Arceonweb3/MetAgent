@@ -57,12 +57,10 @@ function drainMetaQueue() {
 // Render active watchlist items in the Watchlist tab pane
 export function renderWatchlist(pending) {
   const listEl = $("metagent-pending-notifs-list");
-  const badgeEl = $("metagent-notif-tab-badge");
   const headerText = $("metagent-watchlist-header-text");
   const clearBtn = $("metagent-btn-clear-watchlist");
 
   const items = pending || [];
-  if (badgeEl) badgeEl.textContent = items.length;
   if (headerText) headerText.textContent = `Active Watchlist (${items.length})`;
   if (clearBtn) clearBtn.style.display = items.length > 0 ? "" : "none";
 

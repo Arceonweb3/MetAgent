@@ -22,30 +22,6 @@
   gap: 14px;
 }
 
-/* Watched-token count in the nav */
-.metagent-notif-count-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 18px;
-  margin-left: auto;
-  padding: 0 5px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 20%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 40%, transparent);
-  color: var(--metagent-tertiary-soft, #FF8F6B);
-}
-
-.metagent-sw-tab.active .metagent-notif-count-badge {
-  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 30%, transparent);
-  border-color: var(--metagent-tertiary, #FF5A1F);
-  color: #FFFFFF;
-}
-
 .metagent-autosave-tag {
   display: inline-flex;
   align-items: center;

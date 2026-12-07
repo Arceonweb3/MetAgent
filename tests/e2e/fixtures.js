@@ -519,9 +519,10 @@ async function waitForWidget(page) {
   }, null, { timeout: 15000 });
 }
 
-// The toolbar popup, opened as its own page at its real size (420 × 600). `tab` clicks a nav tab.
+// The toolbar popup, opened as its own page at its real size (420 × 600). `tab` clicks a nav tab,
+// `section` then a row of the Settings or Alerts list.
 // Collects errors like the page fixture (popup.metagentErrors).
-async function openPopup(context, extensionId, { tab = null, query = "" } = {}) {
+async function openPopup(context, extensionId, { tab = null, section = null, query = "" } = {}) {
   const popup = await context.newPage();
   const errors = [];
   popup.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -534,6 +535,8 @@ async function openPopup(context, extensionId, { tab = null, query = "" } = {}) 
     await popup.locator(`#metagent-popup-tab-${tab}`).click();
     await expect(popup.locator(`#metagent-popup-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
   }
+  // Settings and Alerts show a list first; `section` opens one of its rows
+  if (section) await popup.locator(`#metagent-popup-row-${section}`).click();
   return popup;
 }
 

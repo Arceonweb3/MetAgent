@@ -6,6 +6,7 @@
                this page's status, "Scan this page"
      Alerts    Telegram, Discord, Watchlist (src/notifications/)
      Settings  General, Hotkeys, Quick Fill (src/settings/)
+               Both show a list first; a row opens a sub-page (menus.js)
      Account   sign-in (placeholder until accounts exist)
    The gear and bell buttons in the page's window open it on a tab
    through the background (MSG.OPEN_POPUP → KEYS.popupTab).
@@ -25,8 +26,8 @@ import { loadSavedHotkeys } from "../widget/hotkey-store.js";
 import { loadWidgetCorner } from "../widget/position.js";
 import { injectScanner, scannerRunsIn } from "../shared/inject.js";
 import { statsCard } from "./stats-view.js";
-import { mountNotifications, showNotifications, hideNotifications } from "../notifications/modal.js";
-import { mountSettings, showSettings, hideSettings, closeSettings, settingsEscape } from "../settings/window.js";
+import { closeSettings, settingsEscape } from "../settings/window.js";
+import { enterTab, leaveTab, back, openSectionOf } from "./menus.js";
 // Side-effect imports: register the Settings panes on settingsUi.panes
 import "../settings/general.js";
 import "../settings/strategies.js";
@@ -50,7 +51,7 @@ const RESTRICTED_URL = /^(chrome|edge|brave|opera|vivaldi|about|moz-extension|ch
 
 const popup = {
   tab: "stats",
-  mounted: { alerts: false, settings: false },
+  resume: null,   // the sub-page open when the tab view was hidden, shown again when it comes back
   inTab: new URLSearchParams(location.search).get("view") === "tab",
 };
 
@@ -103,26 +104,11 @@ function goTo(id, section = null) {
 function enter(id, section) {
   if (id === "stats") renderStats();
   else if (id === "account") renderAccount();
-  else if (id === "alerts") {
-    if (!popup.mounted.alerts) {
-      popup.mounted.alerts = true;
-      mountNotifications($("metagent-notifications-overlay"), section);
-    } else {
-      showNotifications(section || undefined);
-    }
-  } else if (id === "settings") {
-    if (!popup.mounted.settings) {
-      popup.mounted.settings = true;
-      mountSettings($("metagent-settings-overlay"), section);
-    } else {
-      showSettings(section || undefined);
-    }
-  }
+  else if (id === "alerts" || id === "settings") enterTab(id, section); // list, or the section asked for
 }
 
 function leave(id) {
-  if (id === "alerts") hideNotifications();
-  else if (id === "settings") hideSettings();
+  if (id === "alerts" || id === "settings") leaveTab(id);
 }
 
 // ── Stats ──
@@ -238,14 +224,19 @@ function renderAccount() {
 // The popup closes as soon as it loses focus: save what was typed in Alerts, leave Settings cleanly
 function onHidden() {
   stopHotkeyRecorder();
-  if (popup.tab === "settings") closeSettings();
-  else leave(popup.tab);
+  popup.resume = popup.tab === "settings" || popup.tab === "alerts" ? openSectionOf(popup.tab) : null;
+  if (popup.tab === "settings") closeSettings(); // saves at once: the popup is going away
+  leave(popup.tab);
 }
 
 // Escape closes an open dropdown or an armed delete in Settings before it closes the popup
+// Escape on a sub-page: first closes what the section has open (a dropdown, an armed delete),
+// then goes back to the list. Only on a list does Escape close the popup.
 function onKeyDown(e) {
-  if (e.key !== "Escape" || popup.tab !== "settings" || state.isRecordingHotkey) return;
-  if (settingsEscape()) {
+  if (e.key !== "Escape" || state.isRecordingHotkey) return;
+  if (popup.tab !== "settings" && popup.tab !== "alerts") return;
+  if (!openSectionOf(popup.tab)) return;
+  if ((popup.tab === "settings" && settingsEscape()) || back(popup.tab)) {
     e.preventDefault();
     e.stopPropagation();
   }
@@ -273,7 +264,7 @@ async function start() {
   window.addEventListener("pagehide", onHidden);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) onHidden();
-    else enter(popup.tab, null); // the tab view came back: show fresh values
+    else enter(popup.tab, popup.resume); // the tab view came back: same page, fresh values
   });
 
   // Settings shows the saved hotkeys and window corner, like the page's window
