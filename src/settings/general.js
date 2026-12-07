@@ -8,7 +8,7 @@
 
 import { h, WIDGET_CORNERS } from "../config.js";
 import { $, shadowHost } from "../ui/shadow.js";
-import { themePresets, getThemeId, saveTheme } from "../theme.js";
+import { themePresets, getThemeId, saveTheme, onThemeChange } from "../theme.js";
 import { state } from "../state.js";
 import { saveHotkeys } from "../widget/hotkey-store.js";
 import { getWidgetCorner, saveWidgetCorner } from "../widget/position.js";
@@ -72,6 +72,11 @@ function renderTheme() {
 
 function selectTheme(id, { focus = false } = {}) {
   saveTheme(id);
+  markTheme(id, focus);
+}
+
+// Checks one preset (roving tabindex); focus moves only for the user's own keyboard choice
+function markTheme(id, focus = false) {
   const group = sw.root?.querySelector(".metagent-sw-theme-grid");
   if (!group) return;
   for (const btn of group.querySelectorAll(".metagent-sw-theme")) {
@@ -81,6 +86,9 @@ function selectTheme(id, { focus = false } = {}) {
     if (on && focus) btn.focus();
   }
 }
+
+// A preset chosen elsewhere (another tab, a backup import) shows here at once, focus untouched
+onThemeChange((id) => markTheme(id));
 
 function onThemeKey(e) {
   const ids = themePresets.map((p) => p.id);

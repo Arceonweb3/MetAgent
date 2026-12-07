@@ -183,6 +183,26 @@ test.describe("popup", () => {
 });
 
 test.describe("popup settings", () => {
+  test("the colour picker follows a preset chosen elsewhere, without moving focus", async ({ context, extensionId, serviceWorker }) => {
+    const pop = await openPopup(context, extensionId, { tab: "settings", section: "general" });
+    const radio = (id) => pop.locator(`#metagent-sw-theme-${id}`);
+    await expect(radio("default")).toHaveAttribute("aria-checked", "true");
+    await pop.locator(".metagent-popup-back").focus();
+    for (const [stored, shown] of [["jungle", "jungle"], ["nope", "default"], ["candy", "candy"]]) {
+      await storageSet(serviceWorker, { metagent_theme: stored });
+      await expect(radio(shown)).toHaveAttribute("aria-checked", "true");
+      await expect(radio(shown)).toHaveAttribute("tabindex", "0");
+      await expect(pop.locator('.metagent-sw-theme[aria-checked="true"]')).toHaveCount(1);
+      await expect(pop.locator(".metagent-popup-back")).toBeFocused();
+    }
+    // Quick clicks here: the last one stays, its earlier echoes don't undo it
+    for (const id of ["blaze", "crimson", "midnight"]) await radio(id).click();
+    await pop.waitForTimeout(500);
+    await expect(radio("midnight")).toHaveAttribute("aria-checked", "true");
+    expect(await storageGet(serviceWorker, "metagent_theme")).toEqual({ metagent_theme: "midnight" });
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
   test("every section renders; a hotkey edit is saved and a conflict is flagged", async ({ context, extensionId, serviceWorker }) => {
     const pop = await openPopup(context, extensionId, { tab: "settings" });
     for (const tab of ["general", "hotkeys", "dlmm", "damm", "createDlmm", "createDamm"]) {

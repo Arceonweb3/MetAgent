@@ -262,6 +262,12 @@ function createThemeSingleton() {
   /** @type {string | null} */
   let paintId = null;
   let refCount = 0;
+  /** @type {Set<(id: string) => void>} */
+  const listeners = new Set();
+  // Presets this context saved whose storage echo hasn't come back yet: an echo of an older click
+  // must not undo a newer one
+  /** @type {string[]} */
+  let echoes = [];
   /** @type {(() => void) | null} */
   let stopWatch = null;
   // The stored preset id; anything unknown reads as Default
@@ -288,7 +294,13 @@ function createThemeSingleton() {
   }
 
   function applyTheme(id) {
+    const before = currentId;
     currentId = findThemePreset(id).id;
+    if (currentId !== before) {
+      for (const fn of listeners) {
+        try { fn(currentId); } catch (e) { console.warn("[MetAgent] Theme listener failed:", e); }
+      }
+    }
     if (typeof document === "undefined") return; // test sandbox
     $$(ROOTS).forEach(paintTheme);
     const logo = themeLogo(paintId ?? currentId);
@@ -300,6 +312,7 @@ function createThemeSingleton() {
   // Applies the choice here at once and saves it; every other tab (and Meteora) follows through watch
   function saveTheme(id) {
     const preset = findThemePreset(id);
+    if (preset.id !== currentId) echoes.push(preset.id); // the same value again brings no echo
     applyTheme(preset.id);
     return themeStore.set(preset.id).then(
       () => true,
@@ -325,10 +338,26 @@ function createThemeSingleton() {
     if (opts?.hasInitial) applyTheme(opts.initial);
     else themeStore.load().then(applyTheme);
     try {
-      stopWatch = themeStore.watch(applyTheme);
+      stopWatch = themeStore.watch(onStored);
     } catch {
       // Extension context gone (reloaded extension): keep the current colours
     }
+  }
+
+  // A change in storage: from another tab or page, a backup import, or this context's own save
+  function onStored(id) {
+    const own = echoes.indexOf(findThemePreset(id).id);
+    if (own >= 0) {
+      echoes = echoes.slice(own + 1);
+      if (echoes.length) return; // a newer choice made here is still on its way
+    }
+    applyTheme(id);
+  }
+
+  /** Calls `fn(id)` whenever the chosen preset changes; returns the function that stops it. */
+  function onThemeChange(fn) {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
   }
 
   function stopTheme() {
@@ -339,9 +368,9 @@ function createThemeSingleton() {
     stopWatch = null;
   }
 
-  return { getThemeId, paintTheme, themeLogo, applyTheme, saveTheme, startTheme, stopTheme };
+  return { getThemeId, paintTheme, themeLogo, applyTheme, saveTheme, startTheme, stopTheme, onThemeChange };
 }
 
 const themeSingleton = globalThis.__METAGENT_THEME__ || (globalThis.__METAGENT_THEME__ = createThemeSingleton());
 
-export const { getThemeId, paintTheme, themeLogo, applyTheme, saveTheme, startTheme, stopTheme } = themeSingleton;
+export const { getThemeId, paintTheme, themeLogo, applyTheme, saveTheme, startTheme, stopTheme, onThemeChange } = themeSingleton;
