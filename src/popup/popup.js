@@ -258,7 +258,9 @@ async function start() {
   if (popup.inTab) document.documentElement.classList.add("metagent-popup-in-tab");
   const version = $("metagent-popup-version");
   if (version) version.textContent = versionLabel("").replace(/^ · /, "");
-  startTheme();
+  // The popup is our brand surface: always the default colours. The chosen preset colours the
+  // widget on the page; the picker in Settings still shows and saves it.
+  startTheme({ paintAs: "default" });
   buildNav();
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("pagehide", onHidden);

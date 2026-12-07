@@ -59,6 +59,24 @@ test.describe("popup", () => {
     expect(pop.metagentErrors).toEqual([]);
   });
 
+  test("the Stats mascot waves on arrival, then idles; reduced motion keeps it still", async ({ context, extensionId }) => {
+    const pop = await openPopup(context, extensionId);
+    const mascot = pop.locator("#metagent-popup-panel-stats").getByRole("img", { name: /^MetAgent mascot/ });
+    await expect(mascot).toHaveAccessibleName("MetAgent mascot, waving");
+    await expect(mascot).toHaveAccessibleName("MetAgent mascot, idle", { timeout: 6000 });
+    expect(await pop.locator("#metagent-popup-panel-stats svg.metagent-mascot").count()).toBe(1);
+    const running = () => pop.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length);
+    expect(await running()).toBeGreaterThan(0);
+
+    // Back on Stats from another tab: a new greeting, standing still with reduced motion
+    await pop.emulateMedia({ reducedMotion: "reduce" });
+    await pop.locator("#metagent-popup-tab-account").click();
+    await pop.locator("#metagent-popup-tab-stats").click();
+    await expect(mascot).toHaveAccessibleName("MetAgent mascot, waving");
+    expect(await running()).toBe(0);
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
   test("Stats shows this page's status and the counters from the scan just made", async ({ context, page, extensionId }) => {
     await mockApis(context, [T]);
     await page.goto(`https://dexscreener.com/solana/${T.mint}`);
@@ -135,11 +153,20 @@ test.describe("popup", () => {
     expect.soft(total, "serious/critical axe violations (see annotations)").toBe(0);
   });
 
-  test("every tab fits 420 × 600 in every colour preset (screenshots)", async ({ context, extensionId, serviceWorker }, testInfo) => {
+  test("every tab fits 420 × 600 and keeps the default colours in every colour preset (screenshots)", async ({ context, extensionId, serviceWorker }, testInfo) => {
     const pop = await openPopup(context, extensionId);
+    const colours = () => pop.evaluate(() => {
+      const css = (sel, prop) => { const el = document.querySelector(sel); return el ? getComputedStyle(el)[prop] : null; };
+      return [css("#metagent-popup", "backgroundColor"), css("#metagent-popup", "color"),
+        css(".metagent-popup-tab.active", "color"), css(".metagent-stats-period[aria-checked=true]", "backgroundImage")];
+    });
+    const brand = await colours();
     for (const theme of ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"]) {
       await storageSet(serviceWorker, { metagent_theme: theme });
-      await expect(pop.locator(".metagent-popup-logo")).toHaveAttribute("src", new RegExp(`/icons/logos/${theme}\\.png$`));
+      await pop.waitForTimeout(150);
+      // The popup is our brand surface: the preset colours only the widget on the page
+      await expect(pop.locator(".metagent-popup-logo")).toHaveAttribute("src", /\/icons\/logos\/default\.png$/);
+      expect.soft(await colours(), `${theme} colours`).toEqual(brand);
       for (const tab of theme === "default" ? ["stats", "alerts", "settings", "account"] : ["stats", "settings"]) {
         await pop.locator(`#metagent-popup-tab-${tab}`).click();
         await pop.waitForTimeout(250);

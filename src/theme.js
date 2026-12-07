@@ -31,7 +31,8 @@
    (overlayWindow does both for centred windows).
    Loaded by both content-script entries (scanner + Meteora Quick Fill).
    The chosen preset is `metagent_theme` (createStore); each entry
-   calls startTheme().
+   calls startTheme(). The toolbar popup calls startTheme({ paintAs:
+   "default" }): it always shows our default colours.
    ────────────────────────────────────────────────────────────── */
 
 import { extApi, KEYS } from "./shared/protocol.js";
@@ -256,6 +257,10 @@ const VAR_NAMES = [...new Set(themePresets.flatMap((p) => Object.keys(themeVars(
 
 function createThemeSingleton() {
   let currentId = DEFAULT_ID;
+  // A surface that always shows one preset (the popup: our default colours) still tracks the stored
+  // choice in currentId, so its picker shows and saves it; only its painting stays fixed
+  /** @type {string | null} */
+  let paintId = null;
   let refCount = 0;
   /** @type {(() => void) | null} */
   let stopWatch = null;
@@ -269,7 +274,7 @@ function createThemeSingleton() {
   // created and on every theme change; children inherit the variables.
   function paintTheme(el) {
     if (!el?.style) return;
-    const vars = themeVars(currentId);
+    const vars = themeVars(paintId ?? currentId);
     for (const name of VAR_NAMES) {
       if (vars[name]) el.style.setProperty(name, vars[name]);
       else el.style.removeProperty(name);
@@ -286,7 +291,7 @@ function createThemeSingleton() {
     currentId = findThemePreset(id).id;
     if (typeof document === "undefined") return; // test sandbox
     $$(ROOTS).forEach(paintTheme);
-    const logo = themeLogo();
+    const logo = themeLogo(paintId ?? currentId);
     $$(LOGO_SELECTOR).forEach((img) => {
       if (img.getAttribute("src") !== logo) img.setAttribute("src", logo);
     });
@@ -308,8 +313,9 @@ function createThemeSingleton() {
   // Applies the saved preset, and every later change from any tab. Reference-counted so two bundles
   // on meteora.ag (Quick Fill + toolbar-injected scanner) share one storage listener and tearing
   // down one bundle does not stop theme updates for the other.
-  /** @param {{ hasInitial?: boolean, initial?: any }} [opts] */
+  /** @param {{ hasInitial?: boolean, initial?: any, paintAs?: string }} [opts] */
   function startTheme(opts = undefined) {
+    if (opts?.paintAs) paintId = findThemePreset(opts.paintAs).id;
     refCount++;
     if (refCount > 1) {
       if (opts?.hasInitial) applyTheme(opts.initial);
