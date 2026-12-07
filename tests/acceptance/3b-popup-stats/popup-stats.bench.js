@@ -467,7 +467,9 @@ test.describe("3b popup stats", () => {
     expect(errorsOf(lively)).toEqual([]);
   });
 
-  test("theme preset changes tile / accent colours", async ({ context, extensionId, serviceWorker }) => {
+  // Since 4b the popup always shows the default colours; the preset colours only the in-page widget.
+  // Updated openly in 4c: this used to expect the tiles to recolour.
+  test("theme preset leaves the popup's tile / accent colours on Default", async ({ context, extensionId, serviceWorker }) => {
     await seed(serviceWorker, await buildStats(MIXED));
     await serviceWorker.evaluate(() => chrome.storage.local.set({ metagent_theme: "default" }));
     const pop = await openPopup(context, extensionId, { reducedMotion: "reduce" });
@@ -478,8 +480,9 @@ test.describe("3b popup stats", () => {
     expect(before.count).toBe(3);
     for (const theme of ["blaze", "jungle"]) {
       await serviceWorker.evaluate((t) => chrome.storage.local.set({ metagent_theme: t }), theme);
-      await expect.poll(async () => (await pop.evaluate(probe, { mode: "colors", labels: LABELS })).sig !== before.sig,
-        { message: `tile/period colours change with the ${theme} preset`, timeout: 5000 }).toBe(true);
+      await pop.waitForTimeout(500);
+      expect((await pop.evaluate(probe, { mode: "colors", labels: LABELS })).sig,
+        `tile/period colours stay Default with the ${theme} preset`).toBe(before.sig);
     }
     expect(errorsOf(pop)).toEqual([]);
   });
@@ -581,10 +584,13 @@ test.describe("3b popup stats", () => {
   test("Alerts, Settings and Account still work; Account no longer promises 2 devices", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId);
     await pop.locator("#metagent-popup-tab-alerts").click();
+    // Since 3c the tab opens on its list of sections; a row opens the section (updated openly in 4c)
+    await pop.locator("#metagent-popup-row-telegram").click();
     await expect(pop.locator("#metagent-notif-pane-telegram")).toBeVisible();
     await expect(pop.locator("#metagent-tg-token")).toBeVisible();
     await pop.locator("#metagent-popup-tab-settings").click();
     await expect(pop.getByRole("tabpanel", { name: "Settings" })).toBeVisible();
+    await pop.locator("#metagent-popup-row-general").click(); // since 3c: list first (updated openly in 4c)
     await expect(pop.locator("#metagent-settings-overlay .metagent-settings-card")).toBeVisible();
     await pop.locator("#metagent-popup-tab-account").click();
     const account = pop.getByRole("tabpanel", { name: "Account" });
