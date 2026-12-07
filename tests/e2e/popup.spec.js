@@ -30,18 +30,18 @@ const sessionGet = (serviceWorker, key) => serviceWorker.evaluate((k) => chrome.
 test.describe("popup", () => {
   test("four tabs; arrow keys move between them; every control shows a focus ring", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId);
-    await expect(pop.locator("#metagent-popup-tab-home")).toHaveAttribute("aria-selected", "true");
+    await expect(pop.locator("#metagent-popup-tab-stats")).toHaveAttribute("aria-selected", "true");
     await expect(pop.locator("#metagent-popup-version")).toHaveText(/^v\d/);
 
-    await pop.locator("#metagent-popup-tab-home").focus();
-    for (const [key, tab] of [["ArrowRight", "alerts"], ["ArrowRight", "settings"], ["ArrowRight", "account"], ["Home", "home"], ["End", "account"]]) {
+    await pop.locator("#metagent-popup-tab-stats").focus();
+    for (const [key, tab] of [["ArrowRight", "alerts"], ["ArrowRight", "settings"], ["ArrowRight", "account"], ["Home", "stats"], ["End", "account"]]) {
       await pop.keyboard.press(key);
       await expect(pop.locator(`#metagent-popup-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
       await expect(pop.locator(`#metagent-popup-tab-${tab}`)).toBeFocused();
     }
     await expect(pop.locator("#metagent-popup-panel-account")).toContainText("No email, no password");
 
-    for (const tab of ["home", "alerts", "settings", "account"]) {
+    for (const tab of ["stats", "alerts", "settings", "account"]) {
       await pop.locator(`#metagent-popup-tab-${tab}`).click();
       const missing = [];
       for (let i = 0; i < 25; i++) {
@@ -59,28 +59,23 @@ test.describe("popup", () => {
     expect(pop.metagentErrors).toEqual([]);
   });
 
-  test("Home shows this page's status and the setup; a row opens its tab and section", async ({ context, page, extensionId, serviceWorker }) => {
+  test("Stats shows this page's status and the counters from the scan just made", async ({ context, page, extensionId }) => {
     await mockApis(context, [T]);
-    await storageSet(serviceWorker, { metagent_tg_token: "123456789:FAKE_saved_token_not_a_real_bot_00", metagent_tg_chat_id: "777" });
     await page.goto(`https://dexscreener.com/solana/${T.mint}`);
     await waitForWidget(page);
     const pop = await openPopup(context, extensionId);
     // Opened as a page, the popup is the active tab itself: a browser page
-    await expect(pop.locator("#metagent-popup-panel-home")).toContainText("can't run on browser pages");
-    await expect(pop.locator(".metagent-popup-row").first()).toContainText("On");
-    // With the trading page in front, Home sees the scanner running there. (Its address shows only
+    await expect(pop.locator("#metagent-popup-panel-stats")).toContainText("can't run on browser pages");
+    // The page's scan counted once; nothing was opened yet
+    await expect(pop.getByRole("group", { name: "Tokens scanned" })).toContainText("1");
+    await expect(pop.getByRole("group", { name: "Pools opened" })).toContainText("0");
+    await expect(pop.getByRole("group", { name: "Time saved" })).toContainText("30 s");
+    // With the trading page in front, Stats sees the scanner running there. (Its address shows only
     // after a real click on the toolbar icon, which grants activeTab; here it says "Current page".)
     await page.bringToFront();
     await pop.locator("#metagent-popup-tab-account").click();
-    await pop.locator("#metagent-popup-tab-home").click();
+    await pop.locator("#metagent-popup-tab-stats").click();
     await expect(pop.locator(".metagent-popup-status.is-ok")).toContainText("Scanning");
-
-    await pop.locator(".metagent-popup-row", { hasText: "Watchlist" }).click();
-    await expect(pop.locator("#metagent-popup-tab-alerts")).toHaveAttribute("aria-selected", "true");
-    await expect(pop.locator("#metagent-notif-title")).toHaveText("Watchlist");
-    await pop.locator("#metagent-popup-tab-home").click();
-    await pop.locator(".metagent-popup-row", { hasText: "Hotkeys" }).click();
-    await expect(pop.locator("#metagent-sw-panel-hotkeys")).toBeVisible();
     expect(pop.metagentErrors).toEqual([]);
   });
 
@@ -128,7 +123,7 @@ test.describe("popup", () => {
   test("accessibility: axe on every tab (serious + critical)", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId);
     const bad = {};
-    for (const tab of ["home", "alerts", "settings", "account"]) {
+    for (const tab of ["stats", "alerts", "settings", "account"]) {
       await pop.locator(`#metagent-popup-tab-${tab}`).click();
       await pop.waitForTimeout(300);
       const result = await new AxeBuilder({ page: pop }).withTags(["wcag2a", "wcag2aa"]).analyze();
@@ -140,19 +135,19 @@ test.describe("popup", () => {
     expect.soft(total, "serious/critical axe violations (see annotations)").toBe(0);
   });
 
-  test("every tab fits 360 × 600 in every colour preset (screenshots)", async ({ context, extensionId, serviceWorker }, testInfo) => {
+  test("every tab fits 420 × 600 in every colour preset (screenshots)", async ({ context, extensionId, serviceWorker }, testInfo) => {
     const pop = await openPopup(context, extensionId);
     for (const theme of ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"]) {
       await storageSet(serviceWorker, { metagent_theme: theme });
       await expect(pop.locator(".metagent-popup-logo")).toHaveAttribute("src", new RegExp(`/icons/logos/${theme}\\.png$`));
-      for (const tab of theme === "default" ? ["home", "alerts", "settings", "account"] : ["home", "settings"]) {
+      for (const tab of theme === "default" ? ["stats", "alerts", "settings", "account"] : ["stats", "settings"]) {
         await pop.locator(`#metagent-popup-tab-${tab}`).click();
         await pop.waitForTimeout(250);
         const overflow = await pop.evaluate(() => {
           const root = document.getElementById("metagent-popup");
           return { x: document.documentElement.scrollWidth > window.innerWidth, w: root.offsetWidth, h: root.offsetHeight };
         });
-        expect.soft(overflow, `${theme} ${tab}`).toEqual({ x: false, w: 360, h: 600 });
+        expect.soft(overflow, `${theme} ${tab}`).toEqual({ x: false, w: 420, h: 600 });
         await pop.screenshot({ path: testInfo.outputPath(`popup-${tab}-${theme}.png`) });
       }
     }
@@ -198,7 +193,7 @@ test.describe("popup settings", () => {
     await pop.waitForTimeout(300);
     expect(await stored(), "typing doesn't save").toBe(before);
     // Another popup tab: leaving Settings saves it
-    await pop.locator("#metagent-popup-tab-home").click();
+    await pop.locator("#metagent-popup-tab-stats").click();
     await expect.poll(stored).toBe("37");
 
     // The popup closes while the field still has focus (a click outside the popup)
@@ -226,7 +221,7 @@ test.describe("popup settings", () => {
     await storageSet(serviceWorker, { metagent_quickfill: { ...current, dammPercent: "55" } });
     await expect(field).toHaveValue("55");
     // Leaving Settings must not write the old "37" draft back over "55"
-    await pop.locator("#metagent-popup-tab-home").click();
+    await pop.locator("#metagent-popup-tab-stats").click();
     await pop.waitForTimeout(250);
     expect(await stored()).toBe("55");
   });
@@ -330,7 +325,7 @@ test.describe("popup alerts", () => {
     // Open and leave in one task: the panel is left while its fields are still empty
     await pop.evaluate(() => {
       document.getElementById("metagent-popup-tab-alerts").click();
-      document.getElementById("metagent-popup-tab-home").click();
+      document.getElementById("metagent-popup-tab-stats").click();
     });
     await pop.waitForTimeout(500); // a leave-save would have landed by now
     expect(await storageGet(serviceWorker, Object.keys(SAVED))).toEqual(SAVED);

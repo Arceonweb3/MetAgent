@@ -35,6 +35,7 @@ import { parseWalletLpRequest, walletLpHistory, walletConfig } from "./bg/wallet
 import { lpStrategies } from "./bg/strategy.js";
 import { lpBins } from "./bg/bins.js";
 import { lpPlannerData } from "./bg/lpplanner.js";
+import { stats } from "./bg/stats.js";
 
 const ALARM = "pool_notifier";
 
@@ -83,12 +84,24 @@ const handlers = new Map([
       console.warn("[MetAgent Background] Rejected address:", JSON.stringify(msg.address), "from", sender.tab?.url || sender.url);
       return { success: false, error: "Invalid token address" };
     }
-    return servePools(msg.address, {
+    const address = msg.address;
+    return servePools(address, {
       addressKind: typeof msg.addressKind === "string" ? msg.addressKind : "unknown",
       fast: msg.fast !== false,
       tabId: sender.tab?.id,
+    }).then((reply) => {
+      // A successful scan counts once per token per dedupe window (src/bg/stats.js)
+      if (reply?.success === true) stats().recordScan(address).catch(() => {});
+      return reply;
     });
   }],
+
+  [MSG.STATS_POOL_OPEN, () => stats().recordPoolOpen().then(() => ({ ok: true }), () => ({ ok: false }))],
+
+  [MSG.GET_STATS, (msg) => stats().read(msg.period).then(
+    (s) => ({ success: true, stats: s }),
+    () => ({ success: false, error: "Stats unavailable" })
+  )],
 
   [MSG.WALLET_BALANCE, (msg) => {
     if (!isPublicKey(msg.wallet) || !isPublicKey(msg.mint)) {
@@ -195,11 +208,11 @@ extApi.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // Clicking the toolbar icon opens the popup (manifest "default_popup"); its Home tab starts the
 // scanner on a page that doesn't have it yet (src/shared/inject.js). The gear and bell buttons in
 // the page's window and their hotkeys open it on Settings or Alerts through OPEN_POPUP.
-const POPUP_TABS = new Set(["home", "alerts", "settings", "account"]);
+const POPUP_TABS = new Set(["stats", "alerts", "settings", "account"]);
 const POPUP_SECTION_RE = /^[A-Za-z]{1,24}$/;
 
 async function openPopupAt(msg, sender) {
-  const tab = POPUP_TABS.has(msg?.tab) ? msg.tab : "home";
+  const tab = POPUP_TABS.has(msg?.tab) ? msg.tab : "stats"; // "home" (before 1.7) and unknown names open Stats
   const section = typeof msg?.section === "string" && POPUP_SECTION_RE.test(msg.section) ? msg.section : null;
   try {
     await extApi.storage.session.set({ [KEYS.popupTab]: { tab, section } });

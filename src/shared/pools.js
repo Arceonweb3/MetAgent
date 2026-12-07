@@ -165,6 +165,12 @@ export function meteoraPoolUrl(type, poolAddr) {
   return `https://app.meteora.ag/dammv2/${addr}`;
 }
 
+// A Meteora pool page (DLMM or DAMM v2), as MetAgent links to it: counts as a "pool opened" (src/bg/stats.js)
+const METEORA_POOL_URL_RE = /^https:\/\/app\.meteora\.ag\/(dlmm|dammv2)\/[1-9A-HJ-NP-Za-km-z]{32,44}\/?(?:[?#].*)?$/;
+export function isMeteoraPoolUrl(url) {
+  return typeof url === "string" && METEORA_POOL_URL_RE.test(url);
+}
+
 // Meteora's standard create-pool pages (not launch-pool flows).
 export function meteoraCreatePoolUrl(type, mint) {
   const url = type === "DLMM"

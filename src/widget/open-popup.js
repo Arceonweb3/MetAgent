@@ -8,7 +8,7 @@
 import { MSG, tell } from "../shared/protocol.js";
 
 /**
- * @param {"home" | "alerts" | "settings" | "account"} tab
+ * @param {"stats" | "alerts" | "settings" | "account"} tab
  * @param {string} [section] a section inside that tab, e.g. "watchlist" or "hotkeys"
  */
 export function openPopup(tab, section) {

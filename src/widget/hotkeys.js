@@ -14,6 +14,7 @@ import { createWidget } from "./shell.js";
 import { getFilteredAndSortedPools } from "../filter/apply.js";
 import { toggleFilterModal } from "../filter/events.js";
 import { openPopup } from "./open-popup.js";
+import { notePoolOpen } from "../runtime/pool-opens.js";
 import { toggleCollapse, scan } from "../scan/controller.js";
 
 const RUG_GATE_BLOCK_MSG = "Blocked: High rug risk — click Show Pools Anyway first";
@@ -107,6 +108,7 @@ export function handleHotkey(e) {
       const poolUrl = pool?.meteoraUrl;
       if (poolUrl) {
         window.open(poolUrl, "_blank", "noopener,noreferrer");
+        notePoolOpen(poolUrl);
       } else {
         flashStatusError(`No pool #${index + 1}`);
       }

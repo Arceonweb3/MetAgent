@@ -2,7 +2,8 @@
    MetAgent — Toolbar popup
    Opens when the toolbar icon is clicked (manifest "default_popup").
    Four tabs in a bottom nav, like a wallet extension:
-     Home      this page's status, "Scan this page", shortcuts
+     Stats     what MetAgent did for you (src/popup/stats-view.js),
+               this page's status, "Scan this page"
      Alerts    Telegram, Discord, Watchlist (src/notifications/)
      Settings  General, Hotkeys, Quick Fill (src/settings/)
      Account   sign-in (placeholder until accounts exist)
@@ -23,7 +24,7 @@ import { state } from "../state.js";
 import { loadSavedHotkeys } from "../widget/hotkey-store.js";
 import { loadWidgetCorner } from "../widget/position.js";
 import { injectScanner, scannerRunsIn } from "../shared/inject.js";
-import { watchlist, getNotificationSettings, getDiscordSettings } from "../notifications/storage.js";
+import { statsCard } from "./stats-view.js";
 import { mountNotifications, showNotifications, hideNotifications } from "../notifications/modal.js";
 import { mountSettings, showSettings, hideSettings, closeSettings, settingsEscape } from "../settings/window.js";
 // Side-effect imports: register the Settings panes on settingsUi.panes
@@ -36,18 +37,19 @@ import { stopHotkeyRecorder } from "../settings/hotkeys.js";
 useDocumentRoot();
 
 const TABS = [
-  { id: "home", label: "Home", icon: "home", panel: "metagent-popup-panel-home" },
+  { id: "stats", label: "Stats", icon: "home", panel: "metagent-popup-panel-stats" },
   { id: "alerts", label: "Alerts", icon: "bellOutline", panel: "metagent-notifications-overlay" },
   { id: "settings", label: "Settings", icon: "gear", panel: "metagent-settings-overlay" },
   { id: "account", label: "Account", icon: "user", panel: "metagent-popup-panel-account" },
 ];
+// "home" was Stats' name before 1.7; unknown names open Stats
 const tabOf = (id) => TABS.find((t) => t.id === id) || TABS[0];
 
 // Browser pages and stores where no extension may run
 const RESTRICTED_URL = /^(chrome|edge|brave|opera|vivaldi|about|moz-extension|chrome-extension|view-source|devtools):|^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com|addons\.mozilla\.org|microsoftedge\.microsoft\.com\/addons)/i;
 
 const popup = {
-  tab: "home",
+  tab: "stats",
   mounted: { alerts: false, settings: false },
   inTab: new URLSearchParams(location.search).get("view") === "tab",
 };
@@ -99,7 +101,7 @@ function goTo(id, section = null) {
 }
 
 function enter(id, section) {
-  if (id === "home") renderHome();
+  if (id === "stats") renderStats();
   else if (id === "account") renderAccount();
   else if (id === "alerts") {
     if (!popup.mounted.alerts) {
@@ -123,7 +125,7 @@ function leave(id) {
   else if (id === "settings") hideSettings();
 }
 
-// ── Home ──
+// ── Stats ──
 
 async function activeTab() {
   if (popup.inTab) return null; // the active tab is this page itself
@@ -146,8 +148,8 @@ const statusRow = (kind, text) => h("p", { class: `metagent-popup-status is-${ki
 
 let homeSeq = 0;
 
-async function renderHome() {
-  const panel = $("metagent-popup-panel-home");
+async function renderStats() {
+  const panel = $("metagent-popup-panel-stats");
   if (!panel) return;
   const seq = ++homeSeq;
 
@@ -155,14 +157,9 @@ async function renderHome() {
     h("p", { class: "metagent-popup-eyebrow", text: "This page" }),
     h("p", { class: "metagent-popup-page-host", text: "Checking…" }),
   );
-  const overview = h("div", { class: "metagent-popup-card metagent-popup-overview" },
-    h("p", { class: "metagent-popup-eyebrow", text: "Your setup" }),
-    h("div", { class: "metagent-popup-rows", id: "metagent-popup-rows" }),
-  );
-  panel.replaceChildren(pageCard, overview);
+  panel.replaceChildren(statsCard(), pageCard);
 
   fillPageCard(pageCard, seq);
-  fillOverview(seq);
 }
 
 async function fillPageCard(card, seq) {
@@ -215,39 +212,6 @@ async function fillPageCard(card, seq) {
   card.replaceChildren(eyebrow, hostEl, statusRow("idle", "Not running on this page"), button, note);
 }
 
-function overviewRow({ label, value, kind, tab, section }) {
-  return h("button", {
-    type: "button",
-    class: "metagent-popup-row",
-    onclick: () => goTo(tab, section),
-  },
-    h("span", { class: "metagent-popup-row-label", text: label }),
-    h("span", { class: `metagent-popup-row-value is-${kind}`, text: value }),
-    h("span", { class: "metagent-popup-row-arrow", "aria-hidden": "true", text: "›" }),
-  );
-}
-
-async function fillOverview(seq) {
-  const [tg, dc, list] = await Promise.all([
-    getNotificationSettings().catch(() => null),
-    getDiscordSettings().catch(() => null),
-    watchlist.load().catch(() => []),
-  ]);
-  if (seq !== homeSeq) return;
-  const rows = $("metagent-popup-rows");
-  if (!rows) return;
-  const channel = (s, ready) => (!s || !ready(s) ? ["Not set up", "muted"] : s.enabled === false ? ["Off", "muted"] : ["On", "ok"]);
-  const [tgText, tgKind] = channel(tg, (s) => !!(s.token && s.chatId));
-  const [dcText, dcKind] = channel(dc, (s) => !!(s.token && s.userId));
-  const count = Array.isArray(list) ? list.length : 0;
-  rows.replaceChildren(
-    overviewRow({ label: "Telegram alerts", value: tgText, kind: tgKind, tab: "alerts", section: "telegram" }),
-    overviewRow({ label: "Discord alerts", value: dcText, kind: dcKind, tab: "alerts", section: "discord" }),
-    overviewRow({ label: "Watchlist", value: count === 1 ? "1 token" : `${count} tokens`, kind: count ? "ok" : "muted", tab: "alerts", section: "watchlist" }),
-    overviewRow({ label: "Hotkeys", value: "Edit", kind: "muted", tab: "settings", section: "hotkeys" }),
-  );
-}
-
 // ── Account (placeholder until accounts exist) ──
 
 function renderAccount() {
@@ -257,9 +221,9 @@ function renderAccount() {
     h("div", { class: "metagent-popup-card" },
       h("p", { class: "metagent-popup-eyebrow", text: "Account" }),
       h("h2", { class: "metagent-popup-title", text: "Accounts are on the way" }),
-      h("p", { class: "metagent-popup-text", text: "You'll sign in with one account number. No email, no password, no wallet connection." }),
+      h("p", { class: "metagent-popup-text", text: "Your account will be made for you in the background. No email, no password, no wallet connection." }),
       h("ul", { class: "metagent-popup-list" },
-        h("li", { text: "Use MetAgent on up to 2 devices" }),
+        h("li", { text: "Your stats and settings on every device" }),
         h("li", { text: "Alerts that keep running when your browser is closed" }),
         h("li", { text: "Pay by card or in USDC" }),
       ),
@@ -318,7 +282,7 @@ async function start() {
     loadSavedHotkeys().catch(() => {}),
     loadWidgetCorner().catch(() => {}),
   ]);
-  goTo(req?.tab || "home", req?.section || null);
+  goTo(req?.tab || "stats", req?.section || null);
 }
 
 start();

@@ -26,6 +26,7 @@
 
 import { extApi } from "../shared/protocol.js";
 import { UI_STYLES } from "./style-list.js";
+import { countPoolOpens } from "../runtime/pool-opens.js";
 
 export { UI_STYLES };
 
@@ -110,6 +111,7 @@ function createShadowSingleton() {
     host = document.createElement(HOST_TAG);
     writeHostStyle();
     root = host.attachShadow({ mode: "open" });
+    countPoolOpens(root);
     guardHost();
   }
 

@@ -52,7 +52,9 @@ export const MSG = Object.freeze({
   FETCH_LP_STRATEGIES: "METAGENT_FETCH_LP_STRATEGIES", // { positions } → { success, strategies }
   FETCH_LP_BINS: "METAGENT_FETCH_LP_BINS",         // { positions } → { success, bins }
   FETCH_LP_PLAN: "METAGENT_FETCH_LP_PLAN",         // LP Planner: { kind: "dlmm" | "damm", pool } → { success, data }
-  OPEN_POPUP: "metagent_open_popup",               // { tab: "home" | "alerts" | "settings" | "account", section? } opens the toolbar popup there
+  STATS_POOL_OPEN: "metagent_stats_pool_open",     // {} → { ok: true }: the user opened a Meteora pool from MetAgent
+  GET_STATS: "metagent_get_stats",                 // popup: { period: "7d" | "30d" | "all" } → { success, stats }
+  OPEN_POPUP: "metagent_open_popup",               // { tab: "stats" | "alerts" | "settings" | "account", section? } opens the toolbar popup there
   // background → tab
   WALLET_LP_PROGRESS: "metagent_wallet_lp_progress", // { wallet, done, total }
   POOLS_ENRICHED: "metagent_pools_enriched",       // { requestedAddr, data: PoolsPayload }
@@ -82,6 +84,8 @@ export const KEYS = Object.freeze({
   lpStrategies: "metagent_lp_strategies",    // storage.session (background): decoded LP strategies
   popupTab: "metagent_popup_tab",            // storage.session: { tab, section } the popup opens on (OPEN_POPUP), read once
   qfToken: "metagent_qf_token",              // meteora.ag's own sessionStorage (Quick Fill)
+  stats: "metagent_stats",                   // background: local usage counters per day (src/bg/stats.js)
+  statsPeriod: "metagent_stats_period",      // popup: the Stats tab's chosen period ("7d" | "30d" | "all")
   installId: "metagent_install_id",          // background: random ID sent to the CoinGecko proxy (src/bg/coingecko.js)
 });
 

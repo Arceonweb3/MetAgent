@@ -519,7 +519,7 @@ async function waitForWidget(page) {
   }, null, { timeout: 15000 });
 }
 
-// The toolbar popup, opened as its own page at its real size (360 × 600). `tab` clicks a nav tab.
+// The toolbar popup, opened as its own page at its real size (420 × 600). `tab` clicks a nav tab.
 // Collects errors like the page fixture (popup.metagentErrors).
 async function openPopup(context, extensionId, { tab = null, query = "" } = {}) {
   const popup = await context.newPage();
@@ -527,9 +527,9 @@ async function openPopup(context, extensionId, { tab = null, query = "" } = {}) 
   popup.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   popup.on("console", (m) => { if (m.type() === "error") errors.push(`console: ${m.text()}`); });
   popup.metagentErrors = errors;
-  await popup.setViewportSize({ width: 360, height: 600 });
+  await popup.setViewportSize({ width: 420, height: 600 });
   await popup.goto(`chrome-extension://${extensionId}/popup.html${query}`);
-  await expect(popup.locator("#metagent-popup-tab-home")).toBeVisible();
+  await expect(popup.locator("#metagent-popup-tab-stats")).toBeVisible();
   if (tab) {
     await popup.locator(`#metagent-popup-tab-${tab}`).click();
     await expect(popup.locator(`#metagent-popup-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
