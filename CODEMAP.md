@@ -19,7 +19,7 @@ Data flow: URL change (`src/content.js`) → `extractAddressesFromURL` → `FETC
 | Colour presets | `src/theme.js`, `icons/logos/<preset>.png` | `themePresets`, `themeVars`, `paintTheme`, `applyTheme`, `saveTheme`, `startTheme`, `stopTheme` (ref-counted across bundles), `themeLogo`, `themeLogoGlow` |
 | Icons | `src/ui/icons.js` | `iconHtml`, `icon`, `svg` (close, filter, gear, bell, bellOutline, check, copy, tick, telegram, discord, clock, arrowUpRight, eye, rugShield, warnTriangle, emptyCircle, calendar, refresh; Settings nav: sliders, keyboard, bars, droplet, plusSquare, plusCircle, trash; `className` option, no inline styles) |
 | Feedback label, clipboard | `src/ui/helpers.js` | `flashLabel`, `copyText` |
-| Centred windows (filter, LP Planner) | `src/ui/window.js` | `overlayWindow` (one open at a time, dialog semantics, focus trap/restore, keys kept from the page, Escape + backdrop close, short exit animation), `setWindowHotkeyHandler`, `stopOverlayWindows` |
+| Centred windows (filter) | `src/ui/window.js` | `overlayWindow` (one open at a time, dialog semantics, focus trap/restore, keys kept from the page, Escape + backdrop close, short exit animation), `setWindowHotkeyHandler`, `stopOverlayWindows` |
 | Motion | `styles/base.css` | Timing tokens `--metagent-motion-*`, keyframes `metagent-rise-in`, class `.metagent-stagger` (children enter one after another), reduced-motion rule for the centred windows |
 | State, filter defaults | `src/state.js` | `state`, `defaultFilterState`, `defaultHotkeys`, `isFilterActive`, `resetFilterState`, `cloneFilterState`, `poolWaitsForDexListing` |
 | Formatters | `src/formatters.js` | `formatUSD`, `formatFeeRate`, `formatBaseFee`, `formatPctChange`, `cleanZero`, `truncateAddr` |

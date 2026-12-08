@@ -51,7 +51,6 @@ export const MSG = Object.freeze({
   FETCH_WALLET_LP: "METAGENT_FETCH_WALLET_LP",     // { wallet, page, filter, fresh, readOn, countAll } → WalletLpReply
   FETCH_LP_STRATEGIES: "METAGENT_FETCH_LP_STRATEGIES", // { positions } → { success, strategies }
   FETCH_LP_BINS: "METAGENT_FETCH_LP_BINS",         // { positions } → { success, bins }
-  FETCH_LP_PLAN: "METAGENT_FETCH_LP_PLAN",         // LP Planner: { kind: "dlmm" | "damm", pool } → { success, data }
   STATS_POOL_OPEN: "metagent_stats_pool_open",     // {} → { ok: true }: the user opened a Meteora pool from MetAgent
   GET_STATS: "metagent_get_stats",                 // popup: { period: "7d" | "30d" | "all" } → { success, stats } (stats.scope: "account" | "local")
   ACCOUNT_GET: "metagent_account_get",             // popup: {} → { ok, status: "ready", plan, deviceId } | { ok, status: "offline" }; signs up silently

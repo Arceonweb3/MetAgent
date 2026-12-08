@@ -65,7 +65,6 @@ export function cloneFilterState(fs = defaultFilterState) {
  *   autoCollapsed: boolean,
  *   isFilterMenuOpen: boolean,
  *   isSettingsOpen: boolean,
- *   isPlannerOpen: boolean,
  *   isNotificationsOpen: boolean,
  *   notificationsActiveTab: string | null,
  *   isRecordingHotkey: string | null,
@@ -106,7 +105,6 @@ export const state = {
   autoCollapsed: false, // folded by MetAgent itself (non-token page), not by the user
   isFilterMenuOpen: false,
   isSettingsOpen: false,
-  isPlannerOpen: false,
   isNotificationsOpen: false,
   notificationsActiveTab: null, // last section of the alerts window ("telegram" | "discord" | "watchlist")
   isRecordingHotkey: null,

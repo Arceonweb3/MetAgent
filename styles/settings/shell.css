@@ -84,7 +84,7 @@
   display: none;
 }
 
-/* Segmented control: a track with the chosen half raised (LP Planner) */
+/* Segmented control: a track with the chosen half raised */
 .metagent-sw-seg {
   display: grid;
   grid-template-columns: 1fr 1fr;

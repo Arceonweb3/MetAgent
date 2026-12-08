@@ -16,7 +16,6 @@ import { extApi } from "../shared/protocol.js";
 // SCAN_REPLY_TIMEOUT_MS (src/shared/protocol.js; checked in tests/background.test.js).
 export const TIMEOUTS = Object.freeze({
   coingecko: 2500,       // one CoinGecko lookup through the proxy, retry included (src/bg/coingecko.js)
-  coingeckoHistory: 6000, // LP Planner candles and trades: up to 1,000 rows, nobody waits on a scan
   dexscreener: 6000,     // token and pair lookups (the fallback when CoinGecko fails)
   pairRecheck: 5000,     // the pair lookup for a "mint" that turned out to have no pools
   meteoraSearch: 3000,   // Meteora pools?query=<mint>

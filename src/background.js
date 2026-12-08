@@ -36,7 +36,6 @@ import { walletBalance, quickFillPoolInfo } from "./bg/quickfill.js";
 import { parseWalletLpRequest, walletLpHistory, walletConfig } from "./bg/wallet.js";
 import { lpStrategies } from "./bg/strategy.js";
 import { lpBins } from "./bg/bins.js";
-import { lpPlannerData } from "./bg/lpplanner.js";
 import { stats } from "./bg/stats.js";
 import { account, ACCOUNT_CONFIG } from "./bg/account.js";
 
@@ -140,17 +139,6 @@ const handlers = new Map([
     return quickFillPoolInfo(msg.kind, msg.pool).then(
       (data) => (data ? { success: true, data } : { success: false, error: "Pool not found" }),
       () => ({ success: false, error: "Pool lookup failed" })
-    );
-  }],
-
-  // LP Planner: candles, trades, fee, bin step and live bins for one pool (missing parts are listed, not fatal)
-  [MSG.FETCH_LP_PLAN, (msg) => {
-    if (!isPublicKey(msg.pool) || (msg.kind !== "dlmm" && msg.kind !== "damm")) {
-      return { success: false, error: "Invalid pool" };
-    }
-    return lpPlannerData(msg.kind === "dlmm" ? "DLMM" : "DAMM v2", msg.pool).then(
-      (data) => ({ success: true, data }),
-      () => ({ success: false, error: "Planner data failed" })
     );
   }],
 
