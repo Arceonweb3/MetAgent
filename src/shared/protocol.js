@@ -53,7 +53,12 @@ export const MSG = Object.freeze({
   FETCH_LP_BINS: "METAGENT_FETCH_LP_BINS",         // { positions } → { success, bins }
   FETCH_LP_PLAN: "METAGENT_FETCH_LP_PLAN",         // LP Planner: { kind: "dlmm" | "damm", pool } → { success, data }
   STATS_POOL_OPEN: "metagent_stats_pool_open",     // {} → { ok: true }: the user opened a Meteora pool from MetAgent
-  GET_STATS: "metagent_get_stats",                 // popup: { period: "7d" | "30d" | "all" } → { success, stats }
+  GET_STATS: "metagent_get_stats",                 // popup: { period: "7d" | "30d" | "all" } → { success, stats } (stats.scope: "account" | "local")
+  ACCOUNT_GET: "metagent_account_get",             // popup: {} → { ok, status: "ready", plan, deviceId } | { ok, status: "offline" }; signs up silently
+  ACCOUNT_KEY: "metagent_account_key",             // popup: {} → { ok, accountKey } | { ok: false }
+  ACCOUNT_DEVICES: "metagent_account_devices",     // popup: {} → { ok, devices } | { ok: false, error }
+  ACCOUNT_REMOVE_DEVICE: "metagent_account_remove_device", // popup: { deviceId } → { ok } | { ok: false, error }
+  ACCOUNT_RESTORE: "metagent_account_restore",     // popup: { accountKey } → { ok } | { ok: false, error: "invalid_key" | "bad_key" | "offline" | "rate_limited" }
   OPEN_POPUP: "metagent_open_popup",               // { tab: "stats" | "alerts" | "settings" | "account", section? } opens the toolbar popup there
   // background → tab
   WALLET_LP_PROGRESS: "metagent_wallet_lp_progress", // { wallet, done, total }
@@ -87,6 +92,8 @@ export const KEYS = Object.freeze({
   stats: "metagent_stats",                   // background: local usage counters per day (src/bg/stats.js)
   statsPeriod: "metagent_stats_period",      // popup: the Stats tab's chosen period ("7d" | "30d" | "all")
   installId: "metagent_install_id",          // background: random ID sent to the CoinGecko proxy (src/bg/coingecko.js)
+  account: "metagent_account",               // background, storage.local only: { accountId, deviceId, deviceToken, accountKey } (src/bg/account.js)
+  accountSync: "metagent_account_sync",      // background: { deviceId, sent: { day: [scans, opens] } } last stats uploaded per UTC day
 });
 
 // URL parameters MetAgent adds to links it opens
@@ -99,6 +106,8 @@ export const DLMM_API = "https://dlmm.datapi.meteora.ag";
 export const DAMM_API = "https://damm-v2.datapi.meteora.ag";
 // MetAgent's CoinGecko proxy (proxy/ in this repo). It holds the API key; the extension never does.
 export const PROXY_URL = "https://metagent-proxy.metagent.workers.dev";
+// MetAgent's account API (private server repo): silent accounts, devices, stats sync. The server decides the plan.
+export const ACCOUNT_API_URL = "https://metagent-api.metagent.workers.dev";
 export const DLMM_PROGRAM = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
 export const POOL_TYPES = Object.freeze(["DLMM", "DAMM v2"]);
 export const POOL_TYPE_BY_KEY = Object.freeze({ dlmm: "DLMM", damm: "DAMM v2" });

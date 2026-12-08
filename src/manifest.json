@@ -13,6 +13,7 @@
   "permissions": ["activeTab", "storage", "scripting", "alarms", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [
     "https://metagent-proxy.metagent.workers.dev/*",
+    "https://metagent-api.metagent.workers.dev/*",
     "https://api.dexscreener.com/*",
     "https://dlmm.datapi.meteora.ag/*",
     "https://damm-v2.datapi.meteora.ag/*",

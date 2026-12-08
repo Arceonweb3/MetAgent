@@ -93,7 +93,7 @@ test.describe("popup", () => {
     await page.bringToFront();
     await pop.locator("#metagent-popup-tab-account").click();
     await pop.locator("#metagent-popup-tab-stats").click();
-    await expect(pop.locator(".metagent-popup-status.is-ok")).toContainText("Scanning");
+    await expect(pop.locator("#metagent-popup-panel-stats .metagent-popup-status.is-ok")).toContainText("Scanning");
     expect(pop.metagentErrors).toEqual([]);
   });
 

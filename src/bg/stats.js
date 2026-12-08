@@ -1,9 +1,11 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Local usage stats (background)
    Counts tokens scanned and Meteora pools opened through MetAgent,
-   per local calendar day, in storage.local under KEYS.stats. The
-   popup's Stats tab reads them (MSG.GET_STATS). Nothing leaves the
-   device. The background is the only writer.
+   per UTC calendar day (the same day boundary for every user and
+   the account server), in storage.local under KEYS.stats. The
+   popup's Stats tab reads them (MSG.GET_STATS). With an account,
+   src/bg/account.js uploads the per-day totals (days()). The
+   background is the only writer.
    ────────────────────────────────────────────────────────────── */
 
 import { extApi, KEYS } from "../shared/protocol.js";
@@ -13,7 +15,7 @@ export const STATS_CONFIG = Object.freeze({
   scanSeconds: 30,
   poolOpenSeconds: 20,
   scanDedupeMs: 10 * 60 * 1000, // auto-refresh and re-renders of the same token count once
-  keepDays: 400,                // older days fold into the all-time total
+  keepDays: 365,                // older days fold into the all-time total (same window as the server)
 });
 
 export const STATS_PERIODS = Object.freeze(["7d", "30d", "all"]);
@@ -25,17 +27,14 @@ export function timeSavedSeconds(scans, poolOpens) {
   return count(scans) * STATS_CONFIG.scanSeconds + count(poolOpens) * STATS_CONFIG.poolOpenSeconds;
 }
 
-// Local calendar day as "YYYY-MM-DD"
-function dayKey(ms) {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+// UTC calendar day as "YYYY-MM-DD"
+export function dayKey(ms) {
+  return new Date(ms).toISOString().slice(0, 10);
 }
 
-// The day `offset` local days before `ms` (setDate handles DST and month ends)
-function dayKeyBefore(ms, offset) {
-  const d = new Date(ms);
-  d.setDate(d.getDate() - offset);
-  return dayKey(d.getTime());
+// The UTC day `offset` days before `ms` (UTC has no DST; Date handles month ends)
+export function dayKeyBefore(ms, offset) {
+  return dayKey(ms - offset * 86_400_000);
 }
 
 const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -133,6 +132,15 @@ export function createStatsStore(area) {
         bump(data, now, "opens");
         return true;
       }));
+    },
+
+    /** This device's per-day counts inside the kept window: { "YYYY-MM-DD": { scans, opens } } */
+    days(now = Date.now()) {
+      return serial(async () => {
+        const data = await load();
+        prune(data, now);
+        return data.days;
+      });
     },
 
     read(period, now = Date.now()) {

@@ -1,7 +1,8 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Popup Stats tab: mascot, period switch, three tiles
-   Reads the background's local counters (MSG.GET_STATS,
-   src/bg/stats.js). The chosen period is kept in KEYS.statsPeriod.
+   Reads the counters through the background (MSG.GET_STATS): the
+   account's sums over all devices, or this browser's own when there
+   is no account or the server can't be reached (src/bg/account.js). The chosen period is kept in KEYS.statsPeriod.
    ────────────────────────────────────────────────────────────── */
 
 import { ask, KEYS, MSG } from "../shared/protocol.js";
@@ -39,7 +40,7 @@ function savePeriod(id) {
   extStorage.set({ [KEYS.statsPeriod]: id }).catch(() => {});
 }
 
-/** @returns {Promise<{ scans: number, poolOpens: number, timeSavedSec: number } | null>} */
+/** @returns {Promise<{ scans: number, poolOpens: number, timeSavedSec: number, scope?: "account" | "local" } | null>} */
 async function fetchStats(period) {
   try {
     const reply = await ask({ type: MSG.GET_STATS, period }, { timeoutMs: 4000 });
@@ -95,6 +96,7 @@ export function statsCard() {
   const scans = tile("Tokens scanned");
   const opens = tile("Pools opened");
   const saved = tile("Time saved", "estimate");
+  const scope = h("p", { class: "metagent-popup-hint metagent-stats-scope", hidden: true });
   const empty = h("p", { class: "metagent-popup-hint metagent-stats-empty", hidden: true,
     text: "Scan a token on any trading page and I'll start counting." });
 
@@ -102,6 +104,7 @@ export function statsCard() {
     hero,
     group,
     h("div", { class: "metagent-stats-tiles" }, scans.el, opens.el, saved.el),
+    scope,
     empty,
   );
 
@@ -127,12 +130,15 @@ export function statsCard() {
     if (!stats) {
       for (const t of [scans, opens, saved]) t.value.textContent = "—";
       empty.hidden = true;
+      scope.hidden = true;
       bubble.textContent = "I can't reach my counters right now. Try again in a moment.";
       return;
     }
     scans.value.textContent = NUMBER.format(stats.scans || 0);
     opens.value.textContent = NUMBER.format(stats.poolOpens || 0);
     saved.value.textContent = formatDuration(stats.timeSavedSec);
+    scope.textContent = stats.scope === "account" ? "All your devices" : "This browser";
+    scope.hidden = false;
     const none = !stats.scans && !stats.poolOpens;
     empty.hidden = !none;
     bubble.textContent = none

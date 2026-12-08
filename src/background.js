@@ -17,11 +17,13 @@
      wallet.js     a wallet's LP history (the wallet view)
      strategy.js   a DLMM position's strategy (Spot / Curve / Bid-Ask)
      bins.js       an open DLMM position's liquidity per bin (bin chart)
+     stats.js      local usage counters per UTC day
+     account.js    invisible account, stats upload, devices, restore
    ────────────────────────────────────────────────────────────── */
 
 import {
   extApi, KEYS, MSG, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID, isTelegramBotToken, isTelegramChatId,
-  isDiscordBotToken, isDiscordSnowflake,
+  isDiscordBotToken, isDiscordSnowflake, TELEGRAM_KEYS, DISCORD_KEYS,
 } from "./shared/protocol.js";
 import { isAddressLike } from "./shared/pools.js";
 import { isPublicKey } from "./shared/solana.js";
@@ -36,6 +38,7 @@ import { lpStrategies } from "./bg/strategy.js";
 import { lpBins } from "./bg/bins.js";
 import { lpPlannerData } from "./bg/lpplanner.js";
 import { stats } from "./bg/stats.js";
+import { account, ACCOUNT_CONFIG } from "./bg/account.js";
 
 const ALARM = "pool_notifier";
 
@@ -57,6 +60,11 @@ globalThis.MetAgent = { MSG, bg };
 // Session rules end with the browser session: added again on every start (replaces its own copy)
 dropRpcOrigin();
 
+// Account messages carry the account key and device token: never answer a content script (a web page's tab)
+const denied = { ok: false, error: "denied" };
+// (the popup, also when it is open as a tab). A content script's sender.url is the web page's.
+const fromExtensionPage = (sender) => (sender?.url ? sender.url.startsWith(extApi.runtime.getURL("")) : !sender?.tab);
+
 // ── Message router ──
 // Each handler returns the reply: a value, a Promise of one, or undefined for no reply.
 const handlers = new Map([
@@ -69,7 +77,10 @@ const handlers = new Map([
     bg.checkWatchlist();
   }],
 
-  [MSG.WATCHLIST_MUTATE, (msg, sender) => mutateWatchlist(msg, sender.tab?.id)],
+  [MSG.WATCHLIST_MUTATE, (msg, sender) => mutateWatchlist(msg, sender.tab?.id).then((reply) => {
+    if (reply?.added) account().activity("alert_setup"); // a token added to the watchlist counts as real use
+    return reply;
+  })],
 
   [MSG.FETCH_TOKEN_META, (msg) => {
     if (!isPublicKey(msg.mint)) return { success: false, error: "Invalid token address" };
@@ -98,10 +109,18 @@ const handlers = new Map([
 
   [MSG.STATS_POOL_OPEN, () => stats().recordPoolOpen().then(() => ({ ok: true }), () => ({ ok: false }))],
 
-  [MSG.GET_STATS, (msg) => stats().read(msg.period).then(
+  // With an account: the sums over all its devices (scope "account"); otherwise this browser's ("local")
+  [MSG.GET_STATS, (msg) => account().readStats(msg.period).then(
     (s) => ({ success: true, stats: s }),
     () => ({ success: false, error: "Stats unavailable" })
   )],
+
+  // ── Account (src/bg/account.js): only the extension's own pages may ask ──
+  [MSG.ACCOUNT_GET, (msg, sender) => (fromExtensionPage(sender) ? account().get() : denied)],
+  [MSG.ACCOUNT_KEY, (msg, sender) => (fromExtensionPage(sender) ? account().key() : denied)],
+  [MSG.ACCOUNT_DEVICES, (msg, sender) => (fromExtensionPage(sender) ? account().devices() : denied)],
+  [MSG.ACCOUNT_REMOVE_DEVICE, (msg, sender) => (fromExtensionPage(sender) ? account().removeDevice(msg.deviceId) : denied)],
+  [MSG.ACCOUNT_RESTORE, (msg, sender) => (fromExtensionPage(sender) ? account().restore(msg.accountKey) : denied)],
 
   [MSG.WALLET_BALANCE, (msg) => {
     if (!isPublicKey(msg.wallet) || !isPublicKey(msg.mint)) {
@@ -240,6 +259,28 @@ extApi.alarms.get(ALARM).then((alarm) => {
 }).catch((e) => console.warn("[MetAgent] Watchlist alarm setup failed:", e?.message));
 extApi.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM) bg.checkWatchlist();
+});
+
+// ── Account stats upload ──
+const ACCOUNT_ALARM = "account_sync";
+extApi.alarms.get(ACCOUNT_ALARM).then((alarm) => {
+  if (!alarm) extApi.alarms.create(ACCOUNT_ALARM, { periodInMinutes: ACCOUNT_CONFIG.syncMinutes });
+}).catch((e) => console.warn("[MetAgent] Account sync alarm setup failed:", e?.message));
+extApi.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === ACCOUNT_ALARM) account().sync().catch(() => {});
+});
+
+// Setting up Telegram or Discord alerts counts as real use of the account (one signal per save):
+// a key gets a value (switched on, a token or chat entered); switching off or clearing does not
+/** @type {Set<string>} */
+const ALERT_SETTING_KEYS = new Set([...TELEGRAM_KEYS, ...DISCORD_KEYS]);
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let alertSaveTimer;
+extApi.storage?.onChanged?.addListener?.((changes, area) => {
+  if (area !== "local") return;
+  if (!Object.entries(changes).some(([k, c]) => ALERT_SETTING_KEYS.has(k) && !!c.newValue && c.newValue !== c.oldValue)) return;
+  clearTimeout(alertSaveTimer);
+  alertSaveTimer = setTimeout(() => account().activity("alert_setup"), 2000);
 });
 
 // ── Start-up clean-up: the Telegram settings older versions kept in browser sync ──

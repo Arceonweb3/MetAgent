@@ -7,7 +7,8 @@
      Alerts    Telegram, Discord, Watchlist (src/notifications/)
      Settings  General, Hotkeys, Quick Fill (src/settings/)
                Both show a list first; a row opens a sub-page (menus.js)
-     Account   sign-in (placeholder until accounts exist)
+     Account   the invisible account: key, devices, restore
+               (src/popup/account-view.js)
    The gear and bell buttons in the page's window open it on a tab
    through the background (MSG.OPEN_POPUP → KEYS.popupTab).
    popup.html?view=tab is the same page in a browser tab, for when
@@ -26,6 +27,7 @@ import { loadSavedHotkeys } from "../widget/hotkey-store.js";
 import { loadWidgetCorner } from "../widget/position.js";
 import { injectScanner, scannerRunsIn } from "../shared/inject.js";
 import { statsCard } from "./stats-view.js";
+import { renderAccount, accountBack, ensureAccount } from "./account-view.js";
 import { closeSettings, settingsEscape } from "../settings/window.js";
 import { enterTab, leaveTab, back, openSectionOf } from "./menus.js";
 // Side-effect imports: register the Settings panes on settingsUi.panes
@@ -198,27 +200,6 @@ async function fillPageCard(card, seq) {
   card.replaceChildren(eyebrow, hostEl, statusRow("idle", "Not running on this page"), button, note);
 }
 
-// ── Account (placeholder until accounts exist) ──
-
-function renderAccount() {
-  const panel = $("metagent-popup-panel-account");
-  if (!panel || panel.childElementCount) return;
-  panel.replaceChildren(
-    h("div", { class: "metagent-popup-card" },
-      h("p", { class: "metagent-popup-eyebrow", text: "Account" }),
-      h("h2", { class: "metagent-popup-title", text: "Accounts are on the way" }),
-      h("p", { class: "metagent-popup-text", text: "Your account will be made for you in the background. No email, no password, no wallet connection." }),
-      h("ul", { class: "metagent-popup-list" },
-        h("li", { text: "Your stats and settings on every device" }),
-        h("li", { text: "Alerts that keep running when your browser is closed" }),
-        h("li", { text: "Pay by card or in USDC" }),
-      ),
-      h("button", { type: "button", class: "metagent-popup-primary", disabled: true, text: "Create account" }),
-      h("p", { class: "metagent-popup-hint", text: "Everything you use today stays free and works without an account." }),
-    ),
-  );
-}
-
 // ── Start ──
 
 // The popup closes as soon as it loses focus: save what was typed in Alerts, leave Settings cleanly
@@ -234,6 +215,13 @@ function onHidden() {
 // then goes back to the list. Only on a list does Escape close the popup.
 function onKeyDown(e) {
   if (e.key !== "Escape" || state.isRecordingHotkey) return;
+  if (popup.tab === "account") {
+    if (accountBack()) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    return;
+  }
   if (popup.tab !== "settings" && popup.tab !== "alerts") return;
   if (!openSectionOf(popup.tab)) return;
   if ((popup.tab === "settings" && settingsEscape()) || back(popup.tab)) {
@@ -276,6 +264,8 @@ async function start() {
     loadWidgetCorner().catch(() => {}),
   ]);
   goTo(req?.tab || "stats", req?.section || null);
+  // The invisible account: made on the first popup open, checked on every later one
+  ensureAccount();
 }
 
 start();

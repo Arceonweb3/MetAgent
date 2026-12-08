@@ -456,6 +456,161 @@ body {
   font-size: 16px;
 }
 
+/* ── Account: rows, sub-pages, key, devices (src/popup/account-view.js) ── */
+.metagent-account-rows {
+  gap: 0;
+  padding: 4px;
+}
+
+.metagent-account-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.metagent-account-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -6px;
+}
+
+.metagent-account-key {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+  color: var(--metagent-ui-text);
+  background: var(--metagent-ui-input-bg);
+  user-select: all;
+}
+
+.metagent-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.metagent-account-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--metagent-ui-surface-border);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--metagent-ui-text);
+  background: var(--metagent-ui-input-bg);
+  cursor: pointer;
+}
+
+.metagent-account-btn:hover:not(:disabled) {
+  background: var(--metagent-ui-hover);
+}
+
+.metagent-account-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.metagent-account-btn.is-danger {
+  color: var(--metagent-ui-error);
+  border-color: var(--metagent-ui-error);
+}
+
+.metagent-account-devices {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.metagent-account-device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 2px;
+  border-top: 1px solid var(--metagent-ui-line);
+}
+
+.metagent-account-device:first-child {
+  border-top: none;
+}
+
+.metagent-account-device-text {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.metagent-account-device-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-account-device-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.metagent-account-confirm {
+  font-size: 12px;
+  color: var(--metagent-ui-text);
+}
+
+.metagent-account-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--metagent-ui-text);
+}
+
+.metagent-account-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--metagent-ui-surface-border);
+  border-radius: 9px;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  color: var(--metagent-ui-text);
+  background: var(--metagent-ui-input-bg);
+}
+
+.metagent-account-input::placeholder {
+  color: var(--metagent-ui-muted);
+}
+
+.metagent-account-input[aria-invalid="true"] {
+  border-color: var(--metagent-ui-error);
+}
+
+#metagent-popup .metagent-account-input:focus-visible {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: 1px;
+}
+
+.metagent-stats-scope {
+  text-align: center;
+}
+
+.metagent-stats-scope[hidden] {
+  display: none;
+}
+
 /* ── Stats: mascot, period switch, tiles (src/popup/stats-view.js) ── */
 .metagent-stats {
   gap: 12px;

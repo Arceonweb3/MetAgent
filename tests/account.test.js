@@ -1,0 +1,209 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createAccountClient, canonicalAccountKey, deviceLabel } from "../src/bg/account.js";
+import { createStatsStore } from "../src/bg/stats.js";
+import { KEYS, ACCOUNT_API_URL } from "../src/shared/protocol.js";
+
+const TOKEN = "t".repeat(43);
+// A made-up account key, built from groups so secret scanners don't mistake it for a real one
+const KEY = ["MA", "ABCD", "EFGH", "JKMN", "PQRS", "TVWX", "YZ01"].join("-");
+
+function memoryArea(initial = {}) {
+  const data = { ...initial };
+  return {
+    data,
+    get: async (key) => (key in data ? { [key]: structuredClone(data[key]) } : {}),
+    set: async (items) => { Object.assign(data, structuredClone(items)); },
+    remove: async (keys) => { for (const k of [].concat(keys)) delete data[k]; },
+  };
+}
+
+/** fetch stand-in: routes "METHOD /path" to handlers returning [status, body] (or throwing for offline) */
+function fakeFetch(routes) {
+  const calls = [];
+  const impl = async (url, init) => {
+    const path = url.replace(ACCOUNT_API_URL, "");
+    const call = { method: init.method, path, auth: init.headers?.Authorization || null, body: init.body ? JSON.parse(init.body) : undefined };
+    calls.push(call);
+    const handler = routes[`${init.method} ${path}`] || routes[`${init.method} *`];
+    if (!handler) return new Response(JSON.stringify({ error: "not_found" }), { status: 404 });
+    const [status, body] = await handler(call);
+    return new Response(body === undefined ? null : JSON.stringify(body), { status });
+  };
+  return { impl, calls };
+}
+
+function client({ routes, area = memoryArea(), stats = createStatsStore(memoryArea()), installIds = ["install-1111-aaaa"] } = {}) {
+  const ids = [...installIds];
+  const f = fakeFetch(routes);
+  const c = createAccountClient({
+    area,
+    statsStore: stats,
+    fetchImpl: f.impl,
+    getInstallId: async () => ids[0],
+    replaceInstallId: async () => { ids.unshift(`install-new-${ids.length}`); return ids[0]; },
+    label: () => "Chrome · macOS",
+  });
+  return { c, f, area, stats, ids };
+}
+
+const signupOk = () => [201, { accountId: "acc_1", accountKey: KEY, deviceId: "dev_1", deviceToken: TOKEN }];
+const meOk = () => [200, { accountId: "acc_1", deviceId: "dev_1", plan: "free", planExpiresAt: null }];
+
+test("canonicalAccountKey accepts typing variations and rejects junk", () => {
+  assert.equal(canonicalAccountKey(KEY), KEY);
+  assert.equal(canonicalAccountKey(KEY.toLowerCase()), KEY);
+  assert.equal(canonicalAccountKey(KEY.replace(/-/g, " ")), KEY);
+  assert.equal(canonicalAccountKey(KEY.slice(3).replace(/-/g, "")), KEY);
+  assert.equal(canonicalAccountKey("MA-OOOO-IIII-LLLL-0000-1111-2222"), "MA-0000-1111-1111-0000-1111-2222");
+  for (const bad of ["", "MA-ABCD", KEY + "X", "MA-UUUU-EFGH-JKMN-PQRS-TVWX-YZ01", null, 42]) {
+    assert.equal(canonicalAccountKey(/** @type {any} */ (bad)), null, String(bad));
+  }
+});
+
+test("deviceLabel is coarse: browser · OS, never the full user agent", () => {
+  const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+  assert.equal(deviceLabel(mac, false), "Chrome · macOS");
+  assert.equal(deviceLabel(mac, true), "Brave · macOS");
+  assert.equal(deviceLabel("Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", false), "Firefox · Linux");
+  assert.equal(deviceLabel("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36 Edg/131.0", false), "Edge · Windows");
+  assert.equal(deviceLabel("", false), "Browser");
+});
+
+test("first get signs up with the install id and label, stores the account, then reads the plan", async () => {
+  const { c, f, area } = client({ routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/stats": () => [200, { stored: 0, ignored: 0 }] } });
+  assert.deepEqual(await c.get(), { ok: true, status: "ready", plan: "free", deviceId: "dev_1" });
+  assert.deepEqual(f.calls[0].body, { installId: "install-1111-aaaa", label: "Chrome · macOS" });
+  assert.equal(area.data[KEYS.account].deviceToken, TOKEN);
+  assert.equal(area.data[KEYS.account].accountKey, KEY);
+  const me = f.calls.find((x) => x.path === "/v1/me");
+  assert.equal(me.auth, `Bearer ${TOKEN}`);
+  // A second get does not sign up again
+  await c.get();
+  assert.equal(f.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 1);
+});
+
+test("parallel gets make one account", async () => {
+  const { c, f } = client({ routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk } });
+  await Promise.all([c.get(), c.get(), c.get()]);
+  assert.equal(f.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 1);
+});
+
+test("409 on sign-up: a fresh install id, once", async () => {
+  let n = 0;
+  const { c, f, ids } = client({ routes: { "POST /v1/auth/anonymous": () => (n++ === 0 ? [409, { error: "install_exists" }] : signupOk()), "GET /v1/me": meOk } });
+  assert.equal((await c.get()).status, "ready");
+  const signups = f.calls.filter((x) => x.path === "/v1/auth/anonymous");
+  assert.equal(signups.length, 2);
+  assert.notEqual(signups[1].body.installId, signups[0].body.installId);
+  assert.equal(signups[1].body.installId, ids[0]);
+});
+
+test("server down, 5xx or 429: offline, nothing stored, no throw", async () => {
+  for (const handler of [() => { throw new Error("net"); }, () => [503, {}], () => [429, { error: "rate_limited" }]]) {
+    const { c, area } = client({ routes: { "POST /v1/auth/anonymous": handler } });
+    assert.deepEqual(await c.get(), { ok: true, status: "offline" });
+    assert.equal(area.data[KEYS.account], undefined);
+  }
+});
+
+test("401 from /v1/me forgets the account; the next get signs up fresh", async () => {
+  const area = memoryArea({ [KEYS.account]: { accountId: "acc_old", deviceId: "dev_old", deviceToken: "o".repeat(43), accountKey: KEY } });
+  let meCalls = 0;
+  const { c, f } = client({ area, routes: { "GET /v1/me": () => (meCalls++ === 0 ? [401, { error: "unauthorized" }] : meOk()), "POST /v1/auth/anonymous": signupOk } });
+  assert.equal((await c.get()).status, "offline");
+  assert.equal(area.data[KEYS.account], undefined);
+  assert.equal((await c.get()).status, "ready");
+  assert.equal(f.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 1);
+});
+
+test("sync uploads all days once, then only changed days; a failed upload is retried", async () => {
+  const stats = createStatsStore(memoryArea());
+  const now = Date.now();
+  await stats.recordScan("MintA", now - 86_400_000);
+  await stats.recordScan("MintB", now);
+  const area = memoryArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY } });
+  let fail = true;
+  const { c, f } = client({ area, stats, routes: { "POST /v1/stats": () => (fail ? [503, {}] : [200, { stored: 1, ignored: 0 }]) } });
+
+  await c.sync();
+  assert.equal(f.calls.at(-1).body.days.length, 2);
+  fail = false;
+  await c.sync(); // retried: the same two days
+  assert.equal(f.calls.at(-1).body.days.length, 2);
+  const before = f.calls.length;
+  await c.sync(); // nothing changed: no request
+  assert.equal(f.calls.length, before);
+  await stats.recordPoolOpen(now);
+  await c.sync();
+  assert.deepEqual(f.calls.at(-1).body.days.map((d) => d.opens), [1]);
+});
+
+test("account stats: server sums plus what this device hasn't uploaded yet", async () => {
+  const stats = createStatsStore(memoryArea());
+  const now = Date.now();
+  const today = new Date(now).toISOString().slice(0, 10);
+  await stats.recordScan("MintA", now);
+  await stats.recordScan("MintB", now);
+  const area = memoryArea({
+    [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY },
+    [KEYS.accountSync]: { deviceId: "dev_1", sent: { [today]: [1, 0] } },
+  });
+  const { c } = client({ area, stats, routes: { "GET /v1/stats": () => [200, { from: "2025-12-09", to: today, days: [{ day: today, scans: 5, opens: 2 }], total: { scans: 5, opens: 2 } }] } });
+  const s = await c.readStats("7d");
+  assert.equal(s.scope, "account");
+  assert.equal(s.scans, 6); // 5 on the server + (2 local − 1 uploaded)
+  assert.equal(s.poolOpens, 2);
+});
+
+test("stats fall back to this browser without an account or when the server fails", async () => {
+  const stats = createStatsStore(memoryArea());
+  await stats.recordScan("MintA");
+  assert.equal((await client({ stats, routes: {} }).c.readStats("7d")).scope, "local");
+  const area = memoryArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY } });
+  const r = await client({ area, stats, routes: { "GET /v1/stats": () => { throw new Error("down"); } } }).c.readStats("7d");
+  assert.deepEqual([r.scope, r.scans], ["local", 1]);
+});
+
+test("restore: canonical key stored, current token sent, errors mapped", async () => {
+  const area = memoryArea({ [KEYS.account]: { accountId: "acc_old", deviceId: "dev_old", deviceToken: "o".repeat(43), accountKey: "MA-0000-0000-0000-0000-0000-0000" } });
+  const { c, f } = client({ area, routes: {
+    "POST /v1/auth/restore": () => [201, { accountId: "acc_2", deviceId: "dev_2", deviceToken: TOKEN }],
+    "POST /v1/stats": () => [200, { stored: 0, ignored: 0 }],
+  } });
+  assert.deepEqual(await c.restore(KEY.toLowerCase().replace(/-/g, " ")), { ok: true });
+  const call = f.calls.find((x) => x.path === "/v1/auth/restore");
+  assert.equal(call.auth, `Bearer ${"o".repeat(43)}`);
+  assert.equal(call.body.accountKey, KEY);
+  assert.deepEqual(area.data[KEYS.account], { accountId: "acc_2", deviceId: "dev_2", deviceToken: TOKEN, accountKey: KEY });
+
+  assert.deepEqual(await c.restore("not a key"), { ok: false, error: "bad_key" });
+  for (const [status, error] of [[401, "invalid_key"], [429, "rate_limited"], [503, "offline"]]) {
+    const x = client({ routes: { "POST /v1/auth/restore": () => [status, {}] } });
+    assert.deepEqual(await x.c.restore(KEY), { ok: false, error });
+  }
+});
+
+test("devices and remove device pass the server's answers through", async () => {
+  const area = memoryArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY } });
+  const devices = [{ id: "dev_1", label: "Chrome · macOS", firstSeen: 1, lastSeen: 2, country: "DE", current: true }];
+  const { c, f } = client({ area, routes: {
+    "GET /v1/devices": () => [200, { devices }],
+    "DELETE *": (call) => (call.path === "/v1/devices/dev_2" ? [204] : [404, { error: "not_found" }]),
+  } });
+  assert.deepEqual(await c.devices(), { ok: true, devices });
+  assert.deepEqual(await c.removeDevice("dev_2"), { ok: true });
+  assert.deepEqual(await c.removeDevice("dev_9"), { ok: false, error: "not_found" });
+  assert.deepEqual(await c.removeDevice("../x"), { ok: false, error: "bad_request" });
+  assert.ok(f.calls.every((x) => !x.path.includes("..")));
+});
+
+test("activity is sent only with an account and never throws", async () => {
+  const none = client({ routes: {} });
+  await none.c.activity("alert_setup");
+  assert.equal(none.f.calls.length, 0);
+  const area = memoryArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY } });
+  const x = client({ area, routes: { "POST /v1/activity": () => { throw new Error("down"); } } });
+  await x.c.activity("alert_setup");
+  assert.deepEqual(x.f.calls[0].body, { kind: "alert_setup" });
+});

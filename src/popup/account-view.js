@@ -1,0 +1,386 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Popup Account tab
+   The invisible account (src/bg/account.js): a status card and a
+   list of three rows, each opening a sub-page with a Back button:
+     Account key              masked key, Show / Copy / Download
+     Devices                  browsers on this account, Remove
+     Use an existing account  switch this browser to another key
+   Everything goes through the background (MSG.ACCOUNT_*); the
+   popup never calls the account server itself.
+   ────────────────────────────────────────────────────────────── */
+
+import { ask, MSG } from "../shared/protocol.js";
+import { h } from "../config.js";
+import { icon } from "../ui/icons.js";
+import { $ } from "../ui/shadow.js";
+
+const PANEL_ID = "metagent-popup-panel-account";
+
+/** @type {{ page: string | null, status: any, devices: any[] | null, seq: number, from: string | null }} */
+const view = { page: null, status: null, devices: null, seq: 0, from: null };
+
+const SECTIONS = [
+  { id: "key", icon: "key", label: "Account key", hint: "Restore MetAgent on another browser" },
+  { id: "devices", icon: "laptop", label: "Devices", hint: "Browsers using this account" },
+  { id: "restore", icon: "refresh", label: "Use an existing account", hint: "Enter a key from another browser" },
+];
+
+async function send(msg, timeoutMs = 12000) {
+  try {
+    return await ask(msg, { timeoutMs });
+  } catch {
+    return null;
+  }
+}
+
+const panel = () => $(PANEL_ID);
+const capitalise = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
+
+function relativeTime(ms) {
+  if (!Number.isFinite(ms)) return "";
+  const days = Math.floor((Date.now() - ms) / 86_400_000);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 30) return `${days} days ago`;
+  const months = Math.floor(days / 30);
+  return months === 1 ? "1 month ago" : `${months} months ago`;
+}
+
+// ── Main view ──
+
+function rowFor(section, value = "") {
+  return h("button", {
+    type: "button",
+    id: `metagent-popup-account-row-${section.id}`,
+    class: "metagent-popup-row metagent-popup-menu-row",
+    onclick: () => openPage(section.id),
+  },
+    h("span", { class: "metagent-popup-row-icon", "aria-hidden": "true" }, icon(section.icon, { size: 16 })),
+    h("span", { class: "metagent-popup-row-text" },
+      h("span", { class: "metagent-popup-row-label", text: section.label }),
+      h("span", { class: "metagent-popup-row-hint", text: section.hint }),
+    ),
+    h("span", { class: "metagent-popup-row-value is-muted", text: value }),
+    h("span", { class: "metagent-popup-row-arrow", "aria-hidden": "true" }, icon("chevronRight", { size: 14 })),
+  );
+}
+
+function renderMain() {
+  const el = panel();
+  if (!el) return;
+  view.page = null;
+  const st = view.status;
+
+  if (!st) {
+    el.replaceChildren(h("div", { class: "metagent-popup-card", "aria-live": "polite" },
+      h("p", { class: "metagent-popup-eyebrow", text: "Account" }),
+      h("p", { class: "metagent-popup-text", text: "Setting up your account…" }),
+    ));
+    return;
+  }
+
+  if (st.status !== "ready") {
+    const retry = h("button", { type: "button", class: "metagent-popup-primary", text: "Try again" });
+    retry.addEventListener("click", () => {
+      retry.disabled = true;
+      retry.textContent = "Trying…";
+      load();
+    });
+    el.replaceChildren(h("div", { class: "metagent-popup-card", "aria-live": "polite" },
+      h("p", { class: "metagent-popup-eyebrow", text: "Account" }),
+      h("h2", { class: "metagent-popup-title", text: "Your MetAgent account" }),
+      h("p", { class: "metagent-popup-status is-off" },
+        h("span", { class: "metagent-popup-status-dot", "aria-hidden": "true" }),
+        h("span", { text: "Can't reach MetAgent right now. Everything free keeps working." }),
+      ),
+      retry,
+    ));
+    return;
+  }
+
+  const count = Array.isArray(view.devices) ? String(view.devices.length) : "";
+  el.replaceChildren(
+    h("div", { class: "metagent-popup-card", "aria-live": "polite" },
+      h("p", { class: "metagent-popup-eyebrow", text: "Account" }),
+      h("h2", { class: "metagent-popup-title", text: "Your MetAgent account" }),
+      h("p", { class: "metagent-popup-status is-ok" },
+        h("span", { class: "metagent-popup-status-dot", "aria-hidden": "true" }),
+        h("span", { text: `Active · ${capitalise(st.plan || "free")} plan` }),
+      ),
+      h("p", { class: "metagent-popup-text", text: "Made for you in the background. No email, no password, no wallet." }),
+    ),
+    h("div", { class: "metagent-popup-card metagent-popup-rows metagent-account-rows" },
+      SECTIONS.map((s) => rowFor(s, s.id === "devices" ? count : "")),
+    ),
+    h("p", { class: "metagent-popup-hint metagent-account-foot", text: "Everything free works without an account." }),
+  );
+  if (view.from) {
+    $(`metagent-popup-account-row-${view.from}`)?.focus({ preventScroll: true });
+    view.from = null;
+  }
+}
+
+// ── Sub-pages ──
+
+function pageShell(id, title, ...content) {
+  const backBtn = h("button", { type: "button", class: "metagent-popup-back", "aria-label": "Back", onclick: () => back() },
+    icon("chevronLeft", { size: 18 }));
+  return h("section", { class: "metagent-account-page", "data-page": id, "aria-labelledby": `metagent-account-page-${id}` },
+    h("div", { class: "metagent-account-head" },
+      backBtn,
+      h("h2", { class: "metagent-popup-title", id: `metagent-account-page-${id}`, text: title }),
+    ),
+    h("div", { class: "metagent-popup-card" }, ...content),
+  );
+}
+
+function openPage(id) {
+  const el = panel();
+  if (!el) return;
+  view.page = id;
+  view.from = id;
+  if (id === "key") el.replaceChildren(keyPage());
+  else if (id === "devices") el.replaceChildren(devicesPage());
+  else if (id === "restore") el.replaceChildren(restorePage());
+  /** @type {HTMLElement | null} */ (el.querySelector(".metagent-popup-back"))?.focus({ preventScroll: true });
+}
+
+/** From a sub-page back to the main view. True when it went back. */
+export function accountBack() {
+  if (!view.page) return false;
+  renderMain();
+  return true;
+}
+const back = accountBack;
+
+// Account key: masked until Show; the real key only enters the DOM while shown
+function keyPage() {
+  let key = null;
+  let shown = false;
+  const value = h("code", { class: "metagent-account-key", text: "MA-••••-••••-••••-••••-••••-••••" });
+  const showBtn = h("button", { type: "button", class: "metagent-account-btn", "aria-pressed": "false", text: "Show" });
+  const copyBtn = h("button", { type: "button", class: "metagent-account-btn", text: "Copy" });
+  const dlBtn = h("button", { type: "button", class: "metagent-account-btn", text: "Download as file" });
+  const note = h("p", { class: "metagent-popup-hint", role: "status", "aria-live": "polite" });
+
+  const getKey = async () => {
+    if (key) return key;
+    const r = await send({ type: MSG.ACCOUNT_KEY });
+    key = r?.ok && typeof r.accountKey === "string" ? r.accountKey : null;
+    if (!key) note.textContent = "No account on this browser yet.";
+    return key;
+  };
+
+  showBtn.addEventListener("click", async () => {
+    if (!shown && !(await getKey())) return;
+    shown = !shown;
+    value.textContent = shown ? key : "MA-••••-••••-••••-••••-••••-••••";
+    showBtn.textContent = shown ? "Hide" : "Show";
+    showBtn.setAttribute("aria-pressed", shown ? "true" : "false");
+  });
+  copyBtn.addEventListener("click", async () => {
+    const k = await getKey();
+    if (!k) return;
+    try {
+      await navigator.clipboard.writeText(k);
+      note.textContent = "Copied. Paste it into your password manager.";
+    } catch {
+      note.textContent = "Couldn't copy. Use Show and copy it by hand.";
+    }
+  });
+  dlBtn.addEventListener("click", async () => {
+    const k = await getKey();
+    if (!k) return;
+    const blob = new Blob([`MetAgent account key\n\n${k}\n\nUse it under Account → Use an existing account to restore MetAgent on another browser. Keep it private.\n`], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = h("a", { href: url, download: "metagent-account-key.txt", hidden: true });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    note.textContent = "Saved as metagent-account-key.txt.";
+  });
+
+  return pageShell("key", "Account key",
+    h("p", { class: "metagent-popup-text", text: "Use this key to restore MetAgent on another browser or after a reinstall. Anyone with this key can use your account, so keep it private." }),
+    value,
+    h("div", { class: "metagent-account-actions" }, showBtn, copyBtn, dlBtn),
+    note,
+    h("p", { class: "metagent-popup-hint", text: "Save it in your password manager. MetAgent can't send it to you again if this browser is lost." }),
+  );
+}
+
+// Devices: the server's list; Remove asks once more before it acts
+function devicesPage() {
+  const list = h("ul", { class: "metagent-account-devices", "aria-label": "Devices" });
+  const note = h("p", { class: "metagent-popup-hint", role: "status", "aria-live": "polite", text: "Loading devices…" });
+  const seq = ++view.seq;
+
+  const render = (devices) => {
+    note.textContent = "";
+    list.replaceChildren(...devices.map((d) => deviceItem(d, list, note)));
+    if (!devices.length) note.textContent = "No devices.";
+  };
+
+  send({ type: MSG.ACCOUNT_DEVICES }).then((r) => {
+    if (seq !== view.seq || view.page !== "devices") return;
+    if (r?.ok && Array.isArray(r.devices)) {
+      view.devices = r.devices;
+      render(r.devices);
+    } else {
+      note.textContent = "Can't load your devices right now. Try again in a moment.";
+      note.classList.add("is-error");
+    }
+  });
+
+  return pageShell("devices", "Devices",
+    h("p", { class: "metagent-popup-text", text: "Browsers using this account. Remove one you no longer use: it signs out at once." }),
+    list,
+    note,
+  );
+}
+
+function deviceItem(d, list, note) {
+  const name = typeof d.label === "string" && d.label ? d.label : "Unknown browser";
+  const meta = [`Last active ${relativeTime(d.lastSeen)}`, d.country].filter(Boolean).join(" · ");
+  const actions = h("div", { class: "metagent-account-device-actions" });
+  const item = h("li", { class: "metagent-account-device" },
+    h("div", { class: "metagent-account-device-text" },
+      h("span", { class: "metagent-account-device-name", text: name }),
+      h("span", { class: "metagent-popup-hint", text: meta }),
+    ),
+    actions,
+  );
+
+  if (d.current) {
+    actions.append(h("span", { class: "metagent-popup-row-value is-ok", text: "This device" }));
+    return item;
+  }
+
+  const removeBtn = h("button", { type: "button", class: "metagent-account-btn", "aria-label": `Remove ${name}`, text: "Remove" });
+  const idle = () => {
+    actions.replaceChildren(removeBtn);
+  };
+  removeBtn.addEventListener("click", () => {
+    const confirmBtn = h("button", { type: "button", class: "metagent-account-btn is-danger", text: "Remove" });
+    const cancelBtn = h("button", { type: "button", class: "metagent-account-btn", text: "Cancel" });
+    const q = h("span", { class: "metagent-account-confirm", text: "Remove this device?" });
+    cancelBtn.addEventListener("click", () => { idle(); removeBtn.focus(); });
+    confirmBtn.addEventListener("click", async () => {
+      confirmBtn.disabled = true;
+      cancelBtn.disabled = true;
+      const r = await send({ type: MSG.ACCOUNT_REMOVE_DEVICE, deviceId: d.id });
+      if (r?.ok) {
+        item.remove();
+        if (Array.isArray(view.devices)) view.devices = view.devices.filter((x) => x.id !== d.id);
+        note.classList.remove("is-error");
+        note.textContent = `${name} removed.`;
+        /** @type {HTMLElement | null} */ (list.querySelector("button") || panel()?.querySelector(".metagent-popup-back"))?.focus();
+      } else {
+        idle();
+        note.textContent = "Couldn't remove that device. Try again in a moment.";
+        note.classList.add("is-error");
+        removeBtn.focus();
+      }
+    });
+    actions.replaceChildren(q, confirmBtn, cancelBtn);
+    cancelBtn.focus();
+  });
+  idle();
+  return item;
+}
+
+// Use an existing account
+function restorePage() {
+  const input = h("input", {
+    type: "text",
+    id: "metagent-account-key-input",
+    class: "metagent-account-input",
+    autocomplete: "off",
+    spellcheck: "false",
+    placeholder: "MA-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX",
+    "aria-describedby": "metagent-account-restore-note",
+  });
+  const note = h("p", { class: "metagent-popup-hint", id: "metagent-account-restore-note", role: "status", "aria-live": "polite" });
+  const btn = h("button", { type: "button", class: "metagent-popup-primary", text: "Switch to this account" });
+  const KEY_RE = /^(MA)?[0-9A-HJ-NP-Z]{24}$/;
+
+  const fail = (text) => {
+    note.textContent = text;
+    note.classList.add("is-error");
+    input.setAttribute("aria-invalid", "true");
+  };
+
+  const submit = async () => {
+    note.classList.remove("is-error");
+    input.removeAttribute("aria-invalid");
+    const raw = input.value.toUpperCase().replace(/[\s-]/g, "");
+    if (!KEY_RE.test(raw) || /U/.test(raw.replace(/^MA/, ""))) {
+      fail("That doesn't look like an account key. It starts with MA- and has 6 groups of 4 characters.");
+      input.focus();
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = "Switching…";
+    note.textContent = "";
+    const r = await send({ type: MSG.ACCOUNT_RESTORE, accountKey: input.value }, 20000);
+    btn.disabled = false;
+    btn.textContent = "Switch to this account";
+    if (r?.ok) {
+      input.value = "";
+      view.devices = null;
+      view.status = null;
+      view.from = null;
+      renderMain();
+      await load();
+      return;
+    }
+    const error = r?.error;
+    if (error === "invalid_key") fail("That key doesn't match any account.");
+    else if (error === "bad_key") fail("That doesn't look like an account key. It starts with MA- and has 6 groups of 4 characters.");
+    else if (error === "rate_limited") fail("Too many tries. Wait a minute, then try again.");
+    else fail("Can't reach MetAgent right now. Try again in a moment.");
+    input.focus();
+  };
+
+  btn.addEventListener("click", submit);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); submit(); }
+  });
+
+  return pageShell("restore", "Use an existing account",
+    h("p", { class: "metagent-popup-text", text: "Enter the account key from your other browser." }),
+    h("label", { class: "metagent-account-label", for: "metagent-account-key-input", text: "Account key" }),
+    input,
+    btn,
+    note,
+    h("p", { class: "metagent-popup-hint", text: "This browser leaves its current account. Your stats from this browser move with it." }),
+  );
+}
+
+// ── Loading ──
+
+async function load() {
+  const seq = ++view.seq;
+  const st = await send({ type: MSG.ACCOUNT_GET });
+  if (seq !== view.seq) return;
+  view.status = st?.ok ? st : { status: "offline" };
+  if (view.status.status === "ready") {
+    const d = await send({ type: MSG.ACCOUNT_DEVICES });
+    if (seq !== view.seq) return;
+    view.devices = d?.ok && Array.isArray(d.devices) ? d.devices : null;
+  }
+  if (!view.page) renderMain();
+}
+
+/** Shows the Account tab (main view, fresh from the background). */
+export function renderAccount() {
+  view.page = null;
+  renderMain();
+  load();
+}
+
+/** Called on every popup open: makes the invisible account if there is none (no UI). */
+export function ensureAccount() {
+  send({ type: MSG.ACCOUNT_GET });
+}

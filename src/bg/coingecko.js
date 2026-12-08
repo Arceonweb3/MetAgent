@@ -64,6 +64,16 @@ export function installId() {
   return installIdP;
 }
 
+/** Replaces this install's ID with a fresh one (the account server already knows the old one). */
+export async function newInstallId() {
+  const id = crypto.randomUUID();
+  installIdP = Promise.resolve(id);
+  try {
+    await extApi?.storage?.local?.set({ [KEYS.installId]: id });
+  } catch { /* kept in memory only */ }
+  return id;
+}
+
 // ── Requests ──
 let downUntil = 0;
 let timeoutsInRow = 0;

@@ -455,6 +455,96 @@ async function stubHostPages(context) {
   });
 }
 
+// ── Account API (src/bg/account.js) ──
+// A small in-memory stand-in for metagent-api, installed on every test context so no test ever
+// reaches the real server. opts.down: every call fails with 503. Returns the state for assertions;
+// call it again in a test to replace it (Playwright uses the newest matching route first).
+async function fakeAccountApi(context, opts = {}) {
+  const state = { accounts: new Map(), devices: new Map(), stats: new Map(), calls: [], down: !!opts.down };
+  const rand = (n) => Array.from({ length: n }, () => "ABCDEFGHJKMNPQRSTVWXYZ0123456789"[Math.floor(Math.random() * 32)]).join("");
+  const token = () => Array.from({ length: 43 }, () => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"[Math.floor(Math.random() * 64)]).join("");
+  const core = (k) => String(k || "").toUpperCase().replace(/[\s-]/g, "").replace(/^MA/, "").replace(/[IL]/g, "1").replace(/O/g, "0");
+  const today = () => new Date().toISOString().slice(0, 10);
+  const newDevice = (accountId, installId, label) => {
+    const d = { id: "dev_" + rand(16), accountId, installId, label: label || null, token: token(), firstSeen: Date.now(), lastSeen: Date.now(), country: "DE", removed: false };
+    state.devices.set(d.id, d);
+    return d;
+  };
+  const byToken = (req) => {
+    const m = /^Bearer (.+)$/.exec(req.headers()["authorization"] || "");
+    return m ? [...state.devices.values()].find((d) => d.token === m[1] && !d.removed) || null : null;
+  };
+  await context.route("https://metagent-api.metagent.workers.dev/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const body = (() => { try { return JSON.parse(req.postData() || "null"); } catch { return null; } })();
+    state.calls.push({ method: req.method(), path: url.pathname, body, at: Date.now() });
+    const json = (status, data) => route.fulfill({ status, contentType: "application/json", body: data === undefined ? "" : JSON.stringify(data) });
+    if (state.down) return json(503, { error: "internal" });
+    const p = url.pathname;
+    if (p === "/v1/auth/anonymous") {
+      if ([...state.devices.values()].some((d) => d.installId === body?.installId && !d.removed)) return json(409, { error: "install_exists" });
+      const accountKey = "MA-" + rand(24).match(/.{4}/g).join("-");
+      const acc = { id: "acc_" + rand(16), key: core(accountKey), plan: "free" };
+      state.accounts.set(acc.id, acc);
+      const d = newDevice(acc.id, body?.installId, body?.label);
+      return json(201, { accountId: acc.id, accountKey, deviceId: d.id, deviceToken: d.token });
+    }
+    if (p === "/v1/auth/restore") {
+      const acc = [...state.accounts.values()].find((a) => a.key === core(body?.accountKey));
+      if (!acc) return json(401, { error: "invalid_key" });
+      const caller = byToken(req);
+      const taken = [...state.devices.values()].find((d) => d.installId === body?.installId && !d.removed);
+      if (taken && taken !== caller) return json(409, { error: "install_exists" });
+      if (taken) taken.removed = true;
+      const d = newDevice(acc.id, body?.installId, body?.label);
+      return json(201, { accountId: acc.id, deviceId: d.id, deviceToken: d.token });
+    }
+    const dev = byToken(req);
+    if (!dev) return json(401, { error: "unauthorized" });
+    dev.lastSeen = Date.now();
+    if (p === "/v1/me") return json(200, { accountId: dev.accountId, deviceId: dev.id, plan: state.accounts.get(dev.accountId)?.plan || "free", planExpiresAt: null });
+    if (p === "/v1/stats" && req.method() === "POST") {
+      for (const e of body?.days || []) {
+        const k = `${dev.accountId}|${dev.id}|${e.day}`;
+        const old = state.stats.get(k) || { scans: 0, opens: 0 };
+        state.stats.set(k, { scans: Math.max(old.scans, e.scans), opens: Math.max(old.opens, e.opens) });
+      }
+      return json(200, { stored: (body?.days || []).length, ignored: 0 });
+    }
+    if (p === "/v1/stats") {
+      const sums = new Map();
+      for (const [k, v] of state.stats) {
+        const [acc, , day] = k.split("|");
+        if (acc !== dev.accountId) continue;
+        const cur = sums.get(day) || { day, scans: 0, opens: 0 };
+        cur.scans += v.scans; cur.opens += v.opens;
+        sums.set(day, cur);
+      }
+      const days = [...sums.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
+      const total = days.reduce((t, d) => ({ scans: t.scans + d.scans, opens: t.opens + d.opens }), { scans: 0, opens: 0 });
+      const from = new Date(Date.now() - 364 * 86400000).toISOString().slice(0, 10);
+      return json(200, { from, to: today(), days, total });
+    }
+    if (p === "/v1/activity") return route.fulfill({ status: 204 });
+    if (p === "/v1/devices") {
+      const list = [...state.devices.values()].filter((d) => d.accountId === dev.accountId && !d.removed)
+        .sort((a, b) => b.lastSeen - a.lastSeen)
+        .map((d) => ({ id: d.id, label: d.label, firstSeen: d.firstSeen, lastSeen: d.lastSeen, country: d.country, current: d.id === dev.id }));
+      return json(200, { devices: list });
+    }
+    const m = p.match(/^\/v1\/devices\/([^/]+)$/);
+    if (m && req.method() === "DELETE") {
+      const d = state.devices.get(m[1]);
+      if (!d || d.removed || d.accountId !== dev.accountId) return json(404, { error: "not_found" });
+      d.removed = true;
+      return route.fulfill({ status: 204 });
+    }
+    return json(404, { error: "not_found" });
+  });
+  return state;
+}
+
 // ── Fixtures ──
 const test = base.extend({
   // eslint-disable-next-line no-empty-pattern
@@ -469,6 +559,7 @@ const test = base.extend({
       args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`],
     });
     await stubHostPages(context);
+    context.accountApi = await fakeAccountApi(context); // never the real account server
     await use(context);
     await context.close();
   },
@@ -548,6 +639,6 @@ async function storageSet(serviceWorker, values) {
 }
 
 export {
-  test, expect, token, wallet, mockApis, mockTelegram, mockDiscord, address, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet, openPopup,
+  test, expect, token, wallet, mockApis, fakeAccountApi, mockTelegram, mockDiscord, address, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet, openPopup,
   datapiPool, dexPair, WSOL, USDC,
 };
