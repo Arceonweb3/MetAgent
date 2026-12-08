@@ -4,7 +4,7 @@
    repo root from a clean esbuild output of the committed source +
    static assets, so end users can unzip and Load Unpacked with
    zero Node/build steps and verify the archive bit-for-bit.
-   design/, tests/ and node_modules/ are never included.
+   assets/design/, tests/ and node_modules/ are never included.
    Run with `npm run package`.
    ────────────────────────────────────────────────────────────── */
 
@@ -18,7 +18,7 @@ import zlib from "node:zlib";
 import { ROOT, buildExtension } from "./build.js";
 
 // Tracked inputs that affect the packaged extension
-const INPUTS = ["src", "styles", "icons", "scripts", "package.json", "package-lock.json", "README.md", "RELEASE_NOTES.md", "LICENSE"];
+const INPUTS = ["src", "styles", "assets/icons", "assets/fonts", "scripts", "package.json", "package-lock.json", "README.md", "RELEASE_NOTES.md", "LICENSE"];
 
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256);

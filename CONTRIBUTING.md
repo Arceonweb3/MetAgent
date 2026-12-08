@@ -13,9 +13,9 @@ npm install
 npm run build
 ```
 
-- **ES modules + esbuild** (`"type": "module"`, zero runtime dependencies): `scripts/build.js` bundles the 3 entrypoints (`src/background.js`, `src/content.js`, `src/content-quickfill.js`) into unminified IIFE files in `dist/` and copies `src/manifest.json` (as `dist/manifest.json`), `styles/`, `icons/`, and docs. Dev dependencies (`esbuild`, Playwright + axe, `typescript`) live in `package.json`. End users install the pre-built release `.zip` with zero Node/build requirement.
+- **ES modules + esbuild** (`"type": "module"`, zero runtime dependencies): `scripts/build.js` bundles the 3 entrypoints (`src/background.js`, `src/content.js`, `src/content-quickfill.js`) into unminified IIFE files in `dist/` and copies `src/manifest.json` (as `dist/manifest.json`), `styles/`, `assets/icons/`, `assets/fonts/`, and docs. Dev dependencies (`esbuild`, Playwright + axe, `typescript`) live in `package.json`. End users install the pre-built release `.zip` with zero Node/build requirement.
 - `npm run build` builds `dist/` (~20ms).
-- `npm run watch` rebuilds `src/` and re-copies `styles/`, `icons/`, and `src/manifest.json` on edits.
+- `npm run watch` rebuilds `src/` and re-copies `styles/`, `assets/icons/`, `assets/fonts/`, and `src/manifest.json` on edits.
 - `npm run typecheck` runs `tsc --noEmit` across all of `src/**/*.js` (`tsconfig.json`).
 - `npm test` runs unit & structural tests (`node:test`; `tests/load.js` bundles requested ESM modules with `esbuild.buildSync` into isolated `vm` sandboxes).
   - One file: `node --test tests/api.test.js`

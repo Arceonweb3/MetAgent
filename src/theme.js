@@ -144,7 +144,7 @@ function glowOf(p) {
 
 // ── Logo glow ──
 // The glow takes the colour of the mascot's head/antenna in that preset's logo
-// (sampled from design/logos/<Preset>.jpg), so it looks like light from the logo.
+// (sampled from assets/design/logos/<Preset>.jpg), so it looks like light from the logo.
 const LOGO_GLOW_ROLE = Object.freeze({
   default: "tertiary", amethyst: "tertiary", blaze: "tertiary", crimson: "tertiary",
   candy: "primary", jungle: "secondary", midnight: "secondary",
@@ -287,10 +287,10 @@ function createThemeSingleton() {
     }
   }
 
-  // The mascot in the preset's colours (Default: the original mark): icons/logos/<preset>.png,
+  // The mascot in the preset's colours (Default: the original mark): assets/icons/logos/<preset>.png,
   // web-accessible so the page can show it (an extension URL isn't blocked by the page's CSP)
   function themeLogo(id = currentId) {
-    return extApi.runtime.getURL(`icons/logos/${findThemePreset(id).id}.png`);
+    return extApi.runtime.getURL(`assets/icons/logos/${findThemePreset(id).id}.png`);
   }
 
   function applyTheme(id) {

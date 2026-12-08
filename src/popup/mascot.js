@@ -1,6 +1,6 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — The mascot in the popup's Stats tab
-   The animated poses from design/mascot/ (src/popup/mascot-poses.js,
+   The animated poses from assets/design/mascot/ (src/popup/mascot-poses.js,
    generated). The pose tells what is going on: it waves when the
    tab comes on screen, then idles; it thinks while numbers take a
    while to load. The poses animate themselves and stand still with

@@ -4,7 +4,7 @@
 //   #metagent-popup-panel-stats, the mascot's role/name, the Period radiogroup, the bottom tabs,
 //   MSG.GET_STATS (delayed / failed from the test side by wrapping runtime.sendMessage in the popup page),
 //   emulateMedia({ reducedMotion }), document.getAnimations().
-// Design references: snapshots of the committed design/mascot/metagent-mascot-<pose>.svg in ./design.
+// Design references: snapshots of the committed assets/design/mascot/metagent-mascot-<pose>.svg in ./design.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

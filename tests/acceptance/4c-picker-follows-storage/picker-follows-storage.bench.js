@@ -250,31 +250,31 @@ test.describe("4c: nothing else changes", () => {
     await waitForWidget(page);
     const widgetLogo = async () => {
       const src = await inShadow(page, ".metagent-logo").first().getAttribute("src");
-      return src?.match(/icons\/logos\/[^/?#]+$/)?.[0] || null;
+      return src?.match(/assets\/icons\/logos\/[^/?#]+$/)?.[0] || null;
     };
-    await expect.poll(widgetLogo, { timeout: 5000 }).toBe("icons/logos/default.png");
+    await expect.poll(widgetLogo, { timeout: 5000 }).toBe("assets/icons/logos/default.png");
 
     const a = await general(context, extensionId);
     const b = await general(context, extensionId);
     const colours = (pop) => pop.evaluate(() => {
       const css = (sel, prop) => { const el = document.querySelector(sel); return el ? getComputedStyle(el)[prop] : null; };
       return [css("#metagent-popup", "backgroundColor"), css("#metagent-popup", "color"), css(".metagent-popup-tab.active", "color"),
-        document.querySelector(".metagent-popup-logo")?.getAttribute("src")?.match(/icons\/logos\/[^/?#]+$/)?.[0]];
+        document.querySelector(".metagent-popup-logo")?.getAttribute("src")?.match(/assets\/icons\/logos\/[^/?#]+$/)?.[0]];
     });
     const brand = await colours(b);
-    expect(brand[3]).toBe("icons/logos/default.png");
+    expect(brand[3]).toBe("assets/icons/logos/default.png");
 
     for (const id of ["candy", "midnight", "blaze"]) {
       await radio(a, id).click();
       await expectShows(b, id, FOLLOW_MS, "B");
-      await expect.poll(widgetLogo, { timeout: 5000, message: `widget logo for ${id}` }).toBe(`icons/logos/${id}.png`);
+      await expect.poll(widgetLogo, { timeout: 5000, message: `widget logo for ${id}` }).toBe(`assets/icons/logos/${id}.png`);
       await b.waitForTimeout(200);
       expect(await colours(b), `popup B colours with ${id}`).toEqual(brand);
       expect(await colours(a), `popup A colours with ${id}`).toEqual(brand);
     }
     await storageSet(serviceWorker, { metagent_theme: "jungle" });
     await expectShows(a, "jungle", FOLLOW_MS, "A");
-    await expect.poll(widgetLogo, { timeout: 5000 }).toBe("icons/logos/jungle.png");
+    await expect.poll(widgetLogo, { timeout: 5000 }).toBe("assets/icons/logos/jungle.png");
     expect(a.metagentErrors).toEqual([]);
     expect(b.metagentErrors).toEqual([]);
   });

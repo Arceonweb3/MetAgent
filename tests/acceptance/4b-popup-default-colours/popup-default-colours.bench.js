@@ -89,7 +89,7 @@ function fingerprint() {
   // @ts-ignore
   const logo = document.querySelector(".metagent-popup-logo");
   return {
-    logo: logo?.getAttribute("src")?.match(/icons\/logos\/[^/?#]+$/)?.[0] || null,
+    logo: logo?.getAttribute("src")?.match(/assets\/icons\/logos\/[^/?#]+$/)?.[0] || null,
     logoLoaded: Boolean(logo && logo.complete && logo.naturalWidth > 0),
     radios,
     elements: out,
@@ -118,7 +118,7 @@ async function defaultReference(context, extensionId, serviceWorker, query = "")
     await pop.waitForTimeout(300);
     ref[s] = await capture(pop);
   }
-  expect(ref.stats.logo, "popup logo under Default").toBe("icons/logos/default.png");
+  expect(ref.stats.logo, "popup logo under Default").toBe("assets/icons/logos/default.png");
   expect(pop.metagentErrors, "console errors (Default reference)").toEqual([]);
   await pop.close();
   return ref;
@@ -163,7 +163,7 @@ async function widgetMatches(page, theme) {
     const widget = root?.getElementById("metagent-widget");
     const logo = root?.querySelector(".metagent-logo");
     if (!widget || !logo) return false;
-    const srcOk = logo.getAttribute("src")?.endsWith(`/icons/logos/${expectedTheme}.png`);
+    const srcOk = logo.getAttribute("src")?.endsWith(`/assets/icons/logos/${expectedTheme}.png`);
     const loaded = logo.complete && logo.naturalWidth > 0;
     const settled = widget.getAnimations({ subtree: true }).every((a) => a.playState !== "running");
     return Boolean(srcOk && loaded && settled);
@@ -179,9 +179,9 @@ async function widgetMatches(page, theme) {
       const cs = getComputedStyle(el);
       styles[sel] = Object.fromEntries(props.map((p) => [p, cs[p]]));
     }
-    return { logo: logo?.getAttribute("src")?.match(/icons\/logos\/[^/]+$/)?.[0] || null, styles };
+    return { logo: logo?.getAttribute("src")?.match(/assets\/icons\/logos\/[^/]+$/)?.[0] || null, styles };
   }, { sels: Object.keys(WIDGET_BASELINE[theme]), props }), { message: `widget in ${theme}`, timeout: 8000 })
-    .toEqual({ logo: `icons/logos/${theme}.png`, styles: WIDGET_BASELINE[theme] });
+    .toEqual({ logo: `assets/icons/logos/${theme}.png`, styles: WIDGET_BASELINE[theme] });
 }
 
 test.describe("4b popup default colours", () => {
@@ -321,7 +321,7 @@ test.describe("4b popup default colours", () => {
     test(`with ${theme} stored: axe clean, fits 420 × 600, no horizontal scroll, no console errors`, async ({ context, extensionId, serviceWorker }) => {
       await storageSet(serviceWorker, { metagent_theme: theme });
       const pop = await popupAt(context, extensionId);
-      await expect(pop.locator(".metagent-popup-logo")).toHaveAttribute("src", /\/icons\/logos\/default\.png$/);
+      await expect(pop.locator(".metagent-popup-logo")).toHaveAttribute("src", /\/assets\/icons\/logos\/default\.png$/);
       const bad = [];
       for (const s of STATES) {
         await go(pop, s);

@@ -16,6 +16,10 @@
 
 /* ── 1. UI tokens ── */
 .metagent-root {
+  /* Bundled ticker font stack (src/ui/fonts.js, planning/fonts.md); not applied anywhere yet */
+  --metagent-font-ticker: "MetAgent Mona Sans", "MetAgent Noto Sans SC", "MetAgent Noto Sans TC",
+    "MetAgent Noto Sans JP", "MetAgent Noto Sans KR", "MetAgent Noto Sans Thai", system-ui, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
   --metagent-motion-window: 300ms;
   --metagent-motion-enter: 220ms;
   --metagent-motion-exit: 150ms;

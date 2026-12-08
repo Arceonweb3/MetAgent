@@ -3,7 +3,7 @@
    Bundles the 4 ES-module entrypoints (src/background.js,
    src/content.js, src/content-quickfill.js, src/popup/popup.js)
    into unminified IIFE files in dist/, copies manifest.json,
-   popup.html, styles/, icons/ and docs,
+   popup.html, styles/, assets/icons/, assets/fonts/ and docs,
    and checks that every asset referenced by manifest.json exists.
    Run with `npm run build` or `npm run watch`.
    ────────────────────────────────────────────────────────────── */
@@ -63,7 +63,7 @@ const STATIC_FILES = [
   ["RELEASE_NOTES.md", "RELEASE_NOTES.md"],
   ["LICENSE", "LICENSE"],
 ];
-const STATIC_DIRS = ["styles", "icons"];
+const STATIC_DIRS = ["styles", "assets/icons", "assets/fonts"];
 
 function copyRecursive(src, dest) {
   const stat = fs.statSync(src);
@@ -204,7 +204,7 @@ export async function buildExtension({ outDir = path.join(ROOT, "dist"), watch =
       }
       return origDispose();
     };
-    if (!silent) console.log(`[MetAgent] Watching src/, styles/, icons/, manifest → ${path.relative(ROOT, outDir)}/`);
+    if (!silent) console.log(`[MetAgent] Watching src/, styles/, assets/icons/, assets/fonts/, manifest → ${path.relative(ROOT, outDir)}/`);
     return ctx;
   }
 

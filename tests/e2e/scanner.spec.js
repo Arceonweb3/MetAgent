@@ -388,7 +388,7 @@ test.describe("scanner widget", () => {
   });
 });
 
-// The logo and stylesheets are extension files (icons/logos/<preset>.png, styles/…), loaded inside the
+// The logo and stylesheets are extension files (assets/icons/logos/<preset>.png, styles/…), loaded inside the
 // shadow root. A page CSP that blocks every image and stylesheet must not block them.
 test("logo and styles load on a page whose CSP blocks all images and styles", async ({ context, page, serviceWorker }) => {
   await mockApis(context, ALL);
@@ -399,10 +399,10 @@ test("logo and styles load on a page whose CSP blocks all images and styles", as
   await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
   await waitForWidget(page);
   const logo = () => inShadow(page, "#metagent-widget img.metagent-logo").evaluate((img) => ({ src: img.getAttribute("src"), loaded: img.complete && img.naturalWidth === 96 }));
-  expect(await logo()).toMatchObject({ src: expect.stringMatching(/\/icons\/logos\/default\.png$/), loaded: true });
+  expect(await logo()).toMatchObject({ src: expect.stringMatching(/\/assets\/icons\/logos\/default\.png$/), loaded: true });
   expect(await inShadow(page, "#metagent-widget").evaluate((el) => getComputedStyle(el).position)).toBe("fixed");
   await storageSet(serviceWorker, { metagent_theme: "candy" });
-  await expect.poll(logo).toMatchObject({ src: expect.stringMatching(/\/icons\/logos\/candy\.png$/), loaded: true });
+  await expect.poll(logo).toMatchObject({ src: expect.stringMatching(/\/assets\/icons\/logos\/candy\.png$/), loaded: true });
 });
 
 // Playwright normally treats every page as focused; with that emulation off, the page's real window

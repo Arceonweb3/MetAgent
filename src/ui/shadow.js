@@ -27,6 +27,7 @@
 import { extApi } from "../shared/protocol.js";
 import { UI_STYLES } from "./style-list.js";
 import { countPoolOpens } from "../runtime/pool-opens.js";
+import { registerFonts } from "./fonts.js";
 
 export { UI_STYLES };
 
@@ -111,6 +112,7 @@ function createShadowSingleton() {
     host = document.createElement(HOST_TAG);
     writeHostStyle();
     root = host.attachShadow({ mode: "open" });
+    registerFonts(document);
     countPoolOpens(root);
     guardHost();
   }
@@ -207,6 +209,7 @@ function createShadowSingleton() {
   function useDocumentRoot() {
     documentMode = true;
     root = /** @type {any} */ (document);
+    registerFonts(document);
   }
 
   /** @type {(id: string) => any} */

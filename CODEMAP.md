@@ -1,6 +1,6 @@
 # MetAgent code map
 
-Build & modules: `src/` uses standard ES modules. `scripts/build.js` bundles the three entrypoints (`src/background.js`, `src/content.js`, `src/content-quickfill.js`) with `esbuild` into unminified IIFE files in `dist/` and copies `src/manifest.json` (as `dist/manifest.json`), `styles/`, `icons/` and docs. `tests/structure.test.js` verifies all three bundles load cleanly and enforces architectural invariants.
+Build & modules: `src/` uses standard ES modules. `scripts/build.js` bundles the three entrypoints (`src/background.js`, `src/content.js`, `src/content-quickfill.js`) with `esbuild` into unminified IIFE files in `dist/` and copies `src/manifest.json` (as `dist/manifest.json`), `styles/`, `assets/icons/`, `assets/fonts/` and docs. `tests/structure.test.js` verifies all three bundles load cleanly and enforces architectural invariants.
 
 Data flow: URL change (`src/content.js`) → `extractAddressesFromURL` → `FETCH_POOLS` → `servePools` / `getPools` (`src/bg/pools.js`) → the final payload (or a cached one, then the fresh one as `POOLS_ENRICHED`) → `normalizePair` → `applyPoolsResult` → `state.cachedAllPools` → `getFilteredAndSortedPools` → `renderPoolsView`.
 
@@ -16,7 +16,7 @@ Data flow: URL change (`src/content.js`) → `extractAddressesFromURL` → `FETC
 | Rug check | `src/shared/rugcheck.js`, `src/bg/pools.js`, `src/cards/token-bar.js`, `src/cards/pool-card.js` | `evaluateTokenRugRisk`, `parseMintAccountRpc` (epoch-aware Token-2022 transfer fee + `permanentDelegate`, `defaultAccountState: frozen`, `transferHook`), `needsTransferFeeEpoch`, `fetchMintSecurity` (lazy cached `getEpochInfo`), `rugSignals`, `isRugGateBlocking` (`src/state.js`) |
 | Solana keys, token accounts | `src/shared/solana.js` | `PROGRAMS` (token, Token-2022, ATA program ids), `isPublicKey`, `deriveTokenAccounts`, `percentOfRaw` |
 | Hotkey helpers | `src/shared/hotkey.js` | `matches`, `label`, `fromEvent`, `fromStored`, `findConflicts` |
-| Colour presets | `src/theme.js`, `icons/logos/<preset>.png` | `themePresets`, `themeVars`, `paintTheme`, `applyTheme`, `saveTheme`, `startTheme`, `stopTheme` (ref-counted across bundles), `themeLogo`, `themeLogoGlow` |
+| Colour presets | `src/theme.js`, `assets/icons/logos/<preset>.png` | `themePresets`, `themeVars`, `paintTheme`, `applyTheme`, `saveTheme`, `startTheme`, `stopTheme` (ref-counted across bundles), `themeLogo`, `themeLogoGlow` |
 | Icons | `src/ui/icons.js` | `iconHtml`, `icon`, `svg` (close, filter, gear, bell, bellOutline, check, copy, tick, telegram, discord, clock, arrowUpRight, eye, rugShield, warnTriangle, emptyCircle, calendar, refresh; Settings nav: sliders, keyboard, bars, droplet, plusSquare, plusCircle, trash; `className` option, no inline styles) |
 | Feedback label, clipboard | `src/ui/helpers.js` | `flashLabel`, `copyText` |
 | Centred windows (filter) | `src/ui/window.js` | `overlayWindow` (one open at a time, dialog semantics, focus trap/restore, keys kept from the page, Escape + backdrop close, short exit animation), `setWindowHotkeyHandler`, `stopOverlayWindows` |

@@ -212,7 +212,7 @@ test("computed styles and logos match baseline in every colour preset", async ({
       const widget = root?.getElementById("metagent-widget");
       const logo = root?.querySelector(".metagent-logo");
       if (!widget || !logo) return false;
-      const srcOk = logo.getAttribute("src")?.endsWith(`/icons/logos/${expectedTheme}.png`);
+      const srcOk = logo.getAttribute("src")?.endsWith(`/assets/icons/logos/${expectedTheme}.png`);
       const loaded = logo.complete && logo.naturalWidth > 0;
       const hasInlineVars = [...widget.style].some((p) => p.startsWith("--metagent-"));
       const varsReady = expectedTheme === "default" ? !hasInlineVars : hasInlineVars;
@@ -245,13 +245,13 @@ test("computed styles and logos match baseline in every colour preset", async ({
         inlineVarCount: inlineVars.length,
         hasRing: Boolean(ring && ring !== "none"),
         logoLoaded: Boolean(logo?.complete && logo.naturalWidth > 0),
-        logoPath: logo?.getAttribute("src")?.match(/icons\/logos\/[^/]+$/)?.[0] || null,
+        logoPath: logo?.getAttribute("src")?.match(/assets\/icons\/logos\/[^/]+$/)?.[0] || null,
         styles,
       };
     }, { selectors: PRESET_SELECTORS, props: PRESET_PROPS });
 
     expect(data.logoLoaded, `${theme} logo loaded`).toBe(true);
-    expect(data.logoPath, `${theme} logo filename`).toBe(`icons/logos/${theme}.png`);
+    expect(data.logoPath, `${theme} logo filename`).toBe(`assets/icons/logos/${theme}.png`);
     expect(data.inlineVarCount === 0, `${theme} inline var count`).toBe(theme === "default");
     expect(data.hasRing, `${theme} emphasis ring`).toBe(outlined.has(theme));
     for (const sel of PRESET_SELECTORS) {
