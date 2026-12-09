@@ -93,6 +93,9 @@ export const KEYS = Object.freeze({
   installId: "metagent_install_id",          // background: random ID sent to the CoinGecko proxy (src/bg/coingecko.js)
   account: "metagent_account",               // background, storage.local only: { accountId, deviceId, deviceToken, accountKey } (src/bg/account.js)
   accountSync: "metagent_account_sync",      // background: { deviceId, sent: { day: [scans, opens] } } last stats uploaded per UTC day
+  portfolioWallets: "metagent_portfolio_wallets",   // popup, storage.local only: [{ address, name }] wallets on the Portfolio tab
+  portfolioSelected: "metagent_portfolio_selected", // popup: the address the Portfolio tab shows
+  portfolioUnit: "metagent_portfolio_unit",         // popup: "usd" | "sol", the unit of the Portfolio tab's amounts
 });
 
 // URL parameters MetAgent adds to links it opens

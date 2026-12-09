@@ -1,0 +1,100 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Alerts window: pane visibility, count badge, footer
+   Shared two-pane window shell, header, card sizing, focus rings,
+   field variables, and narrow layout come from styles/settings/
+   (shell.css, forms.css, narrow.css, loaded earlier).
+   ────────────────────────────────────────────────────────────── */
+
+.metagent-notif-pane.is-hidden,
+.metagent-notif-view.is-hidden {
+  display: none;
+}
+
+/* A channel's Setup | How to switch: Settings' group switch, across the whole pane */
+.metagent-notif-seg {
+  flex: none;
+  width: 100%;
+}
+
+.metagent-notif-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.metagent-autosave-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--metagent-ok-text, #34D399);
+}
+
+.metagent-autosave-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--metagent-ok, #10B981);
+  box-shadow: 0 0 6px var(--metagent-ok, #10B981);
+  display: inline-block;
+}
+
+/* A channel problem (failed test, missing credentials) shown in the same place for a few seconds */
+.metagent-autosave-tag.is-error {
+  color: var(--metagent-ui-error);
+}
+
+.metagent-autosave-tag.is-error .metagent-autosave-dot {
+  background: var(--metagent-ui-error);
+  box-shadow: 0 0 6px var(--metagent-ui-error);
+}
+
+.metagent-btn-done {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 18px;
+  font-size: 12px;
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--metagent-secondary, #8B5CF6) 0%, var(--metagent-secondary-deep, #7C3AED) 100%);
+  border: 1px solid color-mix(in srgb, var(--metagent-secondary-light, #A78BFA) 45%, transparent);
+  border-radius: 8px;
+  color: var(--metagent-on-secondary, #FFFFFF);
+  cursor: pointer;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.metagent-btn-done:hover {
+  background: linear-gradient(135deg, var(--metagent-secondary-deep, #9333EA) 0%, var(--metagent-secondary-deeper, #6D28D9) 100%);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent);
+  transform: translateY(-1px);
+}
+
+.metagent-btn-done:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 680px) {
+  #metagent-notifications-overlay .metagent-notif-footer {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 50px;
+    padding: 8px 12px 8px 16px;
+  }
+}
+
+/* ── Preset emphasis (see the matching block in cards/emphasis.css) ── */
+.metagent-btn-done {
+  filter: var(--metagent-lift, none);
+}
+
+.metagent-btn-done:not(:focus-visible) {
+  outline: var(--metagent-btn-ring, none);
+  outline-offset: -1px;
+}

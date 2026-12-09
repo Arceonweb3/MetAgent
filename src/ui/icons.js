@@ -41,6 +41,12 @@ const ICONS = {
   home: { viewBox: "0 0 24 24", sw: 1.8, body: '<path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
   // Chevrons: popup Back button and list rows
   chevronLeft: { viewBox: "0 0 24 24", sw: 2, body: '<path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
+  chevronDown: { viewBox: "0 0 24 24", sw: 2, body: '<path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
+  pencil: { viewBox: "0 0 24 24", sw: 1.8, body: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
+  // Two opposite arrows: flip a price (X per Y ⇆ Y per X)
+  swap: { viewBox: "0 0 24 24", sw: 1.8, body: '<path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
+  // Three dots stacked: a row's options menu
+  moreVertical: { viewBox: "0 0 24 24", sw: 0, fill: "currentColor", body: '<circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/>' },
   chevronRight: { viewBox: "0 0 24 24", sw: 2, body: '<path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
   user: { viewBox: "0 0 24 24", sw: 1.8, body: '<circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="{sw}"/><path d="M4 21a8 8 0 0 1 16 0" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round"/>' },
   // Key: the account key (Account tab)
@@ -52,6 +58,8 @@ const ICONS = {
   // Bars of different height: DLMM bins
   bars: { viewBox: "0 0 24 24", sw: 1.8, body: '<path d="M4 20V14M9 20V8M14 20V4M19 20V11M2 20h20" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round"/>' },
   // Drop: DAMM v2 pool
+  // Wallet with a clasp: the popup's Portfolio tab
+  wallet: { viewBox: "0 0 24 24", sw: 1.8, body: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5z" stroke="currentColor" stroke-width="{sw}" stroke-linejoin="round" stroke-linecap="round"/><circle cx="16" cy="13.5" r="1.2" fill="currentColor"/>' },
   droplet: { viewBox: "0 0 24 24", sw: 1.8, body: '<path d="M12 2.7l5.7 5.6a8 8 0 1 1-11.3 0z" stroke="currentColor" stroke-width="{sw}" stroke-linejoin="round"/>' },
   // Square with a plus: Create DLMM
   plusSquare: { viewBox: "0 0 24 24", sw: 1.8, body: '<rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="{sw}"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round"/>' },

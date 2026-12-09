@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Portfolio glass: 10 samples</title>
+<!-- Design sheet only (assets/design/ never ships). Each frame is the Portfolio tab at popup
+     width (420px) over the real art, with the new hero (PnL beside the total, no pill) and two
+     position cards in one glass variant. Pick a number; it becomes the tokens in styles/portfolio.css. -->
+<style>
+  :root {
+    --ok: #4ADE80; --warn: #FBBF24; --err: #FB7185;
+    --text: #fff; --soft: rgba(244, 240, 255, 0.78);
+    --halo: 0 1px 2px rgba(16, 10, 31, 0.95), 0 0 14px rgba(16, 10, 31, 0.85);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #08050F; color: var(--text);
+    font-family: "Mona Sans", system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  .intro { margin: 0 0 20px; color: var(--soft); font-size: 13px; max-width: 70ch; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, 420px); gap: 28px 20px; }
+  figure { margin: 0; }
+  figcaption { margin: 0 0 8px; font-size: 13px; color: var(--soft); }
+  figcaption b { color: var(--text); font-size: 15px; margin-right: 6px; }
+
+  .frame { position: relative; width: 420px; height: 560px; overflow: hidden; border-radius: 14px;
+    background: #100A1F url("../../icons/mascot/metagent-leap-bg-with-grid.webp") no-repeat 50% 16px / 100% auto; }
+  .frame.down { background-image: url("../../icons/mascot/metagent-fall-bg-with-grid.webp"); background-position: 50% 20px; }
+  .hero { padding: 12px 14px 0; background: linear-gradient(180deg, rgba(16,10,31,.72) 0%, rgba(16,10,31,.35) 70%, rgba(16,10,31,0) 100%); }
+  .profile { width: 36px; height: 36px; border-radius: 50%; background: #3F3F46; display: grid; place-items: center;
+    font-weight: 750; font-size: 13px; border: 1px solid rgba(255,255,255,.16); }
+  .figures { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px 12px; margin-top: 14px; }
+  .label { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--soft); }
+  .total { margin: 2px 0 0; font-size: 38px; font-weight: 800; line-height: 1.1; letter-spacing: -.02em;
+    text-shadow: 0 2px 18px rgba(16,10,31,.9); }
+  .pnl { margin: 0 0 7px; display: inline-flex; align-items: baseline; gap: 6px; font-size: 15px; font-weight: 800;
+    text-shadow: var(--halo); }
+  .pnl small { font-size: 10px; font-weight: 700; letter-spacing: .08em; color: var(--soft); }
+  .up { color: var(--ok); } .dn { color: var(--err); }
+  .body { display: flex; flex-direction: column; gap: 10px; padding: 150px 14px 16px; }
+
+  /* The card: same markup in every frame; only the glass (.g1 … .g10) changes */
+  .card { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; gap: 6px;
+    padding: 12px 14px; border-radius: 18px; font-size: 12px; }
+  .line { display: flex; align-items: center; gap: 8px; }
+  .pair { font-size: 14px; font-weight: 700; }
+  .badge { padding: 1px 7px; font-size: 10px; font-weight: 700; border-radius: 999px; border: 1px solid rgba(255,255,255,.22);
+    color: #FFD9B0; background: rgba(252,136,11,.22); }
+  .value { margin-left: auto; font-size: 15px; font-weight: 800; }
+  .status { color: var(--ok); font-weight: 600; } .status.out { color: var(--warn); }
+  .right { margin-left: auto; font-weight: 700; }
+  .soft { color: var(--soft); font-size: 11px; }
+  .link { margin-left: auto; padding: 3px 10px; font-weight: 700; border-radius: 999px; border: 1px solid rgba(255,255,255,.24);
+    background: rgba(255,255,255,.08); }
+
+  /* 1 · Clear frost: today's look, a third of the blur and half the milk */
+  .g1 { background: linear-gradient(155deg, rgba(255,255,255,.10), rgba(255,255,255,.03) 60%, rgba(255,214,236,.06));
+    background-color: rgba(26,16,46,.20); backdrop-filter: blur(6px) saturate(150%);
+    border: 1px solid rgba(255,255,255,.22); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 10px 28px rgba(5,2,14,.45); }
+
+  /* 2 · Smoked glass: a dark tint, barely blurred, like sunglasses */
+  .g2 { background: rgba(10,6,20,.42); backdrop-filter: blur(2px);
+    border: 1px solid rgba(255,255,255,.12); box-shadow: 0 8px 24px rgba(5,2,14,.4); }
+
+  /* 3 · Rim only: almost clear, held together by a bright rim and haloed text */
+  .g3 { background: rgba(16,10,31,.14); backdrop-filter: blur(1.5px);
+    border: 1px solid rgba(255,255,255,.38); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 0 0 1px rgba(255,255,255,.06), 0 6px 20px rgba(5,2,14,.35);
+    text-shadow: var(--halo); }
+
+  /* 4 · Side fade: dark under the text on the left, clear towards the right */
+  .g4 { background: linear-gradient(90deg, rgba(16,10,31,.62) 0%, rgba(16,10,31,.40) 45%, rgba(16,10,31,.12) 100%);
+    backdrop-filter: blur(3px); border: 1px solid rgba(255,255,255,.16); box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
+
+  /* 5 · Lens: light blur, strong colour, art darkened a touch */
+  .g5 { background: rgba(26,16,46,.12); backdrop-filter: blur(5px) saturate(220%) brightness(.78);
+    border: 1px solid rgba(255,255,255,.2); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 10px 26px rgba(5,2,14,.4); }
+
+  /* 6 · Vignette: frosted, dark edges, a clear window in the middle */
+  .g6 { background: radial-gradient(120% 140% at 50% 50%, rgba(16,10,31,.05) 30%, rgba(16,10,31,.55) 100%);
+    backdrop-filter: blur(3px); border: 1px solid rgba(255,255,255,.18); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+
+  /* 7 · Tint, no blur: the art stays sharp, only dimmed */
+  .g7 { background: rgba(16,10,31,.50); border: 1px solid rgba(255,255,255,.14);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 8px 22px rgba(5,2,14,.35); }
+
+  /* 8 · Milk light: a thin white frost and a strong text halo */
+  .g8 { background: rgba(255,255,255,.07); backdrop-filter: blur(8px) brightness(.9);
+    border: 1px solid rgba(255,255,255,.28); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 10px 28px rgba(5,2,14,.45);
+    text-shadow: var(--halo); }
+
+  /* 9 · Prism: light blur, an iridescent rim in the brand colours */
+  .g9 { background: rgba(16,10,31,.28) padding-box, linear-gradient(135deg, rgba(255,90,31,.9), rgba(217,70,239,.9), rgba(120,200,255,.8)) border-box;
+    border: 1px solid transparent; backdrop-filter: blur(4px) saturate(160%);
+    box-shadow: 0 10px 28px rgba(5,2,14,.4); }
+
+  /* 10 · Floor fade: clear at the top, darker towards the bottom line */
+  .g10 { background: linear-gradient(180deg, rgba(16,10,31,.14) 0%, rgba(16,10,31,.50) 100%);
+    backdrop-filter: blur(3px); border: 1px solid rgba(255,255,255,.18); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 10px 26px rgba(5,2,14,.4); }
+</style>
+</head>
+<body>
+<h1>Portfolio glass: 10 samples</h1>
+<p class="intro">Every frame is the Portfolio tab at popup width over the real art, with the new hero
+(PnL right beside the total, no pill). Only the card glass changes. Numbers 1–10 run roughly from
+"close to today" to the most see-through ideas. Frame 10 shows the falling art too.</p>
+<div class="grid" id="grid"></div>
+<script>
+  const names = [
+    "Clear frost", "Smoked glass", "Rim only", "Side fade", "Lens",
+    "Vignette", "Tint, no blur", "Milk light", "Prism", "Floor fade",
+  ];
+  const card = (pair, value, status, pnl, cls) => `
+    <article class="card ${cls}">
+      <div class="line"><span class="pair">${pair}</span><span class="badge">DLMM</span><span class="value">${value}</span></div>
+      <div class="line"><span class="status ${status === "Out of range" ? "out" : ""}">● ${status}</span><span class="right ${pnl.startsWith("-") ? "dn" : "up"}">${pnl}</span></div>
+      <div class="line soft"><span>Fees $41.20 · bin 80 · 0.20%</span></div>
+      <div class="line soft"><span>Opened 3d ago</span><span class="link">Meteora ↗</span></div>
+    </article>`;
+  const grid = document.getElementById("grid");
+  names.forEach((name, i) => {
+    const n = i + 1;
+    const down = n === 10;
+    grid.insertAdjacentHTML("beforeend", `
+      <figure>
+        <figcaption><b>${n}</b>${name}</figcaption>
+        <div class="frame ${down ? "down" : ""}">
+          <div class="hero">
+            <div class="profile">MA</div>
+            <div class="figures">
+              <div><p class="label">Total value</p><p class="total">$12,480.55</p></div>
+              <p class="pnl ${down ? "dn" : "up"}"><small>PNL</small><span>${down ? "-$312.40" : "+$842.17"}</span><span>${down ? "-2.44%" : "+7.24%"}</span></p>
+            </div>
+          </div>
+          <div class="body">
+            ${card("SOL-USDC", "$8,210.00", "In range", down ? "-$210.12 -2.5%" : "+$612.40 +8.1%", "g" + n)}
+            ${card("JUP-SOL", "$4,270.55", "Out of range", down ? "-$102.28 -2.3%" : "+$229.77 +5.7%", "g" + n)}
+          </div>
+        </div>
+      </figure>`);
+  });
+</script>
+</body>
+</html>

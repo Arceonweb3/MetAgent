@@ -1,0 +1,238 @@
+/* MetAgent — Alerts: the watchlist pane */
+
+/* Watchlist UI */
+.metagent-watchlist-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Settings' section title */
+.metagent-watchlist-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.metagent-watchlist-clear-btn {
+  background: transparent;
+  border: none;
+  color: var(--metagent-ui-muted);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.metagent-watchlist-clear-btn:hover {
+  color: var(--metagent-danger, #EF4444);
+  background: color-mix(in srgb, var(--metagent-danger, #EF4444) 10%, transparent);
+}
+
+.metagent-watchlist-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: hsl(var(--metagent-bg-h, 254.5) 56.9% 10% / 0.72);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent);
+  padding: 8px 11px;
+  border-radius: 9px;
+  gap: 9px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.metagent-watchlist-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent);
+  color: var(--metagent-secondary-pale, #DDD6FE);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+}
+
+.metagent-watchlist-del-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--metagent-danger, #EF4444) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #EF4444) 25%, transparent);
+  color: var(--metagent-danger-text, #F87171);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 10.5px;
+  font-weight: bold;
+  line-height: 1;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  flex-shrink: 0;
+}
+
+.metagent-watchlist-del-btn:hover {
+  background: color-mix(in srgb, var(--metagent-danger, #EF4444) 25%, transparent);
+  border-color: var(--metagent-danger, #EF4444);
+  color: #FFFFFF;
+  transform: scale(1.05);
+}
+
+.metagent-watchlist-type-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  padding: 2.5px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  user-select: none;
+  line-height: 1;
+}
+
+.metagent-watchlist-type-chip.is-dlmm {
+  background: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 15%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 35%, transparent);
+  color: var(--metagent-dlmm-text, #C4B5FD);
+}
+
+.metagent-watchlist-type-chip.is-dlmm:hover {
+  background: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 25%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 60%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-dlmm, #8B5CF6) 25%, transparent);
+}
+
+.metagent-watchlist-type-chip.is-damm {
+  background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 15%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-damm, #38BDF8) 35%, transparent);
+  color: var(--metagent-damm-text, #7DD3FC);
+}
+
+.metagent-watchlist-type-chip.is-damm:hover {
+  background: color-mix(in srgb, var(--metagent-damm, #38BDF8) 25%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-damm, #38BDF8) 60%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-damm, #38BDF8) 25%, transparent);
+}
+
+.metagent-watchlist-type-chip.is-all {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 15%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
+  color: var(--metagent-secondary-soft, #C4B5FD);
+}
+
+.metagent-watchlist-type-chip.is-all:hover {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 60%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+}
+
+.metagent-watchlist-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 16px;
+  text-align: center;
+  gap: 7px;
+}
+
+.metagent-watchlist-empty-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 28%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--metagent-secondary-light, #A78BFA);
+  margin-bottom: 2px;
+}
+
+.metagent-watchlist-empty-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #E4E4E7;
+}
+
+.metagent-watchlist-empty-desc {
+  font-size: 10px;
+  color: #71717A;
+  max-width: 250px;
+  line-height: 1.4;
+}
+
+#metagent-pending-notifs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.metagent-watchlist-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.metagent-watchlist-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 4px;
+  overflow: hidden;
+}
+
+.metagent-watchlist-name {
+  color: var(--metagent-ui-name-text, #E4E4E7);
+  font-size: 11px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-copy-notif-addr {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--metagent-ui-addr-text, #71717A);
+  font-family: monospace;
+  font-size: 9.5px;
+  cursor: pointer;
+  user-select: none;
+  max-width: 100%;
+  transition: color 0.15s ease;
+}
+
+.metagent-copy-notif-addr:hover {
+  color: var(--metagent-secondary-soft, #C4B5FD);
+}
+
+.metagent-notif-addr-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-notif-addr-text.is-copied {
+  color: var(--metagent-ok, #10B981);
+  font-weight: bold;
+}
+
+.metagent-watchlist-copy-icon {
+  opacity: 0.7;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.metagent-watchlist-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

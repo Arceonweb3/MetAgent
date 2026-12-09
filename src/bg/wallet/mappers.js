@@ -7,6 +7,13 @@ import { toFiniteNumber as num } from "../../shared/protocol.js";
 import { meteoraPoolUrl, baseTokenOf, lpEntryBinFromDeposits } from "../../shared/pools.js";
 import { nowSec, int, sum, str, usdOf, solOf, tokenOf } from "./request.js";
 
+// One token's amount in a position: { symbol, amount, usd, sol }
+const tokenAmount = (symbol, amount, usd, sol) => ({ symbol, amount: num(amount), usd: num(usd), sol: num(sol) });
+// DLMM TokenAmount { amount, usd, amountSol }
+const dlmmToken = (symbol, t) => tokenAmount(symbol, t?.amount, t?.usd, t?.amountSol);
+// DAMM v2 AmountTotals { amount_x, amount_x_usd, amount_x_sol, … }
+const dammToken = (symbol, t, side) => tokenAmount(symbol, t?.[`amount_${side}`], t?.[`amount_${side}_usd`], t?.[`amount_${side}_sol`]);
+
 function finish(p) {
   const end = p.status === "closed" ? p.closedAt : nowSec();
   p.holdSec = p.createdAt != null && end != null && end >= p.createdAt ? end - p.createdAt : null;
@@ -64,6 +71,15 @@ export function dlmmLpPosition(row, meta) {
     activePrice: closed ? null : num(row?.poolActivePrice),
     binStep: meta.binStep,
     baseFeePct: meta.baseFeePct ?? null,
+    // Per token, open only: what the position holds and its unclaimed trading fees
+    balanceX: closed ? null : dlmmToken(meta.x.symbol, live.balanceTokenX),
+    balanceY: closed ? null : dlmmToken(meta.y.symbol, live.balanceTokenY),
+    unclaimedX: closed ? null : dlmmToken(meta.x.symbol, live.unclaimedFeeTokenX),
+    unclaimedY: closed ? null : dlmmToken(meta.y.symbol, live.unclaimedFeeTokenY),
+    unclaimedUsd: unclaimed,
+    unclaimedSol: unclaimedSol,
+    // Fees earned per deposited value over the last 24h, in % (Meteora's Fee/24h)
+    fee24hPct: closed ? null : num(row?.feePerTvl24h),
     // The entry when the first deposit's transaction can't be read (average of all deposits)
     depositEntryBin: lpEntryBinFromDeposits(range, row?.allTimeDeposits, meta.y.mint),
   });
@@ -104,5 +120,12 @@ export function dammLpPosition(row, closed) {
     activePrice: null,
     binStep: null,
     baseFeePct: null,
+    balanceX: closed ? null : dammToken(x.symbol, row?.current_position?.current_deposits, "x"),
+    balanceY: closed ? null : dammToken(y.symbol, row?.current_position?.current_deposits, "y"),
+    unclaimedX: closed ? null : dammToken(x.symbol, row?.current_position?.unclaimed_fees, "x"),
+    unclaimedY: closed ? null : dammToken(y.symbol, row?.current_position?.unclaimed_fees, "y"),
+    unclaimedUsd: unclaimed,
+    unclaimedSol: unclaimedSol,
+    fee24hPct: closed ? null : num(row?.fee_per_tvl_24h),
   });
 }

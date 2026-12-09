@@ -3,7 +3,7 @@
 // lists with their sections as sub-pages
 import fs from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect, token, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet, openPopup } from "./fixtures.js";
+import { test, expect, token, wallet, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet, openPopup, address } from "./fixtures.js";
 
 const T = token({
   seed: "popup",
@@ -28,20 +28,19 @@ const settingsCard = (pop) => pop.locator("#metagent-settings-overlay .metagent-
 const sessionGet = (serviceWorker, key) => serviceWorker.evaluate((k) => chrome.storage.session.get(k).then((r) => r[k] ?? null), key);
 
 test.describe("popup", () => {
-  test("four tabs; arrow keys move between them; every control shows a focus ring", async ({ context, extensionId }) => {
+  test("five tabs, Portfolio first; arrow keys move between them; every control shows a focus ring", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId);
-    await expect(pop.locator("#metagent-popup-tab-stats")).toHaveAttribute("aria-selected", "true");
-    await expect(pop.locator("#metagent-popup-version")).toHaveText(/^v\d/);
+    await expect(pop.locator("#metagent-popup-tab-portfolio")).toHaveAttribute("aria-selected", "true");
 
-    await pop.locator("#metagent-popup-tab-stats").focus();
-    for (const [key, tab] of [["ArrowRight", "alerts"], ["ArrowRight", "settings"], ["ArrowRight", "account"], ["Home", "stats"], ["End", "account"]]) {
+    await pop.locator("#metagent-popup-tab-portfolio").focus();
+    for (const [key, tab] of [["ArrowRight", "stats"], ["ArrowRight", "alerts"], ["ArrowRight", "settings"], ["ArrowRight", "account"], ["Home", "portfolio"], ["End", "account"]]) {
       await pop.keyboard.press(key);
       await expect(pop.locator(`#metagent-popup-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
       await expect(pop.locator(`#metagent-popup-tab-${tab}`)).toBeFocused();
     }
     await expect(pop.locator("#metagent-popup-panel-account")).toContainText("No email, no password");
 
-    for (const tab of ["stats", "alerts", "settings", "account"]) {
+    for (const tab of ["portfolio", "stats", "alerts", "settings", "account"]) {
       await pop.locator(`#metagent-popup-tab-${tab}`).click();
       const missing = [];
       for (let i = 0; i < 25; i++) {
@@ -60,7 +59,7 @@ test.describe("popup", () => {
   });
 
   test("the Stats mascot waves on arrival, then idles; reduced motion keeps it still", async ({ context, extensionId }) => {
-    const pop = await openPopup(context, extensionId);
+    const pop = await openPopup(context, extensionId, { tab: "stats" });
     const mascot = pop.locator("#metagent-popup-panel-stats").getByRole("img", { name: /^MetAgent mascot/ });
     await expect(mascot).toHaveAccessibleName("MetAgent mascot, waving");
     await expect(mascot).toHaveAccessibleName("MetAgent mascot, idle", { timeout: 6000 });
@@ -81,7 +80,7 @@ test.describe("popup", () => {
     await mockApis(context, [T]);
     await page.goto(`https://dexscreener.com/solana/${T.mint}`);
     await waitForWidget(page);
-    const pop = await openPopup(context, extensionId);
+    const pop = await openPopup(context, extensionId, { tab: "stats" });
     // Opened as a page, the popup is the active tab itself: a browser page
     await expect(pop.locator("#metagent-popup-panel-stats")).toContainText("can't run on browser pages");
     // The page's scan counted once; nothing was opened yet
@@ -141,7 +140,7 @@ test.describe("popup", () => {
   test("accessibility: axe on every tab (serious + critical)", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId);
     const bad = {};
-    for (const tab of ["stats", "alerts", "settings", "account"]) {
+    for (const tab of ["portfolio", "stats", "alerts", "settings", "account"]) {
       await pop.locator(`#metagent-popup-tab-${tab}`).click();
       await pop.waitForTimeout(300);
       const result = await new AxeBuilder({ page: pop }).withTags(["wcag2a", "wcag2aa"]).analyze();
@@ -154,7 +153,7 @@ test.describe("popup", () => {
   });
 
   test("every tab fits 420 × 600 and keeps the default colours in every colour preset (screenshots)", async ({ context, extensionId, serviceWorker }, testInfo) => {
-    const pop = await openPopup(context, extensionId);
+    const pop = await openPopup(context, extensionId, { tab: "stats" });
     const colours = () => pop.evaluate(() => {
       const css = (sel, prop) => { const el = document.querySelector(sel); return el ? getComputedStyle(el)[prop] : null; };
       return [css("#metagent-popup", "backgroundColor"), css("#metagent-popup", "color"),
@@ -165,9 +164,8 @@ test.describe("popup", () => {
       await storageSet(serviceWorker, { metagent_theme: theme });
       await pop.waitForTimeout(150);
       // The popup is our brand surface: the preset colours only the widget on the page
-      await expect(pop.locator(".metagent-popup-logo")).toHaveAttribute("src", /\/icons\/logos\/default\.png$/);
       expect.soft(await colours(), `${theme} colours`).toEqual(brand);
-      for (const tab of theme === "default" ? ["stats", "alerts", "settings", "account"] : ["stats", "settings"]) {
+      for (const tab of theme === "default" ? ["portfolio", "stats", "alerts", "settings", "account"] : ["stats", "settings"]) {
         await pop.locator(`#metagent-popup-tab-${tab}`).click();
         await pop.waitForTimeout(250);
         const overflow = await pop.evaluate(() => {
@@ -590,6 +588,194 @@ test.describe("popup alerts", () => {
     await storageSet(serviceWorker, { metagent_tg_enabled: false });
     await expect(row("telegram")).toHaveText("Off");
     await expect(row("discord")).toHaveText("Not set up");
+    expect(pop.metagentErrors).toEqual([]);
+  });
+});
+
+test.describe("popup portfolio", () => {
+  test("profile button shows the wallet's monogram; the dark drawer shows gray monograms and passes axe", async ({ context, extensionId, serviceWorker }) => {
+    await mockApis(context, []);
+    const main = address("pf:main"), whale = address("pf:whale");
+    await storageSet(serviceWorker, {
+      metagent_portfolio_wallets: [{ address: main, name: "Main wallet", group: "mine" }, { address: whale, name: "🐳 Whale", group: "tracker" }],
+      metagent_portfolio_selected: main,
+    });
+    const pop = await openPopup(context, extensionId);
+    const btn = pop.locator("#metagent-portfolio-wallets");
+    await expect(btn).toHaveText("MW");
+    await expect(btn).toHaveAttribute("aria-label", /Main wallet/);
+    // Total value left of the PnL, on the same row
+    const [total, pnl] = [await pop.locator("#metagent-portfolio-total").boundingBox(), await pop.locator("#metagent-portfolio-pnl").boundingBox()];
+    expect(total.x).toBeLessThan(pnl.x);
+
+    await btn.click();
+    const drawer = pop.locator(".metagent-wd");
+    await expect(drawer.locator(".metagent-wd-avatar-letters")).toHaveText(["MW", "🐳W"]);
+    expect(await drawer.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(7, 5, 15)");
+    const axe = await new AxeBuilder({ page: pop }).include(".metagent-wd").withTags(["wcag2a", "wcag2aa"]).analyze();
+    expect(axe.violations).toEqual([]);
+
+    await expect(drawer.getByText("All wallets")).toHaveCount(0);
+    await drawer.getByRole("button", { name: /^🐳 Whale,/ }).click();
+    await pop.keyboard.press("Escape");
+    await expect(btn).toHaveText("🐳W");
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("no wallet: nothing under the hero; one Wallets list with one Add wallet button", async ({ context, extensionId }, info) => {
+    await mockApis(context, []);
+    const pop = await openPopup(context, extensionId);
+    await expect(pop.locator("#metagent-portfolio-total")).toBeVisible();
+    await expect(pop.locator(".metagent-portfolio-body")).toBeEmpty();
+    await expect(pop.getByText("Watch your LP positions")).toHaveCount(0);
+    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/empty-${info.project.name}.png` });
+
+    await pop.locator("#metagent-portfolio-wallets").click();
+    const drawer = pop.locator(".metagent-wd");
+    await expect(drawer.getByRole("heading")).toHaveText(["Wallets"]);
+    await expect(drawer.getByRole("button", { name: /Track a wallet|Add my wallet/ })).toHaveCount(0);
+    await drawer.getByRole("button", { name: "Add wallet" }).click();
+    await expect(drawer.getByRole("heading", { name: "Add wallet" })).toBeVisible();
+    await drawer.getByLabel("Wallet address").fill(address("pf:new"));
+    await drawer.getByLabel("Name (optional)").fill("Whale 1");
+    await drawer.getByRole("button", { name: "Save wallet" }).click();
+    await expect(pop.locator("#metagent-portfolio-wallets")).toHaveAttribute("aria-label", "Wallets: Whale 1");
+    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/one-${info.project.name}.png` });
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("pool cards like Meteora: collapsed sums, opened per-position rows; USD / SOL switch persists; no loading box", async ({ context, extensionId, serviceWorker }, info) => {
+    const lp = wallet({ seed: "pf6", closed: 0, extraOpen: 1 });
+    await mockApis(context, [], { wallets: [lp], delayMs: 400 });
+    await storageSet(serviceWorker, { metagent_portfolio_wallets: [{ address: lp.address, name: "Main Wallet" }], metagent_portfolio_selected: lp.address });
+    const pop = await openPopup(context, extensionId);
+    // While loading: the refresh button is busy, no temporary box or skeleton appears
+    await expect(pop.locator("#metagent-portfolio-refresh")).toHaveAttribute("aria-busy", "true");
+    await expect(pop.getByText(/Loading (more )?positions…/)).toHaveCount(0);
+    await expect(pop.locator(".is-skeleton")).toHaveCount(0);
+
+    const list = pop.getByRole("list", { name: "Open positions" });
+    const heads = list.locator(".metagent-portfolio-pool-head");
+    await expect(heads).toHaveCount(2); // the DLMM pool (two positions) and the DAMM v2 pool
+    await expect(pop.locator("#metagent-portfolio-refresh")).toHaveAttribute("aria-busy", "false");
+    const dlmm = heads.first();
+    await expect(dlmm).toHaveAttribute("aria-expanded", "false");
+    await expect(dlmm).toContainText("TEST / SOL");
+    await expect(dlmm).toContainText("Bin step 80 · Fee 0.8%");
+    await expect(dlmm).toContainText("$160.00"); // 120 + 40
+    await expect(dlmm).toContainText("2 pos.");
+    // Positions moved up: the first card starts close under the hero
+    const [panel, card] = [await pop.locator("#metagent-popup-panel-portfolio").boundingBox(), await dlmm.boundingBox()];
+    expect(card.y - panel.y).toBeLessThanOrEqual(220);
+
+    await dlmm.click();
+    await expect(dlmm).toHaveAttribute("aria-expanded", "true");
+    const rows = pop.locator(".metagent-portfolio-pos");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText("SOL per TEST");
+    await expect(rows.first()).toContainText("60 TEST");
+    await expect(rows.first()).toContainText("Unclaimed fees");
+    await expect(rows.first().getByRole("link", { name: /Meteora/ })).toBeVisible();
+    // Fee/24h: per position, and the pool's average weighted by value: (120·0.48 + 40·0.16) / 160
+    await expect(dlmm).toContainText("Fee/24h 0.40%");
+    await expect(rows.first()).toContainText("Fee/24h 0.48%");
+    // Price flip: outside the head button; flips the pool price and the ranges, not the card
+    const flip = list.getByRole("button", { name: "Flip price" });
+    await expect(flip).toHaveCount(1); // the DAMM v2 pool has none
+    const price = list.locator(".metagent-portfolio-price").first();
+    await expect(price).toContainText("1.05");
+    await expect(price).toContainText("SOL/TEST");
+    await flip.click();
+    await expect(flip).toHaveAttribute("aria-pressed", "true");
+    await expect(price).toContainText("0.9524");
+    await expect(price).toContainText("TEST/SOL");
+    await expect(rows.first()).toContainText("TEST per SOL");
+    await expect(rows.first()).toContainText("0.8527 - 1"); // 1/1.008^20 … 1/1
+    await expect(dlmm).toHaveAttribute("aria-expanded", "true");
+    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/pools-flipped-${info.project.name}.png` });
+    await flip.click();
+    await expect(price).toContainText("SOL/TEST");
+    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/pools-usd-${info.project.name}.png` });
+    const axe = await new AxeBuilder({ page: pop }).include("#metagent-popup-panel-portfolio").withTags(["wcag2a", "wcag2aa"]).analyze();
+    expect(axe.violations).toEqual([]);
+
+    await pop.getByRole("button", { name: "SOL", exact: true }).click();
+    await expect(pop.getByRole("button", { name: "SOL", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(pop.locator("#metagent-portfolio-total")).toContainText("SOL");
+    await expect(list).not.toContainText("$");
+    expect((await storageGet(serviceWorker, ["metagent_portfolio_unit"])).metagent_portfolio_unit).toBe("sol");
+    // The opened pool stays open across the switch
+    await expect(dlmm).toHaveAttribute("aria-expanded", "true");
+    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/pools-sol-${info.project.name}.png` });
+
+    const again = await openPopup(context, extensionId);
+    await expect(again.getByRole("button", { name: "SOL", exact: true })).toHaveAttribute("aria-pressed", "true");
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("wallet drawer: full width, hover shows Copy and options; copy, rename, delete", async ({ context, extensionId, serviceWorker }, info) => {
+    await mockApis(context, []);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const main = address("pf:main"), whale = address("pf:whale");
+    await storageSet(serviceWorker, {
+      metagent_portfolio_wallets: [{ address: main, name: "Main Wallet" }, { address: whale, name: "Whale" }],
+      metagent_portfolio_selected: main,
+    });
+    const pop = await openPopup(context, extensionId);
+    await pop.locator("#metagent-portfolio-wallets").click();
+    const drawer = pop.locator(".metagent-wd");
+    await expect(drawer).toBeVisible();
+    await pop.waitForTimeout(300); // the slide-in
+    const [d, p] = [await drawer.boundingBox(), await pop.locator("#metagent-popup").boundingBox()];
+    expect(Math.abs(d.width - p.width)).toBeLessThanOrEqual(2);
+    await expect(drawer.getByRole("button", { name: "Edit" })).toHaveCount(0);
+
+    const item = drawer.locator(".metagent-wd-item").first();
+    const copy = drawer.getByRole("button", { name: "Copy address of Main Wallet" });
+    const tools = item.locator(".metagent-wd-row-tools");
+    // Normal state: the value shows; hover: Copy and options take its place
+    await pop.mouse.move(0, 0);
+    await expect(tools).toHaveCSS("opacity", "0");
+    await expect(item.locator(".metagent-wd-row-value")).toHaveCSS("visibility", "visible");
+    await item.hover();
+    await expect(tools).toHaveCSS("opacity", "1");
+    await expect(item.locator(".metagent-wd-row-value")).toHaveCSS("visibility", "hidden");
+    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/drawer-hover-${info.project.name}.png` });
+    await copy.click();
+    expect(await pop.evaluate(() => navigator.clipboard.readText())).toBe(main);
+    await expect(item).toContainText("Copied");
+
+    // Options → Rename
+    const more = drawer.getByRole("button", { name: "Wallet options for Main Wallet" });
+    await more.click();
+    const menu = drawer.getByRole("menu");
+    await expect(menu.getByRole("menuitem")).toHaveText(["Rename wallet", "Delete wallet"]);
+    if (process.env.PF_SHOTS) await pop.waitForTimeout(250); // the menu's drop-in
+    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/drawer-menu-${info.project.name}.png` });
+    await pop.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(drawer).toBeVisible();
+    await expect(more).toBeFocused();
+    await item.hover();
+    await more.click();
+    await menu.getByRole("menuitem", { name: "Rename wallet" }).click();
+    await expect(drawer.getByRole("heading", { name: "Rename wallet" })).toBeVisible();
+    await expect(drawer.getByLabel("Name", { exact: true })).toHaveValue("Main Wallet");
+    await drawer.getByLabel("Name", { exact: true }).fill("Trading");
+    await drawer.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(drawer.getByRole("button", { name: /^Trading,/ })).toBeVisible();
+    await expect(pop.locator("#metagent-portfolio-wallets")).toHaveAttribute("aria-label", "Wallets: Trading");
+    expect((await storageGet(serviceWorker, ["metagent_portfolio_wallets"])).metagent_portfolio_wallets[0].name).toBe("Trading");
+
+    // Options → Delete the shown wallet: the other one is shown
+    await drawer.locator(".metagent-wd-item").first().hover();
+    await drawer.getByRole("button", { name: "Wallet options for Trading" }).click();
+    await drawer.getByRole("menuitem", { name: "Delete wallet" }).click();
+    await expect(drawer.locator(".metagent-wd-item")).toHaveCount(1);
+    expect((await storageGet(serviceWorker, ["metagent_portfolio_wallets"])).metagent_portfolio_wallets.map((w) => w.address)).toEqual([whale]);
+    await expect(pop.locator("#metagent-portfolio-wallets")).toHaveAttribute("aria-label", "Wallets: Whale");
+    const axe = await new AxeBuilder({ page: pop }).include(".metagent-wd").withTags(["wcag2a", "wcag2aa"]).analyze();
+    expect(axe.violations).toEqual([]);
     expect(pop.metagentErrors).toEqual([]);
   });
 });

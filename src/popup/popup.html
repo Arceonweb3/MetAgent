@@ -14,20 +14,14 @@
   <link rel="stylesheet" href="styles/notifications/channels.css" />
   <link rel="stylesheet" href="styles/notifications/watchlist.css" />
   <link rel="stylesheet" href="styles/popup.css" />
+  <link rel="stylesheet" href="styles/portfolio.css" />
+  <link rel="stylesheet" href="styles/wallet-drawer.css" />
 </head>
 <body>
   <div id="metagent-popup" class="metagent-root">
-    <header class="metagent-popup-header">
-      <img class="metagent-logo metagent-popup-logo" src="assets/icons/logos/default.png" width="30" height="30" alt="" />
-      <div class="metagent-popup-brand">
-        <span class="metagent-popup-name">MetAgent</span>
-        <span class="metagent-popup-version" id="metagent-popup-version"></span>
-      </div>
-      <span class="metagent-popup-plan" id="metagent-popup-plan">Free</span>
-    </header>
-
     <main class="metagent-popup-main">
-      <section id="metagent-popup-panel-stats" class="metagent-popup-panel" role="tabpanel" aria-labelledby="metagent-popup-tab-stats" tabindex="-1"></section>
+      <section id="metagent-popup-panel-portfolio" class="metagent-popup-panel" role="tabpanel" aria-labelledby="metagent-popup-tab-portfolio" tabindex="-1" data-mood="up"></section>
+      <section id="metagent-popup-panel-stats" class="metagent-popup-panel" role="tabpanel" aria-labelledby="metagent-popup-tab-stats" tabindex="-1" hidden></section>
       <!-- These ids keep the Settings and Alerts stylesheets' scope -->
       <section id="metagent-notifications-overlay" class="metagent-popup-panel" role="tabpanel" aria-labelledby="metagent-popup-tab-alerts" hidden></section>
       <section id="metagent-settings-overlay" class="metagent-popup-panel" role="tabpanel" aria-labelledby="metagent-popup-tab-settings" hidden></section>

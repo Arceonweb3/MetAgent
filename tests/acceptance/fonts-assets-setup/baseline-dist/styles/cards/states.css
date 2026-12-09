@@ -1,0 +1,289 @@
+/* MetAgent — Pool cards: empty and error views, no-pools and notify cards */
+
+/* ── Empty & Error States ────────────────────────────────────── */
+
+#metagent-widget .metagent-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 200px;
+  padding: 16px 12px;
+  text-align: center;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+#metagent-widget .metagent-no-pools-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+#metagent-widget .metagent-no-pools-view .metagent-token-bar,
+#metagent-widget .metagent-no-pools-view .metagent-rug-drawer,
+#metagent-widget .metagent-no-pools-view .metagent-token-rug-banner {
+  margin: 0;
+  border-radius: 6px;
+}
+
+#metagent-widget .metagent-no-pools-view .metagent-token-rug-banner {
+  padding: 4px 7px;
+}
+
+#metagent-widget .metagent-no-pools-view .metagent-token-addr-label strong {
+  max-width: 96px;
+}
+
+#metagent-widget .metagent-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  flex: 1 1 auto;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  background: hsl(var(--metagent-bg-h, 253) 46.9% 9.6% / 0.72);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 20%, transparent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  text-align: center;
+  box-sizing: border-box;
+}
+
+#metagent-widget .metagent-empty-card .metagent-empty-title {
+  margin: 0;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.25;
+  letter-spacing: -0.1px;
+}
+
+/* ── No-pools card ─────────────────────────────────────────────
+   One button look for the whole card (26px, 1px border, 10px/600 text, neutral fill).
+   The type choices and Notify form one joined block (shared borders, outer corners rounded);
+   the selected type gets a purple tint, a scheduled alert turns green.
+   Dots mark the pool type: DLMM violet, DAMM v2 sky blue, Both half/half. */
+
+#metagent-widget .metagent-notify-card.metagent-notify-card-embedded {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  gap: 0;
+  box-sizing: border-box;
+}
+
+/* Pool view, one pool type missing: [Notify me] [Create] pinned to the bottom of the scroll area.
+   Solid background (widget gradient's bottom color) so pool cards scroll underneath. */
+#metagent-widget .metagent-missing-pool-bar {
+  position: sticky;
+  bottom: -6px;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  flex-shrink: 0;
+  margin: auto -6px -6px; /* auto: sits at the bottom even when the list is short */
+  padding: 6px;
+  background: hsl(var(--metagent-bg-h, 253.3) 56.3% 6.3%);
+  box-shadow: 0 -8px 10px -2px hsl(var(--metagent-bg-h, 253.3) 56.3% 6.3% / 0.95);
+}
+
+#metagent-widget .metagent-missing-pool-bar .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn {
+  margin-top: 0;
+  border-radius: 6px;
+}
+
+#metagent-widget .metagent-notify-card-embedded .metagent-notify-pills {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+
+#metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill,
+#metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn,
+#metagent-widget .metagent-create-pool-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: none;
+  color: hsl(var(--metagent-bg-h, 251.4) 25.3% 83.7%);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  box-sizing: border-box;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+#metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn svg {
+  margin-right: 0;
+}
+
+/* Joined block: borders overlap by 1px, only the block's outer corners are rounded */
+#metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill {
+  border-radius: 0;
+}
+
+#metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill + .metagent-type-pill {
+  margin-left: -1px;
+}
+
+#metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill:first-child {
+  border-top-left-radius: 6px;
+}
+
+#metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill:last-child {
+  border-top-right-radius: 6px;
+}
+
+#metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn {
+  width: 100%;
+  margin-top: -1px;
+  border-radius: 0 0 6px 6px;
+}
+
+#metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill:hover:not(.active),
+#metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn:not(.is-scheduled):hover,
+#metagent-widget .metagent-create-pool-btn:hover {
+  z-index: 1;
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+}
+
+#metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill.active {
+  z-index: 2;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 60%, transparent);
+  box-shadow: none;
+  color: #FFFFFF;
+}
+
+#metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn.is-scheduled {
+  background: color-mix(in srgb, var(--metagent-ok, #10B981) 12%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ok, #10B981) 40%, transparent);
+  color: var(--metagent-ok-text, #34D399);
+}
+
+#metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn.is-scheduled:hover {
+  z-index: 1;
+  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 14%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent);
+  color: var(--metagent-danger-text, #FDA4AF);
+}
+
+#metagent-widget .metagent-notify-card-embedded .metagent-type-pill::before,
+#metagent-widget .metagent-create-pool-btn::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, var(--metagent-dlmm, #8B5CF6) 50%, var(--metagent-damm, #38BDF8) 50%);
+}
+
+#metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="dlmm"]::before,
+#metagent-widget .metagent-create-pool-btn[data-type="dlmm"]::before {
+  background: var(--metagent-dlmm, #8B5CF6);
+}
+
+#metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="damm"]::before,
+#metagent-widget .metagent-create-pool-btn[data-type="damm"]::before {
+  background: var(--metagent-damm, #38BDF8);
+}
+
+#metagent-widget .metagent-create-pool-links {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+  width: 100%;
+  margin-top: 3px;
+}
+
+#metagent-widget .metagent-notify-card-embedded .metagent-type-pill:focus-visible,
+#metagent-widget .metagent-notify-card-embedded .metagent-notify-btn:focus-visible,
+#metagent-widget .metagent-create-pool-btn:focus-visible {
+  z-index: 3;
+  outline: 2px solid var(--metagent-secondary-light, #A78BFA);
+  outline-offset: 1px;
+}
+
+#metagent-widget .metagent-empty-icon {
+  margin-bottom: 4px;
+  color: #5c5c5c;
+  opacity: 0.7;
+}
+
+#metagent-widget .metagent-empty-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+#metagent-widget .metagent-empty-title-error {
+  color: var(--metagent-danger, #F43F5E);
+}
+
+.metagent-notify-btn-icon {
+  margin-right: 5px;
+  flex-shrink: 0;
+}
+
+#metagent-widget .metagent-empty-sub {
+  font-size: 9.5px;
+  color: var(--metagent-ui-icon);
+  font-family: "SF Mono", "Fira Code", monospace;
+  margin-bottom: 6px;
+}
+
+#metagent-widget .metagent-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 12px;
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
+  border-radius: 6px;
+  color: var(--metagent-tertiary-soft, #FFA066);
+  font-size: 10px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+#metagent-widget .metagent-action-btn:hover {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 50%, transparent);
+  color: #FFFFFF;
+}
+

@@ -113,7 +113,7 @@ function dexPair(t, p) {
  * symbols: the closed pools' base tokens in turn (default "TEST"); pool i's base is symbols[i % length].
  * empty: open DLMM positions with nothing left in them ($0 value), newer than the open one.
  */
-function wallet({ seed, closed = 24, symbols = ["TEST"], empty = 0 }) {
+function wallet({ seed, closed = 24, symbols = ["TEST"], empty = 0, extraOpen = 0 }) {
   const now = Math.floor(Date.now() / 1000);
   const addr = address(`wallet:${seed}`);
   // Bins -510 … -490 at bin step 80 (0.8% per bin): the strategy's rebalance names active bin -500
@@ -122,9 +122,14 @@ function wallet({ seed, closed = 24, symbols = ["TEST"], empty = 0 }) {
   const row = (id, { createdAt, closedAt = null, pnl = 1.5, pnlSol = pnl / 100, value = 120 }) => ({
     positionAddress: address(`position:${seed}:${id}`), isClosed: closedAt != null, createdAt, closedAt,
     isOutOfRange: false, minPrice: "1", maxPrice: String(1.008 ** 20), lowerBinId: -510, upperBinId: -490, poolActivePrice: "1.05",
-    pnlUsd: String(pnl), pnlPctChange: String(pnl / 2), pnlSol: String(pnlSol), pnlSolPctChange: String(pnlSol * 50),
+    pnlUsd: String(pnl), pnlPctChange: String(pnl / 2), pnlSol: String(pnlSol), pnlSolPctChange: String(pnlSol * 50), feePerTvl24h: String(value / 250),
     allTimeDeposits: { total: { usd: "250", sol: "1.7" } }, allTimeWithdrawals: { total: { usd: "240", sol: "1.65" } }, allTimeFees: { total: { usd: "3.2", sol: "0.022" } },
-    unrealizedPnl: closedAt == null ? { balances: value, balancesSol: String(value / 150), unclaimedFeeTokenX: { usd: "0.4", amountSol: "0.003" } } : undefined,
+    unrealizedPnl: closedAt == null ? {
+      balances: value, balancesSol: String(value / 150),
+      balanceTokenX: { amount: String(value / 2), usd: String(value / 2), amountSol: String(value / 300) },
+      balanceTokenY: { amount: String(value / 300), usd: String(value / 2), amountSol: String(value / 300) },
+      unclaimedFeeTokenX: { amount: "0.4", usd: "0.4", amountSol: "0.003" },
+    } : undefined,
   });
   const meta = (pool, symbol, mint, extra = {}) => ({ poolAddress: pool, tokenX: symbol, tokenXMint: mint, tokenY: "SOL", tokenYMint: WSOL, binStep: 80, baseFee: 0.8, ...extra });
   const openPool = address(`wallet-pool:${seed}:open`);
@@ -145,11 +150,16 @@ function wallet({ seed, closed = 24, symbols = ["TEST"], empty = 0 }) {
     total_deposits: { amount_x_usd: 50, amount_y_usd: 50 }, total_withdraws: { amount_x_usd: 45, amount_y_usd: 50 },
     total_claimed_fees: { amount_x_usd: 1, amount_y_usd: 1 }, pnl: -2, pnl_change_pct: -2, pnl_sol: -0.02, pnl_sol_pct_change: -2,
     unrealized_pnl: 0.5, unrealized_pnl_change_pct: 0.5,
-    current_position: closedAt == null ? { current_deposits: { amount_x_usd: 60, amount_y_usd: 40 }, unclaimed_fees: { amount_x_usd: 0.2, amount_y_usd: 0.1 } } : undefined,
+    current_position: closedAt == null ? {
+      // No amount_*_sol fields: the wallet view shows its SOL amounts as "—"
+      current_deposits: { amount_x: 6000, amount_x_usd: 60, amount_y: 0.27, amount_y_usd: 40 },
+      unclaimed_fees: { amount_x: 20, amount_x_usd: 0.2, amount_y: 0.0007, amount_y_usd: 0.1 },
+    } : undefined,
   });
   return {
     address: addr,
     dlmmOpen: { meta: meta(openPool, "TEST", address("wallet-mint:TEST")), rows: [row("open", { createdAt: now - 600, pnlSol: -0.012 }),
+      ...Array.from({ length: extraOpen }, (_, k) => row(`open:${k}`, { createdAt: now - 86400 * (k + 1), value: 40 + k })),
       ...Array.from({ length: empty }, (_, k) => row(`empty:${k}`, { createdAt: now - 60 * (k + 1), value: 0 }))] },
     dlmmClosed: closedPools,
     dammOpen: [damm("open", { createdAt: now - 900 })],

@@ -1,0 +1,688 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — The filter window
+   Bin step and base fee grids, presets, custom inputs, conditions.
+   The window frame (overlay, card, header, footer, buttons) is
+   shared and lives in styles/base.css.
+   ────────────────────────────────────────────────────────────── */
+
+/* Scrollable body of the filter window */
+
+.metagent-modal-body {
+  padding: 10px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(66vh - 84px);
+  /* Scrolls by wheel, trackpad and keys; no visible bar */
+  scrollbar-width: none;
+}
+
+.metagent-modal-body::-webkit-scrollbar {
+  display: none;
+}
+
+.metagent-modal-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.metagent-fsection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.metagent-disabled-tag {
+  display: inline-block;
+  font-size: 7.5px;
+  font-weight: 700;
+  color: #94A3B8;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 1px 5px;
+  border-radius: 3px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.metagent-flabel {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: hsl(var(--metagent-bg-h, 248.3) 18.2% 68.8%);
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.metagent-flabel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.metagent-flabel-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.metagent-flabel-hint {
+  font-size: 7.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: hsl(var(--metagent-bg-h, 247.2) 15.2% 67.6%);
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+  padding: 1px 4px;
+  border-radius: 3px;
+  line-height: normal;
+}
+
+.metagent-flabel-sub {
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--metagent-tertiary-soft, #FFA066);
+  letter-spacing: 0.2px;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-fgroup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: hsl(var(--metagent-bg-h, 253.8) 48.1% 5.3% / 0.6);
+  padding: 2.5px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.metagent-fbtn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 23px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: #94A3B8;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  white-space: nowrap;
+  line-height: normal;
+}
+
+.metagent-fbtn:hover {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.metagent-fbtn.active {
+  color: var(--metagent-on-secondary, #FFFFFF);
+  background: linear-gradient(135deg, var(--metagent-secondary-deep, #7C3AED) 0%, var(--metagent-secondary-deeper, #6366F1) 100%);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--metagent-secondary-deep, #7C3AED) 35%, transparent);
+  font-weight: 600;
+}
+
+/* ── Bin Step 5-Column Checkbox Grid ─────────────────────────── */
+
+.metagent-binstep-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  width: 100%;
+}
+
+.metagent-binstep-chip,
+.metagent-fee-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+  font-weight: 600;
+  color: hsl(var(--metagent-bg-h, 247.2) 15.2% 67.6%);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+  user-select: none;
+  position: relative;
+}
+
+.metagent-binstep-chip {
+  gap: 4px;
+  height: 23px;
+  font-size: 9.5px;
+  border-radius: 6px;
+}
+
+.metagent-fee-chip {
+  gap: 3.5px;
+  height: 22px;
+  font-size: 8.5px;
+  border-radius: 5px;
+}
+
+.metagent-binstep-chip:hover,
+.metagent-fee-chip:hover {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
+  transform: translateY(-1px);
+}
+
+.metagent-binstep-chip.active,
+.metagent-fee-chip.active {
+  color: var(--metagent-tertiary-soft, #FFA066);
+  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 14%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 50%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 22%, transparent);
+}
+
+.metagent-binstep-chip.has-pools,
+.metagent-fee-chip.has-pools {
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+}
+
+.metagent-binstep-chip.is-disabled,
+.metagent-fee-chip.is-disabled {
+  opacity: 0.22;
+  pointer-events: none;
+  cursor: not-allowed;
+  border-color: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.015);
+  color: hsl(var(--metagent-bg-h, 248.2) 11.8% 36.5%);
+  transform: none;
+  box-shadow: none;
+}
+
+.metagent-binstep-chip:disabled,
+.metagent-fee-chip:disabled {
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+.metagent-checkbox-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 10.5px;
+  height: 10.5px;
+  border-radius: 3px;
+  border: 1.2px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.3);
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.metagent-binstep-chip:hover .metagent-checkbox-box,
+.metagent-fee-chip:hover .metagent-checkbox-box {
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.metagent-checkbox-box.checked {
+  border-color: var(--metagent-tertiary, #FF5A1F);
+  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 25%, transparent);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 45%, transparent);
+}
+
+.metagent-binstep-chip.is-disabled .metagent-checkbox-box,
+.metagent-fee-chip.is-disabled .metagent-checkbox-box {
+  opacity: 0.25;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.metagent-checkbox-box svg {
+  width: 7.5px;
+  height: 7.5px;
+}
+
+.metagent-binstep-val {
+  line-height: normal;
+  font-size: 9.5px;
+}
+
+.metagent-binstep-pool-dot,
+.metagent-fee-pool-dot {
+  position: absolute;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: var(--metagent-secondary-light, #06B6D4);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--metagent-secondary-light, #06B6D4) 90%, transparent);
+  pointer-events: none;
+}
+
+.metagent-binstep-pool-dot {
+  top: 2.5px;
+  right: 2.5px;
+}
+
+/* ── Base Fee Multi-Select Grid ───────────────────────────────── */
+
+/* Five columns like the bin steps: six left the widest values ("0.05%") wider than the card */
+.metagent-fee-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+
+.metagent-fee-val {
+  line-height: normal;
+  font-size: 8.5px;
+  white-space: nowrap;
+}
+
+.metagent-fee-pool-dot {
+  top: 2px;
+  right: 2px;
+}
+
+/* ── Min 24h Fees / TVL Slider & Visualization ───────────────── */
+
+.metagent-ratio-stat-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
+.metagent-ratio-apr-sub {
+  font-size: 8px;
+  color: var(--metagent-ui-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.metagent-ratio-match-badge {
+  font-size: 7.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  padding: 1.5px 6px;
+  border-radius: 4px;
+  line-height: normal;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.metagent-badge-match {
+  color: var(--metagent-secondary-light, #06B6D4);
+  background: color-mix(in srgb, var(--metagent-secondary-light, #06B6D4) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-secondary-light, #06B6D4) 30%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--metagent-secondary-light, #06B6D4) 15%, transparent);
+}
+
+.metagent-badge-neutral {
+  color: hsl(var(--metagent-bg-h, 247.2) 15.2% 67.6%);
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+}
+
+.metagent-badge-zero {
+  color: var(--metagent-danger-text, #F87171);
+  background: color-mix(in srgb, var(--metagent-danger, #EF4444) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-danger, #EF4444) 30%, transparent);
+}
+
+.metagent-slider-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 2px 0;
+}
+
+.metagent-range-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  outline: none;
+  cursor: pointer;
+  transition: background 0.1s ease;
+  margin: 4px 0 2px 0;
+}
+
+.metagent-range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--metagent-ui-primary);
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--metagent-accent, #D946EF) 60%, transparent),
+    0 2px 6px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+
+.metagent-range-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+  border-color: rgba(255, 255, 255, 0.8);
+  box-shadow:
+    0 0 14px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 75%, transparent),
+    0 0 12px color-mix(in srgb, var(--metagent-accent, #D946EF) 80%, transparent);
+}
+
+.metagent-range-slider::-webkit-slider-thumb:active {
+  transform: scale(1.28);
+  box-shadow:
+    0 0 18px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 90%, transparent),
+    0 0 16px color-mix(in srgb, var(--metagent-accent, #D946EF) 95%, transparent);
+}
+
+.metagent-range-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--metagent-ui-primary);
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--metagent-accent, #D946EF) 60%, transparent),
+    0 2px 6px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+
+.metagent-slider-ticks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 7px;
+  color: #64748B;
+  user-select: none;
+  padding: 0 2px;
+}
+
+.metagent-ratio-presets {
+  margin-top: 2px;
+}
+
+/* ── Threshold Control Row (Volume) ─────────────────────────── */
+
+.metagent-filter-control-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.metagent-preset-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.metagent-preset-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 23px;
+  padding: 0 3px;
+  font-size: 9px;
+  font-weight: 500;
+  color: hsl(var(--metagent-bg-h, 247.2) 15.2% 67.6%);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.metagent-preset-btn:hover {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  transform: translateY(-1px);
+}
+
+.metagent-preset-btn.active {
+  color: var(--metagent-tertiary-soft, #FFA066);
+  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 14%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 50%, transparent);
+  font-weight: 600;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 22%, transparent);
+}
+
+/* ── Custom Numeric Input ───────────────────────────────────── */
+
+.metagent-custom-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: hsl(var(--metagent-bg-h, 253.3) 47.4% 7.5% / 0.95);
+  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
+  border-radius: 6px;
+  padding: 0 6px;
+  width: 86px;
+  height: 23px;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.metagent-custom-input-wrap:hover {
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 60%, transparent);
+  background: hsl(var(--metagent-bg-h, 253.8) 48.1% 10.6% / 0.95);
+}
+
+.metagent-custom-input-wrap:focus-within {
+  border-color: var(--metagent-tertiary, #FF5A1F);
+  background: hsl(var(--metagent-bg-h, 256) 51.7% 11.4% / 1);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 35%, transparent), inset 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.metagent-custom-input-wrap.has-value {
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 65%, transparent);
+  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 12%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 25%, transparent);
+}
+
+.metagent-custom-prefix {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--metagent-tertiary, #FF5A1F);
+  user-select: none;
+  line-height: normal;
+  flex-shrink: 0;
+}
+
+/* Keyboard focus (the resting rules remove the outline): the same ring as Settings */
+.metagent-range-slider:focus-visible {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: 4px;
+}
+
+.metagent-custom-input:focus-visible {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.metagent-custom-input {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #FFFFFF;
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 0;
+  margin: 0;
+  line-height: normal;
+  text-align: center;
+}
+
+.metagent-custom-input::placeholder {
+  color: var(--metagent-ui-icon);
+  font-weight: 400;
+}
+
+.metagent-custom-input::-webkit-outer-spin-button,
+.metagent-custom-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.metagent-custom-input[type=number] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* Conditions Grid */
+
+.metagent-conditions-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.metagent-condition-card {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  user-select: none;
+  min-width: 0;
+}
+
+.metagent-condition-card:hover {
+  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 6%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+}
+
+.metagent-condition-card:has(input[type="checkbox"]:checked) {
+  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 8%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 35%, transparent);
+}
+
+.metagent-condition-card-wide {
+  grid-column: span 2;
+}
+
+.metagent-condition-card {
+  position: relative;
+}
+
+/* Visually hidden rather than display:none so keyboard Tab and screen readers reach the checkbox */
+.metagent-condition-card input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+.metagent-condition-card input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--metagent-ui-focus);
+}
+
+.metagent-condition-card:has(input[type="checkbox"]:focus-visible) {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: 1px;
+}
+
+.metagent-check-custom {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.metagent-condition-card input[type="checkbox"]:checked + .metagent-check-custom {
+  background: var(--metagent-tertiary, #FF5A1F);
+  border-color: var(--metagent-tertiary, #FF5A1F);
+}
+
+.metagent-condition-card input[type="checkbox"]:checked + .metagent-check-custom::after {
+  content: "";
+  width: 3.2px;
+  height: 6.5px;
+  border: solid var(--metagent-on-tertiary, #FFFFFF);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg) translate(-0.5px, -0.5px);
+}
+
+.metagent-condition-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+  min-width: 0;
+}
+
+.metagent-condition-text strong {
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--metagent-ui-text);
+}
+
+.metagent-condition-text span {
+  font-size: 7.5px;
+  color: var(--metagent-ui-icon);
+}
+
+.metagent-filter-icon-path {
+  stroke: var(--metagent-tertiary, #FF5A1F);
+}
+
+/* ── Preset emphasis (see the matching block in cards/emphasis.css; Apply's is in base.css) ── */
+.metagent-binstep-chip.active:not(:focus-visible),
+.metagent-fee-chip.active:not(:focus-visible),
+.metagent-preset-btn.active:not(:focus-visible) {
+  outline: var(--metagent-ring, none);
+  outline-offset: -1px;
+}
+
+.metagent-fbtn.active {
+  filter: var(--metagent-lift, none);
+}
+
+.metagent-fbtn.active:not(:focus-visible) {
+  outline: var(--metagent-btn-ring, none);
+  outline-offset: -1px;
+}

@@ -1,7 +1,9 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Toolbar popup
    Opens when the toolbar icon is clicked (manifest "default_popup").
-   Four tabs in a bottom nav, like a wallet extension:
+   Five tabs in a bottom nav, like a wallet extension:
+     Portfolio the open LP positions of the wallets the user watches
+               (src/popup/portfolio-view.js); the tab it opens on
      Stats     what MetAgent did for you (src/popup/stats-view.js),
                this page's status, "Scan this page"
      Alerts    Telegram, Discord, Watchlist (src/notifications/)
@@ -20,13 +22,14 @@ import { extApi, KEYS } from "../shared/protocol.js";
 import { h } from "../config.js";
 import { useDocumentRoot, $ } from "../ui/shadow.js";
 import { icon } from "../ui/icons.js";
-import { versionLabel, bindTablistKeys } from "../ui/helpers.js";
+import { bindTablistKeys } from "../ui/helpers.js";
 import { startTheme } from "../theme.js";
 import { state } from "../state.js";
 import { loadSavedHotkeys } from "../widget/hotkey-store.js";
 import { loadWidgetCorner } from "../widget/position.js";
 import { injectScanner, scannerRunsIn } from "../shared/inject.js";
 import { statsCard } from "./stats-view.js";
+import { renderPortfolio, portfolioBack, leavePortfolio } from "./portfolio-view.js";
 import { renderAccount, accountBack, ensureAccount } from "./account-view.js";
 import { closeSettings, settingsEscape } from "../settings/window.js";
 import { enterTab, leaveTab, back, openSectionOf } from "./menus.js";
@@ -40,19 +43,20 @@ import { stopHotkeyRecorder } from "../settings/hotkeys.js";
 useDocumentRoot();
 
 const TABS = [
+  { id: "portfolio", label: "Portfolio", icon: "wallet", panel: "metagent-popup-panel-portfolio" },
   { id: "stats", label: "Stats", icon: "home", panel: "metagent-popup-panel-stats" },
   { id: "alerts", label: "Alerts", icon: "bellOutline", panel: "metagent-notifications-overlay" },
   { id: "settings", label: "Settings", icon: "gear", panel: "metagent-settings-overlay" },
   { id: "account", label: "Account", icon: "user", panel: "metagent-popup-panel-account" },
 ];
-// "home" was Stats' name before 1.7; unknown names open Stats
-const tabOf = (id) => TABS.find((t) => t.id === id) || TABS[0];
+// "home" was Stats' name before 1.7; unknown names open Portfolio
+const tabOf = (id) => TABS.find((t) => t.id === (id === "home" ? "stats" : id)) || TABS[0];
 
 // Browser pages and stores where no extension may run
 const RESTRICTED_URL = /^(chrome|edge|brave|opera|vivaldi|about|moz-extension|chrome-extension|view-source|devtools):|^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com|addons\.mozilla\.org|microsoftedge\.microsoft\.com\/addons)/i;
 
 const popup = {
-  tab: "stats",
+  tab: "portfolio",
   resume: null,   // the sub-page open when the tab view was hidden, shown again when it comes back
   inTab: new URLSearchParams(location.search).get("view") === "tab",
 };
@@ -104,12 +108,14 @@ function goTo(id, section = null) {
 }
 
 function enter(id, section) {
-  if (id === "stats") renderStats();
+  if (id === "portfolio") renderPortfolio();
+  else if (id === "stats") renderStats();
   else if (id === "account") renderAccount();
   else if (id === "alerts" || id === "settings") enterTab(id, section); // list, or the section asked for
 }
 
 function leave(id) {
+  if (id === "portfolio") leavePortfolio();
   if (id === "alerts" || id === "settings") leaveTab(id);
 }
 
@@ -215,8 +221,8 @@ function onHidden() {
 // then goes back to the list. Only on a list does Escape close the popup.
 function onKeyDown(e) {
   if (e.key !== "Escape" || state.isRecordingHotkey) return;
-  if (popup.tab === "account") {
-    if (accountBack()) {
+  if (popup.tab === "account" || popup.tab === "portfolio") {
+    if (popup.tab === "account" ? accountBack() : portfolioBack()) {
       e.preventDefault();
       e.stopPropagation();
     }
@@ -244,8 +250,6 @@ async function readRequestedTab() {
 
 async function start() {
   if (popup.inTab) document.documentElement.classList.add("metagent-popup-in-tab");
-  const version = $("metagent-popup-version");
-  if (version) version.textContent = versionLabel("").replace(/^ · /, "");
   // The popup is our brand surface: always the default colours. The chosen preset colours the
   // widget on the page; the picker in Settings still shows and saves it.
   startTheme({ paintAs: "default" });
@@ -263,7 +267,7 @@ async function start() {
     loadSavedHotkeys().catch(() => {}),
     loadWidgetCorner().catch(() => {}),
   ]);
-  goTo(req?.tab || "stats", req?.section || null);
+  goTo(req?.tab || "portfolio", req?.section || null);
   // The invisible account: made on the first popup open, checked on every later one
   ensureAccount();
 }
