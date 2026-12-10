@@ -622,12 +622,41 @@ test.describe("popup portfolio", () => {
     expect(pop.metagentErrors).toEqual([]);
   });
 
+  test("top bar: the wallet's name and a copy button; the copy toast slides down from the top and goes", async ({ context, extensionId, serviceWorker }, info) => {
+    await mockApis(context, []);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const main = address("pf:main");
+    await storageSet(serviceWorker, {
+      metagent_portfolio_wallets: [{ address: main, name: "WWWWWWWWWWWWWWWWWWWWWWWW" }],
+      metagent_portfolio_selected: main,
+    });
+    const pop = await openPopup(context, extensionId);
+    const name = pop.locator("#metagent-portfolio-wallet-name");
+    await expect(name).toHaveText("WWWWWWWWWWWWWWWWWWWWWWWW");
+    // Truncated before the USD / SOL switch, no horizontal scroll
+    const [n, units] = [await name.boundingBox(), await pop.locator(".metagent-portfolio-units").boundingBox()];
+    expect(n.x + n.width).toBeLessThan(units.x);
+    expect(await pop.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+    await pop.getByRole("button", { name: "Copy wallet address" }).click();
+    expect(await pop.evaluate(() => navigator.clipboard.readText())).toBe(main);
+    const toast = pop.locator("#metagent-toast");
+    await expect(toast).toHaveText("Address copied");
+    await expect(toast).toHaveAttribute("role", "status");
+    await expect(pop.locator(".metagent-wd")).toHaveCount(0); // copying doesn't open the drawer
+    await pop.waitForTimeout(300);
+    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/topbar-toast-${info.project.name}.png` });
+    await expect(toast).toHaveCount(0, { timeout: 4000 });
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
   test("no wallet: nothing under the hero; one Wallets list with one Add wallet button", async ({ context, extensionId }, info) => {
     await mockApis(context, []);
     const pop = await openPopup(context, extensionId);
     await expect(pop.locator("#metagent-portfolio-total")).toBeVisible();
     await expect(pop.locator(".metagent-portfolio-body")).toBeEmpty();
     await expect(pop.getByText("Watch your LP positions")).toHaveCount(0);
+    await expect(pop.locator("#metagent-portfolio-wallet-name, #metagent-portfolio-copy")).toHaveCount(0);
     if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/empty-${info.project.name}.png` });
 
     await pop.locator("#metagent-portfolio-wallets").click();
@@ -805,7 +834,9 @@ test.describe("popup portfolio", () => {
     if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/drawer-hover-${info.project.name}.png` });
     await copy.click();
     expect(await pop.evaluate(() => navigator.clipboard.readText())).toBe(main);
-    await expect(item).toContainText("Copied");
+    // The toast from the top says so; the row keeps its short address
+    await expect(pop.locator("#metagent-toast")).toHaveText("Address copied");
+    await expect(item).not.toContainText("Copied");
 
     // Options → Rename
     const more = drawer.getByRole("button", { name: "Wallet options for Main Wallet" });

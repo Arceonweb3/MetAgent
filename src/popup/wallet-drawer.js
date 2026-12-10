@@ -4,7 +4,8 @@
    app's account list. One list, "Wallets": each row shows the
    wallet's monogram, name, short address and value. On hover or
    keyboard focus the value makes way for two buttons, as in
-   Solflare: Copy (the full address to the clipboard) and the three
+   Solflare: Copy (the full address to the clipboard; a toast from
+   the top says so, src/popup/toast.js) and the three
    dots, which open a small menu with "Rename wallet" and "Delete
    wallet". "Add wallet" opens the form. A modal dialog: Tab stays
    inside, Escape closes the menu first and then the drawer, focus
@@ -20,9 +21,8 @@ import { h } from "../config.js";
 import { $ } from "../ui/shadow.js";
 import { icon } from "../ui/icons.js";
 import { money } from "../cards/wallet/format.js";
+import { copyAddress } from "./toast.js";
 import { walletLabel, walletMonogram, shortAddress, MAX_WALLETS, NAME_MAX } from "./portfolio-store.js";
-
-const COPIED_MS = 1500;
 
 /**
  * A wallet's round avatar: its two-letter monogram on gray, as on the Portfolio's profile button.
@@ -54,8 +54,6 @@ export function createWalletDrawer(api) {
     target: "",
     formEl: /** @type {HTMLElement | null} */ (null), // kept while open, so a repaint (a wallet's data landing) keeps what was typed
     menu: "",   // the wallet whose options menu is open
-    copied: "", // the wallet whose address was just copied
-    copiedTimer: 0,
   };
 
   const isOpen = () => !!d.el;
@@ -89,8 +87,6 @@ export function createWalletDrawer(api) {
     d.el = null;
     d.panel = null;
     setMode("list");
-    clearTimeout(d.copiedTimer);
-    d.copied = "";
     api.changed?.();
     const back = d.returnTo;
     d.returnTo = null;
@@ -166,24 +162,8 @@ export function createWalletDrawer(api) {
     if (refocus) moreBtnOf(address)?.focus();
   }
 
-  async function copy(w) {
-    try {
-      await navigator.clipboard.writeText(w.address);
-    } catch {
-      // Older pages without the async clipboard: a hidden field and the copy command
-      const field = h("textarea", { class: "metagent-wd-copy-field", "aria-hidden": "true" });
-      field.value = w.address;
-      d.panel?.append(field);
-      field.select();
-      document.execCommand("copy");
-      field.remove();
-    }
-    d.copied = w.address;
-    clearTimeout(d.copiedTimer);
-    d.copiedTimer = setTimeout(() => { d.copied = ""; paint(); }, COPIED_MS);
-    paint();
-    /** @type {HTMLElement | null} */ (d.panel?.querySelector(`.metagent-wd-copy[data-address="${w.address}"]`))?.focus();
-  }
+  // The toast (src/popup/toast.js) says "Address copied"; the button itself doesn't change
+  const copy = (w) => copyAddress(w.address);
 
   // ── Markup ──
 
@@ -213,7 +193,6 @@ export function createWalletDrawer(api) {
     const current = s.selected === w.address;
     const value = valueText(s.valueOf(w.address), s);
     const menuOpen = d.menu === w.address;
-    const copied = d.copied === w.address;
     return h("li", { class: `metagent-wd-item${menuOpen ? " is-menu" : ""}` },
       h("button", {
         type: "button",
@@ -225,19 +204,19 @@ export function createWalletDrawer(api) {
         walletAvatar(w),
         h("span", { class: "metagent-wd-row-text" },
           h("span", { class: "metagent-wd-row-name", text: label }),
-          h("span", { class: "metagent-wd-row-addr", text: copied ? "Copied" : shortAddress(w.address) }),
+          h("span", { class: "metagent-wd-row-addr", text: shortAddress(w.address) }),
         ),
         h("span", { class: "metagent-wd-row-value", "aria-hidden": "true", text: value }),
       ),
       h("span", { class: "metagent-wd-row-tools" },
         h("button", {
           type: "button",
-          class: `metagent-wd-tool metagent-wd-copy${copied ? " is-done" : ""}`,
+          class: "metagent-wd-tool metagent-wd-copy",
           "data-address": w.address,
           "aria-label": `Copy address of ${label}`,
-          title: copied ? "Copied" : "Copy address",
+          title: "Copy address",
           onclick: () => copy(w),
-        }, icon(copied ? "check" : "copy", { size: 18 })),
+        }, icon("copy", { size: 18 })),
         h("button", {
           type: "button",
           class: "metagent-wd-tool metagent-wd-more",
@@ -264,7 +243,6 @@ export function createWalletDrawer(api) {
         list.length ? h("ul", { class: "metagent-wd-list", "aria-labelledby": "metagent-wd-wallets" }, ...list.map((w) => row(w, s)))
           : h("p", { class: "metagent-wd-empty", text: "Add any Solana wallet to see its open LP positions." }),
       ),
-      h("p", { class: "metagent-sr-only", role: "status", text: d.copied ? "Address copied" : "" }),
       h("div", { class: "metagent-wd-actions" },
         h("button", { type: "button", class: "metagent-wd-btn is-ink", onclick: () => { setMode("add"); paint(); focusFirst(); } },
           icon("plusCircle", { size: 16 }), h("span", { text: "Add wallet" })),

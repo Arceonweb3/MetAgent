@@ -2,7 +2,8 @@
    MetAgent — Popup Portfolio tab: the open LP positions of one
    watched wallet.
    Top: the round profile button with the wallet's monogram (opens
-   the wallet drawer, src/popup/wallet-drawer.js), the USD / SOL
+   the wallet drawer, src/popup/wallet-drawer.js), the wallet's
+   name with a copy button (toast: src/popup/toast.js), the USD / SOL
    switch for every amount on the tab, and Refresh; below them the
    total value with the PnL right beside it. Below: two groups,
    DLMM then DAMM v2, each folding open and shut from its header
@@ -45,6 +46,7 @@ import {
   loadPortfolio, saveWallets, saveSelected, saveUnit, saveSnapshots, SNAPSHOT_MAX_AGE_MS,
 } from "./portfolio-store.js";
 import { createWalletDrawer } from "./wallet-drawer.js";
+import { copyAddress } from "./toast.js";
 import { binStrip, binBars, nowLabelSide, priceShare } from "./portfolio-bins.js";
 
 const PANEL_ID = "metagent-popup-panel-portfolio";
@@ -315,8 +317,21 @@ function toolbar(loading) {
     w ? h("span", { class: "metagent-portfolio-profile-letters", "aria-hidden": "true", text: walletMonogram(w) })
       : h("span", { class: "metagent-portfolio-profile-icon", "aria-hidden": "true" }, icon("plusCircle", { size: 16 })),
   );
+  // The wallet's name and a button that copies its full address
+  const ident = w ? h("div", { class: "metagent-portfolio-ident" },
+    h("span", { id: "metagent-portfolio-wallet-name", class: "metagent-portfolio-wallet-name", title: name, text: name }),
+    h("button", {
+      type: "button",
+      id: "metagent-portfolio-copy",
+      class: "metagent-portfolio-copy",
+      "aria-label": "Copy wallet address",
+      title: "Copy address",
+      onclick: () => copyAddress(w.address),
+    }, icon("copy", { size: 14 })),
+  ) : null;
   return h("div", { class: "metagent-portfolio-toolbar" },
     walletBtn,
+    ident,
     h("span", { class: "metagent-portfolio-toolbar-gap" }),
     unitSwitch(),
     w ? h("button", {

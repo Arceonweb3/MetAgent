@@ -132,6 +132,48 @@
   line-height: 1;
 }
 
+/* The wallet's name beside the profile button, with its copy button */
+.metagent-portfolio-ident {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin-left: 4px;
+}
+
+.metagent-portfolio-wallet-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pf-text-strong);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-shadow: var(--pf-text-halo);
+}
+
+.metagent-portfolio-copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--pf-text-soft);
+  border: none;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.metagent-portfolio-copy:hover {
+  color: var(--pf-text-strong);
+  background: var(--metagent-ui-hover);
+}
+
 .metagent-portfolio-toolbar-title {
   font-size: 12px;
   font-weight: 700;
@@ -895,6 +937,7 @@ a.metagent-portfolio-summary:hover {
 /* ── USD / SOL switch ── */
 .metagent-portfolio-units {
   display: inline-flex;
+  flex: none;
   padding: 2px;
   border: 1px solid var(--pf-glass-rim);
   border-radius: 999px;
@@ -930,7 +973,7 @@ a.metagent-portfolio-summary:hover {
 }
 
 /* Keyboard focus on the controls the popup's shared rule doesn't cover */
-#metagent-popup-panel-portfolio :is(select, input, a, .metagent-portfolio-group-head, .metagent-portfolio-pool-head, .metagent-portfolio-flip, .metagent-portfolio-unit):focus-visible {
+#metagent-popup-panel-portfolio :is(select, input, a, .metagent-portfolio-group-head, .metagent-portfolio-pool-head, .metagent-portfolio-flip, .metagent-portfolio-unit, .metagent-portfolio-copy):focus-visible {
   outline: 2px solid var(--metagent-ui-focus);
   outline-offset: 2px;
 }

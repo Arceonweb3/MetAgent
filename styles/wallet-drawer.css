@@ -213,7 +213,6 @@
   background: var(--wd-tool-fill);
 }
 
-.metagent-wd-copy.is-done { color: var(--wd-accent); }
 
 /* The options menu: drops in under its button */
 .metagent-wd-menu {
