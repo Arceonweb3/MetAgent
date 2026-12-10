@@ -644,7 +644,7 @@ test.describe("popup portfolio", () => {
     expect(pop.metagentErrors).toEqual([]);
   });
 
-  test("pool cards like Meteora: collapsed sums, opened per-position rows; USD / SOL switch persists; no loading box", async ({ context, extensionId, serviceWorker }, info) => {
+  test("DLMM pools that open to their positions and DAMM v2 positions, in two groups, bins as bars, price flip; USD / SOL switch persists; no loading box", async ({ context, extensionId, serviceWorker }, info) => {
     const lp = wallet({ seed: "pf6", closed: 0, extraOpen: 1 });
     await mockApis(context, [], { wallets: [lp], delayMs: 400 });
     await storageSet(serviceWorker, { metagent_portfolio_wallets: [{ address: lp.address, name: "Main Wallet" }], metagent_portfolio_selected: lp.address });
@@ -655,58 +655,120 @@ test.describe("popup portfolio", () => {
     await expect(pop.locator(".is-skeleton")).toHaveCount(0);
 
     const list = pop.getByRole("list", { name: "Open positions" });
-    const heads = list.locator(".metagent-portfolio-pool-head");
-    await expect(heads).toHaveCount(2); // the DLMM pool (two positions) and the DAMM v2 pool
+    const heads = list.locator(".metagent-portfolio-group-head");
+    await expect(heads).toHaveCount(2);
     await expect(pop.locator("#metagent-portfolio-refresh")).toHaveAttribute("aria-busy", "false");
-    const dlmm = heads.first();
-    await expect(dlmm).toHaveAttribute("aria-expanded", "false");
-    await expect(dlmm).toContainText("TEST / SOL");
-    await expect(dlmm).toContainText("Bin step 80 · Fee 0.8%");
-    await expect(dlmm).toContainText("$160.00"); // 120 + 40
-    await expect(dlmm).toContainText("2 pos.");
-    // Positions moved up: the first card starts close under the hero
-    const [panel, card] = [await pop.locator("#metagent-popup-panel-portfolio").boundingBox(), await dlmm.boundingBox()];
-    expect(card.y - panel.y).toBeLessThanOrEqual(220);
-
-    await dlmm.click();
+    const [dlmm, damm] = [heads.nth(0), heads.nth(1)];
+    await expect(dlmm).toContainText("DLMM");
+    await expect(dlmm).toContainText("2 positions");
+    await expect(dlmm).toContainText("Fees $0.80"); // 0.4 unclaimed in each
+    await expect(damm).toContainText("DAMM v2");
     await expect(dlmm).toHaveAttribute("aria-expanded", "true");
-    const rows = pop.locator(".metagent-portfolio-pos");
+    await expect(damm).toHaveAttribute("aria-expanded", "true");
+    // Positions moved up: the first group starts close under the hero
+    const [panel, head] = [await pop.locator("#metagent-popup-panel-portfolio").boundingBox(), await dlmm.boundingBox()];
+    expect(head.y - panel.y).toBeLessThanOrEqual(220);
+
+    // Collapsed: one card per DLMM pool and one per DAMM v2 position, all one size (PF10)
+    const pools = list.locator("article.metagent-portfolio-pool");
+    await expect(pools).toHaveCount(1);
+    const cards = list.locator(".metagent-portfolio-card");
+    await expect(cards).toHaveCount(2);
+    const boxes = await cards.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => [r.width, r.height]));
+    for (const [w, hgt] of boxes) {
+      expect(Math.abs(hgt - boxes[0][1])).toBeLessThanOrEqual(1);
+      expect(w).toBe(boxes[0][0]);
+    }
+    // Card surface: glass sample B0, the 50 % ink tint with a 4 px blur
+    const surface = await cards.first().evaluate((el) => [getComputedStyle(el).backdropFilter, getComputedStyle(el).backgroundColor]);
+    expect(surface).toEqual(["blur(4px)", "rgba(16, 10, 31, 0.5)"]);
+    const pool = pools.first();
+    const figs = (card) => card.locator(".metagent-portfolio-grid .metagent-portfolio-fig").evaluateAll((els) => els.map((el) => [
+      el.querySelector(".metagent-portfolio-fig-label").textContent.trim(),
+      el.querySelector(".metagent-portfolio-fig-value").textContent.trim(),
+    ]));
+    await expect(pool).toContainText("TEST / SOL");
+    await expect(pool).toContainText("Bin step 80 · Fee 0.8%");
+    expect(await figs(pool)).toEqual([
+      ["PnL", "+$3.00"],
+      ["Your liquidity", "$160.00"], // 120 + 40
+      ["Claimable fees", "$0.80"],
+      ["24h Fee/TVL", "0.40%"], // (120·0.48 + 40·0.16) / 160
+      ["Pool price", "1.05 SOL/TEST"],
+      ["Positions", "2 all in range"],
+    ]);
+    // No chart on a collapsed pool: its positions' bins are never merged
+    await expect(pool.locator(".metagent-portfolio-summary .metagent-portfolio-chart")).toHaveCount(0);
+
+    // Opened: one compact row per position, a small chart of its own bins on the left
+    const poolHead = pool.locator(".metagent-portfolio-pool-head");
+    await expect(poolHead).toHaveAttribute("aria-expanded", "false");
+    await pool.locator(".metagent-portfolio-pair").click({ force: true }); // anywhere on the card opens it
+    await expect(poolHead).toHaveAttribute("aria-expanded", "true");
+    const rows = pool.locator("li.metagent-portfolio-pos");
     await expect(rows).toHaveCount(2);
-    await expect(rows.first()).toContainText("SOL per TEST");
-    await expect(rows.first()).toContainText("60 TEST");
-    await expect(rows.first()).toContainText("Unclaimed fees");
-    await expect(rows.first().getByRole("link", { name: /Meteora/ })).toBeVisible();
-    // Fee/24h: per position, and the pool's average weighted by value: (120·0.48 + 40·0.16) / 160
-    await expect(dlmm).toContainText("Fee/24h 0.40%");
-    await expect(rows.first()).toContainText("Fee/24h 0.48%");
-    // Price flip: outside the head button; flips the pool price and the ranges, not the card
-    const flip = list.getByRole("button", { name: "Flip price" });
-    await expect(flip).toHaveCount(1); // the DAMM v2 pool has none
-    const price = list.locator(".metagent-portfolio-price").first();
-    await expect(price).toContainText("1.05");
-    await expect(price).toContainText("SOL/TEST");
+    const row = rows.first();
+    await expect(row).toContainText("1 - 1.172");
+    await expect(row).toContainText("Opened");
+    await expect(row).toContainText("Fee/TVL 0.48%");
+    await expect(row).toContainText("Liquidity · $120.00");
+    await expect(row).toContainText("60 TEST · 0.4 SOL");
+    await expect(row).toContainText("Fees · $0.40");
+    await expect(row.getByRole("link", { name: /Meteora/ })).toHaveAttribute("target", "_blank");
+    const canvas = row.locator("canvas.metagent-portfolio-bins");
+    await expect(canvas).toHaveAttribute("data-bars", /\d+/);
+    const [chartBox, rowBox] = [await row.locator(".metagent-portfolio-chart").boundingBox(), await row.boundingBox()];
+    expect(chartBox.width).toBeLessThan(rowBox.width / 2);
+    await expect(row.locator(".metagent-portfolio-price-min")).toContainText("1");
+    await expect(row.locator(".metagent-portfolio-price-max")).toContainText("1.172");
+
+    // Flip: every price of the pool, without closing it
+    const flip = pool.getByRole("button", { name: "Flip price" });
     await flip.click();
     await expect(flip).toHaveAttribute("aria-pressed", "true");
-    await expect(price).toContainText("0.9524");
-    await expect(price).toContainText("TEST/SOL");
-    await expect(rows.first()).toContainText("TEST per SOL");
-    await expect(rows.first()).toContainText("0.8527 - 1"); // 1/1.008^20 … 1/1
-    await expect(dlmm).toHaveAttribute("aria-expanded", "true");
-    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/pools-flipped-${info.project.name}.png` });
+    await expect(poolHead).toHaveAttribute("aria-expanded", "true");
+    expect((await figs(pool))[4]).toEqual(["Pool price", "0.9524 TEST/SOL"]);
+    await expect(row).toContainText("0.8527 - 1"); // 1/1.008^20 … 1/1
+    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/pool-open-flipped-${info.project.name}.png` });
     await flip.click();
-    await expect(price).toContainText("SOL/TEST");
-    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/pools-usd-${info.project.name}.png` });
+    await expect(row).toContainText("1 - 1.172");
+
+    // DAMM v2: figures, unclaimed left with its tokens, total earned right; no bins, never opens
+    const dammCard = list.locator("a.metagent-portfolio-card");
+    expect(await figs(dammCard)).toEqual([
+      ["PnL", "+$0.50"],
+      ["Your liquidity", "$100.00"],
+      ["24h Fee/TVL", "—"],
+      ["Unclaimed", "$0.30"],
+      ["Total fees earned", "$2.30"], // 2 claimed + 0.30 unclaimed
+    ]);
+    await expect(dammCard).toContainText("20 DAMMY · 0.0007 SOL");
+    await expect(dammCard.locator(".metagent-portfolio-chart")).toHaveCount(0);
+    await expect(dammCard).toHaveAttribute("target", "_blank");
+
+    // Folding: one group at a time, the arrow turns up
+    await dlmm.click();
+    await expect(dlmm).toHaveAttribute("aria-expanded", "false");
+    await expect(pools).toHaveCount(0);
+    await expect(damm).toHaveAttribute("aria-expanded", "true");
+    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/groups-folded-${info.project.name}.png` });
+    await dlmm.click();
+    await expect(pools).toHaveCount(1);
+    await expect(poolHead).toHaveAttribute("aria-expanded", "true"); // the opened pool stays open
+    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/groups-usd-${info.project.name}.png` });
     const axe = await new AxeBuilder({ page: pop }).include("#metagent-popup-panel-portfolio").withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(axe.violations).toEqual([]);
 
+    await damm.click(); // stays folded across the unit switch
     await pop.getByRole("button", { name: "SOL", exact: true }).click();
     await expect(pop.getByRole("button", { name: "SOL", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(pop.locator("#metagent-portfolio-total")).toContainText("SOL");
     await expect(list).not.toContainText("$");
     expect((await storageGet(serviceWorker, ["metagent_portfolio_unit"])).metagent_portfolio_unit).toBe("sol");
-    // The opened pool stays open across the switch
+    // A folded group stays folded across the switch
+    await expect(damm).toHaveAttribute("aria-expanded", "false");
     await expect(dlmm).toHaveAttribute("aria-expanded", "true");
-    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/pools-sol-${info.project.name}.png` });
+    if (process.env.PF_SHOTS) await pop.screenshot({ path: `${process.env.PF_SHOTS}/groups-sol-${info.project.name}.png` });
 
     const again = await openPopup(context, extensionId);
     await expect(again.getByRole("button", { name: "SOL", exact: true })).toHaveAttribute("aria-pressed", "true");

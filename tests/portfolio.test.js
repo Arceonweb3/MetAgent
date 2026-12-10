@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   MAX_WALLETS, NAME_MAX, shortAddress, walletLabel, sanitizeWallets, addWallet, removeWallet, selectedIn, portfolioTotals, walletMonogram,
-  renameWallet, groupByPool,
+  renameWallet, groupByType, groupByPool,
 } from "../src/popup/portfolio-store.js";
 
 const A = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
@@ -121,6 +121,27 @@ test("totals in SOL use the SOL fields; fees are the unclaimed fees", () => {
   assert.equal(portfolioTotals([{ valueUsd: 1, unclaimedUsd: 2 }]).fees, 2);
 });
 
+test("grouped by type: DLMM first, then DAMM v2, biggest position first, sums per group", () => {
+  const pos = (address, type, valueUsd, extra = {}) => ({ address, type, name: "SOL / HYPE", valueUsd, pnlUsd: 1, unclaimedUsd: 0.5, ...extra });
+  const groups = groupByType([
+    pos("d1", "DAMM v2", 500),
+    pos("a1", "DLMM", 10),
+    pos("b1", "DLMM", 100),
+    pos("a2", "DLMM", 50),
+  ]);
+  assert.deepEqual(groups.map((g) => g.type), ["DLMM", "DAMM v2"]);
+  assert.deepEqual(groups[0].positions.map((p) => p.address), ["b1", "a2", "a1"]);
+  assert.equal(groups[0].totals.value, 160);
+  assert.equal(groups[0].totals.pnl, 3);
+  assert.equal(groups[0].totals.fees, 1.5);
+  assert.deepEqual(groupByType([]), []);
+  // A type without positions has no group
+  assert.deepEqual(groupByType([pos("d", "DAMM v2", 1)]).map((g) => g.type), ["DAMM v2"]);
+  // In SOL the order follows the SOL values
+  const sol = groupByType([pos("x", "DLMM", 100, { valueSol: 1 }), pos("y", "DLMM", 1, { valueSol: 5 })], "sol");
+  assert.deepEqual(sol[0].positions.map((p) => p.address), ["y", "x"]);
+});
+
 test("grouped by pool: biggest pool first, biggest position first inside, sums per pool", () => {
   const pos = (address, pool, valueUsd, extra = {}) => ({ address, pool, type: "DLMM", name: "SOL / HYPE", binStep: 4, baseFeePct: 0.04, valueUsd, pnlUsd: 1, ...extra });
   const groups = groupByPool([
@@ -135,7 +156,6 @@ test("grouped by pool: biggest pool first, biggest position first inside, sums p
   assert.equal(groups[1].activePrice, 0.98);
   assert.equal(groups[1].binStep, 4);
   assert.deepEqual(groupByPool([]), []);
-  // In SOL the order follows the SOL values
   const sol = groupByPool([pos("x", "P1", 100, { valueSol: 1 }), pos("y", "P2", 1, { valueSol: 5 })], "sol");
   assert.deepEqual(sol.map((g) => g.pool), ["P2", "P1"]);
 });
@@ -183,5 +203,5 @@ test("Fee/24h: the positions' values weigh their %; positions without one or wit
   ], "sol");
   assert.ok(Math.abs((t.fee24hPct ?? 0) - (9.61 * 0.48 + 46.31 * 0.15) / 55.92) < 1e-9); // ≈ 0.2067, Meteora's 0.2%
   assert.equal(portfolioTotals([{ valueUsd: 5 }]).fee24hPct, null);
-  assert.equal(groupByPool([{ pool: "P", valueUsd: 10, fee24hPct: 0.3 }])[0].totals.fee24hPct, 0.3);
+  assert.equal(groupByType([{ type: "DLMM", valueUsd: 10, fee24hPct: 0.3 }])[0].totals.fee24hPct, 0.3);
 });

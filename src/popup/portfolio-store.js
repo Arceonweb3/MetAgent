@@ -145,6 +145,22 @@ export function portfolioTotals(positions, unit = "usd") {
   };
 }
 
+/** The two groups of the list, in this order */
+const GROUP_TYPES = /** @type {const} */ (["DLMM", "DAMM v2"]);
+
+/**
+ * Open positions in two groups, DLMM first, then DAMM v2; a type with no position has no group.
+ * Inside a group the biggest position (value in `unit`) comes first.
+ * @param {Array<Record<string, any>>} positions @param {Unit} [unit]
+ */
+export function groupByType(positions, unit = "usd") {
+  const byValue = (a, b) => n(inUnit(b, "value", unit)) - n(inUnit(a, "value", unit));
+  return GROUP_TYPES.map((type) => {
+    const list = positions.filter((p) => p?.type === type).sort(byValue);
+    return { type, positions: list, totals: portfolioTotals(list, unit) };
+  }).filter((g) => g.positions.length);
+}
+
 /**
  * Open positions grouped by pool, as Meteora's portfolio lists them: biggest pool first (value in
  * `unit`), and inside a pool the biggest position first.

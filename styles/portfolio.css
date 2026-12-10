@@ -1,7 +1,8 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Popup Portfolio tab (src/popup/portfolio-view.js)
-   One card per pool, as on Meteora's portfolio: collapsed it shows
-   the pool's sums, opened one row per position.
+   Two groups (DLMM, DAMM v2) that fold from their header. Collapsed,
+   every card has one size: a DLMM pool (its bins as bars on a
+   canvas; opened, one row per position) or a DAMM v2 position.
    The panel's art follows the total PnL (data-mood): the leaping
    bot when it is 0 or up, the falling one when it is down. The art
    stays put while the cards scroll over it. Each open position is a
@@ -24,6 +25,7 @@
   --pf-card-rim: rgba(255, 255, 255, 0.14);
   --pf-card-rim-top: rgba(255, 255, 255, 0.18);
   --pf-card-shadow: 0 8px 22px rgba(5, 2, 14, 0.35);
+  --pf-card-blur: blur(4px); /* glass sample B0 (10 Dec): the art shows through, slightly softened */
   --pf-text-strong: #fff;
   --pf-text-soft: rgba(244, 240, 255, 0.78);
   /* Text straight on the art: a tight dark edge plus a wide soft glow */
@@ -34,6 +36,10 @@
   --pf-profile-rim: rgba(255, 255, 255, 0.16);
   --pf-profile-rim-top: rgba(255, 255, 255, 0.22);
   --pf-profile-text: #F4F4F5;
+  /* Bin chart: below the price the pool's Y token (the SOL side), above it the X token */
+  --pf-bin-y: #38BDF8;
+  --pf-bin-x: #8B5CF6;
+  --pf-bin-now: #FFFFFF;
 
   display: flex;
   flex-direction: column;
@@ -242,7 +248,7 @@
   padding: 56px 14px 16px;
 }
 
-/* Shared card surface: the art shows through, dimmed, not blurred */
+/* Shared card surface: the art shows through, dimmed and a little blurred */
 .metagent-portfolio-card,
 .metagent-portfolio-empty {
   position: relative;
@@ -251,6 +257,8 @@
   border: 1px solid var(--pf-card-rim);
   border-radius: 18px;
   background: var(--pf-card-tint);
+  -webkit-backdrop-filter: var(--pf-card-blur);
+  backdrop-filter: var(--pf-card-blur);
   box-shadow: inset 0 1px 0 var(--pf-card-rim-top), var(--pf-card-shadow);
 }
 
@@ -286,39 +294,336 @@
   color: var(--metagent-ui-warn);
 }
 
-/* ── Position cards ── */
-.metagent-portfolio-list {
+/* ── Groups: DLMM, then DAMM v2; each header folds its cards ──
+   No tabular-nums here: the bundled Mona Sans draws a line through digits with it. */
+.metagent-portfolio-list,
+.metagent-portfolio-cards {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.metagent-portfolio-list {
+  gap: 14px;
 }
 
 .metagent-portfolio-list:empty {
   display: none;
 }
 
-.metagent-portfolio-card {
-  display: flex;
-  flex-direction: column;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+.metagent-portfolio-cards {
+  gap: 8px;
+  margin-top: 6px;
 }
 
-.metagent-portfolio-card:hover {
-  transform: translateY(-1px);
+.metagent-portfolio-cards[hidden] {
+  display: none;
 }
 
-.metagent-portfolio-line {
+.metagent-portfolio-group-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--pf-text-strong);
+  text-align: left;
+  text-shadow: var(--pf-text-halo);
+  background: none;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.metagent-portfolio-group-head:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.metagent-portfolio-group-name {
+  font-size: 14px;
+  font-weight: 750;
+  font-stretch: 105%;
+}
+
+.metagent-portfolio-group-count {
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--pf-text-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.metagent-portfolio-group-fees {
+  margin-left: auto;
   font-size: 12px;
+  color: var(--pf-text-soft);
+  white-space: nowrap;
+}
+
+.metagent-portfolio-group-pnl {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.metagent-portfolio-group-pnl.metagent-green {
+  color: var(--metagent-ui-ok);
+}
+
+.metagent-portfolio-group-pnl.metagent-red {
+  color: var(--metagent-ui-error);
+}
+
+/* Open: the arrow points down; folded: up */
+.metagent-portfolio-chev {
+  display: inline-flex;
+  color: var(--pf-text-soft);
+  transition: transform 0.18s ease;
+}
+
+.metagent-portfolio-group-head[aria-expanded="false"] .metagent-portfolio-chev {
+  transform: rotate(180deg);
+}
+
+/* ── Cards: collapsed, every card (DLMM pool or DAMM v2 position) has one size ── */
+.metagent-portfolio-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  text-decoration: none;
+}
+
+.metagent-portfolio-summary {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  height: 104px;
+  padding: 8px 12px;
+}
+
+/* A pool's summary sits inside the card's 1px border: 104 px outside, like a DAMM v2 card */
+.metagent-portfolio-pool .metagent-portfolio-summary {
+  height: 102px;
+}
+
+/* One header line: name, then "Bin step · Fee" (or "DAMM v2"), the pool's arrow at the right end */
+.metagent-portfolio-card .metagent-portfolio-summary,
+a.metagent-portfolio-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: 17px auto;
+  align-items: baseline;
+  gap: 6px 8px;
+}
+
+.metagent-portfolio-summary > .metagent-portfolio-card-line {
+  display: contents;
+}
+
+.metagent-portfolio-summary .metagent-portfolio-pair {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.metagent-portfolio-summary .metagent-portfolio-sub {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.metagent-portfolio-summary .metagent-portfolio-chev {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+.metagent-portfolio-summary .metagent-portfolio-grid {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+/* The card's text sits above the button that opens the pool, and lets clicks through to it */
+.metagent-portfolio-pool .metagent-portfolio-summary :is(.metagent-portfolio-pair, .metagent-portfolio-sub, .metagent-portfolio-chev) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Six figures, three per row; fixed rows so every collapsed card keeps one height */
+.metagent-portfolio-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, 29px);
+  gap: 5px 8px;
+}
+
+/* A figure: label on top, the value with its small extra (PnL %, unclaimed tokens) beside it */
+.metagent-portfolio-grid .metagent-portfolio-fig {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 12px 16px;
+  align-items: baseline;
+  gap: 1px 4px;
+}
+
+.metagent-portfolio-grid .metagent-portfolio-fig-label {
+  grid-column: 1 / -1;
+}
+
+.metagent-portfolio-grid .metagent-portfolio-fig.is-end {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: end;
+}
+
+.metagent-portfolio-grid .metagent-portfolio-fig-value {
+  overflow: hidden;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-portfolio-grid .metagent-portfolio-fig-label {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+/* The flip button sits in the "Pool price" label: kept small so the rows stay even */
+.metagent-portfolio-grid .metagent-portfolio-flip {
+  width: 18px;
+  height: 18px;
+  margin: -3px 0;
+}
+
+.metagent-portfolio-fig.is-wide {
+  grid-column: span 2;
+}
+
+.metagent-portfolio-fig.is-end {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.metagent-portfolio-fig-unit {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--pf-text-soft);
+}
+
+.metagent-portfolio-fig-note {
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 12px;
+  color: var(--pf-text-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-portfolio-fig-value.metagent-green,
+.metagent-portfolio-fig-note.metagent-green {
+  color: var(--metagent-ui-ok);
+}
+
+.metagent-portfolio-fig-value.metagent-red,
+.metagent-portfolio-fig-note.metagent-red {
+  color: var(--metagent-ui-error);
+}
+
+a.metagent-portfolio-summary {
+  transition: transform 0.18s ease;
+}
+
+a.metagent-portfolio-summary:hover {
+  transform: translateY(-1px);
+}
+
+/* A DLMM pool card opens from anywhere on it: one button behind its text; the flip button stays its own */
+.metagent-portfolio-pool-head {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  background: none;
+  border: none;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.metagent-portfolio-pool-head:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.metagent-portfolio-pool .metagent-portfolio-summary > :not(.metagent-portfolio-pool-head) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.metagent-portfolio-pool .metagent-portfolio-flip {
+  pointer-events: auto;
+}
+
+/* As on Meteora: closed the arrow points down, open up */
+.metagent-portfolio-pool .metagent-portfolio-chev {
+  align-self: center;
+  margin-right: -2px;
+  margin-left: auto;
+}
+
+.metagent-portfolio-pool.is-open .metagent-portfolio-chev {
+  transform: rotate(180deg);
+}
+
+.metagent-portfolio-flip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--pf-text-soft);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.metagent-portfolio-flip:hover {
+  color: var(--pf-text-strong);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.metagent-portfolio-flip[aria-pressed="true"] {
+  color: var(--pf-text-strong);
+  border-color: var(--pf-glass-rim);
+}
+
+.metagent-portfolio-card-line {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  line-height: 17px;
+}
+
+.metagent-portfolio-card-line + .metagent-portfolio-card-line {
+  line-height: 15px;
 }
 
 .metagent-portfolio-pair {
+  min-width: 0;
   overflow: hidden;
   font-size: 14px;
   font-weight: 700;
@@ -326,43 +631,26 @@
   white-space: nowrap;
 }
 
-.metagent-portfolio-value {
-  margin-left: auto;
-  font-size: 15px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.metagent-portfolio-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 600;
+.metagent-portfolio-sub {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
   color: var(--pf-text-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.metagent-portfolio-status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 8px currentColor;
-}
-
-.metagent-portfolio-status.is-in {
-  color: var(--metagent-ui-ok);
-}
-
-.metagent-portfolio-status.is-out {
+.metagent-portfolio-sub.is-out {
   color: var(--metagent-ui-warn);
 }
 
 .metagent-portfolio-pnl-line {
   display: inline-flex;
-  gap: 6px;
+  gap: 4px;
   margin-left: auto;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
 }
 
 .metagent-portfolio-pnl-line.metagent-green {
@@ -374,13 +662,137 @@
 }
 
 .metagent-portfolio-pct {
-  opacity: 0.9;
+  opacity: 0.85;
 }
 
-.metagent-portfolio-facts,
-.metagent-portfolio-foot {
-  font-size: 11px;
+/* ── DLMM: bars, the arrow under the bar holding the price, three prices ── */
+.metagent-portfolio-chart {
+  position: relative;
+  flex: none; /* never squeezed: the arrow and the prices need their room */
+  height: 38px; /* bars 0–18, arrow 20–25, prices 26–38 */
+  margin-top: auto;
+}
+
+.metagent-portfolio-bins {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: 18px; /* BINS_H in portfolio-view.js */
+}
+
+/* Bins unknown (loading, or couldn't be read): a plain track from lowest to highest price */
+.metagent-portfolio-track {
+  position: absolute;
+  top: 14px;
+  right: 0;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--pf-bin-y), var(--pf-bin-x));
+  opacity: 0.5;
+}
+
+.metagent-portfolio-chart.is-flipped .metagent-portfolio-track {
+  background: linear-gradient(90deg, var(--pf-bin-x), var(--pf-bin-y));
+}
+
+.metagent-portfolio-chart.is-out .metagent-portfolio-track {
+  opacity: 0.3;
+}
+
+.metagent-portfolio-bins-arrow {
+  position: absolute;
+  top: 20px;
+  width: 0;
+  height: 0;
+  margin-left: -4px;
+  border-right: 4px solid transparent;
+  border-bottom: 5px solid var(--pf-bin-now);
+  border-left: 4px solid transparent;
+}
+
+.metagent-portfolio-bins-arrow.is-out {
+  border-bottom-color: var(--metagent-ui-warn);
+}
+
+.metagent-portfolio-prices {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 12px;
+  font-size: 10.5px;
+  line-height: 12px;
   color: var(--pf-text-soft);
+  white-space: nowrap;
+}
+
+.metagent-portfolio-price-min,
+.metagent-portfolio-price-max,
+.metagent-portfolio-price-now {
+  position: absolute;
+  top: 0;
+}
+
+.metagent-portfolio-price-now {
+  font-weight: 700;
+  color: var(--pf-text-strong);
+}
+
+.metagent-portfolio-chart.is-out .metagent-portfolio-price-now {
+  color: var(--metagent-ui-warn);
+}
+
+/* "now" only when the label sits beside an edge price */
+.metagent-portfolio-price-now:not(.is-joined-left, .is-joined-right) .metagent-portfolio-price-now-word {
+  display: none;
+}
+
+.metagent-portfolio-price-now.is-joined-left::before {
+  content: "· ";
+  font-weight: 400;
+  color: var(--pf-text-soft);
+}
+
+.metagent-portfolio-price-now.is-joined-right::after {
+  content: " ·";
+  font-weight: 400;
+  color: var(--pf-text-soft);
+}
+
+/* ── An opened DLMM pool: one row per position, as on Meteora ── */
+.metagent-portfolio-positions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.metagent-portfolio-positions[hidden] {
+  display: none;
+}
+
+.metagent-portfolio-pos {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--pf-card-rim);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.metagent-portfolio-pos-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.metagent-portfolio-pos-range {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 /* Opens the position on Meteora: a small arrow beside the range */
@@ -395,190 +807,71 @@
 }
 
 .metagent-portfolio-link:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
-
-/* ── Pool cards: the head is one button that opens the positions ── */
-.metagent-portfolio-pool-head {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  padding: 12px 14px;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  background: none;
-  border: none;
-  border-radius: inherit;
-  cursor: pointer;
-}
-
-.metagent-portfolio-card.is-open .metagent-portfolio-pool-head {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.metagent-portfolio-sub {
-  color: var(--pf-text-soft);
-  font-size: 11px;
-}
-
-.metagent-portfolio-pnl-line.is-right {
-  margin-left: auto;
-  white-space: nowrap;
-}
-
-.metagent-portfolio-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-  white-space: nowrap;
-}
-
-.metagent-portfolio-chev {
-  display: inline-flex;
-  transition: transform 0.18s ease;
-}
-
-.metagent-portfolio-card.is-open .metagent-portfolio-chev {
-  transform: rotate(180deg);
-}
-
-/* The pool's price with its flip button: under the head, outside it */
-.metagent-portfolio-price {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: -6px;
-  padding: 0 14px 10px;
-  font-size: 11px;
-  color: var(--pf-text-soft);
-}
-
-.metagent-portfolio-card.is-open .metagent-portfolio-price {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.metagent-portfolio-price-value {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
   color: var(--pf-text-strong);
-}
-
-.metagent-portfolio-flip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  color: var(--pf-text-soft);
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.metagent-portfolio-flip:hover {
-  color: var(--pf-text-strong);
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.metagent-portfolio-flip[aria-pressed="true"] {
-  color: var(--pf-text-strong);
-  border-color: var(--pf-glass-rim);
-}
-
-/* ── Positions inside an opened pool ── */
-.metagent-portfolio-positions {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.metagent-portfolio-pos {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  border-top: 1px solid var(--pf-card-rim);
-}
-
-.metagent-portfolio-pos-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.metagent-portfolio-pos-range {
-  font-size: 14px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.metagent-portfolio-pos-sub {
-  display: flex;
-  gap: 8px;
-  margin: 0;
-  font-size: 11px;
-  color: var(--pf-text-soft);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .metagent-portfolio-status {
   font-size: 10px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .metagent-portfolio-status.is-out {
   color: var(--metagent-ui-warn);
 }
 
-.metagent-portfolio-fee24 {
-  margin-left: auto;
+.metagent-portfolio-pos-sub {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--pf-text-soft);
 }
 
-/* The range bar: the range in purple, the price now as a green tick (orange when outside) */
-.metagent-portfolio-bar {
-  position: relative;
-  display: block;
-  width: 60%;
-  height: 4px;
-  margin: 4px 0 2px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.12);
+/* A position: its small chart left, range, link, time and PnL right; liquidity and fees below */
+.metagent-portfolio-pos-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
 }
 
-.metagent-portfolio-bar-fill {
-  position: absolute;
-  inset: 0 6%;
-  border-radius: 2px;
-  background: linear-gradient(90deg, #4FA8D8, #6E4BF0);
+.metagent-portfolio-pos-chart {
+  flex: none;
+  width: 132px;
 }
 
-.metagent-portfolio-bar-now {
-  position: absolute;
-  top: -4px;
-  width: 3px;
-  height: 12px;
-  margin-left: -1.5px;
-  border-radius: 2px;
-  background: var(--metagent-ui-ok);
+.metagent-portfolio-pos-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.metagent-portfolio-bar.is-out .metagent-portfolio-bar-now {
-  background: var(--metagent-ui-warn);
+.metagent-portfolio-pnl-line.metagent-portfolio-pos-pnl {
+  margin-left: 0;
+}
+
+.metagent-portfolio-fig-total {
+  font-weight: 700;
+  color: var(--pf-text-strong);
+}
+
+.metagent-portfolio-token-line {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--pf-text-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .metagent-portfolio-figs {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .metagent-portfolio-fig {
@@ -591,28 +884,12 @@
 .metagent-portfolio-fig-label {
   font-size: 10px;
   font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--pf-text-soft);
 }
 
 .metagent-portfolio-fig-value {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 750;
-  font-variant-numeric: tabular-nums;
-}
-
-.metagent-portfolio-token {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 4px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--pf-text-soft);
-}
-
-.metagent-portfolio-token-amt {
-  color: var(--pf-text-strong);
 }
 
 /* ── USD / SOL switch ── */
@@ -653,13 +930,13 @@
 }
 
 /* Keyboard focus on the controls the popup's shared rule doesn't cover */
-#metagent-popup-panel-portfolio :is(select, input, a, .metagent-portfolio-pool-head, .metagent-portfolio-unit, .metagent-portfolio-flip):focus-visible {
+#metagent-popup-panel-portfolio :is(select, input, a, .metagent-portfolio-group-head, .metagent-portfolio-pool-head, .metagent-portfolio-flip, .metagent-portfolio-unit):focus-visible {
   outline: 2px solid var(--metagent-ui-focus);
   outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .metagent-portfolio-card,
+  a.metagent-portfolio-summary,
   .metagent-portfolio-icon-btn,
   .metagent-portfolio-chev {
     transition: none;
@@ -669,7 +946,7 @@
     animation: none;
   }
 
-  .metagent-portfolio-card:hover,
+  a.metagent-portfolio-summary:hover,
   .metagent-portfolio-icon-btn:hover {
     transform: none;
   }
