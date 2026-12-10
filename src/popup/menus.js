@@ -58,8 +58,26 @@ const view = {
   alerts: { section: null, mounted: false, built: false },
 };
 
+const capitalise = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const sectionOf = (kind, id) => KINDS[kind].sections.find((s) => s.id === id) || null;
 const panelOf = (kind) => $(KINDS[kind].panel);
+
+/** @type {Partial<Record<Kind, () => void>>} what the list's own Back button does (Alerts → Settings) */
+const listBack = {};
+
+/** Gives the tab's list a Back button at the top. Call before the tab is first shown. */
+export function setListBack(kind, fn) {
+  listBack[kind] = fn;
+}
+
+/** @type {Partial<Record<Kind, (Section & { open: () => void })[]>>} rows that open another popup page (Settings → Alerts) */
+const listLinks = {};
+
+/** Adds rows under the tab's own sections that open another page. Call before the tab is first shown. */
+export function setListLinks(kind, links) {
+  listLinks[kind] = links;
+}
+const linkOf = (kind, id) => listLinks[kind]?.find((s) => s.id === id) || null;
 
 /** The section open on the tab's sub-page, or null while its list shows */
 export const openSectionOf = (kind) => view[kind]?.section ?? null;
@@ -67,11 +85,12 @@ export const openSectionOf = (kind) => view[kind]?.section ?? null;
 // ── List ──
 
 function row(kind, section) {
+  const link = linkOf(kind, section.id);
   return h("button", {
     type: "button",
     id: `metagent-popup-row-${section.id}`,
     class: "metagent-popup-row metagent-popup-menu-row",
-    onclick: () => openSection(kind, section.id),
+    onclick: link ? link.open : () => openSection(kind, section.id),
   },
     h("span", { class: "metagent-popup-row-icon", "aria-hidden": "true" }, icon(section.icon, { size: 16 })),
     h("span", { class: "metagent-popup-row-text" },
@@ -85,14 +104,21 @@ function row(kind, section) {
 
 function buildMenu(kind) {
   const k = KINDS[kind];
-  const groups = [...new Set(k.sections.map((s) => s.group))];
+  const sections = [...k.sections, ...(listLinks[kind] || [])];
+  const groups = [...new Set(sections.map((s) => s.group))];
+  const goBack = listBack[kind];
   return h("div", { id: k.menu, class: "metagent-popup-menu", role: "navigation", "aria-label": k.label },
+    goBack && h("div", { class: "metagent-account-head" },
+      h("button", { type: "button", class: "metagent-popup-back", "aria-label": "Back", onclick: goBack },
+        icon("chevronLeft", { size: 18 })),
+      h("h2", { class: "metagent-popup-title", text: capitalise(kind) }),
+    ),
     groups.map((group, i) => {
       const headingId = `${k.menu}-group-${i}`;
       return h("section", { class: "metagent-popup-group", "aria-labelledby": headingId },
         h("h2", { id: headingId, class: "metagent-popup-eyebrow", text: group }),
         h("div", { class: "metagent-popup-card metagent-popup-rows" },
-          k.sections.filter((s) => s.group === group).map((s) => row(kind, s)),
+          sections.filter((s) => s.group === group).map((s) => row(kind, s)),
         ),
       );
     }),
@@ -197,7 +223,7 @@ function openSection(kind, id) {
   } else {
     k.show(section.id);
   }
-  /** @type {HTMLElement | null} */ (panel.querySelector(".metagent-popup-back"))?.focus({ preventScroll: true });
+  /** @type {HTMLElement | null} */ (panel.querySelector(`${k.card} .metagent-popup-back`))?.focus({ preventScroll: true });
 }
 
 function addBackButton(kind) {
@@ -219,10 +245,10 @@ export function back(kind) {
   return true;
 }
 
-/** The tab is shown: on `section` when it names one, else on its list. */
+/** The tab is shown: on `section` when it names one, else on its list (focus on a link row it names). */
 export function enterTab(kind, section) {
   if (section && sectionOf(kind, section)) openSection(kind, section);
-  else showList(kind);
+  else showList(kind, { focusRow: section && linkOf(kind, section) ? section : null });
 }
 
 /** The tab leaves the screen (another tab, or the popup closes): an open sub-page saves. */

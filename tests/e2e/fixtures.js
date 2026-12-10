@@ -622,6 +622,15 @@ async function waitForWidget(page) {
 
 // The toolbar popup, opened as its own page at its real size (420 × 600). `tab` clicks a nav tab,
 // `section` then a row of the Settings or Alerts list.
+// Shows a popup page: a nav tab, Stats through its row in Account, Alerts through its row in Settings
+async function showPopupTab(popup, tab) {
+  const navTab = tab === "stats" ? "account" : tab === "alerts" ? "settings" : tab;
+  await popup.locator(`#metagent-popup-tab-${navTab}`).click();
+  if (tab === "stats") await popup.locator("#metagent-popup-account-row-stats").click();
+  if (tab === "alerts") await popup.locator("#metagent-popup-row-alerts").click();
+  await expect(popup.locator(`#metagent-popup-tab-${navTab}`)).toHaveAttribute("aria-selected", "true");
+}
+
 // Collects errors like the page fixture (popup.metagentErrors).
 async function openPopup(context, extensionId, { tab = null, section = null, query = "" } = {}) {
   const popup = await context.newPage();
@@ -631,11 +640,8 @@ async function openPopup(context, extensionId, { tab = null, section = null, que
   popup.metagentErrors = errors;
   await popup.setViewportSize({ width: 420, height: 600 });
   await popup.goto(`chrome-extension://${extensionId}/popup.html${query}`);
-  await expect(popup.locator("#metagent-popup-tab-stats")).toBeVisible();
-  if (tab) {
-    await popup.locator(`#metagent-popup-tab-${tab}`).click();
-    await expect(popup.locator(`#metagent-popup-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
-  }
+  await expect(popup.locator("#metagent-popup-tab-account")).toBeVisible();
+  if (tab) await showPopupTab(popup, tab);
   // Settings and Alerts show a list first; `section` opens one of its rows
   if (section) await popup.locator(`#metagent-popup-row-${section}`).click();
   return popup;
@@ -649,6 +655,6 @@ async function storageSet(serviceWorker, values) {
 }
 
 export {
-  test, expect, token, wallet, mockApis, fakeAccountApi, mockTelegram, mockDiscord, address, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet, openPopup,
+  test, expect, token, wallet, mockApis, fakeAccountApi, mockTelegram, mockDiscord, address, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet, openPopup, showPopupTab,
   datapiPool, dexPair, WSOL, USDC,
 };

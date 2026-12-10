@@ -3,7 +3,7 @@
 // lists with their sections as sub-pages
 import fs from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect, token, wallet, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet, openPopup, address } from "./fixtures.js";
+import { test, expect, token, wallet, mockApis, inShadow, computedVsExpected, waitForWidget, storageGet, storageSet, openPopup, showPopupTab, address } from "./fixtures.js";
 
 const T = token({
   seed: "popup",
@@ -20,7 +20,7 @@ async function settingsTab(pop, tab) {
   await pop.locator(`#metagent-popup-row-${tab}`).click();
 }
 async function alertsSection(pop, id) {
-  await pop.locator("#metagent-popup-tab-alerts").click();
+  await showPopupTab(pop, "alerts");
   await pop.locator(`#metagent-popup-row-${id}`).click();
 }
 
@@ -28,12 +28,12 @@ const settingsCard = (pop) => pop.locator("#metagent-settings-overlay .metagent-
 const sessionGet = (serviceWorker, key) => serviceWorker.evaluate((k) => chrome.storage.session.get(k).then((r) => r[k] ?? null), key);
 
 test.describe("popup", () => {
-  test("five tabs, Portfolio first; arrow keys move between them; every control shows a focus ring", async ({ context, extensionId }) => {
+  test("three tabs, Portfolio first; arrow keys move between them; every control shows a focus ring", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId);
     await expect(pop.locator("#metagent-popup-tab-portfolio")).toHaveAttribute("aria-selected", "true");
 
     await pop.locator("#metagent-popup-tab-portfolio").focus();
-    for (const [key, tab] of [["ArrowRight", "stats"], ["ArrowRight", "alerts"], ["ArrowRight", "settings"], ["ArrowRight", "account"], ["Home", "portfolio"], ["End", "account"]]) {
+    for (const [key, tab] of [["ArrowRight", "settings"], ["ArrowRight", "account"], ["Home", "portfolio"], ["End", "account"], ["ArrowRight", "portfolio"]]) {
       await pop.keyboard.press(key);
       await expect(pop.locator(`#metagent-popup-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
       await expect(pop.locator(`#metagent-popup-tab-${tab}`)).toBeFocused();
@@ -41,7 +41,7 @@ test.describe("popup", () => {
     await expect(pop.locator("#metagent-popup-panel-account")).toContainText("No email, no password");
 
     for (const tab of ["portfolio", "stats", "alerts", "settings", "account"]) {
-      await pop.locator(`#metagent-popup-tab-${tab}`).click();
+      await showPopupTab(pop, tab);
       const missing = [];
       for (let i = 0; i < 25; i++) {
         await pop.keyboard.press("Tab");
@@ -58,6 +58,39 @@ test.describe("popup", () => {
     expect(pop.metagentErrors).toEqual([]);
   });
 
+  test("Stats opens from Account, Alerts from Settings; Back and Escape return to their row", async ({ context, extensionId }) => {
+    const pop = await openPopup(context, extensionId);
+    for (const [id, navTab, rowId, panel, parentPanel] of [
+      ["stats", "account", "metagent-popup-account-row-stats", "#metagent-popup-panel-stats", "#metagent-popup-panel-account"],
+      ["alerts", "settings", "metagent-popup-row-alerts", "#metagent-notifications-overlay", "#metagent-settings-overlay"],
+    ]) {
+      const nav = pop.locator(`#metagent-popup-tab-${navTab}`);
+      await nav.click();
+      await pop.locator(`#${rowId}`).click();
+      await expect(pop.locator(panel)).toBeVisible();
+      await expect(pop.locator(parentPanel)).toBeHidden();
+      await expect(nav).toHaveAttribute("aria-selected", "true");
+      await pop.locator(panel).getByRole("button", { name: "Back" }).first().click();
+      await expect(pop.locator(`#${rowId}`)).toBeFocused();
+
+      await pop.locator(`#${rowId}`).click();
+      await pop.keyboard.press("Escape");
+      await expect(pop.locator(`#${rowId}`)).toBeFocused();
+      // The nav tab itself leaves the page
+      await pop.locator(`#${rowId}`).click();
+      await nav.click();
+      await expect(pop.locator(parentPanel)).toBeVisible();
+    }
+    await expect(pop.locator("#metagent-popup-account-row-alerts")).toHaveCount(0);
+    // An Alerts sub-page: Escape goes to the Alerts list first
+    await showPopupTab(pop, "alerts");
+    await pop.locator("#metagent-popup-row-watchlist").click();
+    await pop.keyboard.press("Escape");
+    await expect(pop.locator("#metagent-popup-row-watchlist")).toBeFocused();
+    expect(await pop.locator("#metagent-popup-nav [role=tab]").count()).toBe(3);
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
   test("the Stats mascot waves on arrival, then idles; reduced motion keeps it still", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId, { tab: "stats" });
     const mascot = pop.locator("#metagent-popup-panel-stats").getByRole("img", { name: /^MetAgent mascot/ });
@@ -70,7 +103,7 @@ test.describe("popup", () => {
     // Back on Stats from another tab: a new greeting, standing still with reduced motion
     await pop.emulateMedia({ reducedMotion: "reduce" });
     await pop.locator("#metagent-popup-tab-account").click();
-    await pop.locator("#metagent-popup-tab-stats").click();
+    await showPopupTab(pop, "stats");
     await expect(mascot).toHaveAccessibleName("MetAgent mascot, waving");
     expect(await running()).toBe(0);
     expect(pop.metagentErrors).toEqual([]);
@@ -91,7 +124,7 @@ test.describe("popup", () => {
     // after a real click on the toolbar icon, which grants activeTab; here it says "Current page".)
     await page.bringToFront();
     await pop.locator("#metagent-popup-tab-account").click();
-    await pop.locator("#metagent-popup-tab-stats").click();
+    await showPopupTab(pop, "stats");
     await expect(pop.locator("#metagent-popup-panel-stats .metagent-popup-status.is-ok")).toContainText("Scanning");
     expect(pop.metagentErrors).toEqual([]);
   });
@@ -130,7 +163,7 @@ test.describe("popup", () => {
     const [tabPage] = await Promise.all([context.waitForEvent("page"), inShadow(page, "#metagent-btn-notifications").click()]);
     await tabPage.waitForLoadState();
     expect(tabPage.url()).toMatch(/popup\.html\?view=tab$/);
-    await expect(tabPage.locator("#metagent-popup-tab-alerts")).toHaveAttribute("aria-selected", "true");
+    await expect(tabPage.locator("#metagent-popup-tab-settings")).toHaveAttribute("aria-selected", "true");
     await expect(tabPage.locator("#metagent-popup-alerts-menu")).toBeVisible(); // the bell asks for no section
     await expect.poll(() => sessionGet(serviceWorker, "metagent_popup_tab")).toBeNull();
     const scrollX = await tabPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
@@ -141,7 +174,7 @@ test.describe("popup", () => {
     const pop = await openPopup(context, extensionId);
     const bad = {};
     for (const tab of ["portfolio", "stats", "alerts", "settings", "account"]) {
-      await pop.locator(`#metagent-popup-tab-${tab}`).click();
+      await showPopupTab(pop, tab);
       await pop.waitForTimeout(300);
       const result = await new AxeBuilder({ page: pop }).withTags(["wcag2a", "wcag2aa"]).analyze();
       bad[tab] = result.violations.filter((v) => ["serious", "critical"].includes(v.impact))
@@ -166,7 +199,7 @@ test.describe("popup", () => {
       // The popup is our brand surface: the preset colours only the widget on the page
       expect.soft(await colours(), `${theme} colours`).toEqual(brand);
       for (const tab of theme === "default" ? ["portfolio", "stats", "alerts", "settings", "account"] : ["stats", "settings"]) {
-        await pop.locator(`#metagent-popup-tab-${tab}`).click();
+        await showPopupTab(pop, tab);
         await pop.waitForTimeout(250);
         const overflow = await pop.evaluate(() => {
           const root = document.getElementById("metagent-popup");
@@ -238,7 +271,7 @@ test.describe("popup settings", () => {
     await pop.waitForTimeout(300);
     expect(await stored(), "typing doesn't save").toBe(before);
     // Another popup tab: leaving Settings saves it
-    await pop.locator("#metagent-popup-tab-stats").click();
+    await pop.locator("#metagent-popup-tab-portfolio").click();
     await expect.poll(stored).toBe("37");
 
     // Back to the list saves too
@@ -272,7 +305,7 @@ test.describe("popup settings", () => {
     await storageSet(serviceWorker, { metagent_quickfill: { ...current, dammPercent: "55" } });
     await expect(field).toHaveValue("55");
     // Leaving Settings must not write the old "37" draft back over "55"
-    await pop.locator("#metagent-popup-tab-stats").click();
+    await pop.locator("#metagent-popup-tab-portfolio").click();
     await pop.waitForTimeout(250);
     expect(await stored()).toBe("55");
   });
@@ -375,9 +408,10 @@ test.describe("popup alerts", () => {
     const pop = await openPopup(context, extensionId);
     // Open and leave in one task: the panel is left while its fields are still empty
     await pop.evaluate(() => {
-      document.getElementById("metagent-popup-tab-alerts").click();
+      document.getElementById("metagent-popup-tab-settings").click();
+      document.getElementById("metagent-popup-row-alerts").click();
       document.getElementById("metagent-popup-row-telegram").click();
-      document.getElementById("metagent-popup-tab-stats").click();
+      document.getElementById("metagent-popup-tab-portfolio").click();
     });
     await pop.waitForTimeout(500); // a leave-save would have landed by now
     expect(await storageGet(serviceWorker, Object.keys(SAVED))).toEqual(SAVED);
@@ -389,7 +423,8 @@ test.describe("popup alerts", () => {
     await storageSet(serviceWorker, SAVED);
     const pop = await openPopup(context, extensionId);
     await pop.evaluate(() => {
-      document.getElementById("metagent-popup-tab-alerts").click();
+      document.getElementById("metagent-popup-tab-settings").click();
+      document.getElementById("metagent-popup-row-alerts").click();
       document.getElementById("metagent-popup-row-telegram").click();
       for (const id of ["metagent-tg-token", "metagent-tg-chatid"]) {
         const el = document.getElementById(id);
@@ -406,7 +441,8 @@ test.describe("popup alerts", () => {
     await storageSet(serviceWorker, SAVED);
     const pop = await openPopup(context, extensionId);
     await pop.evaluate(() => {
-      document.getElementById("metagent-popup-tab-alerts").click();
+      document.getElementById("metagent-popup-tab-settings").click();
+      document.getElementById("metagent-popup-row-alerts").click();
       document.getElementById("metagent-popup-row-telegram").click();
       const chat = /** @type {HTMLInputElement} */ (document.getElementById("metagent-tg-chatid"));
       chat.value = "888";

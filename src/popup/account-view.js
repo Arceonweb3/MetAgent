@@ -5,6 +5,8 @@
      Account key              masked key, Show / Copy / Download
      Devices                  browsers on this account, Remove
      Use an existing account  switch this browser to another key
+   Below them, always shown: a Stats row. It opens the popup's
+   Stats page (popup.js, through onAccountLink).
    Everything goes through the background (MSG.ACCOUNT_*); the
    popup never calls the account server itself.
    ────────────────────────────────────────────────────────────── */
@@ -46,14 +48,27 @@ function relativeTime(ms) {
   return months === 1 ? "1 month ago" : `${months} months ago`;
 }
 
+// Pages of the popup itself, opened from Account (Alerts opens from Settings)
+const LINKS = [
+  { id: "stats", icon: "home", label: "Stats", hint: "What MetAgent did for you" },
+];
+
+/** @type {(id: string) => void} */
+let openLink = () => {};
+
+/** popup.js tells Account how to open its Stats page */
+export function onAccountLink(fn) {
+  openLink = fn;
+}
+
 // ── Main view ──
 
-function rowFor(section, value = "") {
+function rowFor(section, value = "", onclick = () => openPage(section.id)) {
   return h("button", {
     type: "button",
     id: `metagent-popup-account-row-${section.id}`,
     class: "metagent-popup-row metagent-popup-menu-row",
-    onclick: () => openPage(section.id),
+    onclick,
   },
     h("span", { class: "metagent-popup-row-icon", "aria-hidden": "true" }, icon(section.icon, { size: 16 })),
     h("span", { class: "metagent-popup-row-text" },
@@ -65,17 +80,31 @@ function rowFor(section, value = "") {
   );
 }
 
+const linksCard = () => h("div", { class: "metagent-popup-card metagent-popup-rows metagent-account-rows" },
+  LINKS.map((s) => rowFor(s, "", () => openLink(s.id))),
+);
+
 function renderMain() {
   const el = panel();
   if (!el) return;
   view.page = null;
   const st = view.status;
+  // A re-render (the account loaded) keeps focus on the row that had it
+  const focused = el.contains(document.activeElement) ? document.activeElement?.id : "";
+  if (!view.from && focused?.startsWith("metagent-popup-account-row-")) view.from = focused.slice("metagent-popup-account-row-".length);
+  paintMain(el, st);
+  if (view.from) {
+    $(`metagent-popup-account-row-${view.from}`)?.focus({ preventScroll: true });
+    view.from = null;
+  }
+}
 
+function paintMain(el, st) {
   if (!st) {
     el.replaceChildren(h("div", { class: "metagent-popup-card", "aria-live": "polite" },
       h("p", { class: "metagent-popup-eyebrow", text: "Account" }),
       h("p", { class: "metagent-popup-text", text: "Setting up your account…" }),
-    ));
+    ), linksCard());
     return;
   }
 
@@ -94,7 +123,7 @@ function renderMain() {
         h("span", { text: "Can't reach MetAgent right now. Everything free keeps working." }),
       ),
       retry,
-    ));
+    ), linksCard());
     return;
   }
 
@@ -112,12 +141,9 @@ function renderMain() {
     h("div", { class: "metagent-popup-card metagent-popup-rows metagent-account-rows" },
       SECTIONS.map((s) => rowFor(s, s.id === "devices" ? count : "")),
     ),
+    linksCard(),
     h("p", { class: "metagent-popup-hint metagent-account-foot", text: "Everything free works without an account." }),
   );
-  if (view.from) {
-    $(`metagent-popup-account-row-${view.from}`)?.focus({ preventScroll: true });
-    view.from = null;
-  }
 }
 
 // ── Sub-pages ──
@@ -373,9 +399,10 @@ async function load() {
   if (!view.page) renderMain();
 }
 
-/** Shows the Account tab (main view, fresh from the background). */
-export function renderAccount() {
+/** Shows the Account tab (main view, fresh from the background). `from`: the row to focus. */
+export function renderAccount(from = null) {
   view.page = null;
+  view.from = from && [...SECTIONS, ...LINKS].some((s) => s.id === from) ? from : null;
   renderMain();
   load();
 }

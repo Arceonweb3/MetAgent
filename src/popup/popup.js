@@ -1,16 +1,19 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Toolbar popup
    Opens when the toolbar icon is clicked (manifest "default_popup").
-   Five tabs in a bottom nav, like a wallet extension:
+   Three tabs in a bottom nav, like a wallet extension:
      Portfolio the open LP positions of the wallets the user watches
                (src/popup/portfolio-view.js); the tab it opens on
-     Stats     what MetAgent did for you (src/popup/stats-view.js),
-               this page's status, "Scan this page"
-     Alerts    Telegram, Discord, Watchlist (src/notifications/)
-     Settings  General, Hotkeys, Quick Fill (src/settings/)
-               Both show a list first; a row opens a sub-page (menus.js)
+     Settings  General, Hotkeys, Quick Fill (src/settings/), and a
+               row that opens
+       Alerts  Telegram, Discord, Watchlist (src/notifications/),
+               with a Back button to Settings
      Account   the invisible account: key, devices, restore
-               (src/popup/account-view.js)
+               (src/popup/account-view.js), and a row that opens
+       Stats   what MetAgent did for you (src/popup/stats-view.js),
+               this page's status, "Scan this page"; Back to Account
+   Settings and Alerts show a list first; a row opens a sub-page
+   (menus.js).
    The gear and bell buttons in the page's window open it on a tab
    through the background (MSG.OPEN_POPUP → KEYS.popupTab).
    popup.html?view=tab is the same page in a browser tab, for when
@@ -30,9 +33,9 @@ import { loadWidgetCorner } from "../widget/position.js";
 import { injectScanner, scannerRunsIn } from "../shared/inject.js";
 import { statsCard } from "./stats-view.js";
 import { renderPortfolio, portfolioBack, leavePortfolio } from "./portfolio-view.js";
-import { renderAccount, accountBack, ensureAccount } from "./account-view.js";
+import { renderAccount, accountBack, ensureAccount, onAccountLink } from "./account-view.js";
 import { closeSettings, settingsEscape } from "../settings/window.js";
-import { enterTab, leaveTab, back, openSectionOf } from "./menus.js";
+import { enterTab, leaveTab, back, openSectionOf, setListBack, setListLinks } from "./menus.js";
 // Side-effect imports: register the Settings panes on settingsUi.panes
 import "../settings/general.js";
 import "../settings/strategies.js";
@@ -42,13 +45,16 @@ import { stopHotkeyRecorder } from "../settings/hotkeys.js";
 // The helpers that find MetAgent's elements look in this page, not in a shadow root
 useDocumentRoot();
 
+// `parent`: a page with no nav button of its own; its parent's button stays selected
 const TABS = [
   { id: "portfolio", label: "Portfolio", icon: "wallet", panel: "metagent-popup-panel-portfolio" },
-  { id: "stats", label: "Stats", icon: "home", panel: "metagent-popup-panel-stats" },
-  { id: "alerts", label: "Alerts", icon: "bellOutline", panel: "metagent-notifications-overlay" },
+  { id: "stats", parent: "account", panel: "metagent-popup-panel-stats" },
+  { id: "alerts", parent: "settings", panel: "metagent-notifications-overlay" },
   { id: "settings", label: "Settings", icon: "gear", panel: "metagent-settings-overlay" },
   { id: "account", label: "Account", icon: "user", panel: "metagent-popup-panel-account" },
 ];
+const NAV = TABS.filter((t) => !t.parent);
+const navIdOf = (id) => tabOf(id).parent || tabOf(id).id;
 // "home" was Stats' name before 1.7; unknown names open Portfolio
 const tabOf = (id) => TABS.find((t) => t.id === (id === "home" ? "stats" : id)) || TABS[0];
 
@@ -66,7 +72,7 @@ const popup = {
 function buildNav() {
   const nav = $("metagent-popup-nav");
   if (!nav) return;
-  nav.replaceChildren(...TABS.map((t) => h("button", {
+  nav.replaceChildren(...NAV.map((t) => h("button", {
     type: "button",
     id: `metagent-popup-tab-${t.id}`,
     class: "metagent-popup-tab",
@@ -76,13 +82,13 @@ function buildNav() {
     tabindex: "-1",
     onclick: () => goTo(t.id),
   },
-    h("span", { class: "metagent-popup-tab-icon", "aria-hidden": "true" }, icon(t.icon, { size: 18 })),
+    h("span", { class: "metagent-popup-tab-icon", "aria-hidden": "true" }, icon(t.icon || "", { size: 18 })),
     h("span", { class: "metagent-popup-tab-label", text: t.label }),
   )));
   bindTablistKeys(
     nav,
-    () => TABS.map((t) => t.id),
-    () => popup.tab,
+    () => NAV.map((t) => t.id),
+    () => navIdOf(popup.tab),
     (id) => goTo(id),
     (id) => $(`metagent-popup-tab-${id}`)?.focus(),
   );
@@ -95,22 +101,30 @@ function goTo(id, section = null) {
   if (prev !== next.id) leave(prev);
   popup.tab = next.id;
 
-  for (const t of TABS) {
-    const on = t.id === next.id;
+  const navId = navIdOf(next.id);
+  for (const t of NAV) {
+    const on = t.id === navId;
     const btn = $(`metagent-popup-tab-${t.id}`);
     btn?.classList.toggle("active", on);
     btn?.setAttribute("aria-selected", on ? "true" : "false");
     if (btn) btn.tabIndex = on ? 0 : -1;
+  }
+  for (const t of TABS) {
     const panel = $(t.panel);
-    if (panel) panel.hidden = !on;
+    if (panel) panel.hidden = t.id !== next.id;
   }
   enter(next.id, section);
+}
+
+/** From Stats or the Alerts list back to its parent tab, focus on the row that opened it */
+function backToParent(from) {
+  goTo(tabOf(from).parent || "portfolio", from);
 }
 
 function enter(id, section) {
   if (id === "portfolio") renderPortfolio();
   else if (id === "stats") renderStats();
-  else if (id === "account") renderAccount();
+  else if (id === "account") renderAccount(section);
   else if (id === "alerts" || id === "settings") enterTab(id, section); // list, or the section asked for
 }
 
@@ -147,11 +161,16 @@ async function renderStats() {
   if (!panel) return;
   const seq = ++homeSeq;
 
+  const head = h("div", { class: "metagent-account-head" },
+    h("button", { type: "button", class: "metagent-popup-back", "aria-label": "Back", onclick: () => backToParent("stats") },
+      icon("chevronLeft", { size: 18 })),
+    h("h2", { class: "metagent-popup-title", text: "Stats" }),
+  );
   const pageCard = h("div", { class: "metagent-popup-card metagent-popup-page", "aria-live": "polite" },
     h("p", { class: "metagent-popup-eyebrow", text: "This page" }),
     h("p", { class: "metagent-popup-page-host", text: "Checking…" }),
   );
-  panel.replaceChildren(statsCard(), pageCard);
+  panel.replaceChildren(head, statsCard(), pageCard);
 
   fillPageCard(pageCard, seq);
 }
@@ -221,6 +240,13 @@ function onHidden() {
 // then goes back to the list. Only on a list does Escape close the popup.
 function onKeyDown(e) {
   if (e.key !== "Escape" || state.isRecordingHotkey) return;
+  // Stats, and the Alerts list: back to Account / Settings
+  if (popup.tab === "stats" || (popup.tab === "alerts" && !openSectionOf("alerts"))) {
+    e.preventDefault();
+    e.stopPropagation();
+    backToParent(popup.tab);
+    return;
+  }
   if (popup.tab === "account" || popup.tab === "portfolio") {
     if (popup.tab === "account" ? accountBack() : portfolioBack()) {
       e.preventDefault();
@@ -254,6 +280,9 @@ async function start() {
   // widget on the page; the picker in Settings still shows and saves it.
   startTheme({ paintAs: "default" });
   buildNav();
+  onAccountLink((id) => goTo(id));
+  setListBack("alerts", () => backToParent("alerts"));
+  setListLinks("settings", [{ id: "alerts", group: "Alerts", icon: "bellOutline", label: "Alerts", hint: "Telegram, Discord, watchlist", open: () => goTo("alerts") }]);
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("pagehide", onHidden);
   document.addEventListener("visibilitychange", () => {

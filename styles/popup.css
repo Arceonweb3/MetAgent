@@ -692,7 +692,8 @@ body {
 .metagent-popup-nav {
   display: grid;
   flex: none;
-  grid-template-columns: repeat(5, 1fr);
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column; /* one equal column per tab, however many there are */
   height: 60px;
   border-top: 1px solid var(--metagent-ui-line);
   background: color-mix(in srgb, var(--metagent-ui-bg) 85%, transparent);
