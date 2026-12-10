@@ -96,6 +96,8 @@ export const KEYS = Object.freeze({
   portfolioWallets: "metagent_portfolio_wallets",   // popup, storage.local only: [{ address, name }] wallets on the Portfolio tab
   portfolioSelected: "metagent_portfolio_selected", // popup: the address the Portfolio tab shows
   portfolioUnit: "metagent_portfolio_unit",         // popup: "usd" | "sol", the unit of the Portfolio tab's amounts
+  portfolioSnapshot: "metagent_portfolio_snapshot", // popup, storage.local only: { [address]: { at, positions } } last open positions per listed wallet, shown at once while they reload
+  walletOpenPools: "metagent_wallet_open_pools",    // background, storage.local only: { [wallet]: { at, pools } } DLMM pools with open positions last time, asked for early
 });
 
 // URL parameters MetAgent adds to links it opens

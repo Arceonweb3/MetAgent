@@ -512,10 +512,14 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
     startMarket(addr);
     const searchMeta = { failed: false };
     const searchP = searchMeteoraPools(addr, searchMeta, { signal: probeAc.signal });
-    const [tokens, pairAnswer] = await Promise.all([fetchTokens(addr), fetchPair(TIMEOUTS.dexscreener)]);
+    // The pair lookup only matters when the address isn't a token with pools: the scan doesn't wait for it otherwise
+    const pairP = fetchPair(TIMEOUTS.dexscreener);
+    pairP.catch(() => {});
+    const tokens = await fetchTokens(addr);
     allPairs = tokens.pairs;
     dataSource = tokens.source;
-    const resolvedPair = allPairs.length === 0 && pairAnswer.pair ? pairAnswer : null;
+    const pairAnswer = allPairs.length === 0 ? await pairP : null;
+    const resolvedPair = pairAnswer?.pair ? pairAnswer : null;
     if (resolvedPair?.mint && resolvedPair.mint !== addr) {
       probeAc.abort();
       await switchToMint(resolvedPair);

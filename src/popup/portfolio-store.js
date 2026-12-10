@@ -8,7 +8,9 @@
    could be summed opens the first wallet.) Amounts are in USD or SOL
    (the unit, KEYS.portfolioUnit).
    Wallets live in storage.local only (KEYS.portfolioWallets), never
-   in sync storage: they are this browser's list. The view is
+   in sync storage: they are this browser's list, and so are the
+   snapshots of their last open positions (KEYS.portfolioSnapshot,
+   sanitizeSnapshots / saveSnapshots). The view is
    src/popup/portfolio-view.js.
    ────────────────────────────────────────────────────────────── */
 
@@ -191,16 +193,81 @@ export function groupByPool(positions, unit = "usd") {
   }).sort((a, b) => byValue(a.totals.value, b.totals.value));
 }
 
+// ── Snapshots: the last open positions of each wallet, shown at once while they reload ──
+
+export const SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const SNAPSHOT_MAX_POSITIONS = 50; // what the tab reads at most
+
+/** @typedef {{ at: number, positions: Array<Record<string, any>> }} Snapshot */
+
+const STRING_FIELDS = new Set(["address", "pool", "type", "name", "status"]);
+const isPlain = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+// One stored position as it may be shown, or null. Only the shapes the background's mappers make:
+// a top-level field is a number, a boolean, null or an object, except the few text fields.
+function cleanPosition(p) {
+  if (!isPlain(p) || !isPublicKey(p.address) || p.status !== "open" || (p.type !== "DLMM" && p.type !== "DAMM v2")) return null;
+  /** @type {Record<string, any>} */
+  const out = {};
+  for (const [k, v] of Object.entries(p)) {
+    if (STRING_FIELDS.has(k)) {
+      if (typeof v === "string") out[k] = v;
+    } else if (v === null || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || isPlain(v) || Array.isArray(v)) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+/**
+ * The stored snapshots as they may be shown: only wallets in `wallets`, not older than
+ * SNAPSHOT_MAX_AGE_MS (`now`), at most SNAPSHOT_MAX_POSITIONS valid open positions each.
+ * @param {any} raw @param {Wallet[]} wallets @param {number} [now]
+ * @returns {Map<string, Snapshot>}
+ */
+export function sanitizeSnapshots(raw, wallets, now = Date.now()) {
+  /** @type {Map<string, Snapshot>} */
+  const out = new Map();
+  if (!isPlain(raw)) return out;
+  for (const w of wallets) {
+    const s = raw[w.address];
+    if (!isPlain(s) || typeof s.at !== "number" || !Number.isFinite(s.at) || s.at > now + 60_000 || now - s.at > SNAPSHOT_MAX_AGE_MS) continue;
+    if (!Array.isArray(s.positions)) continue;
+    const positions = s.positions.map(cleanPosition).filter(Boolean).slice(0, SNAPSHOT_MAX_POSITIONS);
+    out.set(w.address, { at: s.at, positions: /** @type {Array<Record<string, any>>} */ (positions) });
+  }
+  return out;
+}
+
+/**
+ * Saves `snapshots` (only the wallets in `wallets`; others are dropped from storage).
+ * @param {Map<string, Snapshot>} snapshots @param {Wallet[]} wallets
+ */
+export const saveSnapshots = (snapshots, wallets) => {
+  /** @type {Record<string, Snapshot>} */
+  const value = {};
+  for (const w of wallets) {
+    const s = snapshots.get(w.address);
+    if (s) value[w.address] = { at: s.at, positions: s.positions.slice(0, SNAPSHOT_MAX_POSITIONS) };
+  }
+  return extStorage.set({ [KEYS.portfolioSnapshot]: value }).catch(() => {});
+};
+
 // ── Storage ──
 
-/** @returns {Promise<{ wallets: Wallet[], selected: string, unit: Unit }>} */
+/** @returns {Promise<{ wallets: Wallet[], selected: string, unit: Unit, snapshots: Map<string, Snapshot> }>} */
 export async function loadPortfolio() {
   try {
-    const got = await extStorage.get([KEYS.portfolioWallets, KEYS.portfolioSelected, KEYS.portfolioUnit]);
+    const got = await extStorage.get([KEYS.portfolioWallets, KEYS.portfolioSelected, KEYS.portfolioUnit, KEYS.portfolioSnapshot]);
     const wallets = sanitizeWallets(got?.[KEYS.portfolioWallets]);
-    return { wallets, selected: selectedIn(wallets, got?.[KEYS.portfolioSelected]), unit: cleanUnit(got?.[KEYS.portfolioUnit]) };
+    return {
+      wallets,
+      selected: selectedIn(wallets, got?.[KEYS.portfolioSelected]),
+      unit: cleanUnit(got?.[KEYS.portfolioUnit]),
+      snapshots: sanitizeSnapshots(got?.[KEYS.portfolioSnapshot], wallets),
+    };
   } catch {
-    return { wallets: [], selected: "", unit: "usd" };
+    return { wallets: [], selected: "", unit: "usd", snapshots: new Map() };
   }
 }
 

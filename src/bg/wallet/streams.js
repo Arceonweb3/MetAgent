@@ -15,6 +15,7 @@ import {
   walletConfig, nowSec, tokenOf, isEmptyLp, lpSortKey, poolMatches, lpMatchesFilter,
 } from "./request.js";
 import { dlmmPoolMeta, dlmmLpPosition, dammLpPosition } from "./mappers.js";
+import { recallOpenPools, rememberOpenPools } from "./open-pools.js";
 
 // The same URL asked again within 60s (the summary and the first page, a filter change) shares one
 // answer. A failure is not kept. `gen` changes on Refresh, so a refresh never reads an old answer.
@@ -295,27 +296,59 @@ async function fetchDlmmOpenPools(q) {
   const f = q.filter;
   const mintParam = f.tokenIsAddress && !q.poolOnly ? `&token_mint=${f.token}` : "";
   const url = (page) => `${DLMM_API}/portfolio/open?user=${q.wallet}&page=${page}&page_size=${POOL_LIST_SIZE}${mintParam}`;
-  const first = await get(q, url(1));
+  const firstP = get(q, url(1));
+  firstP.catch(() => {}); // awaited below: no unhandled rejection while the early asks start
+  // Unfiltered: the pools open last time are asked for alongside the list (their answers wait in the cache)
+  const unfilteredList = !f.token;
+  const { asked: early, pending } = unfilteredList ? await prefetchOpenPools(q) : { asked: new Set(), pending: new Set() };
+  const first = await firstP;
   const lists = [first];
   const totalPages = Math.ceil((num(first.totalCount) || 0) / (num(first.pageSize) || POOL_LIST_SIZE));
   const pages = Math.min(OPEN_POOL_PAGES, totalPages);
   // More pages than are read (or more, with no usable total): the open positions are incomplete
   if (first.hasNext === true && (totalPages > OPEN_POOL_PAGES || pages <= 1)) q.scanCapped = true;
+  let listComplete = !q.scanCapped;
   if (first.hasNext === true && pages > 1) {
     const rest = await Promise.allSettled(Array.from({ length: pages - 1 }, (_, i) => get(q, url(i + 2))));
     for (const a of rest) {
       if (a.status === "fulfilled") lists.push(a.value);
-      else q.failed.add("DLMM");
+      else {
+        q.failed.add("DLMM");
+        listComplete = false;
+      }
     }
   }
-  const metas = lists.flatMap((d) => (Array.isArray(d.pools) ? d.pools : [])).map(dlmmPoolMeta)
-    .filter((meta) => isPublicKey(meta.pool) && poolMatches(baseTokenOf(meta.x, meta.y), meta.pool, f));
+  const allMetas = lists.flatMap((d) => (Array.isArray(d.pools) ? d.pools : [])).map(dlmmPoolMeta).filter((meta) => isPublicKey(meta.pool));
+  if (unfilteredList && listComplete) rememberOpenPools(q.wallet, allMetas.map((meta) => meta.pool));
+  const metas = allMetas.filter((meta) => poolMatches(baseTokenOf(meta.x, meta.y), meta.pool, f))
+    // The pools already asked for first: a worker waiting on one sends nothing new, so at most
+    // openConcurrency requests are on their way at once
+    .sort((a, b) => Number(early.has(b.pool)) - Number(early.has(a.pool)));
   let done = 0;
   q.onProgress?.({ done, total: metas.length });
-  await mapLimit(metas, walletConfig.openConcurrency, async (meta) => {
+  // An early ask for a pool the list no longer names has no worker waiting on it: it keeps its slot
+  const listed = new Set(metas.map((meta) => meta.pool));
+  const orphans = [...pending].filter((pool) => !listed.has(pool)).length;
+  await mapLimit(metas, Math.max(1, walletConfig.openConcurrency - orphans), async (meta) => {
     await attempt(q, "DLMM", () => fetchDlmmPool(q, meta, "open"));
     q.onProgress?.({ done: ++done, total: metas.length });
   });
+}
+
+// Asks for the open positions of the pools `q.wallet` had open last time, without waiting for the
+// pool list. They share the host's openConcurrency slots with the list's pages (up to OPEN_POOL_PAGES
+// at once). Only fills the answer cache: fetchDlmmPool reads the answers of the pools the list names,
+// so a pool closed since contributes nothing. Resolves the pools asked for and those still on their way.
+async function prefetchOpenPools(q) {
+  const room = Math.max(0, walletConfig.openConcurrency - OPEN_POOL_PAGES);
+  const pools = (await recallOpenPools(q.wallet)).slice(0, room);
+  const pending = new Set(pools);
+  for (const pool of pools) {
+    const meta = { pool };
+    // A failure is asked again on the list's turn
+    get(q, dlmmPoolUrl(q, meta, "open", 1)).catch(() => {}).finally(() => pending.delete(pool));
+  }
+  return { asked: new Set(pools), pending };
 }
 
 // A search for an address: is it a pool this wallet used? Then only that pool is read.

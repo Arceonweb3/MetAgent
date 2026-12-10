@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   MAX_WALLETS, NAME_MAX, shortAddress, walletLabel, sanitizeWallets, addWallet, removeWallet, selectedIn, portfolioTotals, walletMonogram,
-  renameWallet, groupByType, groupByPool,
+  renameWallet, groupByType, groupByPool, sanitizeSnapshots, SNAPSHOT_MAX_AGE_MS,
 } from "../src/popup/portfolio-store.js";
+import { sanitizeOpenPools, MAX_WALLETS as OPEN_POOLS_MAX_WALLETS } from "../src/bg/wallet/open-pools.js";
 
 const A = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
 const B = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
@@ -204,4 +205,53 @@ test("Fee/24h: the positions' values weigh their %; positions without one or wit
   assert.ok(Math.abs((t.fee24hPct ?? 0) - (9.61 * 0.48 + 46.31 * 0.15) / 55.92) < 1e-9); // ≈ 0.2067, Meteora's 0.2%
   assert.equal(portfolioTotals([{ valueUsd: 5 }]).fee24hPct, null);
   assert.equal(groupByType([{ type: "DLMM", valueUsd: 10, fee24hPct: 0.3 }])[0].totals.fee24hPct, 0.3);
+});
+
+// ── Snapshots of the last open positions (PERF1) ──
+
+const openPos = (address, extra = {}) => ({ address, pool: B, type: "DLMM", name: "JUP / SOL", status: "open", valueUsd: 10, base: { symbol: "JUP" }, ...extra });
+
+test("snapshots: only listed wallets, not older than 24h, only valid open positions", () => {
+  const now = 1_800_000_000_000;
+  const wallets = [{ address: A, name: "" }];
+  const raw = {
+    [A]: { at: now - 1000, positions: [openPos(B), openPos("bad"), openPos(A, { status: "closed" }), openPos(A, { type: "DAMM v1" }), "junk"] },
+    [B]: { at: now - 1000, positions: [openPos(A)] }, // not in the list
+  };
+  const got = sanitizeSnapshots(raw, wallets, now);
+  assert.deepEqual([...got.keys()], [A]);
+  assert.equal(got.get(A)?.at, now - 1000);
+  assert.deepEqual(got.get(A)?.positions.map((p) => p.address), [B]);
+
+  assert.equal(sanitizeSnapshots({ [A]: { at: now - SNAPSHOT_MAX_AGE_MS - 1, positions: [openPos(B)] } }, wallets, now).size, 0);
+  assert.equal(sanitizeSnapshots({ [A]: { at: now + 3_600_000, positions: [openPos(B)] } }, wallets, now).size, 0, "a time in the future");
+  for (const bad of [null, "x", [], { [A]: null }, { [A]: { at: "1", positions: [] } }, { [A]: { at: now, positions: "x" } }]) {
+    assert.equal(sanitizeSnapshots(bad, wallets, now).size, 0);
+  }
+});
+
+test("snapshots: a text where a number belongs is dropped, at most 50 positions", () => {
+  const now = Date.now();
+  const got = sanitizeSnapshots({ [A]: { at: now, positions: [openPos(B, { valueUsd: "12", pnlUsd: Infinity, name: 5 })] } }, [{ address: A, name: "" }], now);
+  const p = got.get(A)?.positions[0];
+  assert.equal(p?.valueUsd, undefined);
+  assert.equal(p?.pnlUsd, undefined);
+  assert.equal(p?.name, undefined);
+  assert.deepEqual(p?.base, { symbol: "JUP" });
+  const many = Array.from({ length: 60 }, () => openPos(B));
+  assert.equal(sanitizeSnapshots({ [A]: { at: now, positions: many } }, [{ address: A, name: "" }], now).get(A)?.positions.length, 50);
+});
+
+test("remembered open pools: valid addresses, no repeats, the newest wallets only", () => {
+  assert.deepEqual(sanitizeOpenPools(null), []);
+  assert.deepEqual(sanitizeOpenPools([]), []);
+  assert.deepEqual(sanitizeOpenPools({ bad: { at: 1, pools: [A] }, [A]: { at: 2, pools: [B, B, "x", 5] }, [B]: { at: 1, pools: "x" } }), [[A, { at: 2, pools: [B] }]]);
+  // 25 distinct addresses: A with its last character changed
+  const wallets = [..."ABCDEFGHJKLMNPQRSTUVWXYZa"].map((c) => A.slice(0, -1) + c);
+  const many = Object.fromEntries(wallets.map((w, i) => [w, { at: i, pools: [] }]));
+  const kept = sanitizeOpenPools(many);
+  assert.equal(kept.length, OPEN_POOLS_MAX_WALLETS);
+  assert.deepEqual(kept.map(([w]) => w), wallets.slice(-OPEN_POOLS_MAX_WALLETS), "the newest are kept");
+  const order = sanitizeOpenPools({ [A]: { at: 5, pools: [] }, [B]: { at: 1, pools: [] } }).map(([w]) => w);
+  assert.deepEqual(order, [B, A], "oldest first, so the newest are kept");
 });

@@ -24,7 +24,10 @@
    The panel's data-mood picks the art behind it (styles/portfolio.css):
    the leaping bot when the PnL is 0 or up, the falling one when down.
    Loading adds no box of its own: the Refresh button spins and the
-   cards already shown stay until the new ones land.
+   cards already shown stay until the new ones land. On opening, a
+   wallet's last open positions (saved snapshot, at most 24h old,
+   KEYS.portfolioSnapshot) show at once while they reload; a failed
+   load keeps them, with their age in the note.
    Data: the wallet history's background reader (MSG.FETCH_WALLET_LP,
    src/bg/wallet.js), status "open", page after page; the bins:
    MSG.FETCH_LP_BINS (src/bg/bins.js). Bar maths: portfolio-bins.js.
@@ -39,7 +42,7 @@ import { formatBaseFee } from "../formatters.js";
 import { money, signed, signedPct, pnlClass, ago } from "../cards/wallet/format.js";
 import {
   addWallet, removeWallet, renameWallet, walletLabel, walletMonogram, portfolioTotals, groupByType, groupByPool, selectedIn,
-  loadPortfolio, saveWallets, saveSelected, saveUnit,
+  loadPortfolio, saveWallets, saveSelected, saveUnit, saveSnapshots, SNAPSHOT_MAX_AGE_MS,
 } from "./portfolio-store.js";
 import { createWalletDrawer } from "./wallet-drawer.js";
 import { binStrip, binBars, nowLabelSide, priceShare } from "./portfolio-bins.js";
@@ -67,8 +70,11 @@ const view = {
   bins: new Map(),
   /** position addresses whose bins are being read */
   binsAsked: new Set(),
-  /** address → { positions, error, done, token }: kept for the popup's life, so the drawer can show values */
+  /** address → { positions, error, done, token, snapshotAt }: kept for the popup's life, so the drawer can show values.
+   *  snapshotAt: when the positions shown were saved (a snapshot), null for positions read now */
   data: new Map(),
+  /** address → { at, positions }: each wallet's last open positions, saved (KEYS.portfolioSnapshot) */
+  snapshots: /** @type {Map<string, import("./portfolio-store.js").Snapshot>} */ (new Map()),
 };
 
 // ── Data ──
@@ -91,21 +97,46 @@ async function readWallet(address, fresh) {
   return positions;
 }
 
+/** The saved positions of `address` while they may be shown (not older than SNAPSHOT_MAX_AGE_MS), else null */
+function snapshotOf(address) {
+  const snap = view.snapshots.get(address);
+  return snap && Date.now() - snap.at <= SNAPSHOT_MAX_AGE_MS ? snap : null;
+}
+
+/** Forgets the saved positions of `address` (removed wallet, or a snapshot that can't be shown) */
+function dropSnapshot(address) {
+  if (!view.snapshots.delete(address)) return;
+  saveSnapshots(view.snapshots, view.wallets);
+}
+
 /** Loads `wallets` (all of them again when `fresh`, else only those not loaded yet). */
 function loadWallets(wallets, fresh = false) {
   for (const w of wallets) {
     const had = view.data.get(w.address);
     if (had && !fresh && (had.done ? !had.error : true)) continue;
     const token = {};
-    // The positions already shown stay until the new ones land
-    view.data.set(w.address, { positions: had?.positions || [], error: "", done: false, token });
+    // The positions already shown stay until the new ones land; nothing read yet: the saved ones
+    const snap = snapshotOf(w.address);
+    const keep = had?.positions?.length ? had : snap ? { positions: snap.positions, snapshotAt: snap.at } : null;
+    view.data.set(w.address, { positions: keep?.positions || [], error: "", done: false, token, snapshotAt: keep?.snapshotAt ?? null });
     readWallet(w.address, fresh).then(
-      (positions) => ({ positions, error: "", done: true, token }),
-      (err) => ({ positions: [], error: err?.message || "Couldn't load", done: true, token }),
+      (positions) => ({ positions, error: "", done: true, token, snapshotAt: null }),
+      (err) => {
+        // A failed load keeps the saved positions on screen, with their age in the note
+        const last = snapshotOf(w.address);
+        return { positions: last?.positions || [], error: err?.message || "Couldn't load", done: true, token, snapshotAt: last?.at ?? null };
+      },
     ).then((entry) => {
       if (view.data.get(w.address)?.token !== token) return; // a newer load of this wallet took over
       view.data.set(w.address, entry);
-      if (!entry.error) loadBins(entry.positions, fresh);
+      if (!entry.error) {
+        // Saved for the next opening, while the wallet is still in the list
+        if (view.wallets.some((x) => x.address === w.address)) {
+          view.snapshots.set(w.address, { at: Date.now(), positions: entry.positions });
+          saveSnapshots(view.snapshots, view.wallets);
+        }
+        loadBins(entry.positions, fresh);
+      }
       paint();
       drawer.paint();
     });
@@ -237,6 +268,7 @@ const drawer = createWalletDrawer({
     const at = view.wallets.findIndex((w) => w.address === address);
     view.wallets = list;
     view.data.delete(address);
+    dropSnapshot(address);
     if (view.selected === address) {
       view.selected = list[Math.min(at, list.length - 1)]?.address || "";
       saveSelected(view.selected);
@@ -706,7 +738,21 @@ function emptyState(title, text) {
 let resizer = /** @type {ResizeObserver | null} */ (null);
 let lastWidth = 0;
 
+// A saved snapshot that can't be drawn (an older or damaged shape) is forgotten, then drawn without it
 function paint() {
+  try {
+    paintNow();
+  } catch (err) {
+    const w = currentWallet();
+    const entry = w ? view.data.get(w.address) : null;
+    if (!w || !entry || entry.snapshotAt == null) throw err;
+    dropSnapshot(w.address);
+    view.data.set(w.address, { ...entry, positions: [], snapshotAt: null });
+    paintNow();
+  }
+}
+
+function paintNow() {
   const panel = $(PANEL_ID);
   if (!panel) return;
   const w = currentWallet();
@@ -719,7 +765,10 @@ function paint() {
   const body = h("div", { class: "metagent-portfolio-body" });
   // No wallet yet: nothing below the hero (the profile button adds one)
   if (w) {
-    if (entry?.error) body.append(h("p", { class: "metagent-portfolio-note", role: "status", text: `Couldn't load ${walletLabel(w)}: ${entry.error}` }));
+    if (entry?.error) {
+      const age = entry.snapshotAt != null && positions.length ? ` Showing positions from ${ago(entry.snapshotAt / 1000)}.` : "";
+      body.append(h("p", { class: "metagent-portfolio-note", role: "status", text: `Couldn't load ${walletLabel(w)}: ${entry.error}${age}` }));
+    }
     const list = h("ul", { class: "metagent-portfolio-list", "aria-label": "Open positions", "aria-busy": loading ? "true" : "false" },
       ...groupByType(positions, view.unit).map(groupSection));
     body.append(list);
@@ -758,10 +807,11 @@ function paint() {
 
 /** Opens the tab: reads the wallets, paints at once, then loads the positions. */
 export async function renderPortfolio() {
-  const { wallets, selected, unit } = await loadPortfolio();
+  const { wallets, selected, unit, snapshots } = await loadPortfolio();
   view.wallets = wallets;
   view.selected = selected;
   view.unit = unit;
+  view.snapshots = snapshots;
   load();
 }
 
