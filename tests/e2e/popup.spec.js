@@ -800,6 +800,43 @@ test.describe("popup portfolio", () => {
     expect(pop.metagentErrors.filter((e) => !/Failed to load resource: .*404/.test(e))).toEqual([]);
   });
 
+  test("saved Jupiter logos are in the first paint of the cards, without waiting for the logo request", async ({ context, extensionId, serviceWorker }) => {
+    const lp = wallet({ seed: "pf7", closed: 0, extraOpen: 1 });
+    await mockApis(context, [], { wallets: [lp] });
+    let hold = false;
+    let asked = 0;
+    await context.route(/\/v1\/token-logos/, async (r) => {
+      asked++;
+      if (hold) return; // never answers on the second open
+      const mints = new URL(r.request().url()).searchParams.get("mints").split(",");
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ logos: Object.fromEntries(mints.map((m) => [m, `https://static.datapi.jup.ag/token-icons/${m}.webp`])) }) });
+    });
+    const png = fs.readFileSync("assets/icons/logos/amethyst.png");
+    await context.route(/static\.datapi\.jup\.ag/, (r) => r.fulfill({ status: 200, contentType: "image/png", body: png }));
+    await storageSet(serviceWorker, { metagent_portfolio_wallets: [{ address: lp.address, name: "Main Wallet" }], metagent_portfolio_selected: lp.address });
+    const first = await openPopup(context, extensionId);
+    await expect(first.locator("img.metagent-portfolio-logo")).toHaveCount(4);
+    // The background saved them (batched write)
+    await expect.poll(async () => Object.keys((await storageGet(serviceWorker, "metagent_token_logos"))?.metagent_token_logos || {}).length).toBeGreaterThan(0);
+    await first.close();
+    hold = true;
+    const before = asked;
+    // Records whether the first cards ever added to the page already had their logos
+    await context.addInitScript(() => {
+      new MutationObserver((_, mo) => {
+        const card = document.querySelector(".metagent-portfolio-card");
+        if (!card) return;
+        window.__firstCardLogos = document.querySelectorAll("img.metagent-portfolio-logo").length;
+        mo.disconnect();
+      }).observe(document, { subtree: true, childList: true });
+    });
+    const pop = await openPopup(context, extensionId);
+    await expect(pop.locator(".metagent-portfolio-card")).toHaveCount(2);
+    expect(await pop.evaluate(() => window.__firstCardLogos)).toBe(4);
+    expect(asked).toBe(before); // every mint was known: nothing asked
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
   test("DLMM pools that open to their positions and DAMM v2 positions, in two groups, bins as bars, price flip; USD / SOL switch persists; no loading box", async ({ context, extensionId, serviceWorker }, info) => {
     const lp = wallet({ seed: "pf6", closed: 0, extraOpen: 1 });
     await mockApis(context, [], { wallets: [lp], delayMs: 400 });
@@ -1076,5 +1113,78 @@ test.describe("popup discovery", () => {
     await expect(busy.first()).toHaveText("BU"); // its logo answered 404
     await expect(pop.locator("#metagent-popup-panel-discovery img.metagent-discovery-logo")).toHaveCount(1);
     expect(await rows.first().evaluate((r) => r.getBoundingClientRect().height)).toBe(await rows.nth(1).evaluate((r) => r.getBoundingClientRect().height));
+  });
+
+  test("the saved list shows at once while the fresh one loads; a failed refresh keeps it", async ({ context, extensionId, serviceWorker }) => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    let calls = 0;
+    await context.route(PROXY_TOP, async (r) => { calls++; await gate; return calls === 1 ? fulfil(r, 200, body) : fulfil(r, 500, {}); });
+    await context.route(/https:\/\/(dlmm|damm-v2)\.datapi\.meteora\.ag\/pools\/.*/, (r) => {
+      const a = new URL(r.request().url()).pathname.split("/").pop();
+      return a in meteoraPool ? fulfil(r, 200, meteoraAnswer(a)) : fulfil(r, 404, { message: "Pool not found" });
+    });
+    const saved = (sym, url = `https://app.meteora.ag/dlmm/${addr("Z")}`) => ({ address: addr("Z"), type: "DLMM", baseSymbol: sym, quoteSymbol: "SOL", baseMint: "", quoteMint: "", baseLogo: null, quoteLogo: null,
+      volume24h: 5e6, tvl: 1e6, volTvl: 5, priceChange24h: 1, createdAt: null, meteoraUrl: url, fdvUsd: null, tvlSource: "meteora", risk: "low", riskReasons: [] });
+    await storageSet(serviceWorker, { metagent_discovery_cache: { at: Date.now() - 5 * 60_000, pools: [saved("OLD"), { ...saved("BAD", "javascript:alert(1)"), address: addr("Y") }], hiddenEmpty: 0 } });
+    const pop = await openPopup(context, extensionId);
+    await pop.locator("#metagent-popup-tab-discovery").click();
+    const rows = pop.locator("#metagent-popup-panel-discovery a.metagent-discovery-row");
+    const list = pop.locator("#metagent-popup-panel-discovery ol.metagent-discovery-list");
+    // The proxy hasn't answered: the saved list, without the pool whose link isn't Meteora's
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("OLD / SOL");
+    await expect(list).toHaveAttribute("aria-busy", "true");
+    await expect(pop.locator(".metagent-discovery-caption")).toContainText("updating");
+    release();
+    await expect(rows).toHaveCount(3);
+    await expect(rows.first()).toContainText("BIG / SOL");
+    await expect(list).toHaveAttribute("aria-busy", "false");
+    await expect(pop.locator(".metagent-discovery-caption")).toHaveText("Sorted by Volume");
+    // The fresh list was saved for next time
+    await expect.poll(async () => ((await storageGet(serviceWorker, "metagent_discovery_cache"))?.metagent_discovery_cache?.pools || []).length).toBe(3);
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("a failed refresh keeps the saved list on screen, captioned with its age", async ({ context, extensionId, serviceWorker }) => {
+    await context.route(PROXY_TOP, (r) => fulfil(r, 500, {}));
+    const pool = { address: addr("Z"), type: "DLMM", baseSymbol: "OLD", quoteSymbol: "SOL", baseMint: "", quoteMint: "", baseLogo: null, quoteLogo: null,
+      volume24h: 5e6, tvl: 1e6, volTvl: 5, priceChange24h: 1, createdAt: null, meteoraUrl: `https://app.meteora.ag/dlmm/${addr("Z")}`, fdvUsd: null, tvlSource: "meteora", risk: "high", riskReasons: ["Few holders"] };
+    await storageSet(serviceWorker, { metagent_discovery_cache: { at: Date.now() - 3 * 3600e3, pools: [pool], hiddenEmpty: 0 } });
+    const pop = await openPopup(context, extensionId);
+    await pop.locator("#metagent-popup-tab-discovery").click();
+    await expect(pop.locator(".metagent-discovery-caption")).toHaveText("Sorted by Volume · saved 3 h ago", { timeout: 10000 });
+    const rows = pop.locator("#metagent-popup-panel-discovery a.metagent-discovery-row");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("High risk");
+    await expect(pop.getByText("Couldn't load pools.")).toHaveCount(0);
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("a saved list older than 24 h is not shown", async ({ context, extensionId, serviceWorker }) => {
+    await context.route(PROXY_TOP, () => {}); // never answers
+    await storageSet(serviceWorker, { metagent_discovery_cache: { at: Date.now() - 25 * 3600e3, pools: [{ address: addr("Z"), type: "DLMM", baseSymbol: "OLD", quoteSymbol: "SOL", meteoraUrl: `https://app.meteora.ag/dlmm/${addr("Z")}` }], hiddenEmpty: 0 } });
+    const pop = await openPopup(context, extensionId);
+    await pop.locator("#metagent-popup-tab-discovery").click();
+    await expect(pop.getByText("Loading pools…")).toBeVisible();
+    await pop.waitForTimeout(300);
+    await expect(pop.locator("#metagent-popup-panel-discovery a.metagent-discovery-row")).toHaveCount(0);
+  });
+
+  test("hovering the nav tab starts the load; the click shares it (one proxy request)", async ({ context, extensionId }) => {
+    let calls = 0;
+    await context.route(PROXY_TOP, async (r) => { calls++; await new Promise((res) => setTimeout(res, 300)); return fulfil(r, 200, body); });
+    await context.route(/https:\/\/(dlmm|damm-v2)\.datapi\.meteora\.ag\/pools\/.*/, (r) => {
+      const a = new URL(r.request().url()).pathname.split("/").pop();
+      return a in meteoraPool ? fulfil(r, 200, meteoraAnswer(a)) : fulfil(r, 404, { message: "Pool not found" });
+    });
+    const pop = await openPopup(context, extensionId);
+    await pop.locator("#metagent-popup-tab-discovery").hover();
+    await expect.poll(() => calls).toBe(1);
+    await pop.locator("#metagent-popup-tab-discovery").click();
+    await expect(pop.locator("#metagent-popup-panel-discovery a.metagent-discovery-row")).toHaveCount(3);
+    expect(calls).toBe(1);
+    expect(await pop.locator("img.metagent-discovery-logo[loading]").count()).toBe(0);
+    expect(pop.metagentErrors).toEqual([]);
   });
 });

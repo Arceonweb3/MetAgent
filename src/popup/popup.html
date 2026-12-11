@@ -4,6 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>MetAgent</title>
+  <!-- Token logos (Discovery, Portfolio): open the image hosts' connections while the popup starts,
+       so the first logo doesn't also wait for DNS + TLS -->
+  <link rel="preconnect" href="https://coin-images.coingecko.com" />
+  <link rel="preconnect" href="https://static.datapi.jup.ag" />
   <!-- Same files and cascade order as the page windows (src/ui/style-list.js), then the popup's own -->
   <link rel="stylesheet" href="styles/base.css" />
   <link rel="stylesheet" href="styles/settings/shell.css" />

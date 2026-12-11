@@ -103,6 +103,8 @@ export const KEYS = Object.freeze({
   portfolioUnit: "metagent_portfolio_unit",         // popup: "usd" | "sol", the unit of the Portfolio tab's amounts
   portfolioSnapshot: "metagent_portfolio_snapshot", // popup, storage.local only: { [address]: { at, positions } } last open positions per listed wallet, shown at once while they reload
   discoverySort: "metagent_discovery_sort",         // popup, storage.local only: "volume" | "turnover" | "change" | "newest", the Discovery tab's sort
+  discoveryCache: "metagent_discovery_cache",       // popup, storage.local only: { at, pools, hiddenEmpty } the Discovery tab's last list, shown at once (at most 24h old) while a fresh one loads
+  tokenLogos: "metagent_token_logos",               // background, storage.local only: { [mint]: { logo: url | null, expires } } Jupiter logos (src/bg/logos.js); the popup reads it to paint known logos at once
   walletOpenPools: "metagent_wallet_open_pools",    // background, storage.local only: { [wallet]: { at, pools } } DLMM pools with open positions last time, asked for early
 });
 

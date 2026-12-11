@@ -33,7 +33,7 @@ import { loadSavedHotkeys } from "../widget/hotkey-store.js";
 import { loadWidgetCorner } from "../widget/position.js";
 import { renderPortfolio, portfolioBack, leavePortfolio } from "./portfolio-view.js";
 import { renderAccount, accountBack, ensureAccount } from "./account-view.js";
-import { renderDiscovery } from "./discovery-view.js";
+import { renderDiscovery, prefetchDiscovery } from "./discovery-view.js";
 import { closeSettings, settingsEscape } from "../settings/window.js";
 import { enterTab, leaveTab, back, openSectionOf, setListBack, setListLinks } from "./menus.js";
 import { NOTIF_SECTIONS } from "../notifications/markup.js";
@@ -81,6 +81,8 @@ function buildNav() {
     "aria-selected": "false",
     tabindex: "-1",
     onclick: () => goTo(t.id),
+    // Discovery: hovering, focusing or pressing the tab starts the load before the click lands
+    ...(t.id === "discovery" ? { onpointerenter: prefetchDiscovery, onfocus: prefetchDiscovery, onpointerdown: prefetchDiscovery } : {}),
   },
     h("span", { class: "metagent-popup-tab-icon", "aria-hidden": "true" }, icon(t.icon || "", { size: 18 })),
     h("span", { class: "metagent-popup-tab-label", text: t.label }),

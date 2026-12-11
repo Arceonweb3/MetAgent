@@ -17,6 +17,7 @@
 import { KEYS } from "../shared/protocol.js";
 import { isPublicKey } from "../shared/solana.js";
 import { extStorage } from "../shared/store.js";
+import { savedLogos } from "../shared/logos.js";
 
 export const MAX_WALLETS = 10; // in total
 export const NAME_MAX = 24;
@@ -201,6 +202,8 @@ const SNAPSHOT_MAX_POSITIONS = 50; // what the tab reads at most
 /** @typedef {{ at: number, positions: Array<Record<string, any>> }} Snapshot */
 
 const STRING_FIELDS = new Set(["address", "pool", "type", "name", "status"]);
+// Token mints (for the cards' logos): kept only when they are real Solana addresses
+const MINT_FIELDS = new Set(["mintX", "mintY"]);
 const isPlain = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
 // One stored position as it may be shown, or null. Only the shapes the background's mappers make:
@@ -212,6 +215,8 @@ function cleanPosition(p) {
   for (const [k, v] of Object.entries(p)) {
     if (STRING_FIELDS.has(k)) {
       if (typeof v === "string") out[k] = v;
+    } else if (MINT_FIELDS.has(k)) {
+      if (isPublicKey(v)) out[k] = v;
     } else if (v === null || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || isPlain(v) || Array.isArray(v)) {
       out[k] = v;
     }
@@ -255,19 +260,21 @@ export const saveSnapshots = (snapshots, wallets) => {
 
 // ── Storage ──
 
-/** @returns {Promise<{ wallets: Wallet[], selected: string, unit: Unit, snapshots: Map<string, Snapshot> }>} */
+/** @returns {Promise<{ wallets: Wallet[], selected: string, unit: Unit, snapshots: Map<string, Snapshot>, logos: Map<string, { logo: string | null, expires: number }> }>} */
 export async function loadPortfolio() {
   try {
-    const got = await extStorage.get([KEYS.portfolioWallets, KEYS.portfolioSelected, KEYS.portfolioUnit, KEYS.portfolioSnapshot]);
+    const got = await extStorage.get([KEYS.portfolioWallets, KEYS.portfolioSelected, KEYS.portfolioUnit, KEYS.portfolioSnapshot, KEYS.tokenLogos]);
     const wallets = sanitizeWallets(got?.[KEYS.portfolioWallets]);
     return {
       wallets,
       selected: selectedIn(wallets, got?.[KEYS.portfolioSelected]),
       unit: cleanUnit(got?.[KEYS.portfolioUnit]),
       snapshots: sanitizeSnapshots(got?.[KEYS.portfolioSnapshot], wallets),
+      // The background's saved Jupiter logos (src/bg/logos.js), still valid: painted at once, not asked again
+      logos: savedLogos(got?.[KEYS.tokenLogos], Date.now()),
     };
   } catch {
-    return { wallets: [], selected: "", unit: "usd", snapshots: new Map() };
+    return { wallets: [], selected: "", unit: "usd", snapshots: new Map(), logos: new Map() };
   }
 }
 

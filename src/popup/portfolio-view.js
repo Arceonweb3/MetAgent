@@ -924,7 +924,12 @@ function paintNow() {
 
 /** Opens the tab: reads the wallets, paints at once, then loads the positions. */
 export async function renderPortfolio() {
-  const { wallets, selected, unit, snapshots } = await loadPortfolio();
+  const { wallets, selected, unit, snapshots, logos } = await loadPortfolio();
+  // Saved logos join the first paint: known mints show their logo at once and are not asked again
+  for (const [mint, { logo }] of logos) {
+    if (logo && !view.logosBroken.has(logo)) view.logos.set(mint, logo);
+    view.logosAsked.add(mint);
+  }
   view.wallets = wallets;
   view.selected = selected;
   view.unit = unit;

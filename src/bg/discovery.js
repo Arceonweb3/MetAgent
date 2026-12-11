@@ -210,3 +210,51 @@ export async function enrichDiscoveryPools(pools, { fetchPool, now = Date.now() 
   }
   return { pools: out, hiddenEmpty };
 }
+
+/**
+ * The Discovery list as the popup gets it (MSG.DISCOVERY_POOLS), loaded as fast as the sources allow:
+ * - one load at a time: messages that arrive while it runs (the nav tab's hover prefetch, then the click)
+ *   share it;
+ * - a successful answer is reused for `reuseMs` (the proxy caches the list 30 s, Meteora its pool details
+ *   10 s, so a new load within that time would bring the same data); a failure is never reused;
+ * - Meteora's pool details and Jupiter's logos (for sides CoinGecko has no logo for) are asked at the
+ *   same time: both only need the CoinGecko list, so the wait is the slower of the two, not their sum.
+ * Never rejects: a failure answers { success: false, error }.
+ * @param {{
+ *   topPools: () => Promise<DiscoveryPool[]>,
+ *   fetchPool: (type: string, address: string) => Promise<any>,
+ *   fillLogos: (pools: DiscoveryPool[]) => Promise<DiscoveryPool[]>,
+ *   reuseMs?: number,
+ *   now?: () => number,
+ * }} deps
+ * @returns {() => Promise<{ success: true, pools: DiscoveryPool[], hiddenEmpty: number, fetchedAt: number } | { success: false, error: string }>}
+ */
+export function createDiscoveryLoader({ topPools, fetchPool, fillLogos, reuseMs = 15_000, now = Date.now }) {
+  /** @typedef {{ success: true, pools: DiscoveryPool[], hiddenEmpty: number, fetchedAt: number }} Loaded */
+  /** @type {Promise<Loaded | { success: false, error: string }> | null} */
+  let running = null;
+  /** @type {Loaded | null} */
+  let last = null;
+  /** @returns {Promise<Loaded>} */
+  const loadOnce = async () => {
+    const raw = await topPools();
+    const [{ pools, hiddenEmpty }, filled] = await Promise.all([
+      enrichDiscoveryPools(raw, { fetchPool, now: now() }),
+      fillLogos(raw).catch(() => raw),
+    ]);
+    const logosOf = new Map((Array.isArray(filled) ? filled : []).map((p) => [p.address, p]));
+    const withLogos = pools.map((p) => {
+      const f = logosOf.get(p.address);
+      return { ...p, baseLogo: p.baseLogo || f?.baseLogo || null, quoteLogo: p.quoteLogo || f?.quoteLogo || null };
+    });
+    return { success: /** @type {const} */ (true), pools: withLogos, hiddenEmpty, fetchedAt: now() };
+  };
+  return function load() {
+    if (last && now() - last.fetchedAt < reuseMs) return Promise.resolve(last);
+    running ??= loadOnce().then(
+      (answer) => { last = answer; return answer; },
+      (err) => ({ success: /** @type {const} */ (false), error: err?.message || "Couldn't load pools" }),
+    ).finally(() => { running = null; });
+    return running;
+  };
+}

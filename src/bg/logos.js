@@ -5,19 +5,23 @@
    never calls Jupiter itself: the proxy route /v1/token-logos asks
    Jupiter's Tokens API and answers { logos: { mint: url | null } }.
    - A logo is only ever an https URL on Jupiter's image host
-     (LOGO_HOST), whatever the proxy sent; anything else is null.
-   - Known answers are kept in memory: a logo for 24 h, "Jupiter has
-     none" for 1 h. A failed request is not remembered, so the next
-     ask tries again.
+     (JUPITER_LOGO_HOST, src/shared/logos.js), whatever the proxy sent; anything else is null.
+   - Known answers are kept in memory and in storage.local
+     (KEYS.tokenLogos), so a restarted service worker answers without
+     the proxy, and the popup paints known logos before asking: a logo
+     for 24 h, "Jupiter has none" for 1 h. A failed request is not
+     remembered, so the next ask tries again.
    - tokenLogos() never rejects: a failure gives null for every mint.
    Like every src/bg/ file, it registers no browser listeners.
    ────────────────────────────────────────────────────────────── */
 
-import { PROXY_URL } from "../shared/protocol.js";
+import { PROXY_URL, KEYS } from "../shared/protocol.js";
+import { extStorage } from "../shared/store.js";
+import { jupiterLogoUrl, savedLogos } from "../shared/logos.js";
 import { request, TIMEOUTS } from "./http.js";
 import { installId } from "./coingecko.js";
 
-const LOGO_HOST = "static.datapi.jup.ag";
+export { jupiterLogoUrl };
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 // The proxy's limit for one /v1/token-logos call
 const PER_CALL = 100;
@@ -28,26 +32,41 @@ const MAX_REMEMBERED = 3000;
 /** @type {Map<string, { logo: string | null, expires: number }>} */
 const remembered = new Map();
 
-/** For tests: forget every remembered logo. */
+/** @type {Promise<void> | null} the saved memory, read once per service worker */
+let loaded = null;
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let saveTimer;
+// Writes are batched: one storage write for every answer that arrives within this time
+const SAVE_DELAY_MS = 200;
+
+/** For tests: forget every remembered logo (the saved copy is read again on the next ask). */
 export function resetTokenLogos() {
   remembered.clear();
+  loaded = null;
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
 }
 
-/**
- * A Jupiter icon URL as a logo we may show: https on Jupiter's image host (trimmed), else null.
- * @param {unknown} raw
- * @returns {string | null}
- */
-export function jupiterLogoUrl(raw) {
-  if (typeof raw !== "string") return null;
-  const s = raw.trim();
-  let u;
-  try {
-    u = new URL(s);
-  } catch {
-    return null;
-  }
-  return u.protocol === "https:" && u.hostname === LOGO_HOST ? s : null;
+/** Reads the saved memory once; never rejects. Answers received meanwhile win over saved ones. */
+function loadSaved() {
+  loaded ??= extStorage.get(KEYS.tokenLogos).then((got) => {
+    for (const [mint, entry] of savedLogos(got?.[KEYS.tokenLogos], Date.now())) {
+      if (!remembered.has(mint) && remembered.size < MAX_REMEMBERED) remembered.set(mint, entry);
+    }
+  }, () => {});
+  return loaded;
+}
+
+/** Saves the memory soon (entries still valid only); a failed write just keeps the memory. */
+function saveSoon() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = undefined;
+    const now = Date.now();
+    const out = {};
+    for (const [mint, e] of remembered) if (e.expires > now) out[mint] = e;
+    extStorage.set({ [KEYS.tokenLogos]: out }).catch(() => {});
+  }, SAVE_DELAY_MS);
 }
 
 /** The distinct valid Solana mints in a list; anything else is skipped. */
@@ -77,6 +96,7 @@ async function askProxy(mints, out, timeout) {
       out[m] = logo;
       remember(m, logo, now);
     }
+    saveSoon();
   } catch {
     /* network failure: these mints stay null and are not remembered */
   }
@@ -92,6 +112,7 @@ export async function tokenLogos(list, { timeout = TIMEOUTS.tokenLogos } = {}) {
   const mints = logoMints(list);
   /** @type {Record<string, string | null>} */
   const out = {};
+  if (mints.length) await loadSaved();
   const now = Date.now();
   const missing = [];
   for (const m of mints) {
