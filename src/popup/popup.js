@@ -36,6 +36,7 @@ import { renderPortfolio, portfolioBack, leavePortfolio } from "./portfolio-view
 import { renderAccount, accountBack, ensureAccount, onAccountLink } from "./account-view.js";
 import { closeSettings, settingsEscape } from "../settings/window.js";
 import { enterTab, leaveTab, back, openSectionOf, setListBack, setListLinks } from "./menus.js";
+import { NOTIF_SECTIONS } from "../notifications/markup.js";
 // Side-effect imports: register the Settings panes on settingsUi.panes
 import "../settings/general.js";
 import "../settings/strategies.js";
@@ -240,8 +241,8 @@ function onHidden() {
 // then goes back to the list. Only on a list does Escape close the popup.
 function onKeyDown(e) {
   if (e.key !== "Escape" || state.isRecordingHotkey) return;
-  // Stats, and the Alerts list: back to Account / Settings
-  if (popup.tab === "stats" || (popup.tab === "alerts" && !openSectionOf("alerts"))) {
+  // Stats: back to Account
+  if (popup.tab === "stats") {
     e.preventDefault();
     e.stopPropagation();
     backToParent(popup.tab);
@@ -281,8 +282,10 @@ async function start() {
   startTheme({ paintAs: "default" });
   buildNav();
   onAccountLink((id) => goTo(id));
-  setListBack("alerts", () => backToParent("alerts"));
-  setListLinks("settings", [{ id: "alerts", group: "Alerts", icon: "bellOutline", label: "Alerts", hint: "Telegram, Discord, watchlist", open: () => goTo("alerts") }]);
+  // Alerts has no list of its own: its sections are rows of the Settings list, and Back (or the
+  // Toggle Notifications hotkey, which asks for Alerts without a section) lands on that list
+  setListBack("alerts", (from) => goTo("settings", from || "telegram"));
+  setListLinks("settings", NOTIF_SECTIONS.map((s) => ({ ...s, group: "Alerts", open: () => goTo("alerts", s.id) })));
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("pagehide", onHidden);
   document.addEventListener("visibilitychange", () => {

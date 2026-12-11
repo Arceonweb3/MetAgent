@@ -8,7 +8,7 @@
 import { h } from "../config.js";
 import { $ } from "../ui/shadow.js";
 import { AUTO_START_LABEL, checkDammPercent } from "../quickfill/validate.js";
-import { settingsUi as sw } from "./window.js";
+import { settingsUi as sw, settingsGroup } from "./window.js";
 import { switchRow } from "./strategy-fields.js";
 
 /** @type {{ percentDraft: string | null, percentError: string | null }} */
@@ -31,9 +31,8 @@ sw.panes.damm = {
     const value = damm.percentDraft ?? sw.qf.dammPercent;
     return [
       h("p", { class: "metagent-sw-intro", text: "Meteora DAMM v2 pool pages. Strategy hotkey 1 fills it." }),
-      h("div", { class: "metagent-filter-card metagent-sw-card" },
-        h("h3", { class: "metagent-sw-card-title", text: "Amount" }),
-        h("div", { class: "metagent-sw-field metagent-sw-field-narrow" },
+      settingsGroup("Amount", {},
+        h("div", { class: "metagent-sw-field" },
           h("label", { class: "metagent-sw-label", for: id, text: "Token amount (% of your balance)" }),
           h("input", {
             id,
@@ -58,16 +57,16 @@ sw.panes.damm = {
             },
             onchange: commitPercent,
           }),
+          h("span", { class: "metagent-sw-unit", "aria-hidden": "true", text: "%" }),
           h("p", {
             id: `${id}-note`,
             class: damm.percentError ? "metagent-sw-error" : "metagent-sw-hint",
             text: damm.percentError || "",
           }),
         ),
-        !sw.qf.wallet && h("p", { class: "metagent-sw-warn", text: "Needs your wallet address (General tab) to read the balance." }),
+        !sw.qf.wallet && h("p", { class: "metagent-sw-warn metagent-sw-box-note", text: "Needs your wallet address (Settings › Wallet) to read the balance." }),
       ),
-      h("div", { class: "metagent-filter-card metagent-sw-card" },
-        h("h3", { class: "metagent-sw-card-title", text: "Behaviour" }),
+      settingsGroup("Behaviour", {},
         switchRow({
           id: "metagent-sw-damm-autofill",
           label: "Fill automatically when a pool page opens",

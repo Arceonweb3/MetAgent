@@ -1,7 +1,7 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Settings Window: strategy form fields
-   The on/off switch row and the text, check and dropdown fields
-   the strategy panes are built from
+   The on/off switch row and the text, check, segmented and
+   dropdown fields the strategy panes are built from
    ────────────────────────────────────────────────────────────── */
 
 import { h } from "../config.js";
@@ -9,9 +9,9 @@ import { $, activeElement } from "../ui/shadow.js";
 import { settingsUi as sw } from "./window.js";
 
 // A labelled on/off switch, optionally with a description under the label (warn: amber description)
-export function switchRow({ id, label, description = "", warn = false, checked, onChange, wide = false }) {
+export function switchRow({ id, label, description = "", warn = false, checked, onChange, wide = false, sub = false }) {
   const text = h("span", { class: "metagent-sw-label metagent-sw-label-inline", text: label });
-  return h("div", { class: `metagent-sw-field metagent-sw-field-check${wide ? " metagent-sw-field-wide" : ""}` },
+  return h("div", { class: `metagent-sw-field metagent-sw-field-check${wide ? " metagent-sw-field-wide" : ""}${sub ? " metagent-sw-field-sub" : ""}` },
     h("label", { class: "metagent-sw-switch-row", for: id },
       description
         ? h("span", { class: "metagent-sw-switch-text" },
@@ -31,6 +31,8 @@ const SELECT_EDGE_GAP = 8; // Space kept between an open list and the pane's edg
 const SELECT_MIN_HEIGHT = 80; // An open list never shrinks below this, in px
 
 const percentLabel = (v) => `${v}%`;
+// A field shown only because of another choice is indented under it
+const fieldClass = (field) => `metagent-sw-field${field.sub ? " metagent-sw-field-sub" : ""}`;
 
 // One set of field renderers per pane. kind: the page; local: its state; edit: stores a changed value
 export function strategyFieldRenderers({ kind, local, edit }) {
@@ -41,7 +43,7 @@ export function strategyFieldRenderers({ kind, local, edit }) {
   function renderText(field, draft, error) {
     const id = fieldId(field.name);
     const describedBy = [field.hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || null;
-    return h("div", { class: "metagent-sw-field" },
+    return h("div", { class: `${fieldClass(field)}${field.name === "name" ? " metagent-sw-field-name" : ""}` },
       h("label", { class: "metagent-sw-label", for: id, text: field.label }),
       h("input", {
         id,
@@ -57,8 +59,8 @@ export function strategyFieldRenderers({ kind, local, edit }) {
         oninput: (e) => {
           edit(field.name, e.target.value);
           if (field.name === "name") {
-            const label = sw.root.querySelector(`#metagent-sw-${kind}-slot-${local.slot} .metagent-sw-slot-name`);
-            if (label) label.textContent = e.target.value || "Unnamed";
+            const slot = sw.root.querySelector(`#metagent-sw-${kind}-slot-${local.slot}`);
+            slot?.setAttribute("aria-label", `Strategy ${local.slot + 1}: ${e.target.value || "Unnamed"}`);
           }
         },
       }),
@@ -75,6 +77,7 @@ export function strategyFieldRenderers({ kind, local, edit }) {
       warn: field.warn,
       checked: !!draft[field.name],
       wide: field.wide,
+      sub: field.sub,
       onChange: (checked) => edit(field.name, checked),
     });
   }
@@ -164,7 +167,7 @@ export function strategyFieldRenderers({ kind, local, edit }) {
       }, 0);
     };
 
-    return h("div", { class: "metagent-sw-field" },
+    return h("div", { class: fieldClass(field) },
       h("span", { id: `${id}-label`, class: "metagent-sw-label", text: field.label }),
       h("div", { class: "metagent-sw-select", onfocusout: isOpen ? onFocusOut : null },
         h("button", {
@@ -197,5 +200,51 @@ export function strategyFieldRenderers({ kind, local, edit }) {
     );
   }
 
-  return { fieldId, renderText, renderCheck, renderSelect };
+  // A few short options side by side: a radio group (WAI-ARIA radio pattern: one tab stop,
+  // arrows move and choose). A choice redraws the form, since it can show or hide other fields.
+  function renderSegmented(field, draft, error) {
+    const id = fieldId(field.name);
+    const show = field.percent ? percentLabel : (field.labelOf || ((v) => v));
+    const current = draft[field.name];
+    const at = Math.max(0, field.options.indexOf(current));
+    const choose = (index) => {
+      const value = field.options[index];
+      if (value !== draft[field.name]) edit(field.name, value);
+      sw.render();
+      $(`${id}-${index}`)?.focus();
+    };
+    const onKey = (e) => {
+      const n = field.options.length;
+      const from = Number(e.target.dataset?.index);
+      if (!n || Number.isNaN(from)) return;
+      const keys = { ArrowRight: from + 1, ArrowDown: from + 1, ArrowLeft: from - 1, ArrowUp: from - 1, Home: 0, End: n - 1 };
+      if (!(e.key in keys)) return;
+      e.preventDefault();
+      choose((keys[e.key] + n) % n);
+    };
+    return h("div", { class: `${fieldClass(field)} metagent-sw-field-segmented` },
+      h("span", { id: `${id}-label`, class: "metagent-sw-label", text: field.label }),
+      h("div", {
+        id,
+        class: "metagent-sw-segmented",
+        role: "radiogroup",
+        "aria-labelledby": `${id}-label`,
+        "aria-invalid": error ? "true" : null,
+        onkeydown: onKey,
+      }, field.options.map((value, i) => h("button", {
+        type: "button",
+        id: `${id}-${i}`,
+        class: "metagent-sw-segment",
+        role: "radio",
+        "aria-checked": String(value === current),
+        tabindex: i === at ? "0" : "-1",
+        "data-index": String(i),
+        text: show(value),
+        onclick: () => choose(i),
+      }))),
+      error && h("p", { class: "metagent-sw-error", text: error }),
+    );
+  }
+
+  return { fieldId, renderText, renderCheck, renderSelect, renderSegmented };
 }

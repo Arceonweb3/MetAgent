@@ -62,7 +62,7 @@ test.describe("popup", () => {
     const pop = await openPopup(context, extensionId);
     for (const [id, navTab, rowId, panel, parentPanel] of [
       ["stats", "account", "metagent-popup-account-row-stats", "#metagent-popup-panel-stats", "#metagent-popup-panel-account"],
-      ["alerts", "settings", "metagent-popup-row-alerts", "#metagent-notifications-overlay", "#metagent-settings-overlay"],
+      ["alerts", "settings", "metagent-popup-row-telegram", "#metagent-notifications-overlay", "#metagent-settings-overlay"],
     ]) {
       const nav = pop.locator(`#metagent-popup-tab-${navTab}`);
       await nav.click();
@@ -82,7 +82,7 @@ test.describe("popup", () => {
       await expect(pop.locator(parentPanel)).toBeVisible();
     }
     await expect(pop.locator("#metagent-popup-account-row-alerts")).toHaveCount(0);
-    // An Alerts sub-page: Escape goes to the Alerts list first
+    // An Alerts sub-page: Escape goes back to its row in the Settings list
     await showPopupTab(pop, "alerts");
     await pop.locator("#metagent-popup-row-watchlist").click();
     await pop.keyboard.press("Escape");
@@ -164,7 +164,9 @@ test.describe("popup", () => {
     await tabPage.waitForLoadState();
     expect(tabPage.url()).toMatch(/popup\.html\?view=tab$/);
     await expect(tabPage.locator("#metagent-popup-tab-settings")).toHaveAttribute("aria-selected", "true");
-    await expect(tabPage.locator("#metagent-popup-alerts-menu")).toBeVisible(); // the bell asks for no section
+    // The bell asks for Alerts without a section: the Settings list, on the Telegram row
+    await expect(tabPage.locator("#metagent-popup-settings-menu")).toBeVisible();
+    await expect(tabPage.locator("#metagent-popup-row-telegram")).toBeFocused();
     await expect.poll(() => sessionGet(serviceWorker, "metagent_popup_tab")).toBeNull();
     const scrollX = await tabPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(scrollX).toBe(false);
@@ -215,7 +217,7 @@ test.describe("popup", () => {
 
 test.describe("popup settings", () => {
   test("the colour picker follows a preset chosen elsewhere, without moving focus", async ({ context, extensionId, serviceWorker }) => {
-    const pop = await openPopup(context, extensionId, { tab: "settings", section: "general" });
+    const pop = await openPopup(context, extensionId, { tab: "settings", section: "colours" });
     const radio = (id) => pop.locator(`#metagent-sw-theme-${id}`);
     await expect(radio("default")).toHaveAttribute("aria-checked", "true");
     await pop.locator(".metagent-popup-back").focus();
@@ -236,7 +238,7 @@ test.describe("popup settings", () => {
 
   test("every section renders; a hotkey edit is saved and a conflict is flagged", async ({ context, extensionId, serviceWorker }) => {
     const pop = await openPopup(context, extensionId, { tab: "settings" });
-    for (const tab of ["general", "hotkeys", "dlmm", "damm", "createDlmm", "createDamm"]) {
+    for (const tab of ["colours", "position", "wallet", "backup", "hotkeys", "dlmm", "damm", "createDlmm", "createDamm"]) {
       await settingsTab(pop, tab);
       await expect(pop.locator(`#metagent-sw-panel-${tab}`)).toBeVisible();
     }
@@ -312,14 +314,13 @@ test.describe("popup settings", () => {
 
   test("an open dropdown closes on a click elsewhere, and Escape closes only the list", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId, { tab: "settings" });
-    await settingsTab(pop, "dlmm");
+    await settingsTab(pop, "createDlmm"); // DLMM positions has no dropdown: its one choice, Shape, is segmented
     const trigger = pop.locator(".metagent-sw-select-trigger").first();
     const list = pop.locator(".metagent-sw-select-list");
     await trigger.click();
     await expect(list).toBeVisible();
-    // A click in another field: the list closes and that field keeps the focus. In the popup's one
-    // column the open list covers the field under it, so this is the last field of the section.
-    const nameField = pop.locator("#metagent-sw-panel-dlmm input[type='text']").last();
+    // A click in another field (the name, above the list): the list closes and that field keeps the focus
+    const nameField = pop.locator("#metagent-sw-panel-createDlmm input[type='text']").first();
     await nameField.click();
     await expect(list).toHaveCount(0);
     await expect(nameField).toBeFocused();
@@ -351,7 +352,7 @@ test.describe("popup settings", () => {
     expect(pop.metagentErrors).toEqual([]);
   });
 
-  test("the trash button deletes a strategy on the second click", async ({ context, extensionId }) => {
+  test("the delete button deletes the shown strategy on the second click", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId, { tab: "settings" });
     await settingsTab(pop, "createDlmm");
     const trash = (slot) => pop.locator(`#metagent-sw-createDlmm-delete-${slot}`);
@@ -369,6 +370,12 @@ test.describe("popup settings", () => {
     await expect(trash(1)).not.toHaveClass(/metagent-sw-delete-armed/);
     await expect(settingsCard(pop)).toBeVisible();
 
+    // One delete button, for the strategy shown; the slot buttons switch it
+    await expect(pop.locator(".metagent-sw-delete-btn")).toHaveCount(1);
+    await expect(trash(0)).toHaveCount(0);
+    await pop.locator("#metagent-sw-createDlmm-slot-0").click();
+    await expect(trash(1)).toHaveCount(0);
+
     // Two clicks delete it; deleting the first one gives the long "… moved up one hotkey." message
     await trash(0).click();
     await trash(0).click();
@@ -382,7 +389,7 @@ test.describe("popup settings", () => {
   test("backup export and import round-trip", async ({ context, extensionId, serviceWorker }) => {
     await storageSet(serviceWorker, { metagent_tg_chat_id: "777" });
     const pop = await openPopup(context, extensionId, { tab: "settings" });
-    await settingsTab(pop, "general");
+    await settingsTab(pop, "backup");
     const [download] = await Promise.all([pop.waitForEvent("download"), pop.locator("#metagent-sw-export").click()]);
     const file = await download.path();
     const backup = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -400,6 +407,59 @@ test.describe("popup settings", () => {
   });
 });
 
+test.describe("popup settings list", () => {
+  test("rows show current values, also for a change saved by leaving its page", async ({ context, extensionId, serviceWorker }) => {
+    const pop = await openPopup(context, extensionId, { tab: "settings" });
+    const value = (id) => pop.locator(`#metagent-popup-row-${id} .metagent-popup-row-value`);
+    await expect(pop.locator("#metagent-popup-settings-status")).toHaveText("All saved");
+    await expect(value("colours")).toHaveText("Default");
+    await expect(value("position")).toHaveText("Bottom right");
+    await expect(value("wallet")).toHaveText("Not set");
+    await expect(value("hotkeys")).toHaveText("13 set");
+    await expect(value("dlmm")).toHaveText("1 strategy");
+
+    // Typed, then Back without leaving the field: the page saves on leaving, the row follows
+    const addr = "So11111111111111111111111111111111111111112";
+    await pop.locator("#metagent-popup-row-wallet").click();
+    await pop.locator("#metagent-sw-wallet").fill(addr);
+    await pop.locator(".metagent-popup-back:visible").click();
+    await expect(value("wallet")).toHaveText("So11…1112");
+    await pop.locator("#metagent-popup-row-damm").click();
+    await pop.locator("#metagent-sw-damm-percent").fill("25");
+    await pop.keyboard.press("Escape");
+    await expect(value("damm")).toHaveText(/^25%/);
+
+    // An unsaved strategy edit: the status and the row's dot say so
+    await pop.locator("#metagent-popup-row-dlmm").click();
+    await pop.locator("#metagent-sw-dlmm-name").fill("Changed");
+    await pop.locator(".metagent-popup-back:visible").click();
+    await expect(pop.locator("#metagent-popup-settings-status")).toHaveText("Unsaved changes");
+    await expect(pop.locator("#metagent-popup-row-dlmm .metagent-sw-dirty-dot")).toBeVisible();
+    expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("strategy pages: slot buttons, segmented choices and indented follow-up fields", async ({ context, extensionId }) => {
+    const pop = await openPopup(context, extensionId, { tab: "settings", section: "createDamm" });
+    await expect(pop.locator("#metagent-sw-createDamm-slot-0")).toHaveAttribute("aria-current", "true");
+    await pop.locator("#metagent-sw-createDamm-add").click();
+    await expect(pop.locator("#metagent-sw-createDamm-slot-1")).toHaveAttribute("aria-current", "true");
+    await expect(pop.locator("#metagent-sw-createDamm-hotkey")).not.toBeEmpty();
+    // Quote token: a radio group, arrows choose
+    const quote = (i) => pop.locator(`#metagent-sw-createDamm-quote-${i}`);
+    await quote(0).click();
+    await pop.keyboard.press("ArrowRight");
+    await expect(quote(1)).toHaveAttribute("aria-checked", "true");
+    await expect(quote(1)).toBeFocused();
+    // Compounding appears only for "Quote + Compounding", indented under it
+    await expect(pop.locator("#metagent-sw-createDamm-compoundPct")).toHaveCount(0);
+    await pop.locator("#metagent-sw-createDamm-collection").click();
+    await pop.locator(".metagent-sw-select-option", { hasText: "Quote + Compounding" }).click();
+    await expect(pop.locator(".metagent-sw-field-sub #metagent-sw-createDamm-compoundPct")).toBeVisible();
+    await expect(pop.locator("#metagent-sw-createDamm-slot-1 .metagent-sw-dirty-dot")).toBeVisible();
+    expect(pop.metagentErrors).toEqual([]);
+  });
+});
+
 test.describe("popup alerts", () => {
   const SAVED = { metagent_tg_token: "123456789:FAKE_saved_token_not_a_real_bot_00", metagent_tg_chat_id: "777" };
 
@@ -409,7 +469,6 @@ test.describe("popup alerts", () => {
     // Open and leave in one task: the panel is left while its fields are still empty
     await pop.evaluate(() => {
       document.getElementById("metagent-popup-tab-settings").click();
-      document.getElementById("metagent-popup-row-alerts").click();
       document.getElementById("metagent-popup-row-telegram").click();
       document.getElementById("metagent-popup-tab-portfolio").click();
     });
@@ -424,7 +483,6 @@ test.describe("popup alerts", () => {
     const pop = await openPopup(context, extensionId);
     await pop.evaluate(() => {
       document.getElementById("metagent-popup-tab-settings").click();
-      document.getElementById("metagent-popup-row-alerts").click();
       document.getElementById("metagent-popup-row-telegram").click();
       for (const id of ["metagent-tg-token", "metagent-tg-chatid"]) {
         const el = document.getElementById(id);
@@ -442,7 +500,6 @@ test.describe("popup alerts", () => {
     const pop = await openPopup(context, extensionId);
     await pop.evaluate(() => {
       document.getElementById("metagent-popup-tab-settings").click();
-      document.getElementById("metagent-popup-row-alerts").click();
       document.getElementById("metagent-popup-row-telegram").click();
       const chat = /** @type {HTMLInputElement} */ (document.getElementById("metagent-tg-chatid"));
       chat.value = "888";
@@ -513,7 +570,7 @@ test.describe("popup alerts", () => {
   test("list, sub-pages by keyboard, Back and Escape, and the Setup | How to switch", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId, { tab: "alerts" });
     const title = pop.locator("#metagent-notif-title");
-    await expect(pop.locator("#metagent-popup-alerts-menu")).toBeVisible();
+    await expect(pop.locator("#metagent-popup-settings-menu")).toBeVisible();
     await expect(pop.locator("#metagent-popup-row-telegram")).toContainText("Not set up");
     await expect(pop.locator("#metagent-popup-row-watchlist")).toContainText("No tokens");
     await expect(pop.locator("#metagent-notif-pane-telegram")).toBeHidden();
@@ -523,9 +580,9 @@ test.describe("popup alerts", () => {
     await pop.keyboard.press("Enter");
     await expect(title).toHaveText("Discord alerts");
     await expect(pop.locator("#metagent-notif-pane-discord")).toBeVisible();
-    await expect(pop.locator("#metagent-popup-alerts-menu")).toBeHidden();
+    await expect(pop.locator("#metagent-popup-settings-menu")).toBeHidden();
     await pop.keyboard.press("Escape");
-    await expect(pop.locator("#metagent-popup-alerts-menu")).toBeVisible();
+    await expect(pop.locator("#metagent-popup-settings-menu")).toBeVisible();
     await expect(pop.locator("#metagent-popup-row-discord")).toBeFocused();
     await pop.locator("#metagent-popup-row-watchlist").click();
     await expect(title).toHaveText("Watchlist");

@@ -393,7 +393,7 @@ test.describe("Quick Fill", () => {
   });
 
   test("a private key pasted as the wallet is refused and never stored or echoed", async ({ context, serviceWorker, extensionId }) => {
-    const pop = await openPopup(context, extensionId, { tab: "settings", section: "general" });
+    const pop = await openPopup(context, extensionId, { tab: "settings", section: "wallet" });
     const wallet = pop.locator("#metagent-sw-wallet");
     await expect(wallet).toBeVisible();
     const fakeSecret = "5".repeat(30) + "Kj9vXq7nT2mR8sLw4yZc6bHd3fGa1eNp" + "4".repeat(26); // 88 chars, key-shaped

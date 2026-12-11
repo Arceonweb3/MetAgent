@@ -1,11 +1,14 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Popup: Settings and Alerts as list → sub-page
-   Each of the two tabs first shows a grouped list of sections
-   (rows); a row opens the section full width with a Back button in
-   its header, like a wallet extension. The sections themselves are
-   the existing Settings and Alerts panes (src/settings/window.js,
-   src/notifications/modal.js): this file only decides which one is
-   on screen and when they are shown or left (which saves).
+   MetAgent — Popup: the Settings list → sub-page
+   The Settings tab first shows one grouped list of rows (General,
+   Quick Fill, Alerts), each with its current value on the right; a
+   row opens its section full width with a Back button, like a
+   wallet extension. Settings sections live in src/settings/, the
+   Alerts sections (Telegram, Discord, Watchlist) in
+   src/notifications/modal.js and show in the "alerts" panel; their
+   rows sit in the Settings list too, so Alerts has no list of its
+   own. This file only decides which one is on screen and when they
+   are shown or left (which saves).
    ────────────────────────────────────────────────────────────── */
 
 import {
@@ -14,12 +17,16 @@ import {
 } from "../shared/protocol.js";
 import { h } from "../config.js";
 import { icon } from "../ui/icons.js";
+import { findThemePreset, getThemeId, onThemeChange } from "../theme.js";
+import { getWidgetCorner } from "../widget/position.js";
+import { state } from "../state.js";
+import { qfStore } from "../quickfill/store.js";
 import { $ } from "../ui/shadow.js";
 import { watchlist, getNotificationSettings, getDiscordSettings } from "../notifications/storage.js";
 import { mountNotifications, showNotifications, hideNotifications } from "../notifications/modal.js";
 import { NOTIF_SECTIONS } from "../notifications/markup.js";
 import {
-  mountSettings, showSettings, hideSettings, settingsUi, SETTINGS_SECTIONS, isSettingsSectionDirty,
+  mountSettings, showSettings, hideSettings, settingsUi, SETTINGS_SECTIONS, isSettingsSectionDirty, settingsSectionId,
 } from "../settings/window.js";
 
 /**
@@ -41,7 +48,6 @@ const KINDS = {
   },
   alerts: {
     panel: "metagent-notifications-overlay",
-    menu: "metagent-popup-alerts-menu",
     label: "Alert sections",
     /** @type {readonly Section[]} */
     sections: NOTIF_SECTIONS,
@@ -58,14 +64,16 @@ const view = {
   alerts: { section: null, mounted: false, built: false },
 };
 
-const capitalise = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const sectionOf = (kind, id) => KINDS[kind].sections.find((s) => s.id === id) || null;
+const sectionOf = (kind, id) => {
+  const key = kind === "settings" ? settingsSectionId(id) : id;
+  return KINDS[kind].sections.find((s) => s.id === key) || null;
+};
 const panelOf = (kind) => $(KINDS[kind].panel);
 
-/** @type {Partial<Record<Kind, () => void>>} what the list's own Back button does (Alerts → Settings) */
+/** @type {Partial<Record<Kind, (from: string | null) => void>>} where a tab without a list goes back to (Alerts → Settings) */
 const listBack = {};
 
-/** Gives the tab's list a Back button at the top. Call before the tab is first shown. */
+/** The tab has no list of its own: Back, and opening it without a section, call `fn` with the section left (or null). Call before the tab is first shown. */
 export function setListBack(kind, fn) {
   listBack[kind] = fn;
 }
@@ -92,10 +100,8 @@ function row(kind, section) {
     class: "metagent-popup-row metagent-popup-menu-row",
     onclick: link ? link.open : () => openSection(kind, section.id),
   },
-    h("span", { class: "metagent-popup-row-icon", "aria-hidden": "true" }, icon(section.icon, { size: 16 })),
     h("span", { class: "metagent-popup-row-text" },
       h("span", { class: "metagent-popup-row-label", text: section.label }),
-      section.hint && h("span", { class: "metagent-popup-row-hint", text: section.hint }),
     ),
     h("span", { class: "metagent-popup-row-value" }),
     h("span", { class: "metagent-popup-row-arrow", "aria-hidden": "true" }, icon("chevronRight", { size: 14 })),
@@ -106,17 +112,15 @@ function buildMenu(kind) {
   const k = KINDS[kind];
   const sections = [...k.sections, ...(listLinks[kind] || [])];
   const groups = [...new Set(sections.map((s) => s.group))];
-  const goBack = listBack[kind];
   return h("div", { id: k.menu, class: "metagent-popup-menu", role: "navigation", "aria-label": k.label },
-    goBack && h("div", { class: "metagent-account-head" },
-      h("button", { type: "button", class: "metagent-popup-back", "aria-label": "Back", onclick: goBack },
-        icon("chevronLeft", { size: 18 })),
-      h("h2", { class: "metagent-popup-title", text: capitalise(kind) }),
+    h("div", { class: "metagent-popup-menu-head" },
+      h("h2", { class: "metagent-popup-title", text: "Settings" }),
+      h("span", { id: "metagent-popup-settings-status", class: "metagent-popup-settings-status", role: "status" }),
     ),
     groups.map((group, i) => {
       const headingId = `${k.menu}-group-${i}`;
       return h("section", { class: "metagent-popup-group", "aria-labelledby": headingId },
-        h("h2", { id: headingId, class: "metagent-popup-eyebrow", text: group }),
+        h("h3", { id: headingId, class: "metagent-popup-eyebrow", text: group }),
         h("div", { class: "metagent-popup-card metagent-popup-rows" },
           sections.filter((s) => s.group === group).map((s) => row(kind, s)),
         ),
@@ -125,15 +129,46 @@ function buildMenu(kind) {
   );
 }
 
-function setValue(id, text, tone) {
+function setValue(id, text, tone = "muted") {
   const el = $(`metagent-popup-row-${id}`)?.querySelector(".metagent-popup-row-value");
   if (!el) return;
   el.textContent = text;
   el.className = `metagent-popup-row-value is-${tone}`;
 }
 
-// Unsaved-changes dots on the Settings rows
+const CORNER_NAMES = { "top-left": "Top left", "top-right": "Top right", "bottom-left": "Bottom left", "bottom-right": "Bottom right" };
+const countOf = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+/** A public address as "7xKp…3fQ2" */
+export const shortAddress = (a) => (a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
+
+let settingsSeq = 0;
+
+// The General and Quick Fill rows' values, from the saved settings
+// `saved`: the settings a storage change just brought (newer than settingsUi.qf, which another
+// watcher may not have updated yet when a section saves on leaving)
+async function refreshSettingsValues(saved = null) {
+  const seq = ++settingsSeq;
+  const qf = saved || settingsUi.qf || await qfStore.load().catch(() => null);
+  if (seq !== settingsSeq) return;
+  setValue("colours", findThemePreset(getThemeId())?.name || "Default");
+  setValue("position", CORNER_NAMES[getWidgetCorner()] || "Bottom right");
+  setValue("backup", "Export · Import");
+  if (!qf) return;
+  setValue("wallet", qf.wallet ? shortAddress(qf.wallet) : "Not set", qf.wallet ? "plain" : "muted");
+  setValue("hotkeys", `${Object.keys(state.hotkeys || {}).length + (qf.hotkeys?.length || 0)} set`);
+  for (const kind of ["dlmm", "createDlmm", "createDamm"]) setValue(kind, countOf(qf[kind]?.length || 0, "strategy", "strategies"));
+  setValue("damm", `${qf.dammPercent}%${qf.dammAutoFill ? " · auto" : ""}`);
+}
+
+// Unsaved-changes dots on the Settings rows, and the list's status line
 function refreshDirtyDots() {
+  const status = $("metagent-popup-settings-status");
+  if (status) {
+    const dirty = SETTINGS_SECTIONS.some((s) => isSettingsSectionDirty(s.id));
+    const text = dirty ? "Unsaved changes" : "All saved";
+    if (status.textContent !== text) status.textContent = text;
+    status.classList.toggle("is-dirty", dirty);
+  }
   for (const s of SETTINGS_SECTIONS) {
     const btn = $(`metagent-popup-row-${s.id}`);
     if (!btn) continue;
@@ -176,17 +211,17 @@ function ensureMenu(kind) {
   if (!panel) return;
   panel.prepend(buildMenu(kind));
   v.built = true;
-  if (kind === "settings") {
-    settingsUi.onDirtyChange = refreshDirtyDots;
-  } else {
-    // Values stay current: a channel saved on leaving its page, a token added from a page
-    watchlist.watch(renderWatchCount);
-    /** @type {Set<string>} */
-    const channelKeys = new Set([...TELEGRAM_KEYS, ...DISCORD_KEYS, KEYS.watchlist]);
-    extApi.storage.onChanged.addListener((changes, area) => {
-      if (area === "local" && Object.keys(changes).some((key) => channelKeys.has(key))) refreshAlertValues();
-    });
-  }
+  settingsUi.onDirtyChange = refreshDirtyDots;
+  // Values stay current: a section saved on leaving its page, a channel saved, a token added
+  const listShown = () => view.settings.section === null;
+  watchlist.watch(renderWatchCount);
+  qfStore.watch((next) => { if (listShown()) refreshSettingsValues(next); });
+  onThemeChange(() => { if (listShown()) refreshSettingsValues(); });
+  /** @type {Set<string>} */
+  const channelKeys = new Set([...TELEGRAM_KEYS, ...DISCORD_KEYS, KEYS.watchlist]);
+  extApi.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && Object.keys(changes).some((key) => channelKeys.has(key))) refreshAlertValues();
+  });
 }
 
 /**
@@ -194,22 +229,24 @@ function ensureMenu(kind) {
  * @param {Kind} kind @param {{ focusRow?: string | null }} [opts]
  */
 function showList(kind, { focusRow = null } = {}) {
+  if (kind !== "settings") return;
   ensureMenu(kind);
   const v = view[kind];
   if (v.section) KINDS[kind].hide();
   v.section = null;
   const panel = panelOf(kind);
   if (panel) panel.dataset.view = "list";
-  if (kind === "alerts") refreshAlertValues();
-  else refreshDirtyDots();
+  refreshAlertValues();
+  refreshSettingsValues();
+  refreshDirtyDots();
   if (focusRow) $(`metagent-popup-row-${focusRow}`)?.focus();
 }
 
 /** Opens one section as the tab's sub-page. @param {Kind} kind @param {string} id */
 function openSection(kind, id) {
   const section = sectionOf(kind, id);
-  if (!section) return showList(kind);
-  ensureMenu(kind);
+  if (!section) return listBack[kind] ? listBack[kind](null) : showList(kind);
+  if (kind === "settings") ensureMenu(kind);
   const k = KINDS[kind];
   const v = view[kind];
   const panel = panelOf(kind);
@@ -232,22 +269,24 @@ function addBackButton(kind) {
   header.prepend(h("button", {
     type: "button",
     class: "metagent-popup-back",
-    "aria-label": "Back",
+    "aria-label": "Back to Settings",
     onclick: () => back(kind),
-  }, icon("chevronLeft", { size: 18 })));
+  }, icon("chevronLeft", { size: 16 }), h("span", { text: "Settings" })));
 }
 
 /** From a sub-page back to the list, focus on the row that opened it. True when it went back. */
 export function back(kind) {
   const from = view[kind]?.section;
   if (!from) return false;
-  showList(kind, { focusRow: from });
+  if (listBack[kind]) listBack[kind](from);
+  else showList(kind, { focusRow: from });
   return true;
 }
 
 /** The tab is shown: on `section` when it names one, else on its list (focus on a link row it names). */
 export function enterTab(kind, section) {
   if (section && sectionOf(kind, section)) openSection(kind, section);
+  else if (listBack[kind]) listBack[kind](null);
   else showList(kind, { focusRow: section && linkOf(kind, section) ? section : null });
 }
 

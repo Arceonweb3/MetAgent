@@ -1,9 +1,10 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Settings Window: General pane
-   Colour preset (presets and painting in src/theme.js), window
-   corner (src/widget/position.js), public wallet address
-   (read-only use: token balances) and the settings backup
-   (export / import, file format in backup.js).
+   MetAgent — Settings Window: the General pages
+   Four small pages, each a row of the Settings list: Colours
+   (presets and painting in src/theme.js), Window position
+   (src/widget/position.js), Wallet (public address, read-only
+   use: token balances) and Backup (export / import, file format
+   in backup.js).
    ────────────────────────────────────────────────────────────── */
 
 import { h, WIDGET_CORNERS } from "../config.js";
@@ -17,7 +18,7 @@ import {
   getDiscordSettings, saveDiscordSettings,
 } from "../notifications/storage.js";
 import { checkWallet } from "../quickfill/validate.js";
-import { settingsUi as sw } from "./window.js";
+import { settingsUi as sw, settingsGroup } from "./window.js";
 import { backup } from "./backup.js";
 
 /** @type {{ walletNote: { text: string, kind: string } | null, importCandidate: any, importError: string | null }} */
@@ -26,14 +27,6 @@ const local = {
   importCandidate: null,
   importError: null,
 };
-
-function card(title, description, ...children) {
-  return h("div", { class: "metagent-filter-card metagent-sw-card" },
-    h("h3", { class: "metagent-sw-card-title", text: title }),
-    description && h("p", { class: "metagent-sw-hint", text: description }),
-    ...children,
-  );
-}
 
 // ── Colour presets: a radio group, arrows move and select (WAI-ARIA radio pattern) ──
 function renderTheme() {
@@ -64,10 +57,7 @@ function renderTheme() {
       h("span", { class: "metagent-sw-theme-name", text: p.name }),
     );
   }));
-  return h("div", { class: "metagent-filter-card metagent-sw-card" },
-    h("h3", { id: "metagent-sw-theme-title", class: "metagent-sw-card-title", text: "Colours" }),
-    group,
-  );
+  return settingsGroup("Preset", { id: "metagent-sw-theme-title", hint: "Colours the window on Meteora pages. The popup keeps the default look." }, group);
 }
 
 function selectTheme(id, { focus = false } = {}) {
@@ -136,11 +126,7 @@ function renderCorner() {
       h("span", { class: "metagent-sw-corner-name", text: CORNER_LABELS[corner] }),
     );
   }));
-  return h("div", { class: "metagent-filter-card metagent-sw-card" },
-    h("h3", { id: "metagent-sw-corner-title", class: "metagent-sw-card-title", text: "Window position" }),
-    h("p", { class: "metagent-sw-hint", text: "Bottom right by default. Collapsing folds the window toward its edge: up at the top, down at the bottom." }),
-    group,
-  );
+  return settingsGroup("Corner", { id: "metagent-sw-corner-title", hint: "Bottom right by default. Collapsing folds the window toward its edge: up at the top, down at the bottom." }, group);
 }
 
 function selectCorner(corner, { focus = false } = {}) {
@@ -175,8 +161,8 @@ function renderWallet() {
     text: "Public address only. Never paste a private key or seed phrase.",
     kind: "hint",
   };
-  return card("Wallet", null,
-    h("div", { class: "metagent-sw-field" },
+  return settingsGroup("Address", {},
+    h("div", { class: "metagent-sw-field metagent-sw-field-stack" },
       h("label", { class: "metagent-sw-label", for: id, text: "Wallet address (public)" }),
       h("input", {
         id,
@@ -245,7 +231,10 @@ function renderBackup() {
   }
   if (local.importError) parts.push(h("p", { class: "metagent-sw-error", role: "alert", text: local.importError }));
   parts.push(h("p", { class: "metagent-sw-hint", text: "The file contains your Telegram and Discord bot tokens. Don't share it or upload it anywhere." }));
-  return card("Backup", "Strategies, wallet, hotkeys, Telegram, Discord, colours and window position. Stored only in this browser. Filters and watchlist not included.", ...parts);
+  return [
+    h("p", { class: "metagent-sw-intro", text: "Strategies, wallet, hotkeys, Telegram, Discord, colours and window position. Stored only in this browser. Filters and watchlist not included." }),
+    settingsGroup("File", {}, h("div", { class: "metagent-sw-field metagent-sw-field-stack" }, ...parts)),
+  ];
 }
 
 function exportBackup() {
@@ -346,18 +335,21 @@ async function confirmImport() {
   $("metagent-sw-import")?.focus();
 }
 
-sw.panes.general = {
-  render() {
-    return [
-      renderTheme(),
-      renderCorner(),
-      renderWallet(),
-      renderBackup(),
-    ];
+const noActions = () => [];
+
+sw.panes.colours = { render: () => [renderTheme()], actions: noActions };
+sw.panes.position = { render: () => [renderCorner()], actions: noActions };
+sw.panes.backup = {
+  render: () => renderBackup(),
+  actions: noActions,
+  onLeave() {
+    local.importError = null;
+    local.importCandidate = null;
   },
-  actions() {
-    return [];
-  },
+};
+sw.panes.wallet = {
+  render: () => [renderWallet()],
+  actions: noActions,
   onLeave() {
     const walletInput = /** @type {HTMLInputElement | null} */ ($("metagent-sw-wallet"));
     const value = walletInput ? walletInput.value.trim() : null;
@@ -365,7 +357,5 @@ sw.panes.general = {
       sw.saveQf((s) => ({ ...s, wallet: value }));
     }
     local.walletNote = null;
-    local.importError = null;
-    local.importCandidate = null;
   },
 };

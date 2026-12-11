@@ -282,8 +282,8 @@ test.describe("scanner widget", () => {
       const b = await widget.boundingBox();
       return { top: Math.round(b.y), left: Math.round(b.x), right: Math.round(view.w - b.x - b.width), bottom: Math.round(view.h - b.y - b.height), height: Math.round(b.height) };
     };
-    // The corner picker is in the toolbar popup's Settings → General
-    const pop = await openPopup(context, extensionId, { tab: "settings", section: "general" });
+    // The corner picker is in the toolbar popup's Settings → Window position
+    const pop = await openPopup(context, extensionId, { tab: "settings", section: "position" });
     const pick = async (corner) => {
       await pop.locator(`#metagent-sw-corner-${corner}`).click();
       await expect(pop.locator(`#metagent-sw-corner-${corner}`)).toHaveAttribute("aria-checked", "true");

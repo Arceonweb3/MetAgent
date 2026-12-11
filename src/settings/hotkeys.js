@@ -19,7 +19,7 @@ import { defaultHotkeys, state } from "../state.js";
 import { saveHotkeys } from "../widget/hotkey-store.js";
 import { checkKey, checkHotkey, hotkeyNote } from "../quickfill/validate.js";
 import { defaultSettings } from "../quickfill/defaults.js";
-import { settingsUi as sw } from "./window.js";
+import { settingsUi as sw, settingsGroup } from "./window.js";
 
 const MODIFIER = /^(Alt|Control|Shift|Meta|OS)(Left|Right)?$/;
 const clone = (v) => structuredClone(v);
@@ -167,10 +167,7 @@ function renderMain() {
       h("div", { class: "metagent-hotkey-action" }, recorderButton({ group: "main", id }, hk.label, hk.name)),
     );
   });
-  return h("div", { class: "metagent-filter-card metagent-sw-card" },
-    h("h3", { class: "metagent-sw-card-title", text: "Main window" }),
-    h("div", { class: "metagent-hotkeys-list" }, rows),
-  );
+  return settingsGroup("Main window", {}, h("div", { class: "metagent-hotkeys-list" }, rows));
 }
 
 function renderSlots() {
@@ -189,11 +186,8 @@ function renderSlots() {
         note && { badge: "Off while typing", text: note })),
     );
   });
-  return h("div", { class: "metagent-filter-card metagent-sw-card" },
-    h("h3", { class: "metagent-sw-card-title", text: "Strategies on Meteora" }),
-    h("p", { class: "metagent-sw-hint", text: "Shared by every Meteora page. A single letter or digit works too, but not while you type in a field." }),
-    h("div", { class: "metagent-hotkeys-list" }, rows),
-  );
+  return settingsGroup("Strategies on Meteora", { hint: "Shared by every Meteora page. A single letter or digit works too, but not while you type in a field." },
+    h("div", { class: "metagent-hotkeys-list" }, rows));
 }
 
 async function save() {

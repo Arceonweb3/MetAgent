@@ -1,9 +1,10 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Settings Window: strategy panes
-   DLMM positions, Create DLMM, Create DAMM v2: a slot list that
-   starts with one strategy, grows with the add button up to
-   MAX_STRATEGIES and shrinks with delete (never below one), and
-   one form per slot. Each slot keeps its draft until it is saved
+   DLMM positions, Create DLMM, Create DAMM v2: a row of numbered
+   slot buttons (1 2 3 +) that starts with one strategy, grows with
+   the add button up to MAX_STRATEGIES and shrinks with the form's
+   delete button (never below one), and one form per slot, its
+   fields in titled groups. Each slot keeps its draft until it is saved
    or discarded, also while the window is closed.
    Fields and their conditions come from strategyFields; the
    controls for them are in strategy-fields.js.
@@ -12,10 +13,9 @@
 import { deepEqual } from "../shared/protocol.js";
 import { h } from "../config.js";
 import { $ } from "../ui/shadow.js";
-import { icon } from "../ui/icons.js";
 import { MAX_STRATEGIES, validateStrategy, reconcileStrategy, strategyFields } from "../quickfill/validate.js";
 import { addStrategy as qfAddStrategy, removeStrategy as qfRemoveStrategy } from "../quickfill/defaults.js";
-import { settingsUi as sw } from "./window.js";
+import { settingsUi as sw, settingsGroup } from "./window.js";
 import { strategyFieldRenderers } from "./strategy-fields.js";
 
 const PAGES = {
@@ -33,6 +33,13 @@ const PAGES = {
   },
 };
 
+// The form's groups, in order. A field missing here joins the last group.
+const GROUPS = {
+  dlmm: [["Strategy", ["name"]], ["Amount", ["solAmount", "tokenPct"]], ["Range", ["shape", "rangeDown", "rangeUp"]], ["Behaviour", ["autoStart"]]],
+  createDlmm: [["Strategy", ["name"]], ["Tokens", ["quote", "priceOffset"]], ["Fees", ["baseFee", "binStep", "feeMode", "liquidityMining"]]],
+  createDamm: [["Strategy", ["name"]], ["Tokens", ["quote", "basePct"]], ["Fees", ["collection", "compoundPct", "feeMode", "schedulerType", "initialFee", "feeTier", "dynamicFee"]]],
+};
+
 function strategyPane(kind) {
   const page = PAGES[kind];
   /** @type {{ slot: number, drafts: any[], errors: any[], openSelect: string | null, armedDelete: number | null }} */
@@ -44,7 +51,7 @@ function strategyPane(kind) {
     armedDelete: null, // slot whose trash button was clicked once (the next click deletes)
   };
 
-  const { fieldId, renderText, renderCheck, renderSelect } = strategyFieldRenderers({ kind, local, edit });
+  const { fieldId, renderText, renderCheck, renderSelect, renderSegmented } = strategyFieldRenderers({ kind, local, edit });
 
   const saved = (slot) => sw.qf[kind][slot];
   const draftOf = (slot) => local.drafts[slot] || saved(slot);
@@ -97,23 +104,22 @@ function strategyPane(kind) {
       type: "button",
       id: `metagent-sw-${kind}-add`,
       class: "metagent-sw-slot metagent-sw-slot-add",
+      "aria-label": "Add strategy",
+      title: count >= max ? "Maximum reached" : "Add strategy",
       disabled: count >= max,
       onclick: addStrategy,
-    },
-      h("span", { class: "metagent-sw-slot-num", "aria-hidden": "true", text: "+" }),
-      h("span", { class: "metagent-sw-slot-name", text: count >= max ? "Maximum reached" : "Add strategy" }),
-      h("span", { class: "metagent-sw-hint", text: `${count} / ${max}` }),
-    );
+      text: "+",
+    });
   }
 
   const slotName = (slot) => draftOf(slot).name || "Unnamed";
 
-  // Trash button per row: the first click arms it (it turns red), the second deletes;
+  // Delete button under the form: the first click arms it (it turns red), the second deletes;
   // clicking elsewhere, tabbing away or Escape disarms it
   const deleteId = (slot) => `metagent-sw-${kind}-delete-${slot}`;
   const deleteAria = (slot) => `${local.armedDelete === slot ? "Confirm deleting" : "Delete"} strategy ${slot + 1}`;
-  const deleteTitle = (slot, only) => (only ? "Every page keeps at least one strategy"
-    : local.armedDelete === slot ? "Click again to delete" : "Delete strategy");
+  const deleteTitle = (slot, only) => (only ? "Every page keeps at least one strategy" : null);
+  const deleteText = (slot) => (local.armedDelete === slot ? "Click again to delete" : "Delete strategy");
 
   // Updates the button in place: a full render on blur would swap out whatever was just clicked
   function armDelete(slot, armed) {
@@ -122,7 +128,7 @@ function strategyPane(kind) {
     const button = $(deleteId(slot));
     if (!button) return;
     button.setAttribute("aria-label", deleteAria(slot));
-    button.title = deleteTitle(slot, false);
+    button.textContent = deleteText(slot);
     button.classList.toggle("metagent-sw-delete-armed", armed);
     if (armed) button.focus(); // Some browsers don't focus a clicked button, and blur is what cancels
   }
@@ -156,67 +162,81 @@ function strategyPane(kind) {
     sw.root.querySelector(`#metagent-sw-${kind}-slot-${local.slot}`)?.focus();
   }
 
-  function renderSlotList() {
-    const list = h("div", { class: "metagent-sw-slots", role: "list", "aria-label": `${page.title} strategies` });
-    sw.qf[kind].forEach((_, slot) => {
-      const draft = draftOf(slot);
-      const current = slot === local.slot;
-      const only = sw.qf[kind].length <= 1;
-      list.append(h("div", {
-        class: `metagent-sw-slot-row${current ? " active" : ""}`,
-        role: "listitem",
-      },
-        h("button", {
-          type: "button",
-          id: `metagent-sw-${kind}-slot-${slot}`,
-          class: "metagent-sw-slot",
-          "aria-current": current ? "true" : null,
-          onclick: () => selectSlot(slot),
-        },
-          // The unsaved marker is a dot on the number's corner, so the row never grows
-          h("span", { class: "metagent-sw-slot-num" },
+  // The numbered slot buttons, the add button and the count
+  function renderSlotBar() {
+    const count = sw.qf[kind].length;
+    return h("div", { class: "metagent-sw-slotbar" },
+      h("span", { class: "metagent-sw-slotbar-label", "aria-hidden": "true", text: "Strategy" }),
+      h("div", { class: "metagent-sw-slots", role: "group", "aria-label": `${page.title} strategies` },
+        sw.qf[kind].map((_, slot) => {
+          const current = slot === local.slot;
+          return h("button", {
+            type: "button",
+            id: `metagent-sw-${kind}-slot-${slot}`,
+            class: `metagent-sw-slot${current ? " active" : ""}`,
+            "aria-current": current ? "true" : null,
+            "aria-label": `Strategy ${slot + 1}: ${slotName(slot)}`,
+            onclick: () => selectSlot(slot),
+          },
             String(slot + 1),
+            // The unsaved marker is a dot on the button's corner, so the bar never grows
             h("span", { class: "metagent-sw-dirty-dot metagent-sw-dirty", role: "img", "aria-label": "Unsaved changes", title: "Unsaved changes", hidden: !isSlotDirty(slot) }),
-          ),
-          h("span", { class: "metagent-sw-slot-text" },
-            h("span", { class: "metagent-sw-slot-name", text: draft.name || "Unnamed" }),
-            // Hotkey on a line under the name, so the narrow list keeps the name's width
-            h("span", { class: "metagent-sw-slot-meta" },
-              h("span", { class: "metagent-kbd", text: sw.qf.hotkeys[slot].label }),
-            ),
-          ),
-        ),
-        h("button", {
-          type: "button",
-          id: deleteId(slot),
-          class: `metagent-btn-icon metagent-sw-row-delete${local.armedDelete === slot ? " metagent-sw-delete-armed" : ""}`,
-          "aria-label": deleteAria(slot),
-          title: deleteTitle(slot, only),
-          disabled: only,
-          onclick: () => (local.armedDelete === slot ? deleteStrategy(slot) : armDelete(slot, true)),
-          onblur: () => armDelete(slot, false),
-        }, icon("trash", { size: 16 })),
-      ));
+          );
+        }),
+        renderAddButton(),
+      ),
+      h("span", { class: "metagent-sw-hint metagent-sw-slot-count", text: `${count} / ${MAX_STRATEGIES[kind]}` }),
+    );
+  }
+
+  function renderField(field, draft, errors) {
+    const error = errors[field.name];
+    if (field.type === "text") return renderText(field, draft, error);
+    if (field.type === "select") return field.segmented ? renderSegmented(field, draft, error) : renderSelect(field, draft, error);
+    return renderCheck(field, draft);
+  }
+
+  // The slot's hotkey, read-only here (changed on the Hotkeys page)
+  function renderHotkeyRow(slot) {
+    const label = sw.qf.hotkeys?.[slot]?.label;
+    return h("div", { class: "metagent-sw-field metagent-sw-field-hotkey" },
+      h("span", { class: "metagent-sw-label", text: "Hotkey" }),
+      h("span", { id: `metagent-sw-${kind}-hotkey`, class: "metagent-sw-hotkey-value" },
+        label ? h("span", { class: "metagent-kbd", text: label }) : h("span", { class: "metagent-sw-hint", text: "None" })),
+    );
+  }
+
+  function renderDelete(slot) {
+    const only = sw.qf[kind].length <= 1;
+    return h("button", {
+      type: "button",
+      id: deleteId(slot),
+      class: `metagent-sw-delete-btn${local.armedDelete === slot ? " metagent-sw-delete-armed" : ""}`,
+      "aria-label": deleteAria(slot),
+      title: deleteTitle(slot, only),
+      disabled: only,
+      onclick: () => (local.armedDelete === slot ? deleteStrategy(slot) : armDelete(slot, true)),
+      onblur: () => armDelete(slot, false),
+      text: deleteText(slot),
     });
-    return list;
   }
 
   function renderForm() {
     const slot = local.slot;
     const draft = draftOf(slot);
     const errors = local.errors[slot] || {};
-    const grid = h("div", { class: "metagent-sw-form-grid" });
-    for (const field of strategyFields(kind, draft)) {
-      const error = errors[field.name];
-      if (field.type === "text") grid.append(renderText(field, draft, error));
-      else if (field.type === "select") grid.append(renderSelect(field, draft, error));
-      else grid.append(renderCheck(field, draft));
-    }
-    return h("div", { class: "metagent-filter-card metagent-sw-card metagent-sw-form" },
-      h("div", { class: "metagent-sw-form-head" },
-        h("h3", { class: "metagent-sw-card-title", text: `Strategy ${slot + 1}` }),
-      ),
-      grid,
+    const fields = strategyFields(kind, draft);
+    const groups = GROUPS[kind];
+    const placed = new Set(groups.flatMap(([, names]) => names));
+    return h("div", { class: "metagent-sw-form" },
+      groups.map(([title, names], i) => {
+        const own = fields.filter((f) => names.includes(f.name) || (i === groups.length - 1 && !placed.has(f.name)));
+        return settingsGroup(title, {},
+          ...own.map((f) => renderField(f, draft, errors)),
+          i === 0 && renderHotkeyRow(slot),
+        );
+      }),
+      renderDelete(slot),
     );
   }
 
@@ -261,14 +281,9 @@ function strategyPane(kind) {
       local.drafts = local.drafts.map((d, i) => (d && !deepEqual(d, saved(i)) ? d : null));
       // The intro heads the slot list, so the form starts at the top of the pane
       return [
-        h("div", { class: "metagent-sw-split" },
-          h("div", { class: "metagent-sw-slot-column" },
-            h("p", { class: "metagent-sw-intro metagent-sw-intro-side", text: page.where }),
-            renderSlotList(),
-            renderAddButton(),
-          ),
-          renderForm(),
-        ),
+        renderSlotBar(),
+        h("p", { class: "metagent-sw-intro", text: page.where }),
+        renderForm(),
       ];
     },
     actions() {

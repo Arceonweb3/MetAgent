@@ -8,10 +8,6 @@
   min-width: 0;
 }
 
-.metagent-sw-field-narrow {
-  max-width: 320px;
-}
-
 .metagent-sw-label {
   font-size: 10px;
   font-weight: 700;
@@ -177,254 +173,27 @@
   font-weight: 700;
 }
 
-/* ── Strategy panes: slot list + form ── */
-.metagent-sw-split {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
-}
-
-.metagent-sw-slot-column,
+/* ── Strategy panes: the numbered slot buttons (look: styles/settings/midnight.css) ── */
 .metagent-sw-slots {
   display: flex;
-  flex-direction: column;
-}
-
-.metagent-sw-slot-column {
-  gap: 6px;
-  margin-left: 6px;
-}
-
-/* DLMM positions: the intro heads the slot column instead of the whole pane */
-.metagent-sw-intro-side {
-  margin-bottom: 4px;
-}
-
-/* One row per strategy: a hairline under each, the fill only on hover or when selected */
-.metagent-sw-slot-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-height: 38px;
-  padding-right: 4px;
-  border-bottom: 1px solid var(--metagent-ui-line);
-  border-radius: 0;
-  transition: background 0.15s ease, border-radius 0.15s ease;
-}
-
-.metagent-sw-slot-row:hover {
-  background: rgba(255, 255, 255, 0.04);
-  border-radius: 8px;
-}
-
-.metagent-sw-slot-row.active {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent) 0%, color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 18%, transparent) 100%);
-  border-bottom-color: transparent;
-  border-radius: 8px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent);
 }
 
 .metagent-sw-slot {
-  display: flex;
-  flex: 1 1 auto;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 38px;
-  padding: 4px 4px 4px 8px;
+  justify-content: center;
   font: inherit;
-  text-align: left;
   color: var(--metagent-ui-text);
   background: transparent;
   border: none;
-  border-radius: 8px;
   cursor: pointer;
-}
-
-/* Name with the status line under it */
-.metagent-sw-slot-text {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-/* Unsaved dot on the slot number's top-right corner, outside the layout */
-.metagent-sw-slot-num {
-  position: relative;
-}
-
-.metagent-sw-slot-num .metagent-sw-dirty {
-  position: absolute;
-  top: -3px;
-  right: -3px;
 }
 
 .metagent-sw-dirty[hidden] {
   display: none;
 }
 
-/* Trash button per strategy row: the shared square icon button (.metagent-btn-icon:
-   thin border, glow wash on hover), a little larger to match the row height */
-#metagent-settings-overlay .metagent-sw-row-delete {
-  width: 24px;
-  height: 24px;
-  min-width: 24px;
-  min-height: 24px;
-  max-width: 24px;
-  max-height: 24px;
-  border-radius: 6px;
-}
-
-#metagent-settings-overlay .metagent-sw-row-delete:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-#metagent-settings-overlay .metagent-sw-row-delete:disabled:hover {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.08);
-  color: var(--metagent-ui-icon);
-}
-
-/* After the first click: a wash in the preset's danger colour; the next click deletes */
-#metagent-settings-overlay .metagent-sw-row-delete.metagent-sw-delete-armed,
-#metagent-settings-overlay .metagent-sw-row-delete.metagent-sw-delete-armed:hover {
-  color: var(--metagent-danger-text, #FDA4AF);
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 22%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 70%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-danger, #F43F5E) 30%, transparent);
-}
-
-#metagent-settings-overlay .metagent-sw-row-delete svg {
-  width: 14px;
-  height: 14px;
-}
-
-/* "+ Add strategy": a quiet text row under the list */
-.metagent-sw-slot-add {
-  gap: 6px;
-  min-height: 34px;
-  border-radius: 8px;
-}
-
-.metagent-sw-slot-add:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.metagent-sw-slot-add .metagent-sw-slot-num {
-  background: transparent;
-  border-style: dashed;
-}
-
-.metagent-sw-slot-add .metagent-sw-slot-name {
-  font-weight: 500;
-  color: var(--metagent-ui-muted);
-}
-
-.metagent-sw-slot-add:hover:not(:disabled) .metagent-sw-slot-name {
-  color: var(--metagent-ui-text);
-}
-
-.metagent-sw-slot-num {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--metagent-ui-soft);
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent);
-  border-radius: 5px;
-}
-
-.metagent-sw-slot-name {
-  flex: 1;
-  min-width: 0;
-  font-size: 12.5px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.metagent-sw-slot-text .metagent-sw-slot-name {
-  flex: none;
-}
-
-.metagent-sw-slot-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 3px 6px;
-  min-width: 0;
-}
-
-.metagent-sw-form-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-
-.metagent-sw-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 14px;
-  align-items: start;
-}
-
-/* Labels may wrap to two lines. Each field shares the grid's row tracks (subgrid: label, control,
-   hint, error), so the two controls of a row stay level when only one label wraps */
-.metagent-sw-form-grid > .metagent-sw-field:not(.metagent-sw-field-check) {
-  display: grid;
-  grid-row: span 4;
-  grid-template-rows: subgrid;
-  row-gap: 5px;
-  align-content: start;
-  margin-bottom: 12px;
-}
-
-.metagent-sw-form-grid .metagent-sw-label {
-  align-self: end;
-}
-
 .metagent-sw-field-check {
   justify-content: flex-end;
-}
-
-/* A switch fills the label and control rows, so it sits level with the control beside it */
-.metagent-sw-form-grid > .metagent-sw-field-check {
-  grid-row: span 2;
-  align-self: stretch;
-  margin-bottom: 12px;
-}
-
-/* A field that takes the whole row instead of half of it */
-.metagent-sw-form-grid > .metagent-sw-field-wide {
-  grid-column: 1 / -1;
-}
-
-/* A whole-row switch has no control beside it to line up with: one row, label level with the switch */
-.metagent-sw-form-grid > .metagent-sw-field-check.metagent-sw-field-wide {
-  grid-row: auto;
-  align-self: start;
-}
-
-.metagent-sw-form-grid .metagent-sw-label-inline {
-  align-self: center;
-}
-
-/* A switch with a note under its label: label and note stack, both left-aligned */
-.metagent-sw-form-grid .metagent-sw-switch-text > .metagent-sw-label-inline {
-  align-self: flex-start;
 }
 

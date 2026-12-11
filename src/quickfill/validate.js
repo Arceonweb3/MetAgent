@@ -210,6 +210,10 @@ const textField = (name, label, hint) => ({ name, type: "text", label, hint: hin
 const selectField = (name, label, options, percent) => ({ name, type: "select", label, options, percent: !!percent });
 // wide: the field fills its whole row instead of half of it. description/warn: a note under the label
 const checkField = (name, label, wide, description, warn) => ({ name, type: "check", label, wide: !!wide, description: description || "", warn: !!warn });
+// segmented: a few short options, shown side by side instead of a dropdown.
+// sub: the field only shows because of another choice (Settings indents it under that choice).
+const segmented = (field) => ({ ...field, segmented: true });
+const sub = (field) => ({ ...field, sub: true });
 
 export const AUTO_START_LABEL = "Auto-submit";
 
@@ -222,7 +226,7 @@ export function strategyFields(kind, d) {
   // Order is the form's: two per row, so related fields share a row (amounts, then the range)
   if (kind === "dlmm") {
     fields.push(
-      selectField("shape", "Shape", SHAPES),
+      segmented(selectField("shape", "Shape", SHAPES)),
       textField("solAmount", "SOL amount"),
       textField("tokenPct", "Token amount (%)"),
       textField("rangeDown", "Range below (%)", "0–99"),
@@ -231,7 +235,7 @@ export function strategyFields(kind, d) {
     );
   } else if (kind === "createDlmm") {
     fields.push(
-      selectField("quote", "Quote token", QUOTES),
+      segmented(selectField("quote", "Quote token", QUOTES)),
       textField("priceOffset", "Price offset (%)"), // no hint: it would push the last row out of view; the error names the limits
       selectField("baseFee", "Base fee", DLMM_BASE_FEES, true),
       selectField("binStep", "Bin step", DLMM_FEE_BIN_STEPS[draft.baseFee] || []),
@@ -240,14 +244,14 @@ export function strategyFields(kind, d) {
     );
   } else if (kind === "createDamm") {
     fields.push(
-      selectField("quote", "Quote token", QUOTES),
+      segmented(selectField("quote", "Quote token", QUOTES)),
       textField("basePct", "Base token amount (%)", "% of balance; quote auto-fills."),
       selectField("collection", "Fee collection", DAMM_COLLECTION_MODES),
     );
-    if (draft.collection === "Quote + Compounding") fields.push(selectField("compoundPct", "Compounding", COMPOUND_PERCENTS, true));
+    if (draft.collection === "Quote + Compounding") fields.push(sub(selectField("compoundPct", "Compounding", COMPOUND_PERCENTS, true)));
     fields.push(selectField("feeMode", "Base fee mode", DAMM_FEE_MODES));
-    if (draft.feeMode !== "Fixed") fields.push(selectField("schedulerType", "Scheduler type", SCHEDULER_TYPES));
-    if (draft.feeMode === "Time Scheduler") fields.push(selectField("initialFee", "Initial fee", dammInitialFees(draft), true));
+    if (draft.feeMode !== "Fixed") fields.push(sub(selectField("schedulerType", "Scheduler type", SCHEDULER_TYPES)));
+    if (draft.feeMode === "Time Scheduler") fields.push(sub(segmented(selectField("initialFee", "Initial fee", dammInitialFees(draft), true))));
     fields.push(
       selectField("feeTier", "Base fee", dammFeeTiers(draft.feeMode), true),
       checkField("dynamicFee", "Dynamic fee", true),

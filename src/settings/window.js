@@ -19,7 +19,10 @@ import { qfStore } from "../quickfill/store.js";
 
 // The sections, in the popup's list order and groups (src/popup/menus.js)
 export const SETTINGS_SECTIONS = Object.freeze([
-  { id: "general", group: "General", icon: "sliders", label: "General", hint: "Theme, wallet, backup" },
+  { id: "colours", group: "General", icon: "sliders", label: "Colours", hint: "Colour preset" },
+  { id: "position", group: "General", icon: "sliders", label: "Window position", hint: "Corner of the page window" },
+  { id: "wallet", group: "General", icon: "wallet", label: "Wallet", hint: "Public address" },
+  { id: "backup", group: "General", icon: "sliders", label: "Backup", hint: "Export, import" },
   { id: "hotkeys", group: "General", icon: "keyboard", label: "Hotkeys", hint: "Keyboard shortcuts" },
   { id: "dlmm", group: "Quick Fill", icon: "bars", label: "DLMM positions", hint: "Strategies for new positions" },
   { id: "damm", group: "Quick Fill", icon: "droplet", label: "DAMM v2 positions", hint: "Deposit amount" },
@@ -28,13 +31,15 @@ export const SETTINGS_SECTIONS = Object.freeze([
 ]);
 const TABS = SETTINGS_SECTIONS;
 
-const tabOf = (id) => TABS.find((t) => t.id === id) || TABS[0];
+/** "general" (before the redesign: colours, position, wallet and backup on one page) opens Colours */
+export const settingsSectionId = (id) => (id === "general" ? "colours" : id);
+const tabOf = (id) => TABS.find((t) => t.id === settingsSectionId(id)) || TABS[0];
 /** True while the section holds edits that aren't saved yet */
 export const isSettingsSectionDirty = (id) => settingsUi.panes[id]?.isDirty?.() || false;
 
 /** @type {any} */
 export const settingsUi = {
-  tab: "general",
+  tab: "colours",
   qf: null,            // last saved Quick Fill settings (sanitized)
   loading: null,       // Promise while the first load runs
   message: null,       // { text, kind: "ok" | "error" } in the footer
@@ -48,6 +53,21 @@ export const settingsUi = {
 const sw = settingsUi;
 
 // ── Helpers shared by the panes ──
+
+/**
+ * A titled group of rows: the small uppercase heading sits above a framed box.
+ * @param {string} title @param {{ id?: string, hint?: string, sub?: any }} opts @param {...any} children
+ */
+export function settingsGroup(title, { id, hint, sub } = {}, ...children) {
+  return h("section", { class: "metagent-sw-group" },
+    h("div", { class: "metagent-sw-group-head" },
+      h("h3", { id: id || null, class: "metagent-sw-card-title metagent-sw-group-title", text: title }),
+      sub || null,
+    ),
+    h("div", { class: "metagent-sw-box" }, ...children),
+    hint && h("p", { class: "metagent-sw-hint metagent-sw-group-hint", text: hint }),
+  );
+}
 
 sw.setMessage = function(text, kind) {
   sw.message = text ? { text, kind: kind || "ok" } : null;

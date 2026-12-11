@@ -30,11 +30,6 @@
     padding: 14px 16px;
   }
 
-  .metagent-sw-split,
-  .metagent-sw-form-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   /* Two rows here: lift the fixed 52px footer height (styles/base.css) so the buttons aren't clipped */
   #metagent-settings-overlay .metagent-sw-footer {
     flex-wrap: wrap;
