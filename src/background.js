@@ -17,6 +17,7 @@
      wallet.js     a wallet's LP history (the wallet view)
      strategy.js   a DLMM position's strategy (Spot / Curve / Bid-Ask)
      bins.js       an open DLMM position's liquidity per bin (bin chart)
+     holdings.js   a wallet's free SOL and USDC (Portfolio holdings row)
      stats.js      local usage counters per UTC day
      account.js    invisible account, stats upload, devices, restore
    ────────────────────────────────────────────────────────────── */
@@ -36,6 +37,7 @@ import { walletBalance, quickFillPoolInfo } from "./bg/quickfill.js";
 import { parseWalletLpRequest, walletLpHistory, walletConfig } from "./bg/wallet.js";
 import { lpStrategies } from "./bg/strategy.js";
 import { lpBins } from "./bg/bins.js";
+import { walletHoldings } from "./bg/holdings.js";
 import { stats } from "./bg/stats.js";
 import { account, ACCOUNT_CONFIG } from "./bg/account.js";
 
@@ -173,6 +175,15 @@ const handlers = new Map([
     if (!list.length || list.length > 20 || !list.every(valid)) return { success: false, error: "Invalid positions" };
     return lpBins(list.map((p) => ({ address: p.address, pool: p.pool, lowerBinId: p.lowerBinId, upperBinId: p.upperBinId })))
       .then((bins) => ({ success: true, bins }));
+  }],
+
+  [MSG.FETCH_WALLET_HOLDINGS, (msg) => {
+    if (!isPublicKey(msg.wallet)) return { success: false, error: "Invalid address" };
+    const unavailable = { success: false, error: "RPC unavailable" };
+    return walletHoldings(msg.wallet).then(
+      (h) => (h ? { success: true, sol: h.sol, usdc: h.usdc } : unavailable),
+      () => unavailable,
+    );
   }],
 
   [MSG.TEST_TELEGRAM, (msg) => {

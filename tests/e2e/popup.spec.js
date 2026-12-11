@@ -787,9 +787,9 @@ test.describe("popup portfolio", () => {
     await expect(damm).toContainText("DAMM v2");
     await expect(dlmm).toHaveAttribute("aria-expanded", "true");
     await expect(damm).toHaveAttribute("aria-expanded", "true");
-    // Positions moved up: the first group starts close under the hero
+    // Positions moved up: the first group starts close under the hero; the SOL / USDC row (PF11) fills the gap, adds none
     const [panel, head] = [await pop.locator("#metagent-popup-panel-portfolio").boundingBox(), await dlmm.boundingBox()];
-    expect(head.y - panel.y).toBeLessThanOrEqual(220);
+    expect(head.y - panel.y).toBeLessThanOrEqual(180);
 
     // Collapsed: one card per DLMM pool and one per DAMM v2 position, all one size (PF10)
     const pools = list.locator("article.metagent-portfolio-pool");
@@ -881,11 +881,17 @@ test.describe("popup portfolio", () => {
     const axe = await new AxeBuilder({ page: pop }).include("#metagent-popup-panel-portfolio").withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(axe.violations).toEqual([]);
 
+    // Free SOL and USDC under the total: fixed units (PF11)
+    const [holdSol, holdUsdc] = [pop.locator("#metagent-portfolio-holding-sol"), pop.locator("#metagent-portfolio-holding-usdc")];
+    await expect(holdSol).toHaveText(/SOL$/);
+    await expect(holdUsdc).toHaveText(/^\$/);
+    const held = [await holdSol.textContent(), await holdUsdc.textContent()];
     await damm.click(); // stays folded across the unit switch
     await pop.getByRole("button", { name: "SOL", exact: true }).click();
     await expect(pop.getByRole("button", { name: "SOL", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(pop.locator("#metagent-portfolio-total")).toContainText("SOL");
     await expect(list).not.toContainText("$");
+    expect([await holdSol.textContent(), await holdUsdc.textContent()]).toEqual(held); // the switch leaves them alone
     expect((await storageGet(serviceWorker, ["metagent_portfolio_unit"])).metagent_portfolio_unit).toBe("sol");
     // A folded group stays folded across the switch
     await expect(damm).toHaveAttribute("aria-expanded", "false");

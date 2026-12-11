@@ -449,6 +449,8 @@ test("router: checks every input before any request, and replies on the right ch
   const secret = "4".repeat(88);
   const wallet = await send({ type: "METAGENT_WALLET_BALANCE", wallet: secret, mint: MINT });
   assert.deepEqual(plain(wallet.reply), { success: false, error: "Invalid address" });
+  const holdings = await send({ type: "METAGENT_FETCH_WALLET_HOLDINGS", wallet: secret });
+  assert.deepEqual(plain(holdings.reply), { success: false, error: "Invalid address" });
   assert.equal((await send({ type: "METAGENT_POOL_INFO", kind: "damm-v1", pool: DLMM_LISTED })).reply.success, false);
   assert.equal(net.calls.length, 0, "nothing was fetched for a rejected request");
 

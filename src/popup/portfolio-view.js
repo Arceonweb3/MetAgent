@@ -5,7 +5,9 @@
    the wallet drawer, src/popup/wallet-drawer.js), the wallet's
    name with a copy button (toast: src/popup/toast.js), the USD / SOL
    switch for every amount on the tab, and Refresh; below them the
-   total value with the PnL right beside it. Below: two groups,
+   total value with the PnL right beside it, and under them the
+   wallet's free SOL (in SOL) and USDC (in dollars), which the switch
+   leaves alone (MSG.FETCH_WALLET_HOLDINGS). Below: two groups,
    DLMM then DAMM v2, each folding open and shut from its header
    (count, unclaimed fees, PnL). Collapsed, every card is the same
    size: its name, a sub line and a grid of figures.
@@ -75,6 +77,10 @@ const view = {
   /** address → { positions, error, done, token, snapshotAt }: kept for the popup's life, so the drawer can show values.
    *  snapshotAt: when the positions shown were saved (a snapshot), null for positions read now */
   data: new Map(),
+  /** address → { sol, usdc } last read (free native SOL and USDC), for the popup's life; a failed re-read keeps it */
+  holdings: new Map(),
+  /** address → token of its newest holdings read, so an older answer never overwrites a newer one */
+  holdingsAsked: new Map(),
   /** address → { at, positions }: each wallet's last open positions, saved (KEYS.portfolioSnapshot) */
   snapshots: /** @type {Map<string, import("./portfolio-store.js").Snapshot>} */ (new Map()),
 };
@@ -175,9 +181,25 @@ function loadBins(positions, fresh = false) {
   }
 }
 
+/** Reads the wallet's free SOL and USDC (every opening, wallet switch and Refresh: balances move) */
+function loadHoldings(address) {
+  const token = {};
+  view.holdingsAsked.set(address, token);
+  ask({ type: MSG.FETCH_WALLET_HOLDINGS, wallet: address }, { timeoutMs: WALLET_LP_REPLY_TIMEOUT_MS })
+    .catch(() => null)
+    .then((reply) => {
+      if (view.holdingsAsked.get(address) !== token) return;
+      view.holdingsAsked.delete(address);
+      const ok = reply?.success && Number.isFinite(reply.sol) && Number.isFinite(reply.usdc);
+      if (ok) view.holdings.set(address, { sol: reply.sol, usdc: reply.usdc });
+      paint();
+    });
+}
+
 const currentWallet = () => view.wallets.find((w) => w.address === view.selected) || null;
 const load = (fresh = false) => {
   const w = currentWallet();
+  if (w) loadHoldings(w.address);
   loadWallets(w ? [w] : [], fresh);
 };
 
@@ -270,6 +292,7 @@ const drawer = createWalletDrawer({
     const at = view.wallets.findIndex((w) => w.address === address);
     view.wallets = list;
     view.data.delete(address);
+    view.holdings.delete(address);
     dropSnapshot(address);
     if (view.selected === address) {
       view.selected = list[Math.min(at, list.length - 1)]?.address || "";
@@ -346,6 +369,18 @@ function toolbar(loading) {
   );
 }
 
+/** Free SOL (in SOL) and USDC (in dollars): fixed units, the USD / SOL switch never changes them */
+function holdingsRow(address) {
+  const got = view.holdings.get(address);
+  const item = (key, label, text) => h("p", { class: "metagent-portfolio-holding" },
+    h("span", { class: "metagent-portfolio-holding-label", id: `metagent-portfolio-holding-${key}-label`, text: label }),
+    h("span", { class: "metagent-portfolio-holding-value", id: `metagent-portfolio-holding-${key}`, "aria-labelledby": `metagent-portfolio-holding-${key}-label` }, text));
+  return h("div", { id: "metagent-portfolio-holdings", class: "metagent-portfolio-holdings", role: "group", "aria-label": "Wallet balance" },
+    item("sol", "SOL", got ? money(got.sol, "sol") : "—"),
+    item("usdc", "USDC", got ? money(got.usdc, "usd") : "—"),
+  );
+}
+
 function hero(totals, positions, loading) {
   const pctText = totals.pct == null ? "—" : signedPct(totals.pct) || "0.00%";
   const hasValue = known(positions, "value") || !positions.length;
@@ -363,6 +398,7 @@ function hero(totals, positions, loading) {
         h("span", { class: "metagent-portfolio-pnl-pct", text: pctText }),
       ),
     ),
+    currentWallet() ? holdingsRow(view.selected) : null,
   );
 }
 

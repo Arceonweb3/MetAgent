@@ -281,13 +281,59 @@
   color: var(--metagent-ui-error);
 }
 
+/* Free SOL and USDC under the total: fixed units, two equal halves across the whole row */
+.metagent-portfolio-holdings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.metagent-portfolio-holding {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+}
+
+/* USDC on the right edge, under the unit switch and Refresh */
+.metagent-portfolio-holding:last-child {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.metagent-portfolio-holding-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pf-text-soft);
+  text-shadow: var(--pf-text-halo); /* readable over the art, no glass behind it */
+}
+
+.metagent-portfolio-holding-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 800;
+  font-stretch: 108%;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--pf-text-strong);
+  text-shadow: var(--pf-text-halo);
+}
+
 /* ── Body: notes, cards ── */
 .metagent-portfolio-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  /* A little of the art between the numbers and the first card */
-  padding: 56px 14px 16px;
+  /* The SOL / USDC row fills what was a gap of art between the numbers and the first card:
+     56px before it, minus its ~46px, so the first card stays where it was */
+  padding: 10px 14px 16px;
 }
 
 /* Shared card surface: the art shows through, dimmed and a little blurred */
