@@ -10,7 +10,7 @@
       "strict_min_version": "121.0"
     }
   },
-  "permissions": ["activeTab", "storage", "scripting", "alarms", "declarativeNetRequestWithHostAccess"],
+  "permissions": ["storage", "alarms", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [
     "https://metagent-proxy.metagent.workers.dev/*",
     "https://metagent-api.metagent.workers.dev/*",

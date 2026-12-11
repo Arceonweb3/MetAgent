@@ -92,7 +92,6 @@ body {
   outline: none;
 }
 
-#metagent-popup-panel-stats,
 #metagent-popup-panel-account {
   display: flex;
   flex-direction: column;
@@ -100,7 +99,6 @@ body {
   padding: 14px;
 }
 
-#metagent-popup-panel-stats[hidden],
 #metagent-popup-panel-account[hidden] {
   display: none;
 }
@@ -255,7 +253,7 @@ body {
   display: none;
 }
 
-/* ── Cards (Stats, Account) ── */
+/* ── Cards (Account) ── */
 .metagent-popup-card {
   display: flex;
   flex-direction: column;
@@ -552,140 +550,6 @@ body {
 #metagent-popup .metagent-account-input:focus-visible {
   outline: 2px solid var(--metagent-ui-focus);
   outline-offset: 1px;
-}
-
-.metagent-stats-scope {
-  text-align: center;
-}
-
-.metagent-stats-scope[hidden] {
-  display: none;
-}
-
-/* ── Stats: mascot, period switch, tiles (src/popup/stats-view.js) ── */
-.metagent-stats {
-  gap: 12px;
-}
-
-.metagent-stats-hero {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-/* The poses animate themselves (src/popup/mascot-poses.js); 392 × 410 frame */
-.metagent-stats-mascot {
-  flex: none;
-  width: 88px;
-  height: 92px;
-}
-
-.metagent-stats-mascot .metagent-mascot {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent));
-}
-
-/* Speech bubble with a small tail pointing at the mascot */
-.metagent-stats-bubble {
-  position: relative;
-  flex: 1 1 auto;
-  margin: 0;
-  padding: 9px 12px;
-  border-radius: 12px;
-  font-size: 12.5px;
-  line-height: 1.4;
-  color: var(--metagent-ui-text);
-  background: var(--metagent-ui-input-bg);
-  border: 1px solid var(--metagent-ui-surface-border);
-}
-
-.metagent-stats-bubble::before {
-  content: "";
-  position: absolute;
-  left: -6px;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  margin-top: -5px;
-  background: inherit;
-  border-left: 1px solid var(--metagent-ui-surface-border);
-  border-bottom: 1px solid var(--metagent-ui-surface-border);
-  transform: rotate(45deg);
-}
-
-.metagent-stats-periods {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--metagent-ui-input-bg);
-  border: 1px solid var(--metagent-ui-surface-border);
-}
-
-.metagent-stats-period {
-  height: 30px;
-  border: none;
-  border-radius: 7px;
-  background: none;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--metagent-ui-muted);
-  cursor: pointer;
-}
-
-.metagent-stats-period:hover {
-  color: var(--metagent-ui-text);
-}
-
-.metagent-stats-period[aria-checked="true"] {
-  color: var(--metagent-on-secondary, #FFFFFF);
-  background: var(--metagent-ui-primary);
-}
-
-.metagent-stats-tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.metagent-stats-tile {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  padding: 10px;
-  border-radius: 10px;
-  background: var(--metagent-ui-input-bg);
-  border: 1px solid var(--metagent-ui-surface-border);
-}
-
-.metagent-stats-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--metagent-ui-muted);
-}
-
-.metagent-stats-value {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--metagent-ui-text);
-  overflow-wrap: anywhere;
-}
-
-.metagent-stats-note {
-  font-size: 10.5px;
-  color: var(--metagent-ui-muted);
-}
-
-.metagent-stats-empty[hidden] {
-  display: none;
 }
 
 /* ── Bottom nav ── */

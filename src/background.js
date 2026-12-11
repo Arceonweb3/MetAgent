@@ -223,14 +223,13 @@ extApi.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 // ── Toolbar popup ──
-// Clicking the toolbar icon opens the popup (manifest "default_popup"); its Home tab starts the
-// scanner on a page that doesn't have it yet (src/shared/inject.js). The gear and bell buttons in
+// Clicking the toolbar icon opens the popup (manifest "default_popup"). The gear and bell buttons in
 // the page's window and their hotkeys open it on Settings or Alerts through OPEN_POPUP.
 const POPUP_TABS = new Set(["stats", "alerts", "settings", "account"]);
 const POPUP_SECTION_RE = /^[A-Za-z]{1,24}$/;
 
 async function openPopupAt(msg, sender) {
-  const tab = POPUP_TABS.has(msg?.tab) ? msg.tab : "stats"; // "home" (before 1.7) and unknown names open Stats
+  const tab = POPUP_TABS.has(msg?.tab) ? msg.tab : "stats"; // "home" (before 1.7) and unknown names open Stats, which is on Account
   const section = typeof msg?.section === "string" && POPUP_SECTION_RE.test(msg.section) ? msg.section : null;
   try {
     await extApi.storage.session.set({ [KEYS.popupTab]: { tab, section } });

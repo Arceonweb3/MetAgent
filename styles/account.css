@@ -1,0 +1,333 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Account tab, "midnight grid" look (popup only)
+   Same colours and grid as the Settings tab (the --mn-* tokens and
+   the background come from styles/settings/midnight.css). The main
+   view: title and status, the stats box with Time saved as the
+   headline (src/popup/stats-view.js), then the account rows; and
+   the sub-pages Account key, Devices, Use an existing account
+   (src/popup/account-view.js). Loaded after midnight.css; every
+   rule is scoped to the Account panel.
+   ────────────────────────────────────────────────────────────── */
+
+#metagent-popup #metagent-popup-panel-account {
+  gap: 0;
+  padding: 16px 14px 18px;
+}
+
+/* ── Title row: "Account" on the left, the status on the right ── */
+#metagent-popup #metagent-popup-panel-account .metagent-account-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-title {
+  margin: 0;
+  color: var(--mn-text);
+  font-size: 20px;
+  font-weight: 700;
+  font-stretch: 120%;
+  letter-spacing: -0.01em;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-status {
+  gap: 6px;
+  color: var(--mn-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-status-dot {
+  width: 6px;
+  height: 6px;
+  box-shadow: none;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-status.is-ok .metagent-popup-status-dot { background: var(--mn-ok); }
+#metagent-popup #metagent-popup-panel-account .metagent-popup-status.is-off { color: var(--mn-warn); }
+
+/* ── Stats box ── */
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 16px 16px 14px;
+  border: 1px solid var(--mn-line);
+  border-radius: var(--mn-radius);
+  background: var(--mn-box);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-periods {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-period {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--mn-line);
+  border-radius: 999px;
+  background: none;
+  color: var(--mn-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-period:hover {
+  color: var(--mn-text);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-period[aria-checked="true"] {
+  border-color: var(--mn-text);
+  background: var(--mn-text);
+  color: var(--mn-bg);
+  font-weight: 700;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-value {
+  color: var(--mn-text);
+  font-weight: 800;
+  font-stretch: 115%;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-value.is-hero {
+  font-size: 42px;
+  font-stretch: 125%;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-value.is-small {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+#metagent-popup #metagent-popup-panel-account :is(.metagent-account-stats-caption, .metagent-account-stats-label, .metagent-account-stats-scope) {
+  color: var(--mn-muted);
+  font-size: 12px;
+}
+
+#metagent-popup #metagent-popup-panel-account :is(.metagent-account-stats-label, .metagent-account-stats-scope) {
+  font-size: 11px;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--mn-line-soft);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-scope {
+  margin-left: auto;
+  text-align: right;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-note {
+  margin: 8px 0 0;
+  color: var(--mn-muted);
+  font-size: 11px;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-note.is-error {
+  color: var(--mn-error);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-stats-note[hidden] {
+  display: none;
+}
+
+/* ── Account group: title, rows, footnote ── */
+#metagent-popup #metagent-popup-panel-account .metagent-account-group {
+  margin: 14px 0 5px;
+  padding: 0 4px;
+  color: var(--mn-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-card {
+  gap: 8px;
+  padding: 0;
+  border: 1px solid var(--mn-line);
+  border-radius: var(--mn-radius);
+  background: var(--mn-box);
+  box-shadow: none;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-offline {
+  padding: 12px;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-rows {
+  gap: 0;
+  padding: 0;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-top: 1px solid var(--mn-line-soft);
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  color: var(--mn-text);
+  font-size: 13px;
+  text-align: left;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-menu-row:first-child { border-top: 0; border-radius: var(--mn-radius) var(--mn-radius) 0 0; }
+#metagent-popup #metagent-popup-panel-account .metagent-popup-menu-row:last-child { border-radius: 0 0 var(--mn-radius) var(--mn-radius); }
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-menu-row:hover {
+  background: var(--mn-hover);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-row-icon {
+  width: auto;
+  height: auto;
+  border: 0;
+  background: none;
+  color: var(--mn-text);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-menu-row .metagent-popup-row-label {
+  color: var(--mn-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-menu-row :is(.metagent-popup-row-value, .metagent-popup-row-arrow) {
+  color: var(--mn-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-foot {
+  margin: 12px 4px 0;
+  color: var(--mn-muted);
+  font-size: 11px;
+}
+
+/* ── Sub-pages ── */
+#metagent-popup #metagent-popup-panel-account .metagent-account-page {
+  gap: 0;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 0 0 12px;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-head .metagent-popup-title {
+  padding: 0 4px;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-back {
+  width: auto;
+  height: 30px;
+  padding: 0 10px 0 6px;
+  border: 1px solid var(--mn-line);
+  border-radius: 7px;
+  color: var(--mn-text);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-back:hover {
+  background: var(--mn-hover);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-page > .metagent-popup-card {
+  padding: 14px;
+}
+
+#metagent-popup #metagent-popup-panel-account :is(.metagent-popup-text, .metagent-popup-hint) {
+  color: var(--mn-muted);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-hint.is-error {
+  color: var(--mn-error);
+}
+
+#metagent-popup #metagent-popup-panel-account :is(.metagent-account-key, .metagent-account-input) {
+  border: 1px solid var(--mn-line);
+  background: var(--mn-bg);
+  color: var(--mn-text);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-input[aria-invalid="true"] {
+  border-color: var(--mn-error);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-btn {
+  height: 34px;
+  border: 1px solid var(--mn-line);
+  border-radius: 8px;
+  background: var(--mn-bg);
+  color: var(--mn-text);
+  font-size: 12px;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-btn:hover:not(:disabled) {
+  background: var(--mn-hover);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-btn.is-danger {
+  border-color: var(--mn-error);
+  color: var(--mn-error);
+}
+
+#metagent-popup #metagent-popup-panel-account :is(.metagent-account-label, .metagent-account-confirm) {
+  color: var(--mn-text);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-device {
+  border-top-color: var(--mn-line-soft);
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-row-value.is-ok {
+  color: var(--mn-ok);
+}
+
+/* Main button: white, as in Settings */
+#metagent-popup #metagent-popup-panel-account .metagent-popup-primary {
+  height: 38px;
+  border-radius: 8px;
+  background: var(--mn-text);
+  color: var(--mn-bg);
+  font-size: 13px;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-popup-primary:hover:not(:disabled) {
+  filter: none;
+  opacity: 0.9;
+}

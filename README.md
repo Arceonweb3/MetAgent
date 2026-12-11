@@ -169,7 +169,7 @@ For contributor setup, coding rules, and PR guidelines, see [CONTRIBUTING.md](CO
 - **Read-only**: Fetches public pool data from DexScreener and Meteora APIs, and mint info from public Solana RPCs. Only token and pool addresses are sent, plus, on a wallet or profile page, that page's public wallet address to Meteora's data API (for the LP history) and the public signatures of its add-liquidity transactions to a public Solana RPC (for the strategy).
 - **Quick Fill wallet**: Optional, **public** address only, stored in your browser. Never enter a private key; MetAgent refuses anything shaped like one.
 - **Alert bots**: Your Telegram and Discord bot tokens are stored only in this browser (and in a backup file you export) and are sent only to Telegram or Discord. Credentials are validated locally before any request is sent, and messages never mention anyone so a token's name can't ping a server.
-- **Permissions**: `activeTab`, `storage`, `scripting` ("Scan this page" in the toolbar popup) and `alarms` (background alert checks).
+- **Permissions**: `storage` and `alarms` (background alert checks).
   `declarativeNetRequestWithHostAccess` removes the `Origin` header from MetAgent's own requests to `api.mainnet-beta.solana.com` (that public RPC refuses extension origins). Only requests the extension's background makes are changed, never a website's.
 - **Meteora DLMM Referral Code**: Links to Meteora DLMM pools opened through MetAgent include the project's referral parameter (`?referral_code=9AY32DUVFD`). This comes at no extra cost to you and helps support ongoing maintenance and development of MetAgent.
 

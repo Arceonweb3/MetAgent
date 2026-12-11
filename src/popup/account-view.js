@@ -1,12 +1,14 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Popup Account tab
-   The invisible account (src/bg/account.js): a status card and a
-   list of three rows, each opening a sub-page with a Back button:
+   MetAgent — Popup Account tab ("midnight grid", styles/account.css)
+   The main view: the title and account status, the stats box
+   (src/popup/stats-view.js: period, Time saved, Tokens scanned,
+   Pools opened), then three rows, each opening a sub-page with a
+   Back button:
      Account key              masked key, Show / Copy / Download
      Devices                  browsers on this account, Remove
      Use an existing account  switch this browser to another key
-   Below them, always shown: a Stats row. It opens the popup's
-   Stats page (popup.js, through onAccountLink).
+   The stats show in every state, also while the account is being
+   made or the server can't be reached.
    Everything goes through the background (MSG.ACCOUNT_*); the
    popup never calls the account server itself.
    ────────────────────────────────────────────────────────────── */
@@ -15,16 +17,17 @@ import { ask, MSG } from "../shared/protocol.js";
 import { h } from "../config.js";
 import { icon } from "../ui/icons.js";
 import { $ } from "../ui/shadow.js";
+import { statsBox } from "./stats-view.js";
 
 const PANEL_ID = "metagent-popup-panel-account";
 
-/** @type {{ page: string | null, status: any, devices: any[] | null, seq: number, from: string | null }} */
-const view = { page: null, status: null, devices: null, seq: 0, from: null };
+/** @type {{ page: string | null, status: any, devices: any[] | null, seq: number, from: string | null, stats: HTMLElement | null }} */
+const view = { page: null, status: null, devices: null, seq: 0, from: null, stats: null };
 
 const SECTIONS = [
-  { id: "key", icon: "key", label: "Account key", hint: "Restore MetAgent on another browser" },
-  { id: "devices", icon: "laptop", label: "Devices", hint: "Browsers using this account" },
-  { id: "restore", icon: "refresh", label: "Use an existing account", hint: "Enter a key from another browser" },
+  { id: "key", icon: "key", label: "Account key" },
+  { id: "devices", icon: "laptop", label: "Devices" },
+  { id: "restore", icon: "refresh", label: "Use an existing account" },
 ];
 
 async function send(msg, timeoutMs = 12000) {
@@ -48,41 +51,37 @@ function relativeTime(ms) {
   return months === 1 ? "1 month ago" : `${months} months ago`;
 }
 
-// Pages of the popup itself, opened from Account (Alerts opens from Settings)
-const LINKS = [
-  { id: "stats", icon: "home", label: "Stats", hint: "What MetAgent did for you" },
-];
-
-/** @type {(id: string) => void} */
-let openLink = () => {};
-
-/** popup.js tells Account how to open its Stats page */
-export function onAccountLink(fn) {
-  openLink = fn;
-}
-
 // ── Main view ──
 
-function rowFor(section, value = "", onclick = () => openPage(section.id)) {
+function rowFor(section, value = "") {
   return h("button", {
     type: "button",
     id: `metagent-popup-account-row-${section.id}`,
     class: "metagent-popup-row metagent-popup-menu-row",
-    onclick,
+    onclick: () => openPage(section.id),
   },
     h("span", { class: "metagent-popup-row-icon", "aria-hidden": "true" }, icon(section.icon, { size: 16 })),
     h("span", { class: "metagent-popup-row-text" },
       h("span", { class: "metagent-popup-row-label", text: section.label }),
-      h("span", { class: "metagent-popup-row-hint", text: section.hint }),
     ),
     h("span", { class: "metagent-popup-row-value is-muted", text: value }),
     h("span", { class: "metagent-popup-row-arrow", "aria-hidden": "true" }, icon("chevronRight", { size: 14 })),
   );
 }
 
-const linksCard = () => h("div", { class: "metagent-popup-card metagent-popup-rows metagent-account-rows" },
-  LINKS.map((s) => rowFor(s, "", () => openLink(s.id))),
+const statusLine = (kind, text) => h("p", { class: `metagent-popup-status is-${kind}`, "aria-live": "polite" },
+  h("span", { class: "metagent-popup-status-dot", "aria-hidden": "true" }),
+  h("span", { text }),
 );
+
+const topBar = (status = null) => h("div", { class: "metagent-account-top" },
+  h("h2", { class: "metagent-popup-title", text: "Account" }),
+  status,
+);
+
+const groupTitle = () => h("p", { class: "metagent-popup-eyebrow metagent-account-group", text: "Account" });
+
+const browsers = (n) => (n === 1 ? "1 browser" : `${n} browsers`);
 
 function renderMain() {
   const el = panel();
@@ -100,11 +99,10 @@ function renderMain() {
 }
 
 function paintMain(el, st) {
+  if (!view.stats) view.stats = statsBox();
+
   if (!st) {
-    el.replaceChildren(h("div", { class: "metagent-popup-card", "aria-live": "polite" },
-      h("p", { class: "metagent-popup-eyebrow", text: "Account" }),
-      h("p", { class: "metagent-popup-text", text: "Setting up your account…" }),
-    ), linksCard());
+    el.replaceChildren(topBar(statusLine("idle", "Setting up your account…")), view.stats);
     return;
   }
 
@@ -115,34 +113,27 @@ function paintMain(el, st) {
       retry.textContent = "Trying…";
       load();
     });
-    el.replaceChildren(h("div", { class: "metagent-popup-card", "aria-live": "polite" },
-      h("p", { class: "metagent-popup-eyebrow", text: "Account" }),
-      h("h2", { class: "metagent-popup-title", text: "Your MetAgent account" }),
-      h("p", { class: "metagent-popup-status is-off" },
-        h("span", { class: "metagent-popup-status-dot", "aria-hidden": "true" }),
-        h("span", { text: "Can't reach MetAgent right now. Everything free keeps working." }),
+    el.replaceChildren(
+      topBar(),
+      view.stats,
+      groupTitle(),
+      h("div", { class: "metagent-popup-card metagent-account-offline", "aria-live": "polite" },
+        statusLine("off", "Can't reach MetAgent right now. Everything free keeps working."),
+        retry,
       ),
-      retry,
-    ), linksCard());
+    );
     return;
   }
 
-  const count = Array.isArray(view.devices) ? String(view.devices.length) : "";
+  const count = Array.isArray(view.devices) ? browsers(view.devices.length) : "";
   el.replaceChildren(
-    h("div", { class: "metagent-popup-card", "aria-live": "polite" },
-      h("p", { class: "metagent-popup-eyebrow", text: "Account" }),
-      h("h2", { class: "metagent-popup-title", text: "Your MetAgent account" }),
-      h("p", { class: "metagent-popup-status is-ok" },
-        h("span", { class: "metagent-popup-status-dot", "aria-hidden": "true" }),
-        h("span", { text: `Active · ${capitalise(st.plan || "free")} plan` }),
-      ),
-      h("p", { class: "metagent-popup-text", text: "Made for you in the background. No email, no password, no wallet." }),
-    ),
+    topBar(statusLine("ok", `Active · ${capitalise(st.plan || "free")} plan`)),
+    view.stats,
+    groupTitle(),
     h("div", { class: "metagent-popup-card metagent-popup-rows metagent-account-rows" },
       SECTIONS.map((s) => rowFor(s, s.id === "devices" ? count : "")),
     ),
-    linksCard(),
-    h("p", { class: "metagent-popup-hint metagent-account-foot", text: "Everything free works without an account." }),
+    h("p", { class: "metagent-popup-hint metagent-account-foot", text: "No email, no password, no wallet. Everything free works without an account." }),
   );
 }
 
@@ -402,7 +393,8 @@ async function load() {
 /** Shows the Account tab (main view, fresh from the background). `from`: the row to focus. */
 export function renderAccount(from = null) {
   view.page = null;
-  view.from = from && [...SECTIONS, ...LINKS].some((s) => s.id === from) ? from : null;
+  view.stats = statsBox(); // fresh numbers each time the tab is shown
+  view.from = from && SECTIONS.some((s) => s.id === from) ? from : null;
   renderMain();
   load();
 }

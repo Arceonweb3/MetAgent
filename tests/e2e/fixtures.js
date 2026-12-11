@@ -625,9 +625,9 @@ async function waitForWidget(page) {
 // Shows a popup page: a nav tab, Stats through its row in Account. Alerts has no list of its own:
 // its rows (Telegram, Discord, Watchlist) are in the Settings list.
 async function showPopupTab(popup, tab) {
+  // The stats sit on Account; Alerts opens from Settings
   const navTab = tab === "stats" ? "account" : tab === "alerts" ? "settings" : tab;
   await popup.locator(`#metagent-popup-tab-${navTab}`).click();
-  if (tab === "stats") await popup.locator("#metagent-popup-account-row-stats").click();
   await expect(popup.locator(`#metagent-popup-tab-${navTab}`)).toHaveAttribute("aria-selected", "true");
 }
 

@@ -40,7 +40,7 @@ test.describe("popup", () => {
     }
     await expect(pop.locator("#metagent-popup-panel-account")).toContainText("No email, no password");
 
-    for (const tab of ["portfolio", "stats", "alerts", "settings", "account"]) {
+    for (const tab of ["portfolio", "alerts", "settings", "account"]) {
       await showPopupTab(pop, tab);
       const missing = [];
       for (let i = 0; i < 25; i++) {
@@ -58,74 +58,67 @@ test.describe("popup", () => {
     expect(pop.metagentErrors).toEqual([]);
   });
 
-  test("Stats opens from Account, Alerts from Settings; Back and Escape return to their row", async ({ context, extensionId }) => {
+  test("Alerts opens from Settings; Back and Escape return to its row; there is no Stats page", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId);
-    for (const [id, navTab, rowId, panel, parentPanel] of [
-      ["stats", "account", "metagent-popup-account-row-stats", "#metagent-popup-panel-stats", "#metagent-popup-panel-account"],
-      ["alerts", "settings", "metagent-popup-row-telegram", "#metagent-notifications-overlay", "#metagent-settings-overlay"],
-    ]) {
-      const nav = pop.locator(`#metagent-popup-tab-${navTab}`);
-      await nav.click();
-      await pop.locator(`#${rowId}`).click();
-      await expect(pop.locator(panel)).toBeVisible();
-      await expect(pop.locator(parentPanel)).toBeHidden();
-      await expect(nav).toHaveAttribute("aria-selected", "true");
-      await pop.locator(panel).getByRole("button", { name: "Back" }).first().click();
-      await expect(pop.locator(`#${rowId}`)).toBeFocused();
-
-      await pop.locator(`#${rowId}`).click();
-      await pop.keyboard.press("Escape");
-      await expect(pop.locator(`#${rowId}`)).toBeFocused();
-      // The nav tab itself leaves the page
-      await pop.locator(`#${rowId}`).click();
-      await nav.click();
-      await expect(pop.locator(parentPanel)).toBeVisible();
-    }
-    await expect(pop.locator("#metagent-popup-account-row-alerts")).toHaveCount(0);
+    const nav = pop.locator("#metagent-popup-tab-settings");
+    const row = pop.locator("#metagent-popup-row-telegram");
+    await nav.click();
+    await row.click();
+    await expect(pop.locator("#metagent-notifications-overlay")).toBeVisible();
+    await expect(pop.locator("#metagent-settings-overlay")).toBeHidden();
+    await expect(nav).toHaveAttribute("aria-selected", "true");
+    await pop.locator("#metagent-notifications-overlay").getByRole("button", { name: "Back" }).first().click();
+    await expect(row).toBeFocused();
+    await row.click();
+    await pop.keyboard.press("Escape");
+    await expect(row).toBeFocused();
+    // The nav tab itself leaves the page
+    await row.click();
+    await nav.click();
+    await expect(pop.locator("#metagent-settings-overlay")).toBeVisible();
     // An Alerts sub-page: Escape goes back to its row in the Settings list
     await showPopupTab(pop, "alerts");
     await pop.locator("#metagent-popup-row-watchlist").click();
     await pop.keyboard.press("Escape");
     await expect(pop.locator("#metagent-popup-row-watchlist")).toBeFocused();
+
+    // The stats live on Account: no Stats page, row, mascot or scan button
+    await pop.locator("#metagent-popup-tab-account").click();
+    await expect(pop.locator("#metagent-popup-panel-stats")).toHaveCount(0);
+    await expect(pop.locator("#metagent-popup-account-row-stats, #metagent-popup-account-row-alerts")).toHaveCount(0);
+    await expect(pop.getByRole("button", { name: "Scan this page" })).toHaveCount(0);
+    await expect(pop.getByRole("img", { name: /MetAgent mascot/ })).toHaveCount(0);
     expect(await pop.locator("#metagent-popup-nav [role=tab]").count()).toBe(3);
     expect(pop.metagentErrors).toEqual([]);
   });
 
-  test("the Stats mascot waves on arrival, then idles; reduced motion keeps it still", async ({ context, extensionId }) => {
-    const pop = await openPopup(context, extensionId, { tab: "stats" });
-    const mascot = pop.locator("#metagent-popup-panel-stats").getByRole("img", { name: /^MetAgent mascot/ });
-    await expect(mascot).toHaveAccessibleName("MetAgent mascot, waving");
-    await expect(mascot).toHaveAccessibleName("MetAgent mascot, idle", { timeout: 6000 });
-    expect(await pop.locator("#metagent-popup-panel-stats svg.metagent-mascot").count()).toBe(1);
-    const running = () => pop.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length);
-    expect(await running()).toBeGreaterThan(0);
-
-    // Back on Stats from another tab: a new greeting, standing still with reduced motion
-    await pop.emulateMedia({ reducedMotion: "reduce" });
-    await pop.locator("#metagent-popup-tab-account").click();
-    await showPopupTab(pop, "stats");
-    await expect(mascot).toHaveAccessibleName("MetAgent mascot, waving");
-    expect(await running()).toBe(0);
-    expect(pop.metagentErrors).toEqual([]);
-  });
-
-  test("Stats shows this page's status and the counters from the scan just made", async ({ context, page, extensionId }) => {
+  test("Account shows the counters from the scan just made; the period is saved and restored", async ({ context, page, extensionId, serviceWorker }) => {
     await mockApis(context, [T]);
     await page.goto(`https://dexscreener.com/solana/${T.mint}`);
     await waitForWidget(page);
-    const pop = await openPopup(context, extensionId, { tab: "stats" });
-    // Opened as a page, the popup is the active tab itself: a browser page
-    await expect(pop.locator("#metagent-popup-panel-stats")).toContainText("can't run on browser pages");
+    // Asked for "stats" (as the page's old links do), the popup opens on Account, where the stats are
+    await serviceWorker.evaluate(() => chrome.storage.session.set({ metagent_popup_tab: { tab: "stats", section: null } }));
+    const pop = await openPopup(context, extensionId);
+    await expect(pop.locator("#metagent-popup-tab-account")).toHaveAttribute("aria-selected", "true");
+    const panel = pop.locator("#metagent-popup-panel-account");
     // The page's scan counted once; nothing was opened yet
-    await expect(pop.getByRole("group", { name: "Tokens scanned" })).toContainText("1");
-    await expect(pop.getByRole("group", { name: "Pools opened" })).toContainText("0");
-    await expect(pop.getByRole("group", { name: "Time saved" })).toContainText("30 s");
-    // With the trading page in front, Stats sees the scanner running there. (Its address shows only
-    // after a real click on the toolbar icon, which grants activeTab; here it says "Current page".)
-    await page.bringToFront();
+    await expect(panel.getByRole("group", { name: "Tokens scanned" })).toContainText("1");
+    await expect(panel.getByRole("group", { name: "Pools opened" })).toContainText("0");
+    await expect(panel.getByRole("group", { name: "Time saved" })).toContainText("30 s");
+    await expect(panel.getByRole("group", { name: "Time saved" })).toContainText("saved for you this week (estimate)");
+
+    const radio = (name) => panel.getByRole("radiogroup", { name: "Period" }).getByRole("radio", { name });
+    await expect(radio("7 days")).toHaveAttribute("aria-checked", "true");
+    await radio("7 days").focus();
+    await pop.keyboard.press("End");
+    await expect(radio("All time")).toHaveAttribute("aria-checked", "true");
+    await expect(radio("All time")).toBeFocused();
+    await expect(panel.getByRole("group", { name: "Time saved" })).toContainText("so far");
+    await expect.poll(() => storageGet(serviceWorker, "metagent_stats_period").then((r) => r.metagent_stats_period)).toBe("all");
+    // Shown again: the saved period comes back
+    await pop.locator("#metagent-popup-tab-settings").click();
     await pop.locator("#metagent-popup-tab-account").click();
-    await showPopupTab(pop, "stats");
-    await expect(pop.locator("#metagent-popup-panel-stats .metagent-popup-status.is-ok")).toContainText("Scanning");
+    await expect(radio("All time")).toHaveAttribute("aria-checked", "true");
     expect(pop.metagentErrors).toEqual([]);
   });
 
@@ -175,7 +168,7 @@ test.describe("popup", () => {
   test("accessibility: axe on every tab (serious + critical)", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId);
     const bad = {};
-    for (const tab of ["portfolio", "stats", "alerts", "settings", "account"]) {
+    for (const tab of ["portfolio", "alerts", "settings", "account"]) {
       await showPopupTab(pop, tab);
       await pop.waitForTimeout(300);
       const result = await new AxeBuilder({ page: pop }).withTags(["wcag2a", "wcag2aa"]).analyze();
@@ -188,11 +181,11 @@ test.describe("popup", () => {
   });
 
   test("every tab fits 420 × 600 and keeps the default colours in every colour preset (screenshots)", async ({ context, extensionId, serviceWorker }, testInfo) => {
-    const pop = await openPopup(context, extensionId, { tab: "stats" });
+    const pop = await openPopup(context, extensionId, { tab: "account" });
     const colours = () => pop.evaluate(() => {
       const css = (sel, prop) => { const el = document.querySelector(sel); return el ? getComputedStyle(el)[prop] : null; };
       return [css("#metagent-popup", "backgroundColor"), css("#metagent-popup", "color"),
-        css(".metagent-popup-tab.active", "color"), css(".metagent-stats-period[aria-checked=true]", "backgroundImage")];
+        css(".metagent-popup-tab.active", "color"), css(".metagent-account-stats-period[aria-checked=true]", "backgroundColor")];
     });
     const brand = await colours();
     for (const theme of ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"]) {
@@ -200,7 +193,7 @@ test.describe("popup", () => {
       await pop.waitForTimeout(150);
       // The popup is our brand surface: the preset colours only the widget on the page
       expect.soft(await colours(), `${theme} colours`).toEqual(brand);
-      for (const tab of theme === "default" ? ["portfolio", "stats", "alerts", "settings", "account"] : ["stats", "settings"]) {
+      for (const tab of theme === "default" ? ["portfolio", "alerts", "settings", "account"] : ["account", "settings"]) {
         await showPopupTab(pop, tab);
         await pop.waitForTimeout(250);
         const overflow = await pop.evaluate(() => {

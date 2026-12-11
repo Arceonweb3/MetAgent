@@ -1,14 +1,16 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Popup Stats tab: mascot, period switch, three tiles
-   Reads the counters through the background (MSG.GET_STATS): the
-   account's sums over all devices, or this browser's own when there
-   is no account or the server can't be reached (src/bg/account.js). The chosen period is kept in KEYS.statsPeriod.
+   MetAgent — Popup stats box, shown on the Account tab
+   Period switch, Time saved as the headline, Tokens scanned and
+   Pools opened under it. Reads the counters through the background
+   (MSG.GET_STATS): the account's sums over all devices, or this
+   browser's own when there is no account or the server can't be
+   reached (src/bg/account.js). The chosen period is kept in
+   KEYS.statsPeriod.
    ────────────────────────────────────────────────────────────── */
 
 import { ask, KEYS, MSG } from "../shared/protocol.js";
 import { extStorage } from "../shared/store.js";
 import { h } from "../config.js";
-import { statsMascot } from "./mascot.js";
 
 const PERIODS = [
   { id: "7d", label: "7 days", span: "this week" },
@@ -50,36 +52,33 @@ async function fetchStats(period) {
   }
 }
 
-function tile(label, note = "") {
-  const value = h("span", { class: "metagent-stats-value", text: "…" });
-  const el = h("div", { class: "metagent-stats-tile", role: "group", "aria-label": label },
-    h("span", { class: "metagent-stats-label", text: label }),
+/** A number with its label, read as one group ("Tokens scanned", "214") */
+function figure(label, cls) {
+  const value = h("span", { class: `metagent-account-stats-value ${cls}`, text: "…" });
+  const el = h("div", { class: "metagent-account-stats-figure", role: "group", "aria-label": label },
     value,
-    note ? h("span", { class: "metagent-stats-note", text: note }) : null,
+    h("span", { class: "metagent-account-stats-label", text: label }),
   );
   return { el, value };
 }
 
-/** The Stats card: mascot with a speech bubble, period switch, tiles. Loads its numbers itself. */
-export function statsCard() {
+/** The stats box: period switch, Time saved, Tokens scanned, Pools opened. Loads its numbers itself. */
+export function statsBox() {
   let period = PERIODS[0].id;
   let seq = 0;
-
-  const bubble = h("p", { class: "metagent-stats-bubble", "aria-live": "polite", text: "Hi! Let's see what we did together." });
-  const figure = statsMascot();
-  const hero = h("div", { class: "metagent-stats-hero" }, figure.el, bubble);
+  let picked = false; // the user chose a period before the saved one was read
 
   const radios = PERIODS.map((p) => h("button", {
     type: "button",
     role: "radio",
-    class: "metagent-stats-period",
+    class: "metagent-account-stats-period",
     "data-period": p.id,
     "aria-checked": "false",
     tabindex: "-1",
     text: p.label,
     onclick: () => select(p.id, true),
   }));
-  const group = h("div", { class: "metagent-stats-periods", role: "radiogroup", "aria-label": "Period" }, radios);
+  const group = h("div", { class: "metagent-account-stats-periods", role: "radiogroup", "aria-label": "Period" }, radios);
   group.addEventListener("keydown", (e) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     let next;
@@ -93,19 +92,21 @@ export function statsCard() {
     select(next, true);
   });
 
-  const scans = tile("Tokens scanned");
-  const opens = tile("Pools opened");
-  const saved = tile("Time saved", "estimate");
-  const scope = h("p", { class: "metagent-popup-hint metagent-stats-scope", hidden: true });
-  const empty = h("p", { class: "metagent-popup-hint metagent-stats-empty", hidden: true,
-    text: "Scan a token on any trading page and I'll start counting." });
+  const savedValue = h("span", { class: "metagent-account-stats-value is-hero", text: "…" });
+  const caption = h("span", { class: "metagent-account-stats-caption" });
+  const saved = h("div", { class: "metagent-account-stats-hero", role: "group", "aria-label": "Time saved" }, savedValue, caption);
+  const scans = figure("Tokens scanned", "is-small");
+  const opens = figure("Pools opened", "is-small");
+  const scope = h("span", { class: "metagent-account-stats-scope" });
+  const empty = h("p", { class: "metagent-account-stats-note", hidden: true, text: "Scan a token on any trading page to start counting." });
+  const failed = h("p", { class: "metagent-account-stats-note is-error", hidden: true, text: "Can't load stats right now." });
 
-  const card = h("div", { class: "metagent-popup-card metagent-stats" },
-    hero,
+  const box = h("section", { class: "metagent-account-stats", "aria-label": "Stats" },
     group,
-    h("div", { class: "metagent-stats-tiles" }, scans.el, opens.el, saved.el),
-    scope,
+    saved,
+    h("div", { class: "metagent-account-stats-row" }, scans.el, opens.el, scope),
     empty,
+    failed,
   );
 
   function select(id, focus) {
@@ -116,37 +117,35 @@ export function statsCard() {
       r.tabIndex = on ? 0 : -1;
       if (on && focus) r.focus();
     }
-    if (focus) savePeriod(period);
+    if (focus) {
+      picked = true;
+      savePeriod(period);
+    }
     refresh();
   }
 
   async function refresh() {
     const mine = ++seq;
-    const loaded = figure.loading();
-    const stats = await fetchStats(period);
-    loaded();
-    if (mine !== seq) return;
     const span = periodOf(period).span;
+    caption.textContent = `saved for you ${span} (estimate)`;
+    const stats = await fetchStats(period);
+    if (mine !== seq) return; // a newer period was chosen meanwhile
     if (!stats) {
-      for (const t of [scans, opens, saved]) t.value.textContent = "—";
+      for (const v of [savedValue, scans.value, opens.value]) v.textContent = "—";
+      scope.textContent = "";
       empty.hidden = true;
-      scope.hidden = true;
-      bubble.textContent = "I can't reach my counters right now. Try again in a moment.";
+      failed.hidden = false;
       return;
     }
+    failed.hidden = true;
+    savedValue.textContent = formatDuration(stats.timeSavedSec);
     scans.value.textContent = NUMBER.format(stats.scans || 0);
     opens.value.textContent = NUMBER.format(stats.poolOpens || 0);
-    saved.value.textContent = formatDuration(stats.timeSavedSec);
     scope.textContent = stats.scope === "account" ? "All your devices" : "This browser";
-    scope.hidden = false;
-    const none = !stats.scans && !stats.poolOpens;
-    empty.hidden = !none;
-    bubble.textContent = none
-      ? "Hi! I'm your Meteora pool helper."
-      : `About ${formatDuration(stats.timeSavedSec)} saved ${span}. Nice!`;
+    empty.hidden = Boolean(stats.scans || stats.poolOpens);
   }
 
   select(period, false);
-  loadPeriod().then((id) => { if (id !== period) select(id, false); });
-  return card;
+  loadPeriod().then((id) => { if (!picked && id !== period) select(id, false); });
+  return box;
 }
