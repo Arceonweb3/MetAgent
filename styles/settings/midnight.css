@@ -9,7 +9,7 @@
    ────────────────────────────────────────────────────────────── */
 
 /* The Account tab shares these colours and the grid (styles/account.css) */
-#metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay, #metagent-popup-panel-account) {
+#metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay, #metagent-popup-panel-account, #metagent-popup-panel-discovery) {
   --mn-bg: #07070C;
   --mn-box: #0E0E16;
   --mn-grid: rgba(255, 255, 255, 0.035);
@@ -39,7 +39,7 @@
 }
 
 /* Keyboard focus: one clear ring everywhere in the tab */
-#metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay, #metagent-popup-panel-account) :is(button, input, [role="radio"], [tabindex]):focus-visible {
+#metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay, #metagent-popup-panel-account, #metagent-popup-panel-discovery) :is(button, input, [role="radio"], [tabindex]):focus-visible {
   outline: 2px solid var(--mn-focus);
   outline-offset: 2px;
 }

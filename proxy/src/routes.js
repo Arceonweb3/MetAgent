@@ -64,6 +64,17 @@ export function matchRoute(url) {
     };
   }
 
+  // #10 /v1/top-meteora-pools → the 20 Meteora DLMM and DAMM v2 pools with the most 24h volume
+  // (popup Discovery tab). Like #9: one fixed URL, no parameters, one shared cached answer (30 s);
+  // the extension sorts it itself. `include` brings the token symbols along.
+  if (kind === "top-meteora-pools" && parts.length === 2) {
+    return {
+      name: "top_meteora_pools",
+      upstream: "/onchain/pools/megafilter?networks=solana&dexes=meteora,meteora-damm-v2&sort=h24_volume_usd_desc&page=1&include=base_token,quote_token",
+      ttl: TTL.live,
+    };
+  }
+
   if (kind === "token" && id) {
     const mint = address(id, "mint");
     // #3 /v1/token/:mint → price, market cap, FDV

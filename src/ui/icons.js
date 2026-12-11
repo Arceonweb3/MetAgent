@@ -49,6 +49,11 @@ const ICONS = {
   moreVertical: { viewBox: "0 0 24 24", sw: 0, fill: "currentColor", body: '<circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/>' },
   chevronRight: { viewBox: "0 0 24 24", sw: 2, body: '<path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
   user: { viewBox: "0 0 24 24", sw: 1.8, body: '<circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="{sw}"/><path d="M4 21a8 8 0 0 1 16 0" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round"/>' },
+  // Toolbar popup nav (picked 11 Dec 2026): compass = Discovery, sliders = Settings (set D),
+  // userSquare = Account (set E: head and shoulders in a rounded square)
+  compass: { viewBox: "0 0 24 24", sw: 1.8, body: '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="{sw}"/><path d="M15.5 8.5l-2 5-5 2 2-5z" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
+  sliders: { viewBox: "0 0 24 24", sw: 1.8, body: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round"/><circle cx="15" cy="6" r="2" stroke="currentColor" stroke-width="{sw}"/><circle cx="9" cy="12" r="2" stroke="currentColor" stroke-width="{sw}"/><circle cx="17" cy="18" r="2" stroke="currentColor" stroke-width="{sw}"/>' },
+  userSquare: { viewBox: "0 0 24 24", sw: 1.8, body: '<rect x="3.5" y="3.5" width="17" height="17" rx="5.5" stroke="currentColor" stroke-width="{sw}"/><circle cx="12" cy="10" r="2.8" stroke="currentColor" stroke-width="{sw}"/><path d="M7.4 17.6a5 5 0 0 1 9.2 0" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round"/>' },
   // Key: the account key (Account tab)
   key: { viewBox: "0 0 24 24", sw: 1.8, body: '<circle cx="8" cy="15" r="4" stroke="currentColor" stroke-width="{sw}"/><path d="M10.8 12.2L20 3M16 7l3 3M18 5l2 2" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
   // Laptop: devices using the account

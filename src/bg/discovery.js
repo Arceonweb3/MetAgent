@@ -1,0 +1,167 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Background: the popup's Discovery list
+   The 20 Meteora DLMM and DAMM v2 pools with the most 24h volume,
+   from the proxy's /v1/top-meteora-pools (one cached answer shared
+   by every install). The popup sorts the list itself.
+   ────────────────────────────────────────────────────────────── */
+
+import { meteoraPoolUrl, baseTokenOf, TRUSTED_QUOTE_MINTS_LOWER } from "../shared/pools.js";
+import { evaluateTokenRugRisk } from "../shared/rugcheck.js";
+
+// A pool with less liquidity than this on Meteora is empty (often drained after a rug): not shown
+const MIN_DISCOVERY_TVL_USD = 1000;
+
+/**
+ * @typedef {{
+ *   address: string, type: "DLMM" | "DAMM v2",
+ *   baseSymbol: string, quoteSymbol: string, baseMint: string, quoteMint: string,
+ *   volume24h: number, tvl: number | null, volTvl: number | null,
+ *   priceChange24h: number | null, createdAt: number | null, meteoraUrl: string,
+ *   fdvUsd: number | null, tvlSource: "meteora" | "coingecko" | null,
+ *   risk: "high" | "caution" | "low" | null, riskReasons: string[]
+ * }} DiscoveryPool
+ */
+
+// GeckoTerminal's dex ids. Its `meteora` id is DLMM (plus a few old DAMM v1 pools it can't tell apart)
+const TYPE_OF_DEX = { meteora: "DLMM", "meteora-damm-v2": "DAMM v2" };
+
+const stripNetwork = (id) => (typeof id === "string" ? id.replace(/^solana_/, "") : "");
+
+/** A finite number from a CoinGecko string/number, or null */
+const num = (v) => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * The proxy's megafilter answer as a list of pools, in the answer's order. Never throws:
+ * a malformed answer gives an empty list.
+ * @param {any} answer
+ * @returns {DiscoveryPool[]}
+ */
+export function parseTopPools(answer) {
+  if (!Array.isArray(answer?.data)) return [];
+  // Token address → symbol, from `included`
+  const symbols = new Map();
+  if (Array.isArray(answer.included)) {
+    for (const t of answer.included) {
+      const a = t?.attributes;
+      if (a && typeof a.address === "string" && typeof a.symbol === "string" && a.symbol) symbols.set(a.address, a.symbol);
+    }
+  }
+  const seen = new Set();
+  /** @type {DiscoveryPool[]} */
+  const pools = [];
+  for (const p of answer.data) {
+    try {
+      const a = p?.attributes;
+      const address = a?.address;
+      if (typeof address !== "string" || !address || seen.has(address)) continue;
+      const rel = p.relationships || {};
+      const type = TYPE_OF_DEX[rel.dex?.data?.id];
+      if (!type) continue;
+      const baseMint = stripNetwork(rel.base_token?.data?.id);
+      const quoteMint = stripNetwork(rel.quote_token?.data?.id);
+      const [nameBase = "", nameQuote = ""] = typeof a.name === "string" ? a.name.split(" / ") : [];
+      const tvlRaw = num(a.reserve_in_usd);
+      const tvl = tvlRaw !== null && tvlRaw > 0 ? tvlRaw : null; // GeckoTerminal answers 0 for DAMM v2 pools
+      const volume24h = num(a.volume_usd?.h24) ?? 0;
+      const fdv = num(a.fdv_usd);
+      const created = typeof a.pool_created_at === "string" ? Date.parse(a.pool_created_at) : NaN;
+      seen.add(address);
+      pools.push({
+        address,
+        type,
+        baseSymbol: symbols.get(baseMint) || nameBase.trim() || "?",
+        quoteSymbol: symbols.get(quoteMint) || nameQuote.trim() || "?",
+        baseMint,
+        quoteMint,
+        volume24h,
+        tvl,
+        volTvl: tvl === null ? null : volume24h / tvl,
+        priceChange24h: num(a.price_change_percentage?.h24),
+        createdAt: Number.isFinite(created) ? created : null,
+        meteoraUrl: meteoraPoolUrl(type, address),
+        fdvUsd: fdv !== null && fdv > 0 ? fdv : null,
+        tvlSource: tvl === null ? null : "coingecko",
+        risk: null,
+        riskReasons: [],
+      });
+    } catch {
+      // one odd pool never breaks the list
+    }
+  }
+  return pools;
+}
+
+/** The risk check on a pool's token, from Meteora's pool details (no extra requests) */
+function riskOf(pool, info, now) {
+  const reasons = [];
+  let hard = info.is_blacklisted === true;
+  if (hard) reasons.push("Blacklisted by Meteora");
+  const x = info.token_x || {};
+  const y = info.token_y || {};
+  const isQuote = (t) => TRUSTED_QUOTE_MINTS_LOWER.has(String(t?.address || "").toLowerCase());
+  let caution = false;
+  if (!(isQuote(x) && isQuote(y))) {
+    const side = baseTokenOf({ mint: x.address, t: x }, { mint: y.address, t: y }).t;
+    // A token Meteora verified that still has a freeze authority is a regulated issuer (tokenized stocks
+    // like xStocks, Backpack Securities): the key is for compliance. No warning at all (user, 11 Dec 2026),
+    // unless Meteora blacklisted the pool
+    if (side.is_verified === true && side.freeze_authority_disabled === false) {
+      return hard ? { risk: "high", riskReasons: reasons } : { risk: "low", riskReasons: [] };
+    }
+    const created = num(info.created_at);
+    const verdict = evaluateTokenRugRisk({
+      mint: side.address,
+      holders: num(side.holders),
+      fdvUsd: pool.fdvUsd,
+      createdAtMs: created !== null && created > 0 ? created : pool.createdAt,
+      nowMs: now,
+      freezeAuthorityDisabledHint: typeof side.freeze_authority_disabled === "boolean" ? side.freeze_authority_disabled : undefined,
+    });
+    for (const f of verdict.hardFlags) reasons.push(f.short);
+    for (const f of verdict.cautionFlags) reasons.push(f.short);
+    hard = hard || verdict.hardFlags.length > 0;
+    caution = verdict.cautionFlags.length > 0;
+  }
+  return { risk: hard ? "high" : caution ? "caution" : "low", riskReasons: reasons };
+}
+
+/**
+ * Checks each pool against Meteora's own data: its real TVL (GeckoTerminal gives 0 for DAMM v2), whether a
+ * `meteora` pool really is DLMM (DAMM v1 / DLMM Pro are left out), empty pools left out (counted), and a
+ * risk check of the pool's token. Never rejects; a failed lookup keeps the pool with its CoinGecko values.
+ * @param {DiscoveryPool[]} pools
+ * @param {{ fetchPool: (type: string, address: string) => Promise<any>, now?: number }} deps
+ * @returns {Promise<{ pools: DiscoveryPool[], hiddenEmpty: number }>}
+ */
+export async function enrichDiscoveryPools(pools, { fetchPool, now = Date.now() }) {
+  const list = Array.isArray(pools) ? pools : [];
+  const checked = await Promise.all(list.map(async (pool) => {
+    let info;
+    try {
+      info = await fetchPool(pool.type, pool.address);
+    } catch {
+      return { pool, state: "failed" };
+    }
+    if (info === null || info === undefined) return { pool, state: "missing" };
+    const tvl = num(info?.tvl);
+    if (tvl === null || tvl < 0) return { pool, state: "failed" };
+    if (tvl < MIN_DISCOVERY_TVL_USD) return { pool, state: "empty" };
+    try {
+      return { pool: { ...pool, tvl, tvlSource: "meteora", volTvl: tvl > 0 ? pool.volume24h / tvl : null, ...riskOf(pool, info, now) }, state: "ok" };
+    } catch {
+      return { pool: { ...pool, tvl, tvlSource: "meteora", volTvl: tvl > 0 ? pool.volume24h / tvl : null }, state: "ok" };
+    }
+  }));
+  const out = [];
+  let hiddenEmpty = 0;
+  for (const { pool, state } of checked) {
+    if (state === "empty") hiddenEmpty++;
+    else if (state === "missing" && pool.type === "DLMM") continue; // DAMM v1 or DLMM Pro, not a DLMM pool
+    else out.push(state === "ok" ? pool : { ...pool, tvlSource: pool.tvl === null ? null : "coingecko", risk: null, riskReasons: [] });
+  }
+  return { pools: out, hiddenEmpty };
+}

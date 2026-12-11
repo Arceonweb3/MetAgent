@@ -60,7 +60,8 @@ export const MSG = Object.freeze({
   ACCOUNT_CACHED: "metagent_account_cached",       // popup: {} → { ok, status: "ready", plan, devices, stats: { "7d", "30d", "all" } } | { ok: false }: last known values, no network
   ACCOUNT_REMOVE_DEVICE: "metagent_account_remove_device", // popup: { deviceId } → { ok } | { ok: false, error }
   ACCOUNT_RESTORE: "metagent_account_restore",     // popup: { accountKey } → { ok } | { ok: false, error: "invalid_key" | "bad_key" | "offline" | "rate_limited" }
-  OPEN_POPUP: "metagent_open_popup",               // { tab: "stats" | "alerts" | "settings" | "account", section? } opens the toolbar popup there
+  DISCOVERY_POOLS: "metagent_discovery_pools",     // popup: {} → { success: true, pools: DiscoveryPool[], fetchedAt } | { success: false, error }: the busiest Meteora pools (src/bg/discovery.js)
+  OPEN_POPUP: "metagent_open_popup",               // { tab: "portfolio" | "discovery" | "settings" | "alerts" | "account", section? } opens the toolbar popup there
   // background → tab
   WALLET_LP_PROGRESS: "metagent_wallet_lp_progress", // { wallet, done, total }
   POOLS_ENRICHED: "metagent_pools_enriched",       // { requestedAddr, data: PoolsPayload }
@@ -100,6 +101,7 @@ export const KEYS = Object.freeze({
   portfolioSelected: "metagent_portfolio_selected", // popup: the address the Portfolio tab shows
   portfolioUnit: "metagent_portfolio_unit",         // popup: "usd" | "sol", the unit of the Portfolio tab's amounts
   portfolioSnapshot: "metagent_portfolio_snapshot", // popup, storage.local only: { [address]: { at, positions } } last open positions per listed wallet, shown at once while they reload
+  discoverySort: "metagent_discovery_sort",         // popup, storage.local only: "volume" | "turnover" | "change" | "newest", the Discovery tab's sort
   walletOpenPools: "metagent_wallet_open_pools",    // background, storage.local only: { [wallet]: { at, pools } } DLMM pools with open positions last time, asked for early
 });
 

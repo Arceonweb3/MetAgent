@@ -28,9 +28,9 @@ import {
 } from "./shared/protocol.js";
 import { isAddressLike } from "./shared/pools.js";
 import { isPublicKey } from "./shared/solana.js";
-import { dropRpcOrigin } from "./bg/http.js";
+import { dropRpcOrigin, TIMEOUTS } from "./bg/http.js";
 import { sendToTab } from "./bg/tabs.js";
-import { servePools, fetchTokenMeta } from "./bg/pools.js";
+import { servePools, fetchTokenMeta, datapiPool } from "./bg/pools.js";
 import { sendDiscordTest } from "./bg/discord.js";
 import { checkWatchlist, sendTestAlert, dropSyncedTelegramSettings, mutateWatchlist } from "./bg/alerts.js";
 import { walletBalance, quickFillPoolInfo } from "./bg/quickfill.js";
@@ -40,6 +40,8 @@ import { lpBins } from "./bg/bins.js";
 import { walletHoldings } from "./bg/holdings.js";
 import { stats } from "./bg/stats.js";
 import { account, ACCOUNT_CONFIG } from "./bg/account.js";
+import { topMeteoraPools } from "./bg/coingecko.js";
+import { enrichDiscoveryPools } from "./bg/discovery.js";
 
 const ALARM = "pool_notifier";
 
@@ -114,6 +116,14 @@ const handlers = new Map([
   [MSG.GET_STATS, (msg) => account().readStats(msg.period).then(
     (s) => ({ success: true, stats: s }),
     () => ({ success: false, error: "Stats unavailable" })
+  )],
+
+  // Popup Discovery tab: the busiest Meteora pools (src/bg/discovery.js). Never rejects
+  // Each pool is then checked against Meteora's Data API: real TVL, DLMM only, empty pools hidden, risk
+  [MSG.DISCOVERY_POOLS, () => topMeteoraPools().then(
+    (pools) => enrichDiscoveryPools(pools, { fetchPool: (type, address) => datapiPool(type, address, { timeout: TIMEOUTS.discoveryPool }) })
+      .then(({ pools: checked, hiddenEmpty }) => ({ success: true, pools: checked, hiddenEmpty, fetchedAt: Date.now() })),
+    () => ({ success: false, error: "Pools unavailable" })
   )],
 
   // ── Account (src/bg/account.js): only the extension's own pages may ask ──
@@ -226,7 +236,7 @@ extApi.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // ── Toolbar popup ──
 // Clicking the toolbar icon opens the popup (manifest "default_popup"). The gear and bell buttons in
 // the page's window and their hotkeys open it on Settings or Alerts through OPEN_POPUP.
-const POPUP_TABS = new Set(["stats", "alerts", "settings", "account"]);
+const POPUP_TABS = new Set(["portfolio", "discovery", "stats", "alerts", "settings", "account"]);
 const POPUP_SECTION_RE = /^[A-Za-z]{1,24}$/;
 
 async function openPopupAt(msg, sender) {

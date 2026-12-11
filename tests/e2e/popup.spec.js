@@ -28,19 +28,19 @@ const settingsCard = (pop) => pop.locator("#metagent-settings-overlay .metagent-
 const sessionGet = (serviceWorker, key) => serviceWorker.evaluate((k) => chrome.storage.session.get(k).then((r) => r[k] ?? null), key);
 
 test.describe("popup", () => {
-  test("three tabs, Portfolio first; arrow keys move between them; every control shows a focus ring", async ({ context, extensionId }) => {
+  test("four tabs, Portfolio first then Discovery; arrow keys move between them; every control shows a focus ring", async ({ context, extensionId }) => {
     const pop = await openPopup(context, extensionId);
     await expect(pop.locator("#metagent-popup-tab-portfolio")).toHaveAttribute("aria-selected", "true");
 
     await pop.locator("#metagent-popup-tab-portfolio").focus();
-    for (const [key, tab] of [["ArrowRight", "settings"], ["ArrowRight", "account"], ["Home", "portfolio"], ["End", "account"], ["ArrowRight", "portfolio"]]) {
+    for (const [key, tab] of [["ArrowRight", "discovery"], ["ArrowRight", "settings"], ["ArrowRight", "account"], ["Home", "portfolio"], ["End", "account"], ["ArrowRight", "portfolio"]]) {
       await pop.keyboard.press(key);
       await expect(pop.locator(`#metagent-popup-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
       await expect(pop.locator(`#metagent-popup-tab-${tab}`)).toBeFocused();
     }
     await expect(pop.locator("#metagent-popup-panel-account")).toContainText("No email, no password");
 
-    for (const tab of ["portfolio", "alerts", "settings", "account"]) {
+    for (const tab of ["portfolio", "discovery", "alerts", "settings", "account"]) {
       await showPopupTab(pop, tab);
       const missing = [];
       for (let i = 0; i < 25; i++) {
@@ -88,7 +88,7 @@ test.describe("popup", () => {
     await expect(pop.locator("#metagent-popup-account-row-stats, #metagent-popup-account-row-alerts")).toHaveCount(0);
     await expect(pop.getByRole("button", { name: "Scan this page" })).toHaveCount(0);
     await expect(pop.getByRole("img", { name: /MetAgent mascot/ })).toHaveCount(0);
-    expect(await pop.locator("#metagent-popup-nav [role=tab]").count()).toBe(3);
+    expect(await pop.locator("#metagent-popup-nav [role=tab]").count()).toBe(4); // Portfolio, Discovery, Settings, Account (DC1)
     expect(pop.metagentErrors).toEqual([]);
   });
 
@@ -961,6 +961,50 @@ test.describe("popup portfolio", () => {
     await expect(pop.locator("#metagent-portfolio-wallets")).toHaveAttribute("aria-label", "Wallets: Whale");
     const axe = await new AxeBuilder({ page: pop }).include(".metagent-wd").withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(axe.violations).toEqual([]);
+    expect(pop.metagentErrors).toEqual([]);
+  });
+});
+
+test.describe("popup discovery", () => {
+  const PROXY_TOP = "https://metagent-proxy.metagent.workers.dev/v1/top-meteora-pools";
+  const addr = (c) => c.repeat(43).slice(0, 43);
+  const row = (c, base, dex, tvl, vol, ch) => ({
+    attributes: { address: addr(c), name: `${base} / SOL`, reserve_in_usd: String(tvl), volume_usd: { h24: String(vol) }, price_change_percentage: { h24: String(ch) }, pool_created_at: "2026-12-10T08:00:00Z" },
+    relationships: { dex: { data: { id: dex } }, base_token: { data: { id: `solana_${addr(c.toLowerCase())}` } }, quote_token: { data: { id: "solana_So11111111111111111111111111111111111111112" } } },
+  });
+  const body = { data: [row("A", "BIG", "meteora", 2_000_000, 9_000_000, -2), row("B", "BUSY", "meteora", 100_000, 4_000_000, 12), row("C", "NEW", "meteora-damm-v2", 0, 1_000_000, 80), row("D", "GONE", "meteora-damm-v2", 0, 3_000_000, 50)] };
+  // Meteora's own data: real TVL (NEW has 50K there, GeckoTerminal says 0), GONE is drained, NEW's token has 12 holders
+  const SOL_SIDE = { address: "So11111111111111111111111111111111111111112", holders: 3_800_000, freeze_authority_disabled: true };
+  const meteoraPool = { [addr("A")]: 2_000_000, [addr("B")]: 100_000, [addr("C")]: 50_000, [addr("D")]: 0 };
+  const meteoraAnswer = (a) => ({ address: a, tvl: meteoraPool[a], created_at: Date.now() - 30 * 86_400_000, is_blacklisted: false, token_x: SOL_SIDE, token_y: { address: a.toLowerCase().replace(/[^1-9a-km-z]/g, "a"), holders: a === addr("C") ? 12 : 9000, freeze_authority_disabled: true } });
+  const fulfil = (r, status, json) => r.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(json) });
+
+  test("lists the busiest pools, sorts without asking again, and Retry recovers", async ({ context, extensionId }) => {
+    let calls = 0;
+    let ok = false;
+    await context.route(PROXY_TOP, (r) => { calls++; return ok ? fulfil(r, 200, body) : fulfil(r, 500, {}); });
+    await context.route(/https:\/\/(dlmm|damm-v2)\.datapi\.meteora\.ag\/pools\/.*/, (r) => {
+      const a = new URL(r.request().url()).pathname.split("/").pop();
+      return a in meteoraPool ? fulfil(r, 200, meteoraAnswer(a)) : fulfil(r, 404, { message: "Pool not found" });
+    });
+    const pop = await openPopup(context, extensionId);
+    await pop.locator("#metagent-popup-tab-discovery").click();
+    await expect(pop.getByText("Couldn't load pools.")).toBeVisible({ timeout: 10000 });
+    ok = true;
+    await pop.getByRole("button", { name: "Retry" }).click();
+    const rows = pop.locator("#metagent-popup-panel-discovery a.metagent-discovery-row");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.first()).toContainText("BIG / SOL");
+    await expect(rows.nth(2)).toContainText("$50K"); // DAMM v2: TVL from Meteora, not GeckoTerminal's 0
+    await expect(rows.nth(2)).toContainText("Caution"); // 12 holders
+    await expect(pop.getByText("1 empty pool hidden")).toBeVisible(); // GONE: drained
+    const before = calls;
+    await pop.getByRole("radio", { name: "Vol/TVL" }).click();
+    await expect(rows.first()).toContainText("BUSY / SOL");
+    await expect(rows.last()).toContainText("BIG / SOL"); // lowest Vol/TVL
+    await pop.getByRole("radio", { name: "Price move" }).click();
+    await expect(rows.first()).toContainText("NEW / SOL");
+    expect(calls).toBe(before);
     expect(pop.metagentErrors).toEqual([]);
   });
 });

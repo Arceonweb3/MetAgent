@@ -1,0 +1,273 @@
+/* ──────────────────────────────────────────────────────────────
+   MetAgent — Discovery tab, "midnight grid" look (popup only)
+   Same colours and grid as Settings and Account (the --mn-* tokens
+   and the background come from styles/settings/midnight.css). Title
+   row, the "Sort by" chips, then one framed table: header row and a
+   link row per pool (src/popup/discovery-view.js). Every rule is
+   scoped to the Discovery panel.
+   ────────────────────────────────────────────────────────────── */
+
+#metagent-popup #metagent-popup-panel-discovery {
+  --dc-cols: minmax(0, 1fr) 62px 54px 46px;
+  --dc-up: #4ADE80;
+  --dc-down: #F87171;
+  --dc-turnover: #C4B5FD;
+  padding: 16px 14px 18px;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-popup-title {
+  margin: 0;
+  color: var(--mn-text);
+  font-size: 20px;
+  font-weight: 700;
+  font-stretch: 120%;
+  letter-spacing: -0.01em;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-caption {
+  color: var(--mn-muted);
+  font-size: 11px;
+}
+
+/* ── Sort chips ── */
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-sorts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 10px;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-chip {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: none;
+  color: var(--mn-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-chip:hover {
+  color: var(--mn-text);
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-chip[aria-checked="true"] {
+  border-color: var(--mn-text);
+  background: var(--mn-text);
+  color: var(--mn-bg);
+  font-weight: 700;
+}
+
+/* ── Table ── */
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-box {
+  border: 1px solid var(--mn-line);
+  border-radius: var(--mn-radius);
+  background: var(--mn-box);
+  font-size: 12px;
+  overflow: hidden;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-head,
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-row {
+  display: grid;
+  grid-template-columns: var(--dc-cols);
+  gap: 6px;
+  align-items: center;
+  padding: 0 12px;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-head {
+  height: 30px;
+  color: var(--mn-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-head span:not(:first-child) {
+  text-align: right;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-row {
+  position: relative;
+  min-height: 46px;
+  border-top: 1px solid var(--mn-line-soft);
+  color: var(--mn-text);
+  text-decoration: none;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-row:hover {
+  background: var(--mn-hover);
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-row:focus-visible {
+  outline: 2px solid var(--mn-focus);
+  outline-offset: -2px;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-pool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-pair {
+  display: inline-flex;
+  flex: none;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-mono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #262433;
+  color: #C9C6D6;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-mono + .metagent-discovery-mono {
+  margin-left: 2px;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-names {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-name {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-sub {
+  display: flex;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--mn-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-change.is-up { color: var(--dc-up); font-weight: 600; }
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-change.is-down { color: var(--dc-down); font-weight: 600; }
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-num {
+  color: #C9C6D6;
+  text-align: right;
+  white-space: nowrap;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-num.is-strong {
+  color: var(--mn-text);
+  font-weight: 700;
+  font-stretch: 112%;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-num.is-accent {
+  color: var(--dc-turnover);
+  font-weight: 700;
+}
+
+/* ── Loading, empty, failed ── */
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 22px 12px;
+  border-top: 1px solid var(--mn-line-soft);
+  color: var(--mn-muted);
+  text-align: center;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-state p {
+  margin: 0;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-retry {
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--mn-text);
+  color: var(--mn-bg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-list[aria-busy="true"] {
+  opacity: 0.75;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-note {
+  margin: 8px 4px 0;
+  color: var(--mn-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* Read by screen readers only: each number's column name */
+#metagent-popup #metagent-popup-panel-discovery .metagent-sr-only {
+  position: absolute;
+  top: 0;
+  left: 0; /* pinned to the row's corner: never past a long name, so the panel can't scroll sideways */
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Risk badge: words, plus colour */
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-risk {
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 14px;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-risk.is-high {
+  background: rgba(248, 113, 113, 0.16);
+  color: #FCA5A5;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-risk.is-caution {
+  background: rgba(251, 191, 36, 0.14);
+  color: #FCD34D;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-hidden {
+  margin: 8px 4px 0;
+  color: var(--mn-muted);
+  font-size: 11px;
+}

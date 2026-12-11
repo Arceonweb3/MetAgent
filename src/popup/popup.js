@@ -1,9 +1,11 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Toolbar popup
    Opens when the toolbar icon is clicked (manifest "default_popup").
-   Three tabs in a bottom nav, like a wallet extension:
+   Four tabs in a bottom nav, like a wallet extension:
      Portfolio the open LP positions of the wallets the user watches
                (src/popup/portfolio-view.js); the tab it opens on
+     Discovery the busiest Meteora pools right now, sortable
+               (src/popup/discovery-view.js)
      Settings  General, Hotkeys, Quick Fill (src/settings/), and a
                row that opens
        Alerts  Telegram, Discord, Watchlist (src/notifications/),
@@ -31,6 +33,7 @@ import { loadSavedHotkeys } from "../widget/hotkey-store.js";
 import { loadWidgetCorner } from "../widget/position.js";
 import { renderPortfolio, portfolioBack, leavePortfolio } from "./portfolio-view.js";
 import { renderAccount, accountBack, ensureAccount } from "./account-view.js";
+import { renderDiscovery } from "./discovery-view.js";
 import { closeSettings, settingsEscape } from "../settings/window.js";
 import { enterTab, leaveTab, back, openSectionOf, setListBack, setListLinks } from "./menus.js";
 import { NOTIF_SECTIONS } from "../notifications/markup.js";
@@ -46,9 +49,10 @@ useDocumentRoot();
 // `parent`: a page with no nav button of its own; its parent's button stays selected
 const TABS = [
   { id: "portfolio", label: "Portfolio", icon: "wallet", panel: "metagent-popup-panel-portfolio" },
+  { id: "discovery", label: "Discovery", icon: "compass", panel: "metagent-popup-panel-discovery" },
   { id: "alerts", parent: "settings", panel: "metagent-notifications-overlay" },
-  { id: "settings", label: "Settings", icon: "gear", panel: "metagent-settings-overlay" },
-  { id: "account", label: "Account", icon: "user", panel: "metagent-popup-panel-account" },
+  { id: "settings", label: "Settings", icon: "sliders", panel: "metagent-settings-overlay" },
+  { id: "account", label: "Account", icon: "userSquare", panel: "metagent-popup-panel-account" },
 ];
 const NAV = TABS.filter((t) => !t.parent);
 const navIdOf = (id) => tabOf(id).parent || tabOf(id).id;
@@ -114,6 +118,7 @@ function goTo(id, section = null) {
 
 function enter(id, section) {
   if (id === "portfolio") renderPortfolio();
+  else if (id === "discovery") renderDiscovery();
   else if (id === "account") renderAccount(section);
   else if (id === "alerts" || id === "settings") enterTab(id, section); // list, or the section asked for
 }
