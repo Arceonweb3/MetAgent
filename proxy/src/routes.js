@@ -1,4 +1,5 @@
-// Allowlist of proxy routes. Each maps one of our URLs to exactly one CoinGecko onchain endpoint.
+// Allowlist of proxy routes. Each maps one of our URLs to exactly one CoinGecko onchain endpoint
+// (or, for token-logos, one Jupiter Tokens API call).
 // Anything not listed here is refused, so the proxy can never be used as an open relay for the API key.
 
 const NETWORK = "/onchain/networks/solana";
@@ -8,11 +9,12 @@ const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export const isSolanaAddress = (s) => typeof s === "string" && SOLANA_ADDRESS.test(s);
 
 const MAX_MULTI_TOKENS = 50;
+const MAX_LOGO_TOKENS = 100;
 const OHLCV_AGGREGATES = { minute: ["1", "5", "15"], hour: ["1", "4", "12"], day: ["1"] };
 const MAX_OHLCV_LIMIT = 1000;
 
 // Cache times in seconds. CoinGecko itself refreshes onchain data every 10–60 s.
-export const TTL = { live: 30, info: 600, history: 300 };
+export const TTL = { live: 30, info: 600, history: 300, logos: 86400 };
 
 /** Thrown for bad input; the message is safe to show to the client. */
 export class BadRequest extends Error {}
@@ -73,6 +75,17 @@ export function matchRoute(url) {
       upstream: "/onchain/pools/megafilter?networks=solana&dexes=meteora,meteora-damm-v2&sort=h24_volume_usd_desc&page=1&include=base_token,quote_token",
       ttl: TTL.live,
     };
+  }
+
+  // #11 /v1/token-logos?mints=a,b,c → each token's logo from Jupiter's Tokens API (popup Portfolio tab,
+  // Discovery fallback). Not CoinGecko: `source: "jupiter"`; the worker keeps only the icon URLs.
+  if (kind === "token-logos" && parts.length === 2) {
+    const mints = [...new Set((q.get("mints") || "").split(",").map((m) => m.trim()).filter(Boolean))];
+    if (mints.length === 0) throw new BadRequest("mints is required");
+    if (mints.length > MAX_LOGO_TOKENS) throw new BadRequest(`at most ${MAX_LOGO_TOKENS} mints`);
+    mints.forEach((m) => address(m, "mint"));
+    mints.sort(); // same set of tokens → same cache entry
+    return { name: "token_logos", source: "jupiter", upstream: `/tokens/v2/search?query=${mints.join(",")}`, mints, ttl: TTL.logos };
   }
 
   if (kind === "token" && id) {

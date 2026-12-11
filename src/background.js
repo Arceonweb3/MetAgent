@@ -42,6 +42,7 @@ import { stats } from "./bg/stats.js";
 import { account, ACCOUNT_CONFIG } from "./bg/account.js";
 import { topMeteoraPools } from "./bg/coingecko.js";
 import { enrichDiscoveryPools } from "./bg/discovery.js";
+import { tokenLogos, fillMissingLogos } from "./bg/logos.js";
 
 const ALARM = "pool_notifier";
 
@@ -118,11 +119,15 @@ const handlers = new Map([
     () => ({ success: false, error: "Stats unavailable" })
   )],
 
+  // Popup Portfolio tab: each token's Jupiter logo, or null. Never fails (src/bg/logos.js)
+  [MSG.FETCH_TOKEN_LOGOS, (msg) => tokenLogos(msg?.mints).then((logos) => ({ success: true, logos }))],
+
   // Popup Discovery tab: the busiest Meteora pools (src/bg/discovery.js). Never rejects
   // Each pool is then checked against Meteora's Data API: real TVL, DLMM only, empty pools hidden, risk
   [MSG.DISCOVERY_POOLS, () => topMeteoraPools().then(
     (pools) => enrichDiscoveryPools(pools, { fetchPool: (type, address) => datapiPool(type, address, { timeout: TIMEOUTS.discoveryPool }) })
-      .then(({ pools: checked, hiddenEmpty }) => ({ success: true, pools: checked, hiddenEmpty, fetchedAt: Date.now() })),
+      // Sides without a CoinGecko logo get Jupiter's (src/bg/logos.js); never makes the list fail
+      .then(async ({ pools: checked, hiddenEmpty }) => ({ success: true, pools: await fillMissingLogos(checked), hiddenEmpty, fetchedAt: Date.now() })),
     () => ({ success: false, error: "Pools unavailable" })
   )],
 

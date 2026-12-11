@@ -60,6 +60,7 @@ export const MSG = Object.freeze({
   ACCOUNT_CACHED: "metagent_account_cached",       // popup: {} → { ok, status: "ready", plan, devices, stats: { "7d", "30d", "all" } } | { ok: false }: last known values, no network
   ACCOUNT_REMOVE_DEVICE: "metagent_account_remove_device", // popup: { deviceId } → { ok } | { ok: false, error }
   ACCOUNT_RESTORE: "metagent_account_restore",     // popup: { accountKey } → { ok } | { ok: false, error: "invalid_key" | "bad_key" | "offline" | "rate_limited" }
+  FETCH_TOKEN_LOGOS: "metagent_fetch_token_logos", // popup: { mints } → { success: true, logos: { [mint]: url | null } }: Jupiter logos (src/bg/logos.js), never fails
   DISCOVERY_POOLS: "metagent_discovery_pools",     // popup: {} → { success: true, pools: DiscoveryPool[], fetchedAt } | { success: false, error }: the busiest Meteora pools (src/bg/discovery.js)
   OPEN_POPUP: "metagent_open_popup",               // { tab: "portfolio" | "discovery" | "settings" | "alerts" | "account", section? } opens the toolbar popup there
   // background → tab

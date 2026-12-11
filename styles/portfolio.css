@@ -24,6 +24,9 @@
   --pf-card-tint: rgba(16, 10, 31, 0.50);
   --pf-card-rim: rgba(255, 255, 255, 0.14);
   --pf-card-rim-top: rgba(255, 255, 255, 0.18);
+  /* Token logo circles (and their two-letter monogram), like Discovery's */
+  --pf-token-bg: #262433;
+  --pf-token-ink: #C9C6D6;
   --pf-card-shadow: 0 8px 22px rgba(5, 2, 14, 0.35);
   --pf-card-blur: blur(4px); /* glass sample B0 (10 Dec): the art shows through, slightly softened */
   --pf-text-strong: #fff;
@@ -502,11 +505,11 @@
   height: 102px;
 }
 
-/* One header line: name, then "Bin step · Fee" (or "DAMM v2"), the pool's arrow at the right end */
+/* One header line: the two token logos, name, then "Bin step · Fee" (or "DAMM v2"), the pool's arrow at the right end */
 .metagent-portfolio-card .metagent-portfolio-summary,
 a.metagent-portfolio-summary {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   grid-template-rows: 17px auto;
   align-items: baseline;
   gap: 6px 8px;
@@ -516,19 +519,58 @@ a.metagent-portfolio-summary {
   display: contents;
 }
 
-.metagent-portfolio-summary .metagent-portfolio-pair {
+.metagent-portfolio-summary .metagent-portfolio-tokens {
   grid-row: 1;
   grid-column: 1;
+  align-self: center;
 }
 
-.metagent-portfolio-summary .metagent-portfolio-sub {
+.metagent-portfolio-summary .metagent-portfolio-pair {
   grid-row: 1;
   grid-column: 2;
 }
 
-.metagent-portfolio-summary .metagent-portfolio-chev {
+.metagent-portfolio-summary .metagent-portfolio-sub {
   grid-row: 1;
   grid-column: 3;
+}
+
+.metagent-portfolio-summary .metagent-portfolio-chev {
+  grid-row: 1;
+  grid-column: 4;
+}
+
+/* Token logos (Jupiter) or two-letter monograms: two 18 px circles, X then Y; a 17 px row, so they
+   overhang it by half a pixel each side instead of making the card taller */
+.metagent-portfolio-tokens {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  height: 18px;
+}
+
+.metagent-portfolio-logo,
+.metagent-portfolio-mono {
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--pf-token-bg);
+}
+
+.metagent-portfolio-logo {
+  object-fit: cover;
+}
+
+.metagent-portfolio-mono {
+  color: var(--pf-token-ink);
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  letter-spacing: 0;
 }
 
 .metagent-portfolio-summary .metagent-portfolio-grid {
@@ -537,7 +579,7 @@ a.metagent-portfolio-summary {
 }
 
 /* The card's text sits above the button that opens the pool, and lets clicks through to it */
-.metagent-portfolio-pool .metagent-portfolio-summary :is(.metagent-portfolio-pair, .metagent-portfolio-sub, .metagent-portfolio-chev) {
+.metagent-portfolio-pool .metagent-portfolio-summary :is(.metagent-portfolio-tokens, .metagent-portfolio-pair, .metagent-portfolio-sub, .metagent-portfolio-chev) {
   position: relative;
   z-index: 1;
   pointer-events: none;

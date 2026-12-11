@@ -27,6 +27,7 @@ export const TIMEOUTS = Object.freeze({
   telegram: 10000,
   discovery: 6000,       // the Discovery tab's pool list (one bigger megafilter answer)
   discoveryPool: 3000,   // each listed pool's Meteora details (asked in parallel)
+  tokenLogos: 5000,      // one /v1/token-logos call (Jupiter logos through the proxy, src/bg/logos.js)
   discord: 10000,        // each Discord REST call; the one-time Gateway login has its own (src/bg/discord.js)
 });
 

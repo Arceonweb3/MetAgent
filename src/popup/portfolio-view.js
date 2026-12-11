@@ -77,6 +77,12 @@ const view = {
   /** address → { positions, error, done, token, snapshotAt }: kept for the popup's life, so the drawer can show values.
    *  snapshotAt: when the positions shown were saved (a snapshot), null for positions read now */
   data: new Map(),
+  /** token mint → its Jupiter logo URL (FETCH_TOKEN_LOGOS), for the popup's life; no entry: monogram */
+  logos: new Map(),
+  /** mints already asked for (answered or not): each is asked once per popup */
+  logosAsked: new Set(),
+  /** logo URLs that failed to load: shown as the monogram from then on, never tried again */
+  logosBroken: new Set(),
   /** address → { sol, usdc } last read (free native SOL and USDC), for the popup's life; a failed re-read keeps it */
   holdings: new Map(),
   /** address → token of its newest holdings read, so an older answer never overwrites a newer one */
@@ -181,6 +187,30 @@ function loadBins(positions, fresh = false) {
   }
 }
 
+// A logo is only ever shown from Jupiter's image host (the background checks it too)
+const JUPITER_LOGO = /^https:\/\/static\.datapi\.jup\.ag\//i;
+
+/** Asks once for the Jupiter logos of the mints in `positions` not asked yet; repaints when some arrive. */
+function loadLogos(positions) {
+  const mints = [...new Set(positions.flatMap((p) => [p?.mintX, p?.mintY]))]
+    .filter((m) => typeof m === "string" && m && !view.logosAsked.has(m));
+  if (!mints.length) return;
+  mints.forEach((m) => view.logosAsked.add(m));
+  ask({ type: MSG.FETCH_TOKEN_LOGOS, mints }, { timeoutMs: WALLET_LP_REPLY_TIMEOUT_MS })
+    .catch(() => null)
+    .then((reply) => {
+      let found = false;
+      for (const m of mints) {
+        const url = reply?.success ? reply.logos?.[m] : null;
+        if (typeof url === "string" && JUPITER_LOGO.test(url)) {
+          view.logos.set(m, url);
+          found = true;
+        }
+      }
+      if (found) paint();
+    });
+}
+
 /** Reads the wallet's free SOL and USDC (every opening, wallet switch and Refresh: balances move) */
 function loadHoldings(address) {
   const token = {};
@@ -229,6 +259,39 @@ const symbols = (name) => {
   const [x, y] = String(name || "").split(" / ");
   return { x: x || "?", y: y || "?" };
 };
+
+const tokenMono = (symbol) =>
+  h("span", { class: "metagent-portfolio-mono", text: (symbol || "?").slice(0, 2).toUpperCase() });
+
+/**
+ * One token's 18 px circle: its logo, or its monogram when it has none. A logo that fails to load
+ * becomes the monogram (and stays one), so no broken-image icon shows.
+ */
+function tokenIcon(symbol, mint) {
+  const logo = mint ? view.logos.get(mint) : undefined;
+  if (!logo || view.logosBroken.has(logo)) return tokenMono(symbol);
+  const img = h("img", {
+    class: "metagent-portfolio-logo",
+    alt: "",
+    width: "18",
+    height: "18",
+    loading: "lazy",
+    decoding: "async",
+    referrerpolicy: "no-referrer",
+    onerror: () => {
+      view.logosBroken.add(logo);
+      img.replaceWith(tokenMono(symbol));
+    },
+  });
+  img.src = logo; // set last, after the error handler is attached
+  return img;
+}
+
+/** A card's two token circles, X then Y. Decorative: the pair name is in the card's text. */
+function tokenSlot(p) {
+  const s = symbols(p.name);
+  return h("span", { class: "metagent-portfolio-tokens", "aria-hidden": "true" }, tokenIcon(s.x, p.mintX), tokenIcon(s.y, p.mintY));
+}
 
 const pct2 = (v) => (v == null || !Number.isFinite(v) ? "—" : `${v.toFixed(2)}%`);
 const inverse = (v) => (v == null || !Number.isFinite(v) || v === 0 ? null : 1 / v);
@@ -692,6 +755,7 @@ function poolCard(g) {
           onclick: toggle,
         }),
         h("span", { class: "metagent-portfolio-card-line" },
+          tokenSlot(g.positions[0] || { name: g.name }),
           h("span", { class: "metagent-portfolio-pair", text: g.name }),
           h("span", { class: "metagent-portfolio-chev", "aria-hidden": "true" }, icon("chevronDown", { size: 14 }))),
         h("span", { class: "metagent-portfolio-card-line" },
@@ -726,6 +790,7 @@ function dammCard(p) {
       "aria-label": `${p.name}, DAMM v2 position: open on Meteora`,
     },
       h("span", { class: "metagent-portfolio-card-line" },
+        tokenSlot(p),
         h("span", { class: "metagent-portfolio-pair", text: p.name })),
       h("span", { class: "metagent-portfolio-card-line" },
         h("span", { class: "metagent-portfolio-sub", text: sub })),
@@ -812,6 +877,7 @@ function paintNow() {
   const positions = entry?.positions || [];
   const totals = portfolioTotals(positions, view.unit);
   panel.dataset.mood = totals.mood;
+  loadLogos(positions);
 
   const body = h("div", { class: "metagent-portfolio-body" });
   // No wallet yet: nothing below the hero (the profile button adds one)

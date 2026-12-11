@@ -759,6 +759,47 @@ test.describe("popup portfolio", () => {
     expect(pop.metagentErrors).toEqual([]);
   });
 
+  test("token logos from Jupiter: monograms first, then logos; one request; a broken logo falls back; card size unchanged", async ({ context, extensionId, serviceWorker }) => {
+    const lp = wallet({ seed: "pf6", closed: 0, extraOpen: 1 });
+    await mockApis(context, [], { wallets: [lp] });
+    const asked = [];
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    await context.route(/\/v1\/token-logos/, async (r) => {
+      const mints = new URL(r.request().url()).searchParams.get("mints").split(",");
+      asked.push(mints);
+      await gate; // hold the answer: positions must show with monograms first
+      // The first mint has no logo; SOL's logo answers 404; the others load
+      const logos = Object.fromEntries(mints.map((m, i) => [m, i === 0 ? null : `https://static.datapi.jup.ag/token-icons/${m}.webp`]));
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ logos }) });
+    });
+    const png = fs.readFileSync("assets/icons/logos/amethyst.png");
+    await context.route(/static\.datapi\.jup\.ag/, (r) => (r.request().url().includes("So1111")
+      ? r.fulfill({ status: 404, body: "" })
+      : r.fulfill({ status: 200, contentType: "image/png", body: png })));
+    await storageSet(serviceWorker, { metagent_portfolio_wallets: [{ address: lp.address, name: "Main Wallet" }], metagent_portfolio_selected: lp.address });
+    const pop = await openPopup(context, extensionId);
+    const cards = pop.locator(".metagent-portfolio-card");
+    await expect(cards).toHaveCount(2);
+    const slots = pop.locator(".metagent-portfolio-tokens");
+    await expect(slots).toHaveCount(2);
+    await expect(slots.first()).toHaveAttribute("aria-hidden", "true");
+    await expect(pop.locator(".metagent-portfolio-logo")).toHaveCount(0);
+    const before = await cards.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    release();
+    // 4 sides: TEST has no logo, SOL (in both cards) answers 404, DAMMY loads
+    await expect(pop.locator(".metagent-portfolio-mono")).toHaveCount(3);
+    await expect(pop.locator("img.metagent-portfolio-logo")).toHaveCount(1);
+    await expect.poll(() => pop.locator("img.metagent-portfolio-logo").evaluateAll((els) => els.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    const img = pop.locator("img.metagent-portfolio-logo").first();
+    await expect(img).toHaveAttribute("alt", "");
+    await expect(img).toHaveAttribute("referrerpolicy", "no-referrer");
+    expect(await cards.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))).toEqual(before);
+    expect(asked.length).toBe(1);
+    // The browser logs the deliberate 404 image itself; no other error is allowed
+    expect(pop.metagentErrors.filter((e) => !/Failed to load resource: .*404/.test(e))).toEqual([]);
+  });
+
   test("DLMM pools that open to their positions and DAMM v2 positions, in two groups, bins as bars, price flip; USD / SOL switch persists; no loading box", async ({ context, extensionId, serviceWorker }, info) => {
     const lp = wallet({ seed: "pf6", closed: 0, extraOpen: 1 });
     await mockApis(context, [], { wallets: [lp], delayMs: 400 });

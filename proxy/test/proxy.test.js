@@ -220,3 +220,47 @@ test("Server-Timing reports each step's duration and nothing else", async () => 
     assert.ok(!t.includes(JUP) && !t.includes(KEY), "no address or key in the header");
   }
 });
+
+// ── #11 /v1/token-logos (Jupiter) ──
+const SOL = "So11111111111111111111111111111111111111112";
+const jupIcon = (m) => `https://static.datapi.jup.ag/token-icons/${m}.webp`;
+
+test("token-logos asks Jupiter keyless and keeps only icons on Jupiter's image host", async () => {
+  upstream = () => Response.json([
+    { id: SOL, icon: ` ${jupIcon(SOL)} ` },
+    { id: JUP, icon: "https://ipfs.io/ipfs/abc" },
+    { id: POOL, icon: jupIcon(POOL) }, // not asked: ignored
+  ]);
+  const res = await get(`/v1/token-logos?mints=${SOL},${JUP},${SOL}`, { envOverride: { ALLOWED_ORIGINS: env.ALLOWED_ORIGINS } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { logos: { [SOL]: jupIcon(SOL), [JUP]: null } });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, `https://lite-api.jup.ag/tokens/v2/search?query=${JUP},${SOL}`);
+  assert.equal(calls[0].headers["x-api-key"], undefined);
+  assert.equal(res.headers.get("x-data-source"), "Jupiter");
+  assert.equal(res.headers.get("cache-control"), "max-age=86400");
+  // Same set in another order: from memory
+  await get(`/v1/token-logos?mints=${JUP},${SOL}`, { envOverride: { ALLOWED_ORIGINS: env.ALLOWED_ORIGINS } });
+  assert.equal(calls.length, 1);
+});
+
+test("token-logos uses the keyed Jupiter host when JUP_API_KEY is set, never echoing the key", async () => {
+  const jupKey = "jup-" + "fake".repeat(5);
+  upstream = () => new Response(`bad key ${jupKey}`, { status: 500 });
+  const res = await get(`/v1/token-logos?mints=${SOL}`, { envOverride: { ...env, JUP_API_KEY: jupKey } });
+  assert.equal(res.status, 502);
+  assert.ok(calls[0].url.startsWith("https://api.jup.ag/tokens/v2/search?query="));
+  assert.equal(calls[0].headers["x-api-key"], jupKey);
+  assert.ok(!(await res.text()).includes(jupKey));
+});
+
+test("token-logos: bad input is 400; a non-array answer is 502 and not cached", async () => {
+  for (const q of ["", "mints=", "mints=nope", `mints=${Array.from({ length: 101 }, (_, i) => `${SOL.slice(0, 40)}${String(i).padStart(3, "1")}`).join(",")}`]) {
+    assert.equal((await get(`/v1/token-logos?${q}`)).status, 400, q.slice(0, 30));
+  }
+  upstream = () => Response.json({ error: "oops" });
+  assert.equal((await get(`/v1/token-logos?mints=${SOL}`)).status, 502);
+  upstream = () => Response.json([{ id: SOL, icon: jupIcon(SOL) }]);
+  assert.equal((await get(`/v1/token-logos?mints=${SOL}`)).status, 200);
+  assert.equal(calls.length, 2);
+});
