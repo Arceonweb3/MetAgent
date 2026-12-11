@@ -33,7 +33,7 @@ function fakeFetch(routes) {
   return { impl, calls };
 }
 
-function client({ routes, area = memoryArea(), stats = createStatsStore(memoryArea()), installIds = ["install-1111-aaaa"] } = {}) {
+function client({ routes, area = memoryArea(), stats = createStatsStore(memoryArea()), installIds = ["install-1111-aaaa"], now = undefined } = {}) {
   const ids = [...installIds];
   const f = fakeFetch(routes);
   const c = createAccountClient({
@@ -43,6 +43,7 @@ function client({ routes, area = memoryArea(), stats = createStatsStore(memoryAr
     getInstallId: async () => ids[0],
     replaceInstallId: async () => { ids.unshift(`install-new-${ids.length}`); return ids[0]; },
     label: () => "Chrome · macOS",
+    ...(now ? { now } : {}),
   });
   return { c, f, area, stats, ids };
 }
@@ -206,4 +207,91 @@ test("activity is sent only with an account and never throws", async () => {
   const x = client({ area, routes: { "POST /v1/activity": () => { throw new Error("down"); } } });
   await x.c.activity("alert_setup");
   assert.deepEqual(x.f.calls[0].body, { kind: "alert_setup" });
+});
+
+/* ── Speed: kept server reads, the stored snapshot ─────────────── */
+
+const stored = () => memoryArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY } });
+const devicesOk = () => [200, { devices: [{ id: "dev_1", label: "Chrome · macOS", current: true }, { id: "dev_2", label: "Firefox · Linux" }] }];
+const statsOk = () => [200, { from: "2025-12-09", days: [{ day: new Date().toISOString().slice(0, 10), scans: 5, opens: 2 }] }];
+const count = (f, path) => f.calls.filter((c) => c.method === "GET" && c.path === path).length;
+
+test("reads made together or within 30 s share one request each; after 30 s the server is asked again", async () => {
+  let t = Date.now();
+  const { c, f } = client({ area: stored(), now: () => t, routes: { "GET /v1/me": meOk, "GET /v1/devices": devicesOk, "GET /v1/stats": statsOk } });
+  const first = await Promise.all([c.get(), c.get(), c.devices(), c.devices(), c.readStats("7d"), c.readStats("all")]);
+  await Promise.all([c.get(), c.devices(), c.readStats("30d")]);
+  assert.deepEqual([count(f, "/v1/me"), count(f, "/v1/devices"), count(f, "/v1/stats")], [1, 1, 1]);
+  assert.deepEqual(first[0], { ok: true, status: "ready", plan: "free", deviceId: "dev_1" });
+  assert.equal(first[2].devices.length, 2);
+  assert.equal(first[4].scans, 5);
+  t += 31_000;
+  await Promise.all([c.get(), c.devices(), c.readStats("7d")]);
+  assert.deepEqual([count(f, "/v1/me"), count(f, "/v1/devices"), count(f, "/v1/stats")], [2, 2, 2]);
+});
+
+test("a failed read is never kept: the next call asks again", async () => {
+  let down = true;
+  const { c, f } = client({ area: stored(), routes: {
+    "GET /v1/me": () => (down ? [503, { error: "internal" }] : meOk()),
+    "GET /v1/devices": () => (down ? [429, { error: "rate_limited" }] : devicesOk()),
+  } });
+  assert.equal((await c.get()).status, "offline");
+  assert.equal((await c.devices()).error, "rate_limited");
+  down = false;
+  assert.equal((await c.get()).status, "ready");
+  assert.equal((await c.devices()).ok, true);
+  assert.deepEqual([count(f, "/v1/me"), count(f, "/v1/devices")], [2, 2]);
+});
+
+test("kept stats still add this browser's newest counts, and an upload meanwhile doesn't lose them", async () => {
+  const stats = createStatsStore(memoryArea());
+  const { c, f } = client({ area: stored(), stats, routes: { "GET /v1/stats": statsOk, "POST /v1/stats": () => [200, { stored: 1, ignored: 0 }] } });
+  assert.equal((await c.readStats("7d")).scans, 5);
+  await stats.recordScan("MintA");
+  assert.equal((await c.readStats("7d")).scans, 6, "the new local scan counts at once");
+  await c.sync(); // uploaded: the kept answer doesn't hold it, so it still counts as local
+  assert.equal((await c.readStats("7d")).scans, 6);
+  assert.equal(count(f, "/v1/stats"), 1);
+});
+
+test("removing a device, a restore and a 401 drop the kept values they make stale", async () => {
+  const area = stored();
+  let devices = devicesOk;
+  const { c, f } = client({ area, routes: {
+    "GET /v1/me": meOk, "GET /v1/devices": () => devices(), "DELETE *": () => [204],
+    "POST /v1/auth/restore": () => [201, { accountId: "acc_2", deviceId: "dev_9", deviceToken: "u".repeat(43) }],
+    "POST /v1/stats": () => [200, { stored: 0, ignored: 0 }],
+  } });
+  await Promise.all([c.get(), c.devices()]);
+  assert.equal((await c.removeDevice("dev_2")).ok, true);
+  devices = () => [200, { devices: [{ id: "dev_1", label: "Chrome · macOS", current: true }] }];
+  assert.equal((await c.devices()).devices.length, 1);
+  assert.equal(count(f, "/v1/devices"), 2, "asked again after the removal");
+  assert.equal((await c.cached()).devices.length, 1, "the stored list lost it too");
+
+  assert.equal((await c.restore(KEY)).ok, true);
+  assert.equal(area.data[KEYS.accountView], undefined, "another account: nothing shown from the old one");
+  await c.get();
+  assert.equal(count(f, "/v1/me"), 2);
+
+  devices = () => [401, { error: "unauthorized" }];
+  await c.devices();
+  assert.equal(area.data[KEYS.account], undefined);
+  assert.equal(area.data[KEYS.accountView], undefined);
+});
+
+test("cached() gives the last answers without a request, also to a new background", async () => {
+  const area = stored();
+  const routes = { "GET /v1/me": meOk, "GET /v1/devices": devicesOk, "GET /v1/stats": statsOk };
+  const before = client({ area, routes });
+  assert.deepEqual(await before.c.cached(), { ok: false }, "nothing known yet");
+  await Promise.all([before.c.get(), before.c.devices(), before.c.readStats("7d")]);
+  const after = client({ area, routes }); // the service worker was stopped: memory is gone, storage stays
+  const got = await after.c.cached();
+  assert.equal(after.f.calls.length, 0);
+  assert.deepEqual([got.ok, got.status, got.plan, got.devices.length], [true, "ready", "free", 2]);
+  assert.deepEqual(Object.keys(got.stats).sort(), ["30d", "7d", "all"]);
+  assert.equal(got.stats["7d"].scans, 5);
+  assert.ok(!JSON.stringify(area.data[KEYS.accountView]).includes(TOKEN), "the token isn't in the snapshot");
 });

@@ -9,6 +9,9 @@
      Use an existing account  switch this browser to another key
    The stats show in every state, also while the account is being
    made or the server can't be reached.
+   Speed: the last known plan, devices and stats (MSG.ACCOUNT_CACHED,
+   no network) paint at once; the plan and the devices are then asked
+   for together, and the fresh answers replace them.
    Everything goes through the background (MSG.ACCOUNT_*); the
    popup never calls the account server itself.
    ────────────────────────────────────────────────────────────── */
@@ -377,29 +380,37 @@ function restorePage() {
 
 // ── Loading ──
 
-async function load() {
+/** @param {Promise<any> | null} [cachedP] the last known values (MSG.ACCOUNT_CACHED), shown until the fresh ones arrive */
+async function load(cachedP = null) {
   const seq = ++view.seq;
-  const st = await send({ type: MSG.ACCOUNT_GET });
+  let fresh = false;
+  cachedP?.then((c) => {
+    if (fresh || seq !== view.seq || !c?.ok || c.status !== "ready") return;
+    view.status = { ok: true, status: "ready", plan: c.plan, deviceId: c.deviceId };
+    if (Array.isArray(c.devices)) view.devices = c.devices;
+    if (!view.page) renderMain();
+  });
+  // Together: the devices don't wait for the plan (the background waits for a sign-up in progress)
+  const [st, d] = await Promise.all([send({ type: MSG.ACCOUNT_GET }), send({ type: MSG.ACCOUNT_DEVICES })]);
+  fresh = true;
   if (seq !== view.seq) return;
   view.status = st?.ok ? st : { status: "offline" };
-  if (view.status.status === "ready") {
-    const d = await send({ type: MSG.ACCOUNT_DEVICES });
-    if (seq !== view.seq) return;
-    view.devices = d?.ok && Array.isArray(d.devices) ? d.devices : null;
-  }
+  // A failed devices answer keeps the last known count
+  if (view.status.status === "ready" && d?.ok && Array.isArray(d.devices)) view.devices = d.devices;
   if (!view.page) renderMain();
 }
 
 /** Shows the Account tab (main view, fresh from the background). `from`: the row to focus. */
 export function renderAccount(from = null) {
   view.page = null;
-  view.stats = statsBox(); // fresh numbers each time the tab is shown
+  const cachedP = send({ type: MSG.ACCOUNT_CACHED }, 2000);
+  view.stats = statsBox({ cached: cachedP.then((c) => (c?.ok ? c.stats : null)) }); // fresh numbers each time the tab is shown
   view.from = from && SECTIONS.some((s) => s.id === from) ? from : null;
   renderMain();
-  load();
+  load(cachedP);
 }
 
-/** Called on every popup open: makes the invisible account if there is none (no UI). */
+/** Called on every popup open: makes the invisible account if there is none, and loads the Account tab's values ahead (no UI). */
 export function ensureAccount() {
-  send({ type: MSG.ACCOUNT_GET });
+  send({ type: MSG.ACCOUNT_GET, warm: true });
 }

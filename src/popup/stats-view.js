@@ -5,7 +5,9 @@
    (MSG.GET_STATS): the account's sums over all devices, or this
    browser's own when there is no account or the server can't be
    reached (src/bg/account.js). The chosen period is kept in
-   KEYS.statsPeriod.
+   KEYS.statsPeriod, read before the first request. `cached` (the
+   last known numbers per period, MSG.ACCOUNT_CACHED) paints at once
+   while the fresh ones load.
    ────────────────────────────────────────────────────────────── */
 
 import { ask, KEYS, MSG } from "../shared/protocol.js";
@@ -62,11 +64,18 @@ function figure(label, cls) {
   return { el, value };
 }
 
-/** The stats box: period switch, Time saved, Tokens scanned, Pools opened. Loads its numbers itself. */
-export function statsBox() {
+/**
+ * The stats box: period switch, Time saved, Tokens scanned, Pools opened. Loads its numbers itself.
+ * @param {{ cached?: Promise<Record<string, any> | null> | null }} [opts] last known numbers per period
+ */
+export function statsBox({ cached = null } = {}) {
   let period = PERIODS[0].id;
   let seq = 0;
   let picked = false; // the user chose a period before the saved one was read
+  let started = false; // the saved period was read (or one was picked): numbers are being loaded
+  let awaiting = false; // the current period's fresh numbers haven't arrived yet
+  /** @type {Record<string, any> | null} */
+  let known = null;
 
   const radios = PERIODS.map((p) => h("button", {
     type: "button",
@@ -109,7 +118,7 @@ export function statsBox() {
     failed,
   );
 
-  function select(id, focus) {
+  function mark(id, focus = false) {
     period = periodOf(id).id;
     for (const r of radios) {
       const on = r.dataset.period === period;
@@ -117,10 +126,15 @@ export function statsBox() {
       r.tabIndex = on ? 0 : -1;
       if (on && focus) r.focus();
     }
+  }
+
+  function select(id, focus) {
+    mark(id, focus);
     if (focus) {
       picked = true;
       savePeriod(period);
     }
+    started = true;
     refresh();
   }
 
@@ -128,15 +142,23 @@ export function statsBox() {
     const mine = ++seq;
     const span = periodOf(period).span;
     caption.textContent = `saved for you ${span} (estimate)`;
+    awaiting = true;
+    if (known?.[period]) paint(known[period]);
     const stats = await fetchStats(period);
     if (mine !== seq) return; // a newer period was chosen meanwhile
+    awaiting = false;
     if (!stats) {
+      if (known?.[period]) return; // the last known numbers stay
       for (const v of [savedValue, scans.value, opens.value]) v.textContent = "—";
       scope.textContent = "";
       empty.hidden = true;
       failed.hidden = false;
       return;
     }
+    paint(stats);
+  }
+
+  function paint(stats) {
     failed.hidden = true;
     savedValue.textContent = formatDuration(stats.timeSavedSec);
     scans.value.textContent = NUMBER.format(stats.scans || 0);
@@ -145,7 +167,13 @@ export function statsBox() {
     empty.hidden = Boolean(stats.scans || stats.poolOpens);
   }
 
-  select(period, false);
-  loadPeriod().then((id) => { if (!picked && id !== period) select(id, false); });
+  // The saved period first (a local read), so the first numbers asked for are the ones shown
+  mark(period);
+  loadPeriod().then((id) => { if (!picked) select(id, false); });
+  cached?.then((byPeriod) => {
+    if (!byPeriod || typeof byPeriod !== "object") return;
+    known = byPeriod;
+    if (started && awaiting && known[period]) paint(known[period]);
+  }).catch(() => {});
   return box;
 }

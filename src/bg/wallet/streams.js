@@ -11,7 +11,7 @@ import { TIMEOUTS, fetchJson, pausedMs, rateRoom, mapLimit } from "../http.js";
 import { createCache } from "../cache.js";
 import {
   POOL_LIST_SIZE, POOL_ROWS_SIZE, DAMM_PAGE_SIZE, OPEN_POOL_PAGES,
-  CONCURRENCY, COUNT_CONCURRENCY, COUNT_LIST_PAGES, FEE_LIST_SIZE, MAX_TRIES, DAY, MAX_DAYS,
+  CONCURRENCY, FIRST_BATCH_MAX, COUNT_CONCURRENCY, COUNT_LIST_PAGES, FEE_LIST_SIZE, MAX_TRIES, DAY, MAX_DAYS,
   walletConfig, nowSec, tokenOf, isEmptyLp, lpSortKey, poolMatches, lpMatchesFilter,
 } from "./request.js";
 import { dlmmPoolMeta, dlmmLpPosition, dammLpPosition } from "./mappers.js";
@@ -138,7 +138,10 @@ async function fetchDlmmPoolList(q) {
     if (again(q, `list|${pageSize}|${first}`, DLMM_API)) return 1;
     throw err;
   }
-  if (first === 1) q.dlmmListTotal = num(data.totalCount);
+  if (first === 1) {
+    q.dlmmListTotal = num(data.totalCount);
+    q.dlmmListPositions = num(data.totalPositions);
+  }
   const items = Array.isArray(data.pools) ? data.pools : [];
   takePoolList(q, items);
   if (data.hasNext !== true || !items.length) {
@@ -164,10 +167,19 @@ async function fetchDlmmPoolList(q) {
   return 1 + rest.length;
 }
 
+// Pools in the next closed batch: enough to hold the `need` positions the page still lacks, going by
+// the list's positions per pool (with a margin), so a wallet with one position per pool fills page 1
+// in one wave instead of several. At least CONCURRENCY, at most FIRST_BATCH_MAX.
+function batchSize(q, need) {
+  const perPool = q.dlmmListPositions && q.dlmmListTotal ? q.dlmmListPositions / q.dlmmListTotal : 0;
+  if (!need || !(perPool > 0)) return CONCURRENCY;
+  return Math.min(FIRST_BATCH_MAX, Math.max(CONCURRENCY, Math.ceil((1.5 * need) / perPool)));
+}
+
 // Closed-list pools in parallel. Returns how many network requests it made (pools already kept in
 // `closedPools` cost 0 and don't consume budget). When `q.uncapped` (countAll), runs a continuous
 // sliding-window worker pool up to `budget` / `until` / `reserve` instead of lockstep batches.
-async function fetchQueuedPools(q, budget = Infinity, { reserve = 0, until = Infinity } = {}) {
+async function fetchQueuedPools(q, budget = Infinity, { reserve = 0, until = Infinity, need = 0 } = {}) {
   if (q.uncapped) {
     let requests = 0;
     const retry = [];
@@ -214,7 +226,7 @@ async function fetchQueuedPools(q, budget = Infinity, { reserve = 0, until = Inf
     return requests;
   }
 
-  const size = Math.max(1, Math.min(CONCURRENCY, budget));
+  const size = Math.max(1, Math.min(batchSize(q, need), budget));
   const batch = [];
   let requests = 0;
   while (q.dlmmQueue.length && requests < size) {

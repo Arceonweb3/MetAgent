@@ -54,9 +54,10 @@ export const MSG = Object.freeze({
   FETCH_WALLET_HOLDINGS: "METAGENT_FETCH_WALLET_HOLDINGS", // { wallet } → { success, sol, usdc }: free native SOL and USDC
   STATS_POOL_OPEN: "metagent_stats_pool_open",     // {} → { ok: true }: the user opened a Meteora pool from MetAgent
   GET_STATS: "metagent_get_stats",                 // popup: { period: "7d" | "30d" | "all" } → { success, stats } (stats.scope: "account" | "local")
-  ACCOUNT_GET: "metagent_account_get",             // popup: {} → { ok, status: "ready", plan, deviceId } | { ok, status: "offline" }; signs up silently
+  ACCOUNT_GET: "metagent_account_get",             // popup: { warm? } → { ok, status: "ready", plan, deviceId } | { ok, status: "offline" }; signs up silently; warm: also loads devices and stats ahead
   ACCOUNT_KEY: "metagent_account_key",             // popup: {} → { ok, accountKey } | { ok: false }
   ACCOUNT_DEVICES: "metagent_account_devices",     // popup: {} → { ok, devices } | { ok: false, error }
+  ACCOUNT_CACHED: "metagent_account_cached",       // popup: {} → { ok, status: "ready", plan, devices, stats: { "7d", "30d", "all" } } | { ok: false }: last known values, no network
   ACCOUNT_REMOVE_DEVICE: "metagent_account_remove_device", // popup: { deviceId } → { ok } | { ok: false, error }
   ACCOUNT_RESTORE: "metagent_account_restore",     // popup: { accountKey } → { ok } | { ok: false, error: "invalid_key" | "bad_key" | "offline" | "rate_limited" }
   OPEN_POPUP: "metagent_open_popup",               // { tab: "stats" | "alerts" | "settings" | "account", section? } opens the toolbar popup there
@@ -94,6 +95,7 @@ export const KEYS = Object.freeze({
   installId: "metagent_install_id",          // background: random ID sent to the CoinGecko proxy (src/bg/coingecko.js)
   account: "metagent_account",               // background, storage.local only: { accountId, deviceId, deviceToken, accountKey } (src/bg/account.js)
   accountSync: "metagent_account_sync",      // background: { deviceId, sent: { day: [scans, opens] } } last stats uploaded per UTC day
+  accountView: "metagent_account_view",      // background, storage.local only: { deviceId, plan, devices, stats } the account server's last answers, shown at once on the Account tab while they reload
   portfolioWallets: "metagent_portfolio_wallets",   // popup, storage.local only: [{ address, name }] wallets on the Portfolio tab
   portfolioSelected: "metagent_portfolio_selected", // popup: the address the Portfolio tab shows
   portfolioUnit: "metagent_portfolio_unit",         // popup: "usd" | "sol", the unit of the Portfolio tab's amounts

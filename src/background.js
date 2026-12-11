@@ -117,7 +117,8 @@ const handlers = new Map([
   )],
 
   // ── Account (src/bg/account.js): only the extension's own pages may ask ──
-  [MSG.ACCOUNT_GET, (msg, sender) => (fromExtensionPage(sender) ? account().get() : denied)],
+  [MSG.ACCOUNT_GET, (msg, sender) => (fromExtensionPage(sender) ? (msg.warm === true ? account().warm() : account().get()) : denied)],
+  [MSG.ACCOUNT_CACHED, (msg, sender) => (fromExtensionPage(sender) ? account().cached() : denied)],
   [MSG.ACCOUNT_KEY, (msg, sender) => (fromExtensionPage(sender) ? account().key() : denied)],
   [MSG.ACCOUNT_DEVICES, (msg, sender) => (fromExtensionPage(sender) ? account().devices() : denied)],
   [MSG.ACCOUNT_REMOVE_DEVICE, (msg, sender) => (fromExtensionPage(sender) ? account().removeDevice(msg.deviceId) : denied)],

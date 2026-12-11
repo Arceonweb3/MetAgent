@@ -24,6 +24,21 @@ import { renderWalletView, paintWalletProgress, paintWalletSummary, paintWalletV
 
 const WALLET_RANGE_SECONDS = Object.freeze({ "24h": DAY_SEC, "7d": 7 * DAY_SEC, "30d": 30 * DAY_SEC, "90d": 90 * DAY_SEC });
 const DEFAULT_OPEN_REQUEST = Object.freeze({ token: "", exclude: [], status: "open", from: null, to: null, showEmpty: false });
+const DEFAULT_CLOSED_REQUEST = Object.freeze({ ...DEFAULT_OPEN_REQUEST, status: "closed" });
+
+// Views whose Closed page 1 was already asked for ahead of a click on the Closed tab
+/** @type {WeakSet<object>} */
+const closedPrefetched = new WeakSet();
+
+// Once the Open tab's page 1 is on screen, the background reads Closed page 1 too (the same query the
+// Closed tab sends), so a click on Closed is answered from what is already loaded. The reply isn't
+// needed here: the background keeps the query, and the tab's own request joins it.
+function prefetchClosed(v, wallet) {
+  if (closedPrefetched.has(v)) return;
+  closedPrefetched.add(v);
+  ask({ type: MSG.FETCH_WALLET_LP, wallet, page: 1, filter: DEFAULT_CLOSED_REQUEST, fresh: false, readOn: false },
+    { timeoutMs: WALLET_LP_REPLY_TIMEOUT_MS }).catch(() => {});
+}
 
 // One-shot page-1 fetch started at document_start before DOM/storage settle, consumed by loadPage(1)
 /** @type {{ wallet: string, promise: Promise<any> } | null} */
@@ -384,6 +399,7 @@ async function loadPage(page, { fresh = false, round = 0, readOn = round > 0 } =
     loadBins({ paintLoading: false });
   }
   paint();
+  if (reply?.success && !again && page === 1 && deepEqual(filter, DEFAULT_OPEN_REQUEST)) prefetchClosed(v, wallet);
   if (again) {
     // The API is rate limited: ask again once it may be asked (the reply says when)
     const wait = Math.min(reply.waitMs || 0, MAX_WAIT_MS);

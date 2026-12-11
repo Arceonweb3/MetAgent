@@ -9,6 +9,12 @@
    for the Stats tab, devices, restore with a key, activity.
    Every failure answers "offline" and touches nothing else: all
    free features work without the account server.
+   Speed: each server read (/v1/me, /v1/devices, /v1/stats) is kept
+   for ACCOUNT_CONFIG.cacheMs, and calls made meanwhile share one
+   request; failures are never kept. The last good answers are also
+   stored (KEYS.accountView), so the Account tab paints them at once
+   (cached()) while fresh ones load. Removing a device, a restore
+   and a 401 drop what they make stale.
    ────────────────────────────────────────────────────────────── */
 
 import { extApi, KEYS, ACCOUNT_API_URL } from "../shared/protocol.js";
@@ -20,6 +26,7 @@ export const ACCOUNT_CONFIG = Object.freeze({
   statsTimeoutMs: 2500,  // the Stats tab's read; the popup gives GET_STATS 4 s
   syncMinutes: 15,       // the background's sync alarm
   maxDaysPerUpload: 400, // the server's limit per POST /v1/stats
+  cacheMs: 30_000,       // a server read is reused this long (popup open → Account tab → period switches)
 });
 
 const CROCKFORD_RE = /^[0-9A-HJKMNP-TV-Z]{24}$/;
@@ -135,7 +142,10 @@ export function createAccountClient(deps) {
   async function forget(token) {
     const current = await load();
     if (current && current.deviceToken !== token) return;
-    try { await area.remove([KEYS.account, KEYS.accountSync]); } catch {}
+    memo.clear();
+    snap = null;
+    snapLoaded = true;
+    try { await area.remove([KEYS.account, KEYS.accountSync, KEYS.accountView]); } catch {}
   }
 
   async function loadSync() {
@@ -144,6 +154,64 @@ export function createAccountClient(deps) {
       if (isPlainObject(s) && typeof s.deviceId === "string" && isPlainObject(s.sent)) return s;
     } catch {}
     return null;
+  }
+
+  // ── Server reads kept for a while (memo) and stored for the next popup (snapshot) ──
+
+  /** @type {Map<string, { token: string, at: number, value?: any, pending?: Promise<any> }>} */
+  const memo = new Map();
+  /** @type {{ deviceId: string, plan?: string, devices?: any[], stats?: any } | null} */
+  let snap = null;
+  let snapLoaded = false;
+
+  /**
+   * The value `load` resolves for this account, kept cacheMs; calls meanwhile share one request.
+   * `load` resolves { value, keep }: an answer with keep false (a failure) is passed on, not kept.
+   */
+  function remember(name, account, load) {
+    const hit = memo.get(name);
+    if (hit && hit.token === account.deviceToken) {
+      if (hit.pending) return hit.pending;
+      if (now() - hit.at < ACCOUNT_CONFIG.cacheMs) return Promise.resolve(hit.value);
+    }
+    const entry = { token: account.deviceToken, at: 0, pending: /** @type {Promise<any> | undefined} */ (undefined), value: undefined };
+    const pending = load().then(({ value, keep }) => {
+      if (memo.get(name) !== entry) return value; // dropped meanwhile (401, restore): not kept
+      if (!keep) memo.delete(name);
+      else Object.assign(entry, { at: now(), value, pending: undefined });
+      return value;
+    }, (err) => {
+      if (memo.get(name) === entry) memo.delete(name);
+      throw err;
+    });
+    entry.pending = pending;
+    memo.set(name, entry);
+    return pending;
+  }
+
+  async function loadSnap(account) {
+    if (!snapLoaded) {
+      snapLoaded = true;
+      try {
+        const s = (await area.get(KEYS.accountView))?.[KEYS.accountView];
+        if (isPlainObject(s) && typeof s.deviceId === "string" && !snap) snap = s;
+      } catch {}
+    }
+    return snap && snap.deviceId === account.deviceId ? snap : null;
+  }
+
+  /** Keeps a server answer for the next popup: part is { plan } | { devices } | { stats } */
+  function saveSnap(account, part) {
+    snap = { ...(snap && snap.deviceId === account.deviceId ? snap : {}), deviceId: account.deviceId, ...part };
+    snapLoaded = true;
+    area.set({ [KEYS.accountView]: snap }).catch(() => {});
+  }
+
+  function dropCached() {
+    memo.clear();
+    snap = null;
+    snapLoaded = true;
+    area.remove(KEYS.accountView).catch(() => {});
   }
 
   // ── Sign-up ──
@@ -232,6 +300,108 @@ export function createAccountClient(deps) {
     } catch {}
   }
 
+  // ── Reads (kept cacheMs, see remember) ──
+
+  /** The stored account, waiting for a sign-up in progress (so devices can be asked alongside get) */
+  async function current() {
+    if (ensuring) {
+      try { return await ensuring; } catch { return null; }
+    }
+    return load();
+  }
+
+  async function get() {
+    let account;
+    try {
+      account = await ensure();
+    } catch {
+      return { ok: true, status: "offline" };
+    }
+    try {
+      const me = await remember("me", account, async () => {
+        const r = await call("GET", "/v1/me", { token: account.deviceToken });
+        if (r.status === 200 && r.body) {
+          const value = { plan: typeof r.body.plan === "string" && r.body.plan ? r.body.plan : "free", deviceId: r.body.deviceId || account.deviceId };
+          saveSnap(account, { plan: value.plan });
+          return { value, keep: true };
+        }
+        // Device removed (from another browser) or account gone: the next call signs up fresh
+        if (r.status === 401) await forget(account.deviceToken);
+        return { value: null, keep: false };
+      });
+      if (me) return { ok: true, status: "ready", plan: me.plan, deviceId: me.deviceId };
+    } catch {}
+    return { ok: true, status: "offline" };
+  }
+
+  async function devices() {
+    const account = await current();
+    if (!account) return { ok: false, error: "no_account" };
+    try {
+      return await remember("devices", account, async () => {
+        const r = await call("GET", "/v1/devices", { token: account.deviceToken });
+        if (r.status === 200 && Array.isArray(r.body?.devices)) {
+          saveSnap(account, { devices: r.body.devices });
+          return { value: { ok: true, devices: r.body.devices }, keep: true };
+        }
+        if (r.status === 401) { await forget(account.deviceToken); return { value: { ok: false, error: "unauthorized" }, keep: false }; }
+        if (r.status === 429) return { value: { ok: false, error: "rate_limited" }, keep: false };
+        return { value: { ok: false, error: OFFLINE }, keep: false };
+      });
+    } catch {
+      return { ok: false, error: OFFLINE };
+    }
+  }
+
+  /**
+   * GET /v1/stats's days (every day of the account) with `sent`: this device's uploads they already
+   * hold, so counts uploaded later aren't missed while the answer is kept. null when it can't be had.
+   */
+  function serverStats(account) {
+    return remember("stats", account, async () => {
+      // Short: the Stats box waits for this answer (it falls back to local numbers)
+      const r = await call("GET", "/v1/stats", { token: account.deviceToken, timeoutMs: ACCOUNT_CONFIG.statsTimeoutMs });
+      if (r.status === 401) await forget(account.deviceToken);
+      if (r.status !== 200 || !Array.isArray(r.body?.days)) return { value: null, keep: false };
+      const sync = await loadSync();
+      const value = { days: r.body.days, from: r.body.from, sent: sync && sync.deviceId === account.deviceId ? sync.sent : {} };
+      saveSnap(account, { stats: value });
+      return { value, keep: true };
+    });
+  }
+
+  /** The account's sums over all devices for local.period, plus what this device counted but hasn't uploaded yet */
+  async function accountStats(account, local, body) {
+    const t = now();
+    const to = dayKey(t);
+    const from = local.period === "all"
+      ? (typeof body.from === "string" ? body.from : dayKeyBefore(t, STATS_CONFIG.keepDays - 1))
+      : dayKeyBefore(t, PERIOD_DAYS[local.period] - 1);
+
+    const perDay = new Map();
+    for (const d of body.days) {
+      if (typeof d?.day !== "string") continue;
+      perDay.set(d.day, { scans: nonNeg(d.scans), opens: nonNeg(d.opens) });
+    }
+    // This device's counts not yet in the answer
+    const sent = isPlainObject(body.sent) ? body.sent : {};
+    for (const [day, v] of Object.entries(await statsStore.days(t))) {
+      const s = Array.isArray(sent[day]) ? sent[day] : [0, 0];
+      const extraScans = Math.max(0, v.scans - nonNeg(s[0]));
+      const extraOpens = Math.max(0, v.opens - nonNeg(s[1]));
+      if (!extraScans && !extraOpens) continue;
+      const cur = perDay.get(day) || { scans: 0, opens: 0 };
+      perDay.set(day, { scans: cur.scans + extraScans, opens: cur.opens + extraOpens });
+    }
+
+    let scans = 0;
+    let opens = 0;
+    for (const [day, v] of perDay) {
+      if (day >= from && day <= to) { scans += v.scans; opens += v.opens; }
+    }
+    return { period: local.period, scans, poolOpens: opens, timeSavedSec: timeSavedSeconds(scans, opens), scope: "account" };
+  }
+
   // ── Public ──
 
   return {
@@ -239,22 +409,37 @@ export function createAccountClient(deps) {
     sync,
 
     /** ACCOUNT_GET: signs up if needed, then asks the server for the plan. */
-    async get() {
-      let account;
-      try {
-        account = await ensure();
-      } catch {
-        return { ok: true, status: "offline" };
-      }
-      try {
-        const r = await call("GET", "/v1/me", { token: account.deviceToken });
-        if (r.status === 200 && r.body) {
-          return { ok: true, status: "ready", plan: r.body.plan || "free", deviceId: r.body.deviceId || account.deviceId };
+    get,
+
+    /** ACCOUNT_GET with warm: also loads the devices and the stats, so the Account tab finds them ready */
+    async warm() {
+      const reply = await get();
+      if (reply.status === "ready") {
+        const account = await load();
+        if (account) {
+          devices().catch(() => {});
+          serverStats(account).catch(() => {});
         }
-        // Device removed (from another browser) or account gone: the next call signs up fresh
-        if (r.status === 401) await forget(account.deviceToken);
-      } catch {}
-      return { ok: true, status: "offline" };
+      }
+      return reply;
+    },
+
+    /** ACCOUNT_CACHED: the last known plan, devices and stats (every period), without asking the server */
+    async cached() {
+      const account = await load();
+      const s = account ? await loadSnap(account) : null;
+      if (!account || !s || typeof s.plan !== "string") return { ok: false };
+      /** @type {Record<string, any> | null} */
+      let byPeriod = null;
+      if (isPlainObject(s.stats) && Array.isArray(s.stats.days)) {
+        byPeriod = {};
+        for (const p of ["7d", "30d", "all"]) byPeriod[p] = await accountStats(account, await statsStore.read(p), s.stats);
+      }
+      return {
+        ok: true, status: "ready", plan: s.plan, deviceId: account.deviceId,
+        devices: Array.isArray(s.devices) ? s.devices : null,
+        stats: byPeriod,
+      };
     },
 
     /** ACCOUNT_KEY */
@@ -264,17 +449,7 @@ export function createAccountClient(deps) {
     },
 
     /** ACCOUNT_DEVICES */
-    async devices() {
-      const account = await load();
-      if (!account) return { ok: false, error: "no_account" };
-      try {
-        const r = await call("GET", "/v1/devices", { token: account.deviceToken });
-        if (r.status === 200 && Array.isArray(r.body?.devices)) return { ok: true, devices: r.body.devices };
-        if (r.status === 401) { await forget(account.deviceToken); return { ok: false, error: "unauthorized" }; }
-        if (r.status === 429) return { ok: false, error: "rate_limited" };
-      } catch {}
-      return { ok: false, error: OFFLINE };
-    },
+    devices,
 
     /** ACCOUNT_REMOVE_DEVICE */
     async removeDevice(deviceId) {
@@ -285,6 +460,11 @@ export function createAccountClient(deps) {
         const r = await call("DELETE", `/v1/devices/${deviceId}`, { token: account.deviceToken });
         if (r.status === 204) {
           if (deviceId === account.deviceId) await forget(account.deviceToken);
+          else {
+            memo.delete("devices");
+            const s = await loadSnap(account);
+            if (Array.isArray(s?.devices)) saveSnap(account, { devices: s.devices.filter((d) => d?.id !== deviceId) });
+          }
           return { ok: true };
         }
         if (r.status === 404) return { ok: false, error: "not_found" };
@@ -307,6 +487,7 @@ export function createAccountClient(deps) {
             body: { accountKey, installId: id, label: label().slice(0, 40) },
           });
           if (r.status === 201 && r.body && typeof r.body.deviceToken === "string") {
+            dropCached(); // another account: its plan, devices and stats are read afresh
             await save({ accountId: r.body.accountId, deviceId: r.body.deviceId, deviceToken: r.body.deviceToken, accountKey });
             try { await area.remove(KEYS.accountSync); } catch {}
             await sync().catch(() => {}); // full upload of this browser's days to the restored account
@@ -342,40 +523,8 @@ export function createAccountClient(deps) {
       const account = await load();
       if (!account) return { ...local, scope: "local" };
       try {
-        // Short: the Stats tab waits for this answer (it falls back to local numbers)
-        const r = await call("GET", "/v1/stats", { token: account.deviceToken, timeoutMs: ACCOUNT_CONFIG.statsTimeoutMs });
-        if (r.status === 401) await forget(account.deviceToken);
-        if (r.status !== 200 || !Array.isArray(r.body?.days)) return { ...local, scope: "local" };
-
-        const t = now();
-        const to = dayKey(t);
-        const from = local.period === "all"
-          ? (typeof r.body.from === "string" ? r.body.from : dayKeyBefore(t, STATS_CONFIG.keepDays - 1))
-          : dayKeyBefore(t, PERIOD_DAYS[local.period] - 1);
-
-        const perDay = new Map();
-        for (const d of r.body.days) {
-          if (typeof d?.day !== "string") continue;
-          perDay.set(d.day, { scans: nonNeg(d.scans), opens: nonNeg(d.opens) });
-        }
-        // This device's counts not yet on the server
-        const sync = await loadSync();
-        const sent = sync && sync.deviceId === account.deviceId ? sync.sent : {};
-        for (const [day, v] of Object.entries(await statsStore.days(t))) {
-          const s = Array.isArray(sent[day]) ? sent[day] : [0, 0];
-          const extraScans = Math.max(0, v.scans - nonNeg(s[0]));
-          const extraOpens = Math.max(0, v.opens - nonNeg(s[1]));
-          if (!extraScans && !extraOpens) continue;
-          const cur = perDay.get(day) || { scans: 0, opens: 0 };
-          perDay.set(day, { scans: cur.scans + extraScans, opens: cur.opens + extraOpens });
-        }
-
-        let scans = 0;
-        let opens = 0;
-        for (const [day, v] of perDay) {
-          if (day >= from && day <= to) { scans += v.scans; opens += v.opens; }
-        }
-        return { period: local.period, scans, poolOpens: opens, timeSavedSec: timeSavedSeconds(scans, opens), scope: "account" };
+        const body = await serverStats(account);
+        return body ? await accountStats(account, local, body) : { ...local, scope: "local" };
       } catch {
         return { ...local, scope: "local" };
       }

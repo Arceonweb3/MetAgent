@@ -22,7 +22,7 @@ const addUp = (rows, value) => {
 
 // The unfiltered all-time totals of closed positions (exact and cheap: two requests). A search,
 // hidden tokens or a time range need the positions themselves.
-function allTimeClosed(q) {
+export function allTimeClosed(q) {
   const w = q.wallet;
   return Promise.all([
     get(q, `${DLMM_API}/portfolio/total?user=${w}`).catch(() => null),

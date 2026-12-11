@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect, token, mockApis, inShadow, waitForWidget } from "./fixtures.js";
+import { test, expect, token, wallet, mockApis, inShadow, waitForWidget, openPopup } from "./fixtures.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -150,5 +150,129 @@ test.describe("performance", () => {
       return { bytes: JSON.stringify(s).length, rows: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.length])) };
     }));
     record("serviceWorker 60 scans", { totalMs, perScanMs: Math.round(totalMs / 60), warmCache: warm });
+  });
+});
+
+// The Account tab against the account server at a realistic latency (the live server answers in
+// ~100ms before any database work). Loaded = plan status, Time saved and the devices count shown.
+test.describe("account tab", () => {
+  test.describe.configure({ mode: "serial" });
+  const LATENCY_MS = Number(process.env.ACCOUNT_LATENCY_MS ?? 150);
+
+  test("time to a loaded Account tab, and to a period switch", async ({ context, extensionId, serviceWorker }) => {
+    test.setTimeout(90_000);
+    await context.route("https://metagent-api.metagent.workers.dev/**", async (route) => {
+      await new Promise((r) => setTimeout(r, LATENCY_MS));
+      await route.fallback();
+    });
+    const errors = [];
+    // In-page: ms until the Account tab is loaded, checked every frame (expect's retries back off)
+    const untilLoaded = (popup, clickSelector = null) => popup.evaluate((sel) => new Promise((resolve) => {
+      const isLoaded = () => {
+        const panel = document.getElementById("metagent-popup-panel-account");
+        const hero = panel?.querySelector(".metagent-account-stats-value.is-hero");
+        const devices = document.querySelector("#metagent-popup-account-row-devices .metagent-popup-row-value");
+        return !!panel?.querySelector(".metagent-popup-status.is-ok") && !!hero && hero.textContent !== "…" && /browser/.test(devices?.textContent || "");
+      };
+      const t0 = sel ? performance.now() : 0;
+      if (sel) /** @type {HTMLElement} */ (document.querySelector(sel)).click();
+      const tick = () => (isLoaded() ? resolve(Math.round(performance.now() - t0)) : requestAnimationFrame(tick));
+      tick();
+    }), clickSelector);
+    const openOnAccount = async () => {
+      const p = await context.newPage();
+      p.on("pageerror", (e) => errors.push(e.message));
+      await p.setViewportSize({ width: 420, height: 600 });
+      await serviceWorker.evaluate(() => chrome.storage.session.set({ metagent_popup_tab: { tab: "account" } }));
+      await p.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: "commit" });
+      return p;
+    };
+
+    // 0. A new install: the popup opened straight on Account signs up, then loads (from navigation start)
+    const first = await openOnAccount();
+    const firstInstallMs = await untilLoaded(first);
+    await first.close();
+    await new Promise((r) => setTimeout(r, 1000));
+    const calls0 = context.accountApi.calls.length;
+
+    // 1. A new popup (opens on Portfolio), then the Account tab is clicked
+    const tClick = Date.now();
+    const popup = await openPopup(context, extensionId);
+    const clickMs = await untilLoaded(popup, "#metagent-popup-tab-account");
+
+    // 2. The tab shown again in the same popup (Portfolio, then Account)
+    await popup.locator("#metagent-popup-tab-portfolio").click();
+    const againMs = await untilLoaded(popup, "#metagent-popup-tab-account");
+
+    // 3. A period switch: from the click until Time saved is written again
+    const switchMs = await popup.evaluate(() => new Promise((resolve) => {
+      const hero = document.querySelector("#metagent-popup-panel-account .metagent-account-stats-value.is-hero");
+      const t0 = performance.now();
+      new MutationObserver((_, obs) => { obs.disconnect(); resolve(Math.round(performance.now() - t0)); })
+        .observe(hero, { childList: true, characterData: true, subtree: true });
+      /** @type {HTMLElement} */ (document.querySelector(".metagent-account-stats-period[data-period='30d']")).click();
+    }));
+    await popup.close();
+    await new Promise((r) => setTimeout(r, 200));
+
+    // 4. A popup opened straight on Account (as the page's links do): from navigation start
+    const direct = await openOnAccount();
+    const directMs = await untilLoaded(direct);
+    await direct.close();
+
+    // 5. The same after more than 30 s (kept server answers have expired): shown values, then fresh ones
+    await new Promise((r) => setTimeout(r, 31_000));
+    const callsStale = context.accountApi.calls.length;
+    const stale = await openOnAccount();
+    const staleMs = await untilLoaded(stale);
+    // Fresh: every server read of this popup has answered
+    await expect.poll(() => context.accountApi.calls.length - callsStale, { timeout: 10000 }).toBeGreaterThanOrEqual(1);
+    await stale.waitForTimeout(LATENCY_MS * 3);
+    const staleCalls = context.accountApi.calls.slice(callsStale).map((c) => c.path);
+    await stale.close();
+    const calls = context.accountApi.calls.slice(calls0).map((c) => `${c.method} ${c.path} @${c.at - tClick}`);
+    record("accountTab", { latencyMs: LATENCY_MS, firstInstallMs, clickMs, againMs, switchMs, directOpenMs: directMs, after30sOpenMs: staleMs, after30sServerCalls: staleCalls, serverCalls: calls.length, calls });
+    expect(errors).toEqual([]);
+  });
+});
+
+// The wallet view (LP history) with every API answer delayed like a cold Meteora answer (~0.5 s
+// measured live, 11 Dec 2026): ms from navigation to the Open tab's cards, and from a click on
+// Closed to its cards, measured in the page every frame.
+test.describe("wallet history", () => {
+  test.describe.configure({ mode: "serial" });
+  const DELAY_MS = Number(process.env.WALLET_DELAY_MS ?? 500);
+  const W = wallet({ seed: "perf-wallet", closed: 40 });
+
+  test("time to the Open tab's cards, then to the Closed tab's cards", async ({ context, page }) => {
+    const apis = await mockApis(context, [], { wallets: [W], delayMs: DELAY_MS });
+    await page.goto(`https://pump.fun/profile/${W.address}`);
+    const openMs = await page.evaluate(() => new Promise((resolve) => {
+      const tick = () => {
+        const root = document.querySelector("metagent-host")?.shadowRoot;
+        const cards = root?.querySelectorAll(".metagent-wallet-card").length || 0;
+        if (cards > 0) resolve(Math.round(performance.now()));
+        else requestAnimationFrame(tick);
+      };
+      tick();
+    }));
+    await expect(inShadow(page, ".metagent-wallet-card")).toHaveCount(2);
+    // A user reads the open positions for a moment before switching tabs
+    await page.waitForTimeout(2500);
+    const before = apis.calls.length;
+    const closedMs = await page.evaluate(() => new Promise((resolve) => {
+      const root = document.querySelector("metagent-host").shadowRoot;
+      const t0 = performance.now();
+      root.querySelector(".metagent-wallet-seg-btn[data-status='closed']").click();
+      const tick = () => {
+        const list = root.querySelector(".metagent-wallet-list[data-status='closed']");
+        const cards = list?.querySelectorAll(".metagent-wallet-card").length || 0;
+        if (cards === 5) resolve(Math.round(performance.now() - t0));
+        else requestAnimationFrame(tick);
+      };
+      tick();
+    }));
+    record("walletHistory", { delayMs: DELAY_MS, openFromNavMs: openMs, closedAfterClickMs: closedMs, requestsAfterClosedClick: apis.calls.length - before });
+    expect(page.metagentErrors).toEqual([]);
   });
 });

@@ -436,6 +436,16 @@ test("the unfiltered Closed summary adds up fees and deposits from the per-pool 
   assert.equal(net.calls.filter((u, i) => i >= before && u.includes("page_size=1000")).length, 0, "the totals are read once per query");
 });
 
+test("the unfiltered Closed page asks for the all-time totals in its first wave, before any pool's positions", async () => {
+  const { page, net } = walletBackground();
+  await page(1, { status: "closed" });
+  const firstPool = net.calls.findIndex((u) => u.includes("/pnl?"));
+  for (const total of ["/portfolio/total?", "/total"]) {
+    const i = net.calls.findIndex((u) => u.includes(total));
+    assert.ok(i >= 0 && i < firstPool, `${total} is sent before the first pool read`);
+  }
+});
+
 test("fees that cover fewer positions than the all-time count are marked as the last 12 months", async () => {
   const s = (await walletBackground({ dlmmTotalCount: 25 }).page(1, { status: "closed" })).summary;
   assert.deepEqual([s.count, s.feesPartial, s.feesUsd], [37, true, 62]);

@@ -115,9 +115,10 @@ test.describe("wallet view", () => {
     const open = await dlmm.boundingBox();
     expect(Math.round(open?.height || 0)).toBe(136);
     await inShadow(page, ".metagent-wallet-seg-btn[data-status='closed']").click();
+    await expect(inShadow(page, ".metagent-wallet-list[data-status='closed']")).toHaveAttribute("aria-busy", "false");
     await expect(cards(page).first().locator(".metagent-wallet-chart")).toHaveCount(0);
-    const closed = await cards(page).first().boundingBox();
-    expect(Math.round(closed?.height || 0)).toBe(102);
+    // Closed page 1 is prefetched, so its cards can be repainted (strategies arriving) while measured
+    await expect.poll(async () => Math.round((await cards(page).first().boundingBox())?.height || 0)).toBe(102);
     expect(page.metagentErrors).toEqual([]);
   });
 

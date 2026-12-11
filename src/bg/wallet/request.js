@@ -15,6 +15,7 @@ export const POOL_ROWS_SIZE = 100;     // DLMM /positions/<pool>/pnl: page_size 
 export const DAMM_PAGE_SIZE = 100;     // DAMM v2 open and closed positions: limit used
 export const OPEN_POOL_PAGES = 4;      // open pools read at most (200 pools); more sets scanCapped
 export const CONCURRENCY = 6;          // closed pools at once (fetched only as far as the page needs)
+export const FIRST_BATCH_MAX = 24;     // closed pools at once when the page needs more positions than 6 pools hold
 export const COUNT_CONCURRENCY = 12;   // sliding-window workers for closed pools while counting a summary (countAll)
 // countAll reads past the scan cap, up to this many pages of each closed list (10,000 DLMM pools)
 export const COUNT_LIST_PAGES = 200;
@@ -37,11 +38,12 @@ export const walletConfig = {
   scanPages: 5,
   // Requests per page request, after the first round. A reply cut short by it says settled: false and
   // the view asks again (the same query reads on): it keeps one answer from taking too long.
-  requestsPerReply: 16,
+  requestsPerReply: 24,
   // Requests per countAll reply: the summary of a time range reads the whole range, a round at a time
   summaryRequests: 48,
-  // Open pools at once (all are needed for page 1; 16 and 24 measured without a 429)
-  openConcurrency: 16,
+  // Open pools at once (all are needed for page 1, so they go in one wave after the pool list; 50
+  // measured live without a 429 or slower answers, 11 Dec 2026; the host allows 300 per 10s)
+  openConcurrency: 50,
   // Grace window (ms) Page 1 waits for all-time closedFeeTotals after fill() finishes before
   // returning Page 1 cards immediately and letting countSummary finish the fees tile asynchronously
   feeTotalsWaitMs: 250,

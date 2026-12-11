@@ -12,7 +12,7 @@ import {
   parseWalletLpRequest, isEmptyLp, lpSortKey, unfiltered,
 } from "./wallet/request.js";
 import { firstRound, pending, frontier, hostWait, uncap } from "./wallet/streams.js";
-import { closedFeeTotals, summaryOf } from "./wallet/summary.js";
+import { allTimeClosed, closedFeeTotals, summaryOf } from "./wallet/summary.js";
 
 export { WALLET_LP_PER_PAGE, walletConfig, parseWalletLpRequest, isEmptyLp };
 
@@ -46,6 +46,7 @@ function newQuery(wallet, filter, gen) {
     dlmmListDone: false,
     dlmmListCapped: false,
     dlmmListTotal: null,    // pools in the closed list (its totalCount), for the counting progress
+    dlmmListPositions: null, // closed positions in those pools (its totalPositions): sizes the first batch
     dlmmListBound: Infinity, // newest close a pool not listed yet can have
     dlmmMore: new Map(),    // pool -> { meta, status, page, bound }: a pool with more than one page of positions
     dammCursor: null,
@@ -105,7 +106,8 @@ async function fill(q, target, count = target, budget = walletConfig.requestsPer
       q.waitMs = wait;
       break;
     }
-    const spent = await next.run({ budget: budget - requests, reserve, until });
+    const need = Number.isFinite(count) ? Math.max(0, count - q.positions.length) : 0;
+    const spent = await next.run({ budget: budget - requests, reserve, until, need });
     requests += typeof spent === "number" ? spent : 1;
     if (q.waitMs > 0) break;
   }
@@ -152,8 +154,12 @@ export async function walletLpHistory({ wallet, page, filter, fresh, readOn = fa
   // One page at a time per query: a second request waits, then reads what the first one loaded
   const run = q.chain.then(async () => {
     q.onProgress = onProgress;
-    // The unfiltered closed summary's totals load alongside the page
-    if (filter.status === "closed" && unfiltered(filter)) closedFeeTotals(q);
+    // The unfiltered closed summary's totals load alongside the page, in its first wave: they need
+    // nothing from it (summaryOf reads the same answers from the cache)
+    if (filter.status === "closed" && unfiltered(filter)) {
+      closedFeeTotals(q);
+      allTimeClosed(q);
+    }
     try {
       // Enough positions to show this page, and to tell whether the pager's last number has any
       const reach = (walletPagerReach(page) - 1) * PER_PAGE + 1;
