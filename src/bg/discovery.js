@@ -15,6 +15,7 @@ const MIN_DISCOVERY_TVL_USD = 1000;
  * @typedef {{
  *   address: string, type: "DLMM" | "DAMM v2",
  *   baseSymbol: string, quoteSymbol: string, baseMint: string, quoteMint: string,
+ *   baseLogo: string | null, quoteLogo: string | null,
  *   volume24h: number, tvl: number | null, volTvl: number | null,
  *   priceChange24h: number | null, createdAt: number | null, meteoraUrl: string,
  *   fdvUsd: number | null, tvlSource: "meteora" | "coingecko" | null,
@@ -24,6 +25,40 @@ const MIN_DISCOVERY_TVL_USD = 1000;
 
 // GeckoTerminal's dex ids. Its `meteora` id is DLMM (plus a few old DAMM v1 pools it can't tell apart)
 const TYPE_OF_DEX = { meteora: "DLMM", "meteora-damm-v2": "DAMM v2" };
+
+// Token logos are shown only from CoinGecko's own image hosts (https)
+const LOGO_HOSTS = new Set(["coin-images.coingecko.com", "assets.geckoterminal.com"]);
+// CoinGecko's "no image" placeholder: missing.png, missing_small.png, …
+const PLACEHOLDER_LOGO = /^missing(_[a-z0-9]+)?\.png$/i;
+
+/**
+ * A token's `image_url` as a logo we can show, or null: https on a CoinGecko image host, not the
+ * "no image" placeholder. coin-images sizes /large/ and /thumb/ become /small/ (about 4 KB, sharp at 22 px).
+ * @param {unknown} raw
+ * @returns {string | null}
+ */
+export function logoUrl(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  let u;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || !LOGO_HOSTS.has(u.hostname)) return null;
+  const last = u.pathname.split("/").pop() || "";
+  if (PLACEHOLDER_LOGO.test(decodeURIComponentSafe(last))) return null;
+  if (u.hostname === "coin-images.coingecko.com") u.pathname = u.pathname.replace(/\/(large|thumb)\//, "/small/");
+  return u.href;
+}
+
+function decodeURIComponentSafe(s) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
 
 const stripNetwork = (id) => (typeof id === "string" ? id.replace(/^solana_/, "") : "");
 
@@ -42,12 +77,20 @@ const num = (v) => {
  */
 export function parseTopPools(answer) {
   if (!Array.isArray(answer?.data)) return [];
-  // Token address → symbol, from `included`
+  // Token address → symbol and logo, from `included`
   const symbols = new Map();
+  const logos = new Map();
   if (Array.isArray(answer.included)) {
     for (const t of answer.included) {
-      const a = t?.attributes;
-      if (a && typeof a.address === "string" && typeof a.symbol === "string" && a.symbol) symbols.set(a.address, a.symbol);
+      try {
+        const a = t?.attributes;
+        if (!a || typeof a.address !== "string") continue;
+        if (typeof a.symbol === "string" && a.symbol) symbols.set(a.address, a.symbol);
+        const logo = logoUrl(a.image_url);
+        if (logo) logos.set(a.address, logo);
+      } catch {
+        // one odd token never breaks the list
+      }
     }
   }
   const seen = new Set();
@@ -77,6 +120,8 @@ export function parseTopPools(answer) {
         quoteSymbol: symbols.get(quoteMint) || nameQuote.trim() || "?",
         baseMint,
         quoteMint,
+        baseLogo: logos.get(baseMint) ?? null,
+        quoteLogo: logos.get(quoteMint) ?? null,
         volume24h,
         tvl,
         volTvl: tvl === null ? null : volume24h / tvl,

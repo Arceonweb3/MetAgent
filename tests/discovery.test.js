@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseTopPools, enrichDiscoveryPools } from "../src/bg/discovery.js";
+import { parseTopPools, enrichDiscoveryPools, logoUrl } from "../src/bg/discovery.js";
 
 const POOL_A = "FJs4LNWrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 const POOL_B = "3fffAVYrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
@@ -133,4 +133,41 @@ test("enrichDiscoveryPools: a Meteora-verified token with a freeze authority (to
   assert.equal(unverified.risk, "high");
   const verifiedFew = await run(meteora(500_000, { is_verified: true, freeze_authority_disabled: true, holders: 12 }));
   assert.equal(verifiedFew.risk, "caution");
+});
+
+// ── Token logos (DC4) ──
+
+const CG = "https://coin-images.coingecko.com/coins/images/6319";
+
+test("logoUrl keeps CoinGecko image hosts over https and shrinks large/thumb to small", () => {
+  assert.equal(logoUrl(`${CG}/large/USDC.png?1769615602`), `${CG}/small/USDC.png?1769615602`);
+  assert.equal(logoUrl(`${CG}/thumb/USDC.png`), `${CG}/small/USDC.png`);
+  assert.equal(logoUrl(`${CG}/small/USDC.png`), `${CG}/small/USDC.png`);
+  assert.equal(logoUrl("https://assets.geckoterminal.com/ggv2u6xxnd2fu7ul4cyw09zt973g"), "https://assets.geckoterminal.com/ggv2u6xxnd2fu7ul4cyw09zt973g");
+  assert.equal(logoUrl(`  https://COIN-IMAGES.coingecko.com/coins/images/1/large/a.png  `), "https://coin-images.coingecko.com/coins/images/1/small/a.png");
+});
+
+test("logoUrl refuses other hosts, schemes, junk and the 'missing' placeholder", () => {
+  for (const bad of [undefined, null, "", "  ", 42, {}, "not a url", "/coins/images/1/large/a.png",
+    "http://coin-images.coingecko.com/coins/images/1/large/a.png", "https://evil.example/a.png",
+    "https://coin-images.coingecko.com.evil.example/a.png", "javascript:alert(1)", "data:image/png;base64,AAAA",
+    "https://assets.geckoterminal.com/images/missing.png", `${CG}/large/missing_large.png`, `${CG}/small/MISSING_SMALL.PNG?1`]) {
+    assert.equal(logoUrl(bad), null, String(bad));
+  }
+  assert.ok(logoUrl("https://assets.geckoterminal.com/a/not-missing.png"));
+  assert.ok(logoUrl("https://assets.geckoterminal.com/a/missingno.png"));
+});
+
+test("parseTopPools gives each side its logo from `included`, null when absent; enrich keeps them", async () => {
+  const list = parseTopPools({
+    data: [pool(POOL_A, "meteora", ANT, USDC), pool(POOL_B, "meteora-damm-v2", USDC, SOL)],
+    included: [
+      null,
+      { attributes: { address: ANT, symbol: "ANT", image_url: "https://assets.geckoterminal.com/images/missing.png" } },
+      { attributes: { address: USDC, symbol: "USDC", image_url: `${CG}/large/USDC.png` } },
+    ],
+  });
+  assert.deepEqual(list.map((p) => [p.baseLogo, p.quoteLogo]), [[null, `${CG}/small/USDC.png`], [`${CG}/small/USDC.png`, null]]);
+  const { pools } = await enrichDiscoveryPools(list, { fetchPool: async () => { throw new Error("down"); }, now: NOW });
+  assert.deepEqual(pools.map((p) => [p.baseLogo, p.quoteLogo]), [[null, `${CG}/small/USDC.png`], [`${CG}/small/USDC.png`, null]]);
 });

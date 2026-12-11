@@ -147,7 +147,18 @@
   letter-spacing: -0.02em;
 }
 
-#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-mono + .metagent-discovery-mono {
+/* A token's logo in the monogram's round slot; the gray behind shows while it loads */
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-logo {
+  display: block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #262433;
+}
+
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-pair > * + * {
   margin-left: 2px;
 }
 

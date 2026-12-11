@@ -55,6 +55,27 @@ const turnover = (v) => (v === null ? "—" : `${v >= 10 ? Math.round(v) : v.toF
 const change = (c) => (c === null ? "—" : `${c >= 0 ? "▲" : "▼"} ${Math.abs(c).toFixed(1)}%`);
 const monogram = (s) => h("span", { class: "metagent-discovery-mono", "aria-hidden": "true", text: (s || "?").slice(0, 2).toUpperCase() });
 
+/**
+ * A token's logo in the 22 px round slot, or its monogram when it has none. A logo that fails to load
+ * is swapped for the monogram, so no broken-image icon shows. The image is decorative (the pair name is
+ * in the row text) and is fetched without a referrer.
+ */
+function tokenIcon(symbol, logo) {
+  if (!logo) return monogram(symbol);
+  const img = h("img", {
+    class: "metagent-discovery-logo",
+    alt: "",
+    width: "22",
+    height: "22",
+    loading: "lazy",
+    decoding: "async",
+    referrerpolicy: "no-referrer",
+    onerror: () => img.replaceWith(monogram(symbol)),
+  });
+  img.src = logo; // set last, after the error handler is attached
+  return img;
+}
+
 const RISK_LABEL = { high: "High risk", caution: "Caution" };
 
 /** "High risk" / "Caution" in words (not colour alone); the reasons as a tooltip and for screen readers */
@@ -89,7 +110,7 @@ function poolRow(p) {
       onauxclick: counted,
     },
       h("span", { class: "metagent-discovery-pool" },
-        h("span", { class: "metagent-discovery-pair", "aria-hidden": "true" }, monogram(p.baseSymbol), monogram(p.quoteSymbol)),
+        h("span", { class: "metagent-discovery-pair", "aria-hidden": "true" }, tokenIcon(p.baseSymbol, p.baseLogo), tokenIcon(p.quoteSymbol, p.quoteLogo)),
         h("span", { class: "metagent-discovery-names" },
           h("span", { class: "metagent-discovery-name" }, pair, hint(",")),
           h("span", { class: "metagent-discovery-sub" },

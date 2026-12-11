@@ -1007,4 +1007,33 @@ test.describe("popup discovery", () => {
     expect(calls).toBe(before);
     expect(pop.metagentErrors).toEqual([]);
   });
+
+  test("shows token logos, and the monogram when a logo is missing or fails to load", async ({ context, extensionId }) => {
+    const LOGO = "https://coin-images.coingecko.com/coins/images/1/small/big.png";
+    const withLogos = { ...body, included: [
+      { attributes: { address: addr("a"), symbol: "BIG", image_url: "https://coin-images.coingecko.com/coins/images/1/large/big.png" } },
+      { attributes: { address: addr("b"), symbol: "BUSY", image_url: "https://coin-images.coingecko.com/coins/images/2/large/busy.png" } },
+      { attributes: { address: "So11111111111111111111111111111111111111112", symbol: "SOL", image_url: "https://assets.geckoterminal.com/images/missing.png" } },
+    ] };
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    await context.route(PROXY_TOP, (r) => fulfil(r, 200, withLogos));
+    await context.route(/https:\/\/(dlmm|damm-v2)\.datapi\.meteora\.ag\/pools\/.*/, (r) => {
+      const a = new URL(r.request().url()).pathname.split("/").pop();
+      return a in meteoraPool ? fulfil(r, 200, meteoraAnswer(a)) : fulfil(r, 404, { message: "Pool not found" });
+    });
+    await context.route(LOGO, (r) => r.fulfill({ status: 200, contentType: "image/png", body: png }));
+    await context.route(/coin-images\.coingecko\.com\/coins\/images\/2\//, (r) => r.fulfill({ status: 404, body: "" }));
+    const pop = await openPopup(context, extensionId);
+    await pop.locator("#metagent-popup-tab-discovery").click();
+    const rows = pop.locator("#metagent-popup-panel-discovery a.metagent-discovery-row");
+    await expect(rows).toHaveCount(3);
+    const big = rows.first().locator(".metagent-discovery-pair > *");
+    await expect(big.first()).toHaveAttribute("src", LOGO);
+    await expect(big.first()).toHaveAttribute("alt", "");
+    await expect(big.nth(1)).toHaveText("SO"); // SOL's image is CoinGecko's "missing" placeholder
+    const busy = rows.nth(1).locator(".metagent-discovery-pair > *");
+    await expect(busy.first()).toHaveText("BU"); // its logo answered 404
+    await expect(pop.locator("#metagent-popup-panel-discovery img.metagent-discovery-logo")).toHaveCount(1);
+    expect(await rows.first().evaluate((r) => r.getBoundingClientRect().height)).toBe(await rows.nth(1).evaluate((r) => r.getBoundingClientRect().height));
+  });
 });
