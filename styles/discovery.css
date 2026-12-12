@@ -9,8 +9,6 @@
 
 #metagent-popup #metagent-popup-panel-discovery {
   --dc-cols: minmax(0, 1fr) 62px 54px 46px;
-  --dc-up: #4ADE80;
-  --dc-down: #F87171;
   --dc-turnover: #C4B5FD;
   padding: 16px 14px 18px;
 }
@@ -185,8 +183,12 @@
   white-space: nowrap;
 }
 
-#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-change.is-up { color: var(--dc-up); font-weight: 600; }
-#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-change.is-down { color: var(--dc-down); font-weight: 600; }
+/* The 24h volume gives way first on a narrow row: it shrinks with an ellipsis, the type and badge stay whole */
+#metagent-popup #metagent-popup-panel-discovery .metagent-discovery-vol {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 #metagent-popup #metagent-popup-panel-discovery .metagent-discovery-num {
   color: #C9C6D6;

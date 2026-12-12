@@ -1,10 +1,11 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Popup: Discovery tab
-   The busiest Meteora pools right now (DLMM and DAMM v2), from the
-   background's MSG.DISCOVERY_POOLS (src/bg/discovery.js): one row
-   per pool with 24h volume, TVL and Vol/TVL, sortable by Volume,
-   Vol/TVL, Price move or Newest (picked design: sample 3 "Sort +
-   table", 11 Dec 2026). Sorting happens here, without a new
+   The best Meteora pools to LP right now (DLMM and DAMM v2): the
+   ones that earned the most fees per dollar of liquidity in 24 h,
+   from the background's MSG.DISCOVERY_POOLS (src/bg/discovery.js,
+   task DC6). One row per pool with 24h fees, TVL and Fee/TVL,
+   sortable by Fee/TVL, Fees, Volume or Newest (picked design:
+   sample 3 "Sort + table", 11 Dec 2026). Sorting happens here, without a new
    request; the chosen sort is saved (KEYS.discoverySort). A row opens
    the pool on Meteora and counts as a pool opened (stats).
    Speed: the last list (KEYS.discoveryCache, at most 24h old) is
@@ -21,29 +22,30 @@ import { $ } from "../ui/shadow.js";
 import { shownLogoUrl } from "../shared/logos.js";
 
 const PANEL_ID = "metagent-popup-panel-discovery";
-const MAX_ROWS = 20; // the proxy's page holds 20; never show more
+const MAX_ROWS = 20; // the background sends at most 20; never show more
 // A saved list older than this is not drawn (its numbers would mislead more than "Loading pools…")
 const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const METEORA_LINK = /^https:\/\/app\.meteora\.ag\//;
 
 /** @typedef {import("../bg/discovery.js").DiscoveryPool} DiscoveryPool */
 
-const lastFirst = (a, b) => (a === null) - (b === null); // pools without the value go last
+const lastFirst = (a, b) => Number(a === null) - Number(b === null); // pools without the value go last
+const highFirst = (key) => (a, b) => lastFirst(a[key], b[key]) || (b[key] ?? 0) - (a[key] ?? 0);
 const SORTS = [
+  { id: "feeTvl", label: "Fee/TVL", cmp: highFirst("feeTvl24h") },
+  { id: "fees", label: "Fees", cmp: highFirst("fees24h") },
   { id: "volume", label: "Volume", cmp: (a, b) => b.volume24h - a.volume24h },
-  { id: "turnover", label: "Vol/TVL", cmp: (a, b) => lastFirst(a.volTvl, b.volTvl) || (b.volTvl ?? 0) - (a.volTvl ?? 0) },
-  { id: "change", label: "Price move", cmp: (a, b) => lastFirst(a.priceChange24h, b.priceChange24h) || Math.abs(b.priceChange24h ?? 0) - Math.abs(a.priceChange24h ?? 0) },
-  { id: "newest", label: "Newest", cmp: (a, b) => lastFirst(a.createdAt, b.createdAt) || (b.createdAt ?? 0) - (a.createdAt ?? 0) },
+  { id: "newest", label: "Newest", cmp: highFirst("createdAt") },
 ];
 const sortOf = (id) => SORTS.find((s) => s.id === id) || SORTS[0];
 
 const view = {
-  sort: "volume",
+  sort: "feeTvl",
   sortRead: false,         // the saved sort is being / was read (once per popup)
   picked: false,           // the user chose a sort: a saved one read later must not override it
   /** @type {DiscoveryPool[] | null} */
   pools: null,             // last list (kept while a new one loads)
-  hiddenEmpty: 0,          // pools left out because Meteora shows no liquidity left
+  hiddenEmpty: 0,          // pools left out because Meteora shows no liquidity left (0 since DC6)
   failed: false,
   loading: false,
   seq: 0,
@@ -63,8 +65,8 @@ function shortUSD(n) {
   return `$${Math.round(n)}`;
 }
 
-const turnover = (v) => (v === null ? "—" : `${v >= 10 ? Math.round(v) : v.toFixed(1)}×`);
-const change = (c) => (c === null ? "—" : `${c >= 0 ? "▲" : "▼"} ${Math.abs(c).toFixed(1)}%`);
+/** Fee/TVL in 24 h as a percentage: 31.8%, 142% */
+const feePct = (v) => (v === null || v === undefined ? "—" : `${v >= 100 ? Math.round(v) : v.toFixed(1)}%`);
 const monogram = (s) => h("span", { class: "metagent-discovery-mono", "aria-hidden": "true", text: (s || "?").slice(0, 2).toUpperCase() });
 
 /**
@@ -104,7 +106,6 @@ function riskBadge(p) {
 function poolRow(p) {
   const pair = `${p.baseSymbol} / ${p.quoteSymbol}`;
   const tvl = p.tvl === null ? "—" : shortUSD(p.tvl);
-  const changeCls = p.priceChange24h === null ? "" : p.priceChange24h >= 0 ? " is-up" : " is-down";
   // Screen readers hear each number with its column name (the header row is hidden from them)
   const hint = (text) => h("span", { class: "metagent-sr-only", text });
   const counted = (e) => {
@@ -127,13 +128,13 @@ function poolRow(p) {
           h("span", { class: "metagent-discovery-sub" },
             h("span", { class: "metagent-discovery-type", text: p.type }),
             riskBadge(p),
-            h("span", { class: `metagent-discovery-change${changeCls}` }, hint("price 24h "), change(p.priceChange24h)),
+            h("span", { class: "metagent-discovery-vol" }, hint("24h volume "), h("span", { "aria-hidden": "true", text: "Vol " }), shortUSD(p.volume24h)),
           ),
         ),
       ),
-      h("span", { class: "metagent-discovery-num is-strong" }, hint("24h volume "), shortUSD(p.volume24h)),
+      h("span", { class: "metagent-discovery-num is-strong" }, hint(", 24h fees "), p.fees24h === null ? "—" : shortUSD(p.fees24h)),
       h("span", { class: "metagent-discovery-num" }, hint(", TVL "), tvl),
-      h("span", { class: "metagent-discovery-num is-accent" }, hint(", Vol/TVL "), turnover(p.volTvl)),
+      h("span", { class: "metagent-discovery-num is-accent" }, hint(", Fee/TVL "), feePct(p.feeTvl24h)),
     ));
 }
 
@@ -199,7 +200,8 @@ const str = (v, fallback = "?") => (typeof v === "string" && v ? v.slice(0, 40) 
 
 /**
  * The saved list (KEYS.discoveryCache) as pools to draw, or null when there is none, it is older than
- * CACHE_MAX_AGE_MS, or it is malformed. Every entry is checked again: a stored value is never trusted
+ * CACHE_MAX_AGE_MS, it is malformed, or it was saved before DC6 (its pools have no Fee/TVL: the old
+ * volume list would show a column of dashes). Every entry is checked again: a stored value is never trusted
  * as a link or image URL (links only to app.meteora.ag, logos only from the allowed hosts).
  * @param {unknown} raw
  * @param {number} now
@@ -212,6 +214,7 @@ export function savedDiscovery(raw, now) {
   if (at === null || now - at > CACHE_MAX_AGE_MS || at - now > 60_000) return null;
   /** @type {DiscoveryPool[]} */
   const pools = [];
+  if (r.pools.length && !r.pools.some((p) => finite(p?.feeTvl24h) !== null)) return null;
   for (const p of r.pools) {
     if (pools.length >= MAX_ROWS) break;
     if (!p || typeof p !== "object" || typeof p.address !== "string" || !p.address) continue;
@@ -229,6 +232,8 @@ export function savedDiscovery(raw, now) {
       volume24h: finite(p.volume24h) ?? 0,
       tvl: finite(p.tvl),
       volTvl: finite(p.volTvl),
+      fees24h: finite(p.fees24h),
+      feeTvl24h: finite(p.feeTvl24h),
       priceChange24h: finite(p.priceChange24h),
       createdAt: finite(p.createdAt),
       meteoraUrl: p.meteoraUrl,
@@ -281,14 +286,14 @@ function draw() {
     sortGroup(),
     h("div", { class: "metagent-discovery-box" },
       h("div", { class: "metagent-discovery-head", "aria-hidden": "true" },
-        h("span", { text: "POOL" }), h("span", { text: "VOL 24H" }), h("span", { text: "TVL" }), h("span", { text: "V/TVL" }),
+        h("span", { text: "POOL" }), h("span", { text: "FEES 24H" }), h("span", { text: "TVL" }), h("span", { text: "FEE/TVL" }),
       ),
       listBody(),
     ),
     view.hiddenEmpty > 0 && !view.failed
       ? h("p", { class: "metagent-discovery-hidden", text: `${view.hiddenEmpty} empty ${view.hiddenEmpty === 1 ? "pool" : "pools"} hidden (no liquidity left on Meteora).` })
       : null,
-    h("p", { class: "metagent-discovery-note", text: "Top Meteora pools by 24h volume (CoinGecko), TVL from Meteora. Vol/TVL = how often the pool's liquidity traded in 24h: high means more fees, and often more risk." }),
+    h("p", { class: "metagent-discovery-note", text: `The Meteora pools that earned the most fees per dollar of liquidity in the last 24h (Meteora data). Pools under $10K TVL or $10K 24h volume are left out. A high Fee/TVL often comes with high risk.` }),
   );
   if (hadFocusInSorts) el.querySelector(`.metagent-discovery-chip[aria-checked="true"]`)?.focus();
 }
@@ -299,6 +304,7 @@ async function load(retry = false) {
   view.loading = true;
   if (retry) view.failed = false;
   draw();
+  /** @type {any} */
   let reply = null;
   try {
     reply = await ask({ type: MSG.DISCOVERY_POOLS }, { timeoutMs: 10_000 });

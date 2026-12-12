@@ -32,7 +32,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pool = (n, extra = {}) => ({
   address: `Pool${n}`.padEnd(32, "1"), type: "DLMM", baseSymbol: `T${n}`, quoteSymbol: "SOL", baseMint: `M${n}`, quoteMint: SOL,
   baseLogo: null, quoteLogo: "https://coin-images.coingecko.com/coins/images/4128/small/solana.png",
-  volume24h: 1000, tvl: null, volTvl: null, priceChange24h: null, createdAt: null,
+  volume24h: 1000, tvl: null, volTvl: null, fees24h: 50, feeTvl24h: 5, priceChange24h: null, createdAt: null,
   meteoraUrl: `https://app.meteora.ag/dlmm/Pool${n}`, fdvUsd: null, tvlSource: null, risk: null, riskReasons: [], ...extra,
 });
 
@@ -50,25 +50,32 @@ beforeEach(() => {
 
 // ── Discovery loader ──
 
-function loaderWith({ poolDelay = 0, logoDelay = 0, top = async () => [pool(1)], now } = {}) {
-  const counts = { top: 0, details: 0, logos: 0 };
+/** One Meteora list answer holding one pool that passes the floors */
+const meteoraList = (n, ratio = 10) => ({ data: [{
+  address: `Pool${n}`.padEnd(32, "1"), token_x: { address: `M${n}`, symbol: `T${n}`, holders: 5000, freeze_authority_disabled: true },
+  token_y: { address: SOL, symbol: "SOL" }, tvl: 50_000, volume: { "24h": 100_000 }, fees: { "24h": 5000 }, fee_tvl_ratio: { "24h": ratio },
+  created_at: Date.now() - 30 * 86_400_000,
+}] });
+
+function loaderWith({ listDelay = 0, list = async (type) => meteoraList(type === "DLMM" ? 1 : 2), now } = {}) {
+  const counts = { lists: 0, logos: 0 };
   const load = createDiscoveryLoader({
-    topPools: async () => { counts.top++; return top(); },
-    fetchPool: async () => { counts.details++; await sleep(poolDelay); return { tvl: 5000 }; },
-    fillLogos: async (pools) => { counts.logos++; await sleep(logoDelay); return pools.map((p) => ({ ...p, baseLogo: icon(p.baseMint) })); },
+    listPools: async (type) => { counts.lists++; await sleep(listDelay); return list(type); },
+    fillLogos: async (pools) => { counts.logos++; return pools.map((p) => ({ ...p, baseLogo: icon(p.baseMint) })); },
     ...(now ? { now } : {}),
   });
   return { load, counts };
 }
 
 test("Discovery loader: messages at the same time share one load", async () => {
-  const { load, counts } = loaderWith({ poolDelay: 20 });
+  const { load, counts } = loaderWith({ listDelay: 20 });
   const [a, b] = await Promise.all([load(), load()]);
   assert.equal(a, b);
-  assert.deepEqual(counts, { top: 1, details: 1, logos: 1 });
+  assert.deepEqual(counts, { lists: 2, logos: 1 }); // DLMM + DAMM v2, once
   assert.equal(a.success, true);
-  assert.equal(a.pools[0].baseLogo, icon("M1")); // Jupiter filled the side CoinGecko had no logo for
-  assert.equal(a.pools[0].tvl, 5000);
+  assert.equal(a.hiddenEmpty, 0);
+  assert.equal(a.pools.length, 2);
+  assert.equal(a.pools[0].baseLogo, icon(a.pools[0].baseMint)); // Jupiter filled the logos
 });
 
 test("Discovery loader: a success is reused for 15 s, then loaded again", async () => {
@@ -77,38 +84,41 @@ test("Discovery loader: a success is reused for 15 s, then loaded again", async 
   await load();
   t += 14_000;
   await load();
-  assert.equal(counts.top, 1);
+  assert.equal(counts.lists, 2);
   t += 2_000;
   await load();
-  assert.equal(counts.top, 2);
+  assert.equal(counts.lists, 4);
 });
 
-test("Discovery loader: a failure answers success false and is not reused", async () => {
-  let fail = true;
-  const { load, counts } = loaderWith({ top: async () => { if (fail) throw new Error("down"); return [pool(1)]; } });
+test("Discovery loader: both lists failing answers success false and is not reused; one failing shows the other", async () => {
+  let fail = "both";
+  const { load } = loaderWith({ list: async (type) => {
+    if (fail === "both" || (fail === "damm" && type === "DAMM v2")) throw new Error("down");
+    return meteoraList(type === "DLMM" ? 1 : 2);
+  } });
   assert.equal((await load()).success, false);
-  fail = false;
-  assert.equal((await load()).success, true);
-  assert.equal(counts.top, 2);
+  fail = "damm";
+  const r = await load();
+  assert.equal(r.success, true);
+  assert.deepEqual(r.pools.map((p) => p.type), ["DLMM"]);
 });
 
-test("Discovery loader: Meteora details and Jupiter logos are asked at the same time", async () => {
-  const { load } = loaderWith({ poolDelay: 150, logoDelay: 150 });
+test("Discovery loader: both lists are asked at the same time", async () => {
+  const { load } = loaderWith({ listDelay: 150 });
   const t0 = Date.now();
   await load();
-  assert.ok(Date.now() - t0 < 280, `took ${Date.now() - t0} ms: details and logos ran one after the other`);
+  assert.ok(Date.now() - t0 < 280, `took ${Date.now() - t0} ms: the two lists ran one after the other`);
 });
 
-test("Discovery loader: a CoinGecko logo is never replaced; a failing logo fill keeps the list", async () => {
-  const cg = "https://coin-images.coingecko.com/coins/images/1/small/a.png";
+test("Discovery loader: a failing logo fill keeps the list, with monograms", async () => {
   const load = createDiscoveryLoader({
-    topPools: async () => [pool(1, { baseLogo: cg })],
-    fetchPool: async () => ({ tvl: 5000 }),
+    listPools: async () => meteoraList(1),
     fillLogos: async () => { throw new Error("jupiter down"); },
   });
   const r = await load();
   assert.equal(r.success, true);
-  assert.equal(r.pools[0].baseLogo, cg);
+  assert.equal(r.pools.length, 1); // same address in both answers: shown once
+  assert.equal(r.pools[0].baseLogo, null);
 });
 
 // ── Logo memory in storage.local ──
@@ -169,6 +179,17 @@ test("savedDiscovery: a fresh saved list is drawn; older than 24 h or from the f
   assert.equal(savedDiscovery({ at: now - 25 * 3600e3, pools: [pool(1)] }, now), null);
   assert.equal(savedDiscovery({ at: now + 3600e3, pools: [pool(1)] }, now), null);
   for (const junk of [null, "x", [], { at: now }, { at: "x", pools: [] }, { at: now, pools: {} }]) assert.equal(savedDiscovery(junk, now), null);
+});
+
+test("savedDiscovery: a list saved before DC6 (no Fee/TVL) is not drawn", () => {
+  const now = Date.now();
+  const old = pool(1);
+  delete old.fees24h;
+  delete old.feeTvl24h;
+  assert.equal(savedDiscovery({ at: now - 60_000, pools: [old] }, now), null);
+  const kept = savedDiscovery({ at: now - 60_000, pools: [pool(1, { feeTvl24h: 31.8, fees24h: "x" })] }, now).pools[0];
+  assert.equal(kept.feeTvl24h, 31.8);
+  assert.equal(kept.fees24h, null);
 });
 
 test("savedDiscovery drops pools with unsafe links or bad shapes, checks logos, keeps at most 20", () => {

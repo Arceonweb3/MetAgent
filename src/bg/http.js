@@ -25,8 +25,7 @@ export const TIMEOUTS = Object.freeze({
   walletLp: 8000,        // one wallet-history request (src/bg/wallet.js)
   rpc: 3200,             // one Solana RPC endpoint
   telegram: 10000,
-  discovery: 6000,       // the Discovery tab's pool list (one bigger megafilter answer)
-  discoveryPool: 3000,   // each listed pool's Meteora details (asked in parallel)
+  discoveryList: 5000,   // Discovery: each of Meteora's two pool lists (DLMM, DAMM v2; asked in parallel)
   tokenLogos: 5000,      // one /v1/token-logos call (Jupiter logos through the proxy, src/bg/logos.js)
   discord: 10000,        // each Discord REST call; the one-time Gateway login has its own (src/bg/discord.js)
 });

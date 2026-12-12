@@ -24,13 +24,13 @@
 
 import {
   extApi, KEYS, MSG, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID, isTelegramBotToken, isTelegramChatId,
-  isDiscordBotToken, isDiscordSnowflake, TELEGRAM_KEYS, DISCORD_KEYS,
+  isDiscordBotToken, isDiscordSnowflake, TELEGRAM_KEYS, DISCORD_KEYS, DLMM_API, DAMM_API,
 } from "./shared/protocol.js";
 import { isAddressLike } from "./shared/pools.js";
 import { isPublicKey } from "./shared/solana.js";
-import { dropRpcOrigin, TIMEOUTS } from "./bg/http.js";
+import { dropRpcOrigin, TIMEOUTS, fetchJson } from "./bg/http.js";
 import { sendToTab } from "./bg/tabs.js";
-import { servePools, fetchTokenMeta, datapiPool } from "./bg/pools.js";
+import { servePools, fetchTokenMeta } from "./bg/pools.js";
 import { sendDiscordTest } from "./bg/discord.js";
 import { checkWatchlist, sendTestAlert, dropSyncedTelegramSettings, mutateWatchlist } from "./bg/alerts.js";
 import { walletBalance, quickFillPoolInfo } from "./bg/quickfill.js";
@@ -40,14 +40,18 @@ import { lpBins } from "./bg/bins.js";
 import { walletHoldings } from "./bg/holdings.js";
 import { stats } from "./bg/stats.js";
 import { account, ACCOUNT_CONFIG } from "./bg/account.js";
-import { topMeteoraPools } from "./bg/coingecko.js";
-import { createDiscoveryLoader } from "./bg/discovery.js";
+import { createDiscoveryLoader, LP_POOLS_QUERY } from "./bg/discovery.js";
 import { tokenLogos, fillMissingLogos } from "./bg/logos.js";
 
-// The popup's Discovery list (src/bg/discovery.js): one load shared by every message meanwhile
+// The popup's Discovery list (src/bg/discovery.js): Meteora's own pool lists, best Fee/TVL first.
+// One load shared by every message meanwhile
+const LP_LIST_API = { "DLMM": DLMM_API, "DAMM v2": DAMM_API };
 const loadDiscovery = createDiscoveryLoader({
-  topPools: () => topMeteoraPools(),
-  fetchPool: (type, address) => datapiPool(type, address, { timeout: TIMEOUTS.discoveryPool }),
+  listPools: async (type) => {
+    const answer = await fetchJson(`${LP_LIST_API[type]}/${LP_POOLS_QUERY}`, { timeout: TIMEOUTS.discoveryList });
+    if (!answer) throw new Error("no pool list");
+    return answer;
+  },
   fillLogos: (pools) => fillMissingLogos(pools),
 });
 
@@ -129,9 +133,8 @@ const handlers = new Map([
   // Popup Portfolio tab: each token's Jupiter logo, or null. Never fails (src/bg/logos.js)
   [MSG.FETCH_TOKEN_LOGOS, (msg) => tokenLogos(msg?.mints).then((logos) => ({ success: true, logos }))],
 
-  // Popup Discovery tab: the busiest Meteora pools (src/bg/discovery.js). Never rejects
-  // Each pool is then checked against Meteora's Data API: real TVL, DLMM only, empty pools hidden, risk
-  // Sides without a CoinGecko logo get Jupiter's (src/bg/logos.js), asked alongside the Meteora checks.
+  // Popup Discovery tab: the best Meteora pools to LP, by 24h Fee/TVL (src/bg/discovery.js). Never rejects
+  // Logos come from Jupiter (src/bg/logos.js): Meteora's lists have none.
   // Concurrent messages (hover prefetch + click) share one load; an answer is reused 15 s
   [MSG.DISCOVERY_POOLS, () => loadDiscovery().then((r) => (r.success ? r : { success: false, error: "Pools unavailable" }))],
 

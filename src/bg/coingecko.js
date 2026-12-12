@@ -22,7 +22,6 @@ import { KEYS, PROXY_URL, extApi, toFiniteNumber } from "../shared/protocol.js";
 import { request, TIMEOUTS } from "./http.js";
 import { createCache } from "./cache.js";
 import { parseNewPools } from "./newpools.js";
-import { parseTopPools } from "./discovery.js";
 
 // How long an answer is reused, and how long a "not found" is remembered
 const ANSWER_TTL_MS = 10_000;
@@ -349,22 +348,5 @@ export function tokenName(mint) {
  */
 export async function newMeteoraPools() {
   return parseNewPools(await cgGet("/v1/new-meteora-pools", { trips: false }));
-}
-
-/**
- * #10 The 20 Meteora DLMM and DAMM v2 pools with the most 24h volume (popup Discovery tab), as
- * DiscoveryPool[] (src/bg/discovery.js). Rejects when the request failed. One answer shared by every
- * install (the proxy caches it 30s). Like #9 an extra: its failure never marks CoinGecko as down.
- */
-export async function topMeteoraPools() {
-  const path = "/v1/top-meteora-pools";
-  const answer = await cgGet(path, { timeout: TIMEOUTS.discovery, trips: false });
-  // "Not found" (an older proxy without the route) or a body that is no list is a failure, not "no pools".
-  // Forget it at once, so Retry asks the proxy again instead of getting the cached "not found"
-  if (!Array.isArray(answer?.data)) {
-    answers.delete(path);
-    throw new Error("no pool list");
-  }
-  return parseTopPools(answer);
 }
 
