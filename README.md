@@ -4,7 +4,7 @@
 
 ### Every Meteora pool. Right where you trade.
 
-[![Version](https://img.shields.io/badge/version-1.6.1-FF7A45?style=flat)](RELEASE_NOTES.md)
+[![Version](https://img.shields.io/badge/version-1.7.0-FF7A45?style=flat)](RELEASE_NOTES.md)
 [![Browsers](https://img.shields.io/badge/Chrome%20%C2%B7%20Brave%20%C2%B7%20Edge%20%C2%B7%20Firefox-supported-A855F7?style=flat)](#-installation)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20Commons%20Clause-3FB950?style=flat)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Support-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/FH5gyR6m7)

@@ -1,11 +1,40 @@
 # Release Notes
 
-## [Unreleased]
+## [v1.7.0] - 2026-12-13
+
+Built for the CoinGecko x Superteam "Long Tail" hackathon. No release zip yet: build from source (see the README).
+
+### 🦎 CoinGecko data
+- **CoinGecko is the main pool source**: a token's Meteora DLMM and DAMM v2 pools, price, market cap and FDV now come from CoinGecko's on-chain API. DexScreener is only the fallback when CoinGecko is down or knows no pool. Unverified CoinGecko Meteora pools are hidden without extra Data API checks.
+- **Rug check with CoinGecko signals (Beta)**: holders, top 10 share, honeypot verdict and GT Score join the on-chain checks. When CoinGecko's authority data disagrees with the chain, the chain wins and the mismatch is shown. The dev wallet warning is gone; the top 10 share decides.
+- **Faster pool alerts from a shared feed**: the watchlist check reads one shared list of the newest Meteora pools (cached 30 s for every install) and scans a watched token on its own only when its pool shows up, or every 10 minutes as a safety net. CoinGecko lists new pools about 20 s after creation.
+- **Attribution**: "Powered by CoinGecko API" under every block of CoinGecko data.
+
+### 🔐 CoinGecko proxy
+- **The API key stays on the server**: a Cloudflare Worker (`proxy/`) adds the key, forwards only an allowlist of CoinGecko on-chain routes, drops unknown query parameters, caches answers and rate-limits per install and per IP. A gitleaks rule catches CoinGecko keys before they are committed.
 
 ### 🧭 Toolbar popup
-- **A wallet-style popup on the toolbar icon**: Home (this page's status, **Scan this page**, your alert and hotkey setup at a glance), Alerts, Settings and Account, with a bottom nav. The colour preset and mascot follow your theme.
-- **Settings and Alerts moved into the popup**: the gear and bell buttons on the pool window and their hotkeys (`Alt + S`, `Alt + P`) open the popup on that tab; the windows over the page are gone. What you type is saved when you switch tabs or the popup closes.
-- **Account tab (preview)**: accounts will use one account number, with no email, password or wallet connection. Everything that works today stays free and works without an account.
+- **A wallet-style popup on the toolbar icon** (420 × 600) with four tabs: Portfolio, Discovery, Settings and Account. The gear and bell buttons on the pool window and their hotkeys (`Alt + S`, `Alt + P`) open it on Settings or Alerts; the windows over the page are gone.
+- **Portfolio**: add up to 10 Solana wallets, your own or tracked (view-only, never in your total), and see their open Meteora LP positions with total value and PnL, free SOL and USDC, and per-position bin charts. The mascot leaps when you are up and falls when you are down. Positions from the last visit show at once while fresh ones load.
+- **Discovery**: the 20 best Meteora pools to LP right now, ranked by 24h Fee/TVL, with pools under $10k TVL or $10k volume left out and a rug-risk flag on each.
+- **Settings and Alerts**: grouped lists that open sub-pages; Escape goes back.
+- **Token logos** from Jupiter where CoinGecko has none.
+
+### 👤 Invisible account
+- **No sign-up**: an account is made in the background the first time the popup opens. No email, password or wallet connection, and every free feature still works without the account server.
+- **Stats across devices**: scans and opened pools per day (UTC), with a time-saved estimate, on the Account tab.
+- **Devices and restore**: see and remove your devices, and restore on another browser with your account key. The key is also backed up in your browser's sync (on by default, can be turned off), so a reinstall joins the same account by itself.
+- **Settings sync**: Quick Fill strategies, hotkeys and Telegram/Discord settings follow your account, encrypted in the browser (AES-GCM) so the server can't read them. Bot tokens are not synced.
+
+### 🎨 Look
+- **New orange brand look**: logo, mascot, icons and banners recoloured.
+- **Main scan window**: fewer colours, drawn from design tokens, with a soft ember light. The filter window is now an accordion.
+- **Fonts bundled**: Mona Sans plus Noto for Chinese, Japanese, Korean and Thai tickers.
+
+### 🗑️ Removed
+- **Colour presets**: windows use the default look. Old saved preset settings are cleaned up on update.
+- **Backup export/import**: replaced by settings sync.
+- **"Scan this page"** from the toolbar: the widget still opens by itself on every supported site.
 
 ## [v1.6.1] - 2026-11-28
 
