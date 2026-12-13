@@ -45,7 +45,7 @@
 #metagent-widget .metagent-pool-top {
   z-index: 2;
   /* Fewer colours (ST2): a white outline, no glow; Fees/TVL is the one lit number */
-  border-color: rgba(255, 255, 255, 0.35);
+  border-color: var(--metagent-ui-top-card-border);
   box-shadow: none;
 }
 
@@ -55,9 +55,9 @@
 #metagent-widget .metagent-pool-card .metagent-badge-dlmm,
 #metagent-widget .metagent-pool-card .metagent-badge-damm-v2,
 #metagent-widget .metagent-pool-card .metagent-top-badge {
-  color: #C9C6D3;
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--metagent-ui-chip-text);
+  background: var(--metagent-ui-chip-bg);
+  border-color: var(--metagent-ui-chip-border);
 }
 
 #metagent-widget .metagent-card-head {
@@ -376,12 +376,12 @@
 }
 
 #metagent-widget .metagent-fees-color {
-  color: #FFFFFF;
+  color: var(--metagent-ui-value);
   font-weight: 800;
 }
 
 #metagent-widget .metagent-bin-color {
-  color: #FFFFFF;
+  color: var(--metagent-ui-value);
   font-weight: 800;
 }
 

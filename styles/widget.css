@@ -57,6 +57,15 @@
   --metagent-ui-top-line: linear-gradient(90deg, transparent 8%, rgba(245, 158, 11, 0.75) 40%, rgba(252, 136, 11, 0.85) 70%, transparent 95%);
   --metagent-ui-header: rgba(249, 115, 22, 0.035);
   --metagent-ui-primary: linear-gradient(135deg, #FC880B 0%, #F59E0B 100%);
+  /* Fewer colours (ST2): neutral chips, white values, green only as status text */
+  --metagent-ui-chip-text: #C9C6D3;
+  --metagent-ui-chip-bg: rgba(255, 255, 255, 0.05);
+  --metagent-ui-chip-border: rgba(255, 255, 255, 0.12);
+  --metagent-ui-status-bg: rgba(255, 255, 255, 0.04);
+  --metagent-ui-status-border: rgba(255, 255, 255, 0.1);
+  --metagent-ui-status-ok-text: #34D399;
+  --metagent-ui-value: #FFFFFF;
+  --metagent-ui-top-card-border: rgba(255, 255, 255, 0.35);
   /* glow, sheen: one tile each; dots: a 14px grid */
   background-size: auto, auto, 14px 14px;
 }
@@ -69,9 +78,9 @@
 }
 
 #metagent-widget .metagent-status-success {
-  color: #34D399;
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.1);
+  color: var(--metagent-ui-status-ok-text);
+  background: var(--metagent-ui-status-bg);
+  border-color: var(--metagent-ui-status-border);
 }
 
 /* Corner from Settings (src/widget/position.js). Bottom right is the rule above. The anchored edge

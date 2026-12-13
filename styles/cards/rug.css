@@ -27,9 +27,9 @@
 
 #metagent-widget .metagent-rug-safe {
   /* Green text in a neutral box (ST2): status colour only where it carries meaning */
-  color: #34D399;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--metagent-ui-status-ok-text);
+  background: var(--metagent-ui-status-bg);
+  border: 1px solid var(--metagent-ui-status-border);
 }
 
 /* On-chain checks couldn't run: neutral, dashed (not a result), still opens the drawer */
