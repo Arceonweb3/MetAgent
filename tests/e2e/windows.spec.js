@@ -88,10 +88,58 @@ test.describe("windows", () => {
       return [getComputedStyle(host).pointerEvents, host.hasAttribute("inert")];
     })).toEqual(["auto", false]);
     // Still clickable: the click lands in the window, not on the page behind it
+    await inShadow(page, "#metagent-facc-head-guards").click();
     const quotes = inShadow(page, "#metagent-chk-quotes");
     const before = await quotes.isChecked();
     await inShadow(page, "#metagent-card-quotes").click();
     await expect(quotes).toBeChecked({ checked: !before });
+  });
+
+  test("filter: an accordion of 8 sections, one open at a time, headers show the draft values", async ({ context, page }) => {
+    await open(page, context);
+    await page.keyboard.press("Alt+F");
+    const heads = inShadow(page, "#metagent-modal-overlay .metagent-facc-head");
+    await expect(heads).toHaveCount(8);
+    // All closed on open; panels hidden
+    for (let i = 0; i < 8; i++) await expect(heads.nth(i)).toHaveAttribute("aria-expanded", "false");
+    await expect(inShadow(page, "#metagent-chips-binstep")).toBeHidden();
+    // The window keeps one size whatever section is open (FL2)
+    const cardHeight = () => inShadow(page, "#metagent-modal-card").evaluate((e) => e.offsetHeight) // layout size: the open animation scales the card;
+    const closedHeight = await cardHeight();
+    // One open at a time; the open header closes again
+    const bin = inShadow(page, "#metagent-facc-head-binStep");
+    const fee = inShadow(page, "#metagent-facc-head-baseFee");
+    await bin.click();
+    await expect(bin).toHaveAttribute("aria-expanded", "true");
+    await inShadow(page, '[data-binstep="100"]').click();
+    await inShadow(page, '[data-binstep="80"]').click();
+    await expect(inShadow(page, "#metagent-binstep-active-txt")).toHaveText("80, 100");
+    await fee.click();
+    await expect(bin).toHaveAttribute("aria-expanded", "false");
+    expect(await cardHeight()).toBe(closedHeight);
+    // The list keeps the closed list's height: the open section scrolls into view inside it (FL3)
+    const list = inShadow(page, ".metagent-facc-list");
+    await expect.poll(() => list.evaluate((e) => {
+      const l = e.getBoundingClientRect();
+      const p = e.querySelector("#metagent-facc-panel-baseFee").getBoundingClientRect();
+      return p.bottom <= l.bottom + 1 && e.scrollHeight > e.clientHeight;
+    })).toBe(true);
+    await expect(fee).toHaveAttribute("aria-expanded", "true");
+    await fee.press("Enter");
+    await expect(fee).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(() => list.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
+    // Live values for volume and guards
+    await inShadow(page, "#metagent-facc-head-minVol").click();
+    await inShadow(page, "#metagent-input-minvol").fill("25000");
+    await expect(inShadow(page, "#metagent-vol-active-txt")).toHaveText("$25,000+");
+    await expect(inShadow(page, "#metagent-guards-txt")).toHaveText(/of 3 on$/);
+    // Reset puts the headers back; closing and reopening starts closed again
+    await inShadow(page, "#metagent-btn-freset").click();
+    await expect(inShadow(page, "#metagent-binstep-active-txt")).toHaveText("All");
+    await expect(inShadow(page, "#metagent-vol-active-txt")).toHaveText("Any");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Alt+F");
+    await expect(inShadow(page, "#metagent-facc-head-minVol")).toHaveAttribute("aria-expanded", "false");
   });
 
   test("filter: the quote checkbox updates the match badge, and its label names the kinds", async ({ context, page }) => {
@@ -103,6 +151,7 @@ test.describe("windows", () => {
     await page.goto(`https://dexscreener.com/solana/${MIXED.mint}`);
     await waitForWidget(page);
     await inShadow(page, "#metagent-btn-filter").click();
+    await inShadow(page, "#metagent-facc-head-guards").click();
     await expect(inShadow(page, "#metagent-card-quotes")).toContainText("SOL, USD stablecoins, EURC or staked SOL");
     const badge = inShadow(page, "#metagent-ratio-match-badge");
     await expect(badge).toHaveText("All 1 pools match"); // the ODD-quoted pool is hidden by default

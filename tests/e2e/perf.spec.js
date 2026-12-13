@@ -79,6 +79,8 @@ test.describe("performance", () => {
     await expect(inShadow(page, ".metagent-pool-card").first()).toBeVisible();
     // Show all pools (Top N = all), then time open → apply round trips that re-render the list
     await page.keyboard.press("Alt+F");
+    // Each setting is a closed accordion section until its header is clicked
+    await inShadow(page, "#metagent-facc-head-topN").click();
     const all = inShadow(page, "[data-group='topN'] [data-val='all']");
     if (await all.count()) await all.click();
     await inShadow(page, "#metagent-btn-fapply").click();
@@ -87,6 +89,7 @@ test.describe("performance", () => {
     const timings = [];
     for (const sort of ["fees", "tvl", "ratio", "volume"]) {
       await page.keyboard.press("Alt+F");
+      await inShadow(page, "#metagent-facc-head-sortBy").click();
       await inShadow(page, `[data-group='sortBy'] [data-val='${sort}']`).click();
       const ms = await page.evaluate(() => new Promise((resolve) => {
         const root = document.querySelector("metagent-host").shadowRoot;

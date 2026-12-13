@@ -41,7 +41,7 @@
   display: inline-block;
   font-size: 7.5px;
   font-weight: 700;
-  color: #94A3B8;
+  color: #ABA3A0;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.14);
   padding: 1px 5px;
@@ -54,7 +54,7 @@
   font-size: 8.5px;
   font-weight: 700;
   letter-spacing: 0.5px;
-  color: hsl(248.3 18.2% 68.8%);
+  color: #ABA3A0;
   text-transform: uppercase;
   flex-shrink: 0;
 }
@@ -78,9 +78,9 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.4px;
-  color: hsl(247.2 15.2% 67.6%);
-  background: color-mix(in srgb, #8B5CF6 12%, transparent);
-  border: 1px solid color-mix(in srgb, #8B5CF6 25%, transparent);
+  color: #ABA3A0;
+  background: color-mix(in srgb, var(--metagent-ui-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 25%, transparent);
   padding: 1px 4px;
   border-radius: 3px;
   line-height: normal;
@@ -89,7 +89,7 @@
 .metagent-flabel-sub {
   font-size: 8.5px;
   font-weight: 600;
-  color: #FFA066;
+  color: var(--metagent-ui-hot-soft);
   letter-spacing: 0.2px;
   text-align: right;
   overflow: hidden;
@@ -102,7 +102,7 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  background: hsl(253.8 48.1% 5.3% / 0.6);
+  background: rgba(0, 0, 0, 0.35);
   padding: 2.5px;
   border-radius: 7px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -119,7 +119,7 @@
   padding: 0 4px;
   font-size: 9.5px;
   font-weight: 500;
-  color: #94A3B8;
+  color: #ABA3A0;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 5px;
@@ -136,10 +136,10 @@
 }
 
 .metagent-fbtn.active {
-  color: #FFFFFF;
-  background: linear-gradient(135deg, #7C3AED 0%, #6366F1 100%);
-  border: 1px solid color-mix(in srgb, #8B5CF6 50%, transparent);
-  box-shadow: 0 2px 8px color-mix(in srgb, #7C3AED 35%, transparent);
+  color: var(--metagent-ui-on-primary);
+  background: var(--metagent-ui-primary);
+  border: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 50%, transparent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--metagent-ui-accent) 35%, transparent);
   font-weight: 600;
 }
 
@@ -159,7 +159,7 @@
   justify-content: center;
   padding: 0 3px;
   font-weight: 600;
-  color: hsl(247.2 15.2% 67.6%);
+  color: #ABA3A0;
   background: rgba(255, 255, 255, 0.035);
   border: 1px solid rgba(255, 255, 255, 0.08);
   cursor: pointer;
@@ -186,21 +186,21 @@
 .metagent-fee-chip:hover {
   color: #FFFFFF;
   background: rgba(255, 255, 255, 0.08);
-  border-color: color-mix(in srgb, #8B5CF6 35%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ui-accent) 35%, transparent);
   transform: translateY(-1px);
 }
 
 .metagent-binstep-chip.active,
 .metagent-fee-chip.active {
-  color: #FFA066;
-  background: color-mix(in srgb, #FF5A1F 14%, transparent);
-  border-color: color-mix(in srgb, #FF5A1F 50%, transparent);
-  box-shadow: 0 0 8px color-mix(in srgb, #FF5A1F 22%, transparent);
+  color: var(--metagent-ui-hot-soft);
+  background: color-mix(in srgb, var(--metagent-ui-hot) 14%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ui-hot) 50%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-ui-hot) 22%, transparent);
 }
 
 .metagent-binstep-chip.has-pools,
 .metagent-fee-chip.has-pools {
-  border-color: color-mix(in srgb, #8B5CF6 25%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ui-accent) 25%, transparent);
 }
 
 .metagent-binstep-chip.is-disabled,
@@ -210,7 +210,7 @@
   cursor: not-allowed;
   border-color: rgba(255, 255, 255, 0.03);
   background: rgba(255, 255, 255, 0.015);
-  color: hsl(248.2 11.8% 36.5%);
+  color: #5E5754;
   transform: none;
   box-shadow: none;
 }
@@ -240,9 +240,9 @@
 }
 
 .metagent-checkbox-box.checked {
-  border-color: #FF5A1F;
-  background: color-mix(in srgb, #FF5A1F 25%, transparent);
-  box-shadow: 0 0 5px color-mix(in srgb, #FF5A1F 45%, transparent);
+  border-color: var(--metagent-ui-hot);
+  background: color-mix(in srgb, var(--metagent-ui-hot) 25%, transparent);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--metagent-ui-hot) 45%, transparent);
 }
 
 .metagent-binstep-chip.is-disabled .metagent-checkbox-box,
@@ -333,9 +333,9 @@
 }
 
 .metagent-badge-neutral {
-  color: hsl(247.2 15.2% 67.6%);
-  background: color-mix(in srgb, #8B5CF6 12%, transparent);
-  border: 1px solid color-mix(in srgb, #8B5CF6 25%, transparent);
+  color: #ABA3A0;
+  background: color-mix(in srgb, var(--metagent-ui-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 25%, transparent);
 }
 
 .metagent-badge-zero {
@@ -374,7 +374,7 @@
   background: var(--metagent-ui-primary);
   border: 1.5px solid rgba(255, 255, 255, 0.45);
   box-shadow:
-    0 0 10px color-mix(in srgb, #D946EF 60%, transparent),
+    0 0 10px color-mix(in srgb, var(--metagent-ui-accent-2) 60%, transparent),
     0 2px 6px rgba(0, 0, 0, 0.5);
   cursor: pointer;
   transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
@@ -384,15 +384,15 @@
   transform: scale(1.18);
   border-color: rgba(255, 255, 255, 0.8);
   box-shadow:
-    0 0 14px color-mix(in srgb, #FF5A1F 75%, transparent),
-    0 0 12px color-mix(in srgb, #D946EF 80%, transparent);
+    0 0 14px color-mix(in srgb, var(--metagent-ui-hot) 75%, transparent),
+    0 0 12px color-mix(in srgb, var(--metagent-ui-accent-2) 80%, transparent);
 }
 
 .metagent-range-slider::-webkit-slider-thumb:active {
   transform: scale(1.28);
   box-shadow:
-    0 0 18px color-mix(in srgb, #FF5A1F 90%, transparent),
-    0 0 16px color-mix(in srgb, #D946EF 95%, transparent);
+    0 0 18px color-mix(in srgb, var(--metagent-ui-hot) 90%, transparent),
+    0 0 16px color-mix(in srgb, var(--metagent-ui-accent-2) 95%, transparent);
 }
 
 .metagent-range-slider::-moz-range-thumb {
@@ -402,7 +402,7 @@
   background: var(--metagent-ui-primary);
   border: 1.5px solid rgba(255, 255, 255, 0.45);
   box-shadow:
-    0 0 10px color-mix(in srgb, #D946EF 60%, transparent),
+    0 0 10px color-mix(in srgb, var(--metagent-ui-accent-2) 60%, transparent),
     0 2px 6px rgba(0, 0, 0, 0.5);
   cursor: pointer;
   transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
@@ -414,7 +414,7 @@
   justify-content: space-between;
   width: 100%;
   font-size: 7px;
-  color: #64748B;
+  color: #8A817D;
   user-select: none;
   padding: 0 2px;
 }
@@ -450,7 +450,7 @@
   padding: 0 3px;
   font-size: 9px;
   font-weight: 500;
-  color: hsl(247.2 15.2% 67.6%);
+  color: #ABA3A0;
   background: rgba(255, 255, 255, 0.035);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 6px;
@@ -468,11 +468,11 @@
 }
 
 .metagent-preset-btn.active {
-  color: #FFA066;
-  background: color-mix(in srgb, #FF5A1F 14%, transparent);
-  border-color: color-mix(in srgb, #FF5A1F 50%, transparent);
+  color: var(--metagent-ui-hot-soft);
+  background: color-mix(in srgb, var(--metagent-ui-hot) 14%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ui-hot) 50%, transparent);
   font-weight: 600;
-  box-shadow: 0 0 8px color-mix(in srgb, #FF5A1F 22%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-ui-hot) 22%, transparent);
 }
 
 /* ── Custom Numeric Input ───────────────────────────────────── */
@@ -482,8 +482,8 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  background: hsl(253.3 47.4% 7.5% / 0.95);
-  border: 1px solid color-mix(in srgb, #8B5CF6 35%, transparent);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 35%, transparent);
   border-radius: 6px;
   padding: 0 6px;
   width: 86px;
@@ -494,26 +494,26 @@
 }
 
 .metagent-custom-input-wrap:hover {
-  border-color: color-mix(in srgb, #8B5CF6 60%, transparent);
-  background: hsl(253.8 48.1% 10.6% / 0.95);
+  border-color: color-mix(in srgb, var(--metagent-ui-accent) 60%, transparent);
+  background: rgba(0, 0, 0, 0.45);
 }
 
 .metagent-custom-input-wrap:focus-within {
-  border-color: #FF5A1F;
-  background: hsl(256 51.7% 11.4% / 1);
-  box-shadow: 0 0 10px color-mix(in srgb, #FF5A1F 35%, transparent), inset 0 1px 2px rgba(0, 0, 0, 0.3);
+  border-color: var(--metagent-ui-hot);
+  background: rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-ui-hot) 35%, transparent), inset 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 .metagent-custom-input-wrap.has-value {
-  border-color: color-mix(in srgb, #FF5A1F 65%, transparent);
-  background: color-mix(in srgb, #FF5A1F 12%, transparent);
-  box-shadow: 0 0 8px color-mix(in srgb, #FF5A1F 25%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ui-hot) 65%, transparent);
+  background: color-mix(in srgb, var(--metagent-ui-hot) 12%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-ui-hot) 25%, transparent);
 }
 
 .metagent-custom-prefix {
   font-size: 9.5px;
   font-weight: 700;
-  color: #FF5A1F;
+  color: var(--metagent-ui-hot);
   user-select: none;
   line-height: normal;
   flex-shrink: 0;
@@ -585,13 +585,13 @@
 }
 
 .metagent-condition-card:hover {
-  background: color-mix(in srgb, #8B5CF6 6%, transparent);
-  border-color: color-mix(in srgb, #8B5CF6 25%, transparent);
+  background: color-mix(in srgb, var(--metagent-ui-accent) 6%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ui-accent) 25%, transparent);
 }
 
 .metagent-condition-card:has(input[type="checkbox"]:checked) {
-  background: color-mix(in srgb, #FF5A1F 8%, transparent);
-  border-color: color-mix(in srgb, #FF5A1F 35%, transparent);
+  background: color-mix(in srgb, var(--metagent-ui-hot) 8%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ui-hot) 35%, transparent);
 }
 
 .metagent-condition-card-wide {
@@ -635,15 +635,15 @@
 }
 
 .metagent-condition-card input[type="checkbox"]:checked + .metagent-check-custom {
-  background: #FF5A1F;
-  border-color: #FF5A1F;
+  background: var(--metagent-ui-hot);
+  border-color: var(--metagent-ui-hot);
 }
 
 .metagent-condition-card input[type="checkbox"]:checked + .metagent-check-custom::after {
   content: "";
   width: 3.2px;
   height: 6.5px;
-  border: solid #FFFFFF;
+  border: solid var(--metagent-ui-on-primary);
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg) translate(-0.5px, -0.5px);
 }
@@ -667,7 +667,7 @@
 }
 
 .metagent-filter-icon-path {
-  stroke: #FF5A1F;
+  stroke: var(--metagent-ui-hot);
 }
 
 /* ── Flat active chips (see the matching block in cards/emphasis.css; Apply's is in base.css) ── */
@@ -685,4 +685,177 @@
 .metagent-fbtn.active:not(:focus-visible) {
   outline: none;
   outline-offset: -1px;
+}
+
+/* ── Look: the main window's "Drawer dots" + ember light (FL1, 13 Dec 2026) ───────────────
+   The same orange tokens as #metagent-widget (styles/widget.css), set on this window's own
+   overlay so the other centred windows keep styles/base.css. */
+#metagent-modal-overlay {
+  --metagent-ui-accent: #FC880B;
+  --metagent-ui-accent-2: #F59E0B;
+  --metagent-ui-hot: #FC880B;
+  --metagent-ui-hot-soft: #FDBA74;
+  --metagent-ui-soft: #FDBA74;
+  --metagent-ui-on-primary: #0B0716;
+  --metagent-ui-text: #F5F1EC;
+  --metagent-ui-muted: #ABA3A0;
+  --metagent-ui-icon: #ABA3A0;
+  --metagent-ui-bg: #08050A;
+  --metagent-ui-bg-gradient:
+    radial-gradient(ellipse at 50% -25%, rgba(249, 115, 22, 0.13) 0%, transparent 55%),
+    linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.035) 45%, rgba(255, 236, 214, 0.05) 50%, transparent 62%),
+    radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px);
+  --metagent-ui-top-line: linear-gradient(90deg, transparent 8%, rgba(245, 158, 11, 0.75) 40%, rgba(252, 136, 11, 0.85) 70%, transparent 95%);
+  --metagent-ui-header: rgba(249, 115, 22, 0.035);
+  --metagent-ui-hover: rgba(252, 136, 11, 0.1);
+  --metagent-ui-primary: linear-gradient(135deg, #FC880B 0%, #F59E0B 100%);
+}
+
+#metagent-modal-overlay .metagent-modal-card {
+  /* glow, sheen: one tile each; dots: a 14px grid */
+  background-size: auto, auto, 14px 14px;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.8),
+    0 24px 60px -8px rgba(0, 0, 0, 0.95),
+    0 0 50px rgba(249, 115, 22, 0.08);
+}
+
+#metagent-modal-overlay .metagent-modal-footer {
+  background: rgba(0, 0, 0, 0.3);
+  border-top-color: rgba(255, 255, 255, 0.09);
+}
+
+#metagent-modal-overlay .metagent-btn-freset {
+  color: var(--metagent-ui-muted);
+}
+
+#metagent-modal-overlay .metagent-btn-fapply {
+  color: var(--metagent-ui-on-primary);
+}
+
+/* ── Accordion: one line per setting, one open at a time (src/filter/events.js) ─────────── */
+.metagent-modal-body.metagent-facc-list {
+  padding: 0;
+  gap: 0;
+  /* The height of the closed list, set on open (src/filter/events.js, FL3): opening a section
+     never resizes the window, the content moves inside and scrolls with no visible bar. Short
+     screens keep the 66vh cap from the rule at the top. */
+  flex: 0 1 auto;
+}
+
+.metagent-facc {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.metagent-facc:last-child {
+  border-bottom: none;
+}
+
+.metagent-facc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 15px;
+  margin: 0;
+  font: inherit;
+  color: var(--metagent-ui-text);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease;
+}
+
+.metagent-facc-head:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.metagent-facc-head:focus-visible {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: -2px;
+}
+
+.metagent-facc-label {
+  flex: 1 1 auto;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.metagent-facc-value {
+  min-width: 0;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--metagent-ui-muted);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metagent-facc-chevron {
+  flex-shrink: 0;
+  color: var(--metagent-ui-muted);
+  transition: transform 0.18s ease;
+}
+
+.metagent-facc.is-open > .metagent-facc-head .metagent-facc-value,
+.metagent-facc.is-open > .metagent-facc-head .metagent-facc-chevron {
+  color: var(--metagent-ui-hot-soft);
+}
+
+.metagent-facc.is-open > .metagent-facc-head .metagent-facc-chevron {
+  transform: rotate(180deg);
+}
+
+.metagent-facc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 0 15px 12px;
+}
+
+.metagent-facc-panel[hidden] {
+  display: none;
+}
+
+.metagent-facc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: opacity 0.2s ease;
+}
+
+.metagent-facc-card.is-disabled {
+  opacity: 0.38;
+  pointer-events: none;
+  filter: grayscale(0.65);
+  user-select: none;
+}
+
+.metagent-facc-hint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 14px;
+}
+
+.metagent-facc-hint-row .metagent-flabel-hint {
+  margin-right: auto;
+}
+
+.metagent-facc-note {
+  font-size: 8px;
+  color: var(--metagent-ui-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metagent-facc-chevron {
+    transition: none;
+  }
 }

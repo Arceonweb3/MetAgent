@@ -6,14 +6,63 @@
 
 import { state, cloneFilterState, resetDraftFilterState } from "../state.js";
 import { overlayWindow } from "../ui/window.js";
+import { $ } from "../ui/shadow.js";
 import { renderPoolsView } from "../cards/render.js";
 import { toggleMultiSelectValue, paintRatioSliderBg } from "./chips.js";
 import { filterWindowCard } from "./markup.js";
 import { pruneDraftFilterState, updateFilterModalUI } from "./sync.js";
 
+// Opens one accordion section (by its data-section key) and closes the others; null closes all.
+// Only what is shown changes, never a filter value.
+function openSection(modalEl, key) {
+  modalEl.querySelectorAll(".metagent-facc").forEach((sec) => {
+    const open = sec.getAttribute("data-section") === key;
+    sec.classList.toggle("is-open", open);
+    sec.querySelector(".metagent-facc-head")?.setAttribute("aria-expanded", String(open));
+    const panel = sec.querySelector(".metagent-facc-panel");
+    if (panel) panel.hidden = !open;
+  });
+  if (key) revealSection(modalEl, key);
+}
+
+// The section list keeps the height of the closed list: the window never grows, the lines below
+// an opened section move down inside it. Measured once per opening of the window, all closed.
+function fitListToClosed(modalEl) {
+  const list = modalEl.querySelector(".metagent-facc-list");
+  if (!list) return;
+  list.style.height = "";
+  list.style.height = `${list.scrollHeight}px`;
+}
+
+// Scrolls the list (its scrollbar is hidden) so the opened section's header and panel are in
+// view; a section taller than the list starts at its top
+function revealSection(modalEl, key) {
+  const list = modalEl.querySelector(".metagent-facc-list");
+  const sec = modalEl.querySelector(`.metagent-facc[data-section="${key}"]`);
+  if (!list || !sec) return;
+  const lr = list.getBoundingClientRect();
+  const sr = sec.getBoundingClientRect();
+  const top = sr.top - lr.top + list.scrollTop;
+  const bottom = top + sr.height;
+  let target = list.scrollTop;
+  if (sr.height > list.clientHeight || top < list.scrollTop) target = top;
+  else if (bottom > list.scrollTop + list.clientHeight) target = bottom - list.clientHeight;
+  if (Math.abs(target - list.scrollTop) < 1) return;
+  const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  list.scrollTo({ top: target, behavior: reduced ? "auto" : "smooth" });
+}
+
 // Fills the filter window's overlay (created by overlayWindow) and returns its card
 function buildFilterWindow(modalEl) {
   modalEl.replaceChildren(filterWindowCard());
+
+  // Accordion: a header opens its section (closing any other); the open one's header closes it
+  modalEl.querySelectorAll(".metagent-facc-head").forEach((head) => {
+    head.addEventListener("click", () => {
+      const sec = head.closest(".metagent-facc");
+      openSection(modalEl, head.getAttribute("aria-expanded") === "true" ? null : sec?.getAttribute("data-section"));
+    });
+  });
 
   // Modal event listeners
   modalEl.querySelector("#metagent-close-modal")?.addEventListener("click", () => closeFilterModal());
@@ -119,7 +168,15 @@ export const filterWindow = overlayWindow({
   label: "Filter & Sort Pools",
   returnFocus: "#metagent-btn-filter",
   build: buildFilterWindow,
-  onOpen() {
+  onOpen({ alreadyOpen } = {}) {
+    // Every section starts closed: the window opens as a short list
+    const overlay = $("metagent-modal-overlay");
+    if (overlay && !alreadyOpen) {
+      openSection(overlay, null);
+      // Measured on the next frame: the overlay is shown only after onOpen. All sections are
+      // closed, so the list already has this height and nothing jumps.
+      requestAnimationFrame(() => fitListToClosed(overlay));
+    }
     state.draftFilterState = cloneFilterState(state.filterState);
     pruneDraftFilterState();
     updateFilterModalUI();

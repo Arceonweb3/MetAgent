@@ -4,7 +4,6 @@
    ────────────────────────────────────────────────────────────── */
 
 import { roundBaseFee } from "../shared/protocol.js";
-import { html, setHtml } from "../config.js";
 import { $, $$, activeElement } from "../ui/shadow.js";
 import { state } from "../state.js";
 import { poolsForFilterType, pruneMultiSelect, paintRatioSliderBg, renderChipGrid } from "./chips.js";
@@ -67,23 +66,21 @@ export function updateFilterModalUI() {
     });
   }
 
+  // Bin step section: header value (sorted picks or "All") and a note on missing DLMM pools
   const binStepTxt = $("metagent-binstep-active-txt");
   if (binStepTxt) {
+    const curBins = draftFilterState.binSteps || ["all"];
     if (isDammV2) {
-      setHtml(binStepTxt, html`<span class="metagent-disabled-tag">N/A (DLMM Only)</span>`);
-    } else if (isDlmm && scopedPools.length === 0) {
-      setHtml(binStepTxt, html`<span class="metagent-disabled-tag">0 DLMM Pools</span>`);
+      binStepTxt.textContent = "N/A · DLMM only";
+    } else if (curBins.includes("all") || curBins.length === 0) {
+      binStepTxt.textContent = "All";
     } else {
-      const curBins = draftFilterState.binSteps || ["all"];
-      if (curBins.includes("all") || curBins.length === 0) {
-        binStepTxt.textContent = "All Steps";
-      } else if (curBins.length === 1) {
-        binStepTxt.textContent = `Bin ${curBins[0]}`;
-      } else {
-        const sorted = [...curBins].map(Number).sort((a, b) => a - b);
-        binStepTxt.textContent = `Bins (${sorted.length}): ${sorted.join(", ")}`;
-      }
+      binStepTxt.textContent = [...curBins].map(Number).sort((a, b) => a - b).join(", ");
     }
+  }
+  const binStepNote = $("metagent-binstep-note");
+  if (binStepNote) {
+    binStepNote.textContent = isDammV2 ? "DAMM v2 pools have no bin step" : (isDlmm && scopedPools.length === 0 ? "0 DLMM pools" : "");
   }
 
   // Base fees: Meteora's standard DLMM tiers + the token's own
@@ -109,17 +106,13 @@ export function updateFilterModalUI() {
   const baseFeeActiveTxt = $("metagent-basefee-active-txt");
   if (baseFeeActiveTxt) {
     const curBaseFees = draftFilterState.baseFees || ["all"];
-    const isAllBaseFee = curBaseFees.includes("all") || curBaseFees.length === 0;
-    if ((isDammV2 || isDlmm) && scopedPools.length === 0) {
-      setHtml(baseFeeActiveTxt, html`<span class="metagent-disabled-tag">0 ${isDammV2 ? "DAMM v2" : "DLMM"} Pools</span>`);
-    } else if (isAllBaseFee) {
-      baseFeeActiveTxt.textContent = "All Fees";
-    } else if (curBaseFees.length === 1) {
-      baseFeeActiveTxt.textContent = `${curBaseFees[0]}% Base Fee`;
-    } else {
-      const sorted = [...curBaseFees].map(Number).sort((a, b) => a - b);
-      baseFeeActiveTxt.textContent = `${sorted.map((f) => `${f}%`).join(", ")}`;
-    }
+    baseFeeActiveTxt.textContent = curBaseFees.includes("all") || curBaseFees.length === 0
+      ? "All"
+      : [...curBaseFees].map(Number).sort((a, b) => a - b).map((f) => `${f}%`).join(", ");
+  }
+  const baseFeeNote = $("metagent-basefee-note");
+  if (baseFeeNote) {
+    baseFeeNote.textContent = (isDammV2 || isDlmm) && scopedPools.length === 0 ? `0 ${isDammV2 ? "DAMM v2" : "DLMM"} pools` : "";
   }
 
   // Min 24h Fees/TVL Yield (Ratio) slider, presets, active label & real-time pool match counter
@@ -130,10 +123,10 @@ export function updateFilterModalUI() {
   const ratioMatchBadge = $("metagent-ratio-match-badge");
 
   if (ratioActiveTxt) {
-    ratioActiveTxt.textContent = ratioVal > 0 ? `≥ ${ratioVal.toFixed(2)}%/d` : "Any Yield";
+    ratioActiveTxt.textContent = ratioVal > 0 ? `≥ ${ratioVal.toFixed(2)}%` : "Any";
   }
   if (ratioAprTxt) {
-    ratioAprTxt.textContent = ratioVal > 0 ? `(≈ ${(ratioVal * 365).toFixed(0)}% APR)` : "";
+    ratioAprTxt.textContent = ratioVal > 0 ? `≈ ${(ratioVal * 365).toFixed(0)}% APR` : "";
   }
 
   if (ratioSlider && activeElement() !== ratioSlider) {
@@ -173,7 +166,7 @@ export function updateFilterModalUI() {
   if (volActiveTxt) {
     volActiveTxt.textContent = draftFilterState.minVolume > 0
       ? `$${draftFilterState.minVolume.toLocaleString("en-US")}+`
-      : "Any Volume";
+      : "Any";
   }
   const inputVol = $("metagent-input-minvol");
   if (inputVol && activeElement() !== inputVol) {
@@ -203,6 +196,20 @@ export function updateFilterModalUI() {
       btn.classList.toggle("active", active);
     });
   });
+
+  // Header values of the view sections and the guards
+  const segText = (group) => overlay.querySelector(`.metagent-fgroup[data-group="${group}"] .metagent-fbtn.active`)?.textContent || "";
+  const poolTypeTxt = $("metagent-pooltype-txt");
+  if (poolTypeTxt) poolTypeTxt.textContent = segText("poolType");
+  const topNTxt = $("metagent-topn-txt");
+  if (topNTxt) topNTxt.textContent = segText("topN");
+  const sortTxt = $("metagent-sort-txt");
+  if (sortTxt) sortTxt.textContent = segText("sortBy");
+  const guardsTxt = $("metagent-guards-txt");
+  if (guardsTxt) {
+    const on = [draftFilterState.onlyWithTvl, draftFilterState.hideGapped, draftFilterState.onlyTrustedQuotes].filter(Boolean).length;
+    guardsTxt.textContent = `${on} of 3 on`;
+  }
 
   // Checkboxes
   const chkTvl = $("metagent-chk-tvl");
