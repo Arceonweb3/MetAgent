@@ -60,6 +60,9 @@ export const MSG = Object.freeze({
   ACCOUNT_CACHED: "metagent_account_cached",       // popup: {} → { ok, status: "ready", plan, devices, stats: { "7d", "30d", "all" } } | { ok: false }: last known values, no network
   ACCOUNT_REMOVE_DEVICE: "metagent_account_remove_device", // popup: { deviceId } → { ok } | { ok: false, error }
   ACCOUNT_RESTORE: "metagent_account_restore",     // popup: { accountKey } → { ok } | { ok: false, error: "invalid_key" | "bad_key" | "offline" | "rate_limited" }
+  SETTINGS_SYNC_GET: "metagent_settings_sync_get", // popup: {} → { ok, enabled, status: "synced" | "pending" | "offline" | "error" | "off" | "no_account", lastSyncAt }
+  SETTINGS_SYNC_SET: "metagent_settings_sync_set", // popup: { enabled } → { ok }; on: syncs at once
+  SETTINGS_SYNC_NOW: "metagent_settings_sync_now", // popup: {} → like SETTINGS_SYNC_GET, after a full pull/merge/upload attempt
   FETCH_TOKEN_LOGOS: "metagent_fetch_token_logos", // popup: { mints } → { success: true, logos: { [mint]: url | null } }: Jupiter logos (src/bg/logos.js), never fails
   DISCOVERY_POOLS: "metagent_discovery_pools",     // popup: {} → { success: true, pools: DiscoveryPool[], fetchedAt } | { success: false, error }: the busiest Meteora pools (src/bg/discovery.js)
   OPEN_POPUP: "metagent_open_popup",               // { tab: "portfolio" | "discovery" | "settings" | "alerts" | "account", section? } opens the toolbar popup there
@@ -74,20 +77,20 @@ export const MSG = Object.freeze({
 // Extension storage keys (storage.local unless noted)
 export const KEYS = Object.freeze({
   watchlist: "metagent_pending_notifs",      // local only; background is the single writer (WATCHLIST_MUTATE)
-  tgToken: "metagent_tg_token",              // Telegram: local only (moves between browsers via backup)
+  tgToken: "metagent_tg_token",              // Telegram: storage.local; follows the account only encrypted (settings sync)
   tgChatId: "metagent_tg_chat_id",
   tgEnabled: "metagent_tg_enabled",
-  dcToken: "metagent_dc_token",              // Discord: local only, like Telegram
+  dcToken: "metagent_dc_token",              // Discord: like Telegram
   dcUserId: "metagent_dc_user_id",
   dcEnabled: "metagent_dc_enabled",
   dcIdentified: "metagent_dc_identified",    // background: bot ids that logged in to Gateway once
   hotkeys: "metagent_hotkeys",
   quickfill: "metagent_quickfill",
   widgetPos: "metagent_widget_pos",          // obsolete drag position: removed on install/update (src/background.js)
+  oldTheme: "metagent_theme",                // obsolete colour preset: removed on install/update (src/background.js)
   widgetCorner: "metagent_widget_corner",
   widgetCollapsed: "metagent_widget_collapsed",
   warmCache: "metagent_warm_cache",          // storage.session (background): mints, pairs, security & seq
-  oldTheme: "metagent_theme",                // obsolete colour preset: removed on install/update (src/background.js)
   recentResults: "metagent_recent_results",  // storage.session (background): recent scan payloads (throttled)
   lpStrategies: "metagent_lp_strategies",    // storage.session (background): decoded LP strategies
   popupTab: "metagent_popup_tab",            // storage.session: { tab, section } the popup opens on (OPEN_POPUP), read once
@@ -98,6 +101,7 @@ export const KEYS = Object.freeze({
   account: "metagent_account",               // background, storage.local only: { accountId, deviceId, deviceToken, accountKey } (src/bg/account.js)
   accountSync: "metagent_account_sync",      // background: { deviceId, sent: { day: [scans, opens] } } last stats uploaded per UTC day
   accountView: "metagent_account_view",      // background, storage.local only: { deviceId, plan, devices, stats } the account server's last answers, shown at once on the Account tab while they reload
+  settingsSync: "metagent_settings_sync",    // background, storage.local only: settings sync state (src/bg/settings-sync.js); enabled false = off
   portfolioWallets: "metagent_portfolio_wallets",   // popup, storage.local only: [{ address, name }] wallets on the Portfolio tab
   portfolioSelected: "metagent_portfolio_selected", // popup: the address the Portfolio tab shows
   portfolioUnit: "metagent_portfolio_unit",         // popup: "usd" | "sol", the unit of the Portfolio tab's amounts

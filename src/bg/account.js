@@ -6,7 +6,9 @@
    token (sent as Bearer on every call). Both live only in
    storage.local under KEYS.account; the server keeps only hashes.
    Also: per-day stats upload (POST /v1/stats), account-wide stats
-   for the Stats tab, devices, restore with a key, activity.
+   for the Stats tab, devices, restore with a key, activity. Settings
+   sync (src/bg/settings-sync.js) hears about sign-ups and restores
+   through onJoined.
    Every failure answers "offline" and touches nothing else: all
    free features work without the account server.
    Speed: each server read (/v1/me, /v1/devices, /v1/stats) is kept
@@ -20,6 +22,7 @@
 import { extApi, KEYS, ACCOUNT_API_URL } from "../shared/protocol.js";
 import { installId, newInstallId } from "./coingecko.js";
 import { stats, timeSavedSeconds, dayKey, dayKeyBefore, STATS_CONFIG } from "./stats.js";
+import { createSettingsSync } from "./settings-sync.js";
 
 export const ACCOUNT_CONFIG = Object.freeze({
   timeoutMs: 8000,
@@ -81,6 +84,7 @@ const OFFLINE = "offline";
  *   label?: () => string,
  *   now?: () => number,
  *   baseUrl?: string,
+ *   onJoined?: (kind: "signup" | "restore") => void,
  * }} deps
  */
 export function createAccountClient(deps) {
@@ -90,6 +94,7 @@ export function createAccountClient(deps) {
     label = () => deviceLabel(),
     now = () => Date.now(),
     baseUrl = ACCOUNT_API_URL,
+    onJoined = () => {},
   } = deps;
 
   // ── Requests ──
@@ -248,6 +253,7 @@ export function createAccountClient(deps) {
         if (stored) return stored;
         const account = await signup();
         syncSoon(); // first upload: all local days
+        try { onJoined("signup"); } catch {} // settings sync: this browser's settings go up
         return account;
       })().finally(() => { ensuring = null; });
     }
@@ -408,6 +414,11 @@ export function createAccountClient(deps) {
     ensure,
     sync,
 
+    /** The stored account (no sign-up, no network), or null */
+    current: load,
+    /** Drops the stored account if `token` is still its device token (the server refused it) */
+    forget,
+
     /** ACCOUNT_GET: signs up if needed, then asks the server for the plan. */
     get,
 
@@ -491,6 +502,7 @@ export function createAccountClient(deps) {
             await save({ accountId: r.body.accountId, deviceId: r.body.deviceId, deviceToken: r.body.deviceToken, accountKey });
             try { await area.remove(KEYS.accountSync); } catch {}
             await sync().catch(() => {}); // full upload of this browser's days to the restored account
+            try { onJoined("restore"); } catch {} // settings sync: the account's settings replace this browser's
             return { ok: true };
           }
           if (r.status === 401) return { ok: false, error: "invalid_key" };
@@ -542,7 +554,22 @@ export function account() {
       statsStore: stats(),
       getInstallId: installId,
       replaceInstallId: newInstallId,
+      onJoined: (kind) => { settingsSync().joined(kind).catch(() => {}); },
     });
   }
   return shared;
+}
+
+// The background's settings sync, sharing the account client's stored account
+/** @type {ReturnType<typeof createSettingsSync> | null} */
+let sharedSync = null;
+export function settingsSync() {
+  if (!sharedSync) {
+    sharedSync = createSettingsSync({
+      area: extApi.storage.local,
+      currentAccount: () => account().current(),
+      dropToken: (token) => account().forget(token),
+    });
+  }
+  return sharedSync;
 }

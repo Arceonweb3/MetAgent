@@ -6,6 +6,8 @@
    Back button:
      Account key              masked key, Show / Copy / Download
      Devices                  browsers on this account, Remove
+     Settings sync            strategies, hotkeys, Telegram, Discord
+                              follow the account (encrypted), on/off
      Use an existing account  switch this browser to another key
    The stats show in every state, also while the account is being
    made or the server can't be reached.
@@ -24,12 +26,13 @@ import { statsBox } from "./stats-view.js";
 
 const PANEL_ID = "metagent-popup-panel-account";
 
-/** @type {{ page: string | null, status: any, devices: any[] | null, seq: number, from: string | null, stats: HTMLElement | null }} */
-const view = { page: null, status: null, devices: null, seq: 0, from: null, stats: null };
+/** @type {{ page: string | null, status: any, devices: any[] | null, sync: any, seq: number, from: string | null, stats: HTMLElement | null }} */
+const view = { page: null, status: null, devices: null, sync: null, seq: 0, from: null, stats: null };
 
 const SECTIONS = [
   { id: "key", icon: "key", label: "Account key" },
   { id: "devices", icon: "laptop", label: "Devices" },
+  { id: "sync", icon: "swap", label: "Settings sync" },
   { id: "restore", icon: "refresh", label: "Use an existing account" },
 ];
 
@@ -52,6 +55,26 @@ function relativeTime(ms) {
   if (days < 30) return `${days} days ago`;
   const months = Math.floor(days / 30);
   return months === 1 ? "1 month ago" : `${months} months ago`;
+}
+
+/** "just now", "5 min ago", "3 h ago", then days as above */
+function sinceText(ms) {
+  if (!Number.isFinite(ms)) return "";
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
+  return relativeTime(ms);
+}
+
+/** The Settings sync row's value */
+function syncValue(sync) {
+  if (!sync?.ok) return "";
+  if (!sync.enabled) return "Off";
+  if (sync.status === "offline") return "Offline";
+  if (sync.status === "error") return "On · can't read";
+  if (sync.status === "synced" && sync.lastSyncAt) return `On · ${sinceText(sync.lastSyncAt)}`;
+  return sync.status === "pending" ? "On · syncing" : "On";
 }
 
 // ── Main view ──
@@ -134,7 +157,7 @@ function paintMain(el, st) {
     view.stats,
     groupTitle(),
     h("div", { class: "metagent-popup-card metagent-popup-rows metagent-account-rows" },
-      SECTIONS.map((s) => rowFor(s, s.id === "devices" ? count : "")),
+      SECTIONS.map((s) => rowFor(s, s.id === "devices" ? count : s.id === "sync" ? syncValue(view.sync) : "")),
     ),
     h("p", { class: "metagent-popup-hint metagent-account-foot", text: "No email, no password, no wallet. Everything free works without an account." }),
   );
@@ -161,6 +184,7 @@ function openPage(id) {
   view.from = id;
   if (id === "key") el.replaceChildren(keyPage());
   else if (id === "devices") el.replaceChildren(devicesPage());
+  else if (id === "sync") el.replaceChildren(syncPage());
   else if (id === "restore") el.replaceChildren(restorePage());
   /** @type {HTMLElement | null} */ (el.querySelector(".metagent-popup-back"))?.focus({ preventScroll: true });
 }
@@ -310,6 +334,64 @@ function deviceItem(d, list, note) {
   return item;
 }
 
+// Settings sync: on/off, what it covers, last sync, Sync now
+function syncPage() {
+  const input = /** @type {HTMLInputElement} */ (h("input", {
+    type: "checkbox", id: "metagent-account-sync-switch", class: "metagent-switch-input", role: "switch",
+    "aria-label": "Sync settings across devices", checked: view.sync?.enabled !== false,
+  }));
+  const state = h("p", { class: "metagent-popup-hint", id: "metagent-account-sync-state", role: "status", "aria-live": "polite" });
+  const now = h("button", { type: "button", class: "metagent-popup-primary", id: "metagent-account-sync-now", text: "Sync now" });
+
+  const paint = () => {
+    const sync = view.sync;
+    const on = sync?.enabled !== false;
+    input.checked = on;
+    now.disabled = !on;
+    state.classList.toggle("is-error", !!sync && (sync.status === "error" || sync.status === "offline"));
+    state.textContent = !sync?.ok ? ""
+      : !on ? "Sync is off. Settings stay only in this browser."
+      : sync.status === "offline" ? "Can't reach MetAgent right now. Changes go up later."
+      : sync.status === "error" ? "The settings on your account can't be read with this key. Nothing was changed here."
+      : sync.status === "no_account" ? "Waiting for your account."
+      : sync.lastSyncAt ? `Last synced ${sinceText(sync.lastSyncAt)}.`
+      : "Syncing…";
+  };
+  const refresh = async (msg) => {
+    const r = await send(msg, 20000);
+    if (r?.ok) view.sync = r;
+    if (view.page === "sync") paint();
+  };
+
+  input.addEventListener("change", async () => {
+    input.disabled = true;
+    await send({ type: MSG.SETTINGS_SYNC_SET, enabled: input.checked }, 20000);
+    input.disabled = false;
+    await refresh({ type: MSG.SETTINGS_SYNC_GET });
+  });
+  now.addEventListener("click", async () => {
+    now.disabled = true;
+    now.textContent = "Syncing…";
+    await refresh({ type: MSG.SETTINGS_SYNC_NOW });
+    now.textContent = "Sync now";
+    now.disabled = view.sync?.enabled === false;
+  });
+
+  paint();
+  refresh({ type: MSG.SETTINGS_SYNC_GET });
+  return pageShell("sync", "Settings sync",
+    h("label", { class: "metagent-account-switch-row", for: "metagent-account-sync-switch" },
+      h("span", { class: "metagent-account-switch-text", text: "Sync settings across devices" }),
+      h("span", { class: "metagent-switch" }, input,
+        h("span", { class: "metagent-switch-track", "aria-hidden": "true" }, h("span", { class: "metagent-switch-thumb" }))),
+    ),
+    h("p", { class: "metagent-popup-text", text: "Your Quick Fill strategies, hotkeys and Telegram and Discord alert settings follow your account to every browser that uses it." }),
+    h("p", { class: "metagent-popup-hint", text: "They are encrypted with your account key before they leave this browser, so MetAgent can't read them." }),
+    state,
+    now,
+  );
+}
+
 // Use an existing account
 function restorePage() {
   const input = h("input", {
@@ -375,6 +457,7 @@ function restorePage() {
     btn,
     note,
     h("p", { class: "metagent-popup-hint", text: "This browser leaves its current account. Your stats from this browser move with it." }),
+    h("p", { class: "metagent-popup-hint", text: "This browser's strategies, hotkeys and alert settings are replaced by the account's (if it has any)." }),
   );
 }
 
@@ -391,9 +474,12 @@ async function load(cachedP = null) {
     if (!view.page) renderMain();
   });
   // Together: the devices don't wait for the plan (the background waits for a sign-up in progress)
-  const [st, d] = await Promise.all([send({ type: MSG.ACCOUNT_GET }), send({ type: MSG.ACCOUNT_DEVICES })]);
+  const [st, d, sync] = await Promise.all([
+    send({ type: MSG.ACCOUNT_GET }), send({ type: MSG.ACCOUNT_DEVICES }), send({ type: MSG.SETTINGS_SYNC_GET }),
+  ]);
   fresh = true;
   if (seq !== view.seq) return;
+  if (sync?.ok) view.sync = sync;
   view.status = st?.ok ? st : { status: "offline" };
   // A failed devices answer keeps the last known count
   if (view.status.status === "ready" && d?.ok && Array.isArray(d.devices)) view.devices = d.devices;

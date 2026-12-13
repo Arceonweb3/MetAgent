@@ -331,3 +331,19 @@
   filter: none;
   opacity: 0.9;
 }
+
+/* Settings sync: the switch row on top of the sub-page */
+#metagent-popup #metagent-popup-panel-account .metagent-account-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--mn-row);
+  cursor: pointer;
+}
+
+#metagent-popup #metagent-popup-panel-account .metagent-account-switch-text {
+  color: var(--mn-text);
+  font-size: 13px;
+  font-weight: 500;
+}

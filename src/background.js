@@ -39,7 +39,7 @@ import { lpStrategies } from "./bg/strategy.js";
 import { lpBins } from "./bg/bins.js";
 import { walletHoldings } from "./bg/holdings.js";
 import { stats } from "./bg/stats.js";
-import { account, ACCOUNT_CONFIG } from "./bg/account.js";
+import { account, ACCOUNT_CONFIG, settingsSync } from "./bg/account.js";
 import { createDiscoveryLoader, LP_POOLS_QUERY } from "./bg/discovery.js";
 import { tokenLogos, fillMissingLogos } from "./bg/logos.js";
 
@@ -139,12 +139,23 @@ const handlers = new Map([
   [MSG.DISCOVERY_POOLS, () => loadDiscovery().then((r) => (r.success ? r : { success: false, error: "Pools unavailable" }))],
 
   // ── Account (src/bg/account.js): only the extension's own pages may ask ──
-  [MSG.ACCOUNT_GET, (msg, sender) => (fromExtensionPage(sender) ? (msg.warm === true ? account().warm() : account().get()) : denied)],
+  [MSG.ACCOUNT_GET, (msg, sender) => {
+    if (!fromExtensionPage(sender)) return denied;
+    const reply = msg.warm === true ? account().warm() : account().get();
+    // The popup opened: also pull settings other devices changed (background, never delays the reply)
+    reply.then((r) => { if (r?.status === "ready") settingsSync().syncSoon(0); }, () => {});
+    return reply;
+  }],
   [MSG.ACCOUNT_CACHED, (msg, sender) => (fromExtensionPage(sender) ? account().cached() : denied)],
   [MSG.ACCOUNT_KEY, (msg, sender) => (fromExtensionPage(sender) ? account().key() : denied)],
   [MSG.ACCOUNT_DEVICES, (msg, sender) => (fromExtensionPage(sender) ? account().devices() : denied)],
   [MSG.ACCOUNT_REMOVE_DEVICE, (msg, sender) => (fromExtensionPage(sender) ? account().removeDevice(msg.deviceId) : denied)],
   [MSG.ACCOUNT_RESTORE, (msg, sender) => (fromExtensionPage(sender) ? account().restore(msg.accountKey) : denied)],
+
+  // ── Settings sync (src/bg/settings-sync.js): strategies, hotkeys, Telegram, Discord follow the account ──
+  [MSG.SETTINGS_SYNC_GET, (msg, sender) => (fromExtensionPage(sender) ? settingsSync().status() : denied)],
+  [MSG.SETTINGS_SYNC_SET, (msg, sender) => (fromExtensionPage(sender) ? settingsSync().setEnabled(msg.enabled === true) : denied)],
+  [MSG.SETTINGS_SYNC_NOW, (msg, sender) => (fromExtensionPage(sender) ? settingsSync().syncNow() : denied)],
 
   [MSG.WALLET_BALANCE, (msg) => {
     if (!isPublicKey(msg.wallet) || !isPublicKey(msg.mint)) {
@@ -288,8 +299,17 @@ extApi.alarms.get(ACCOUNT_ALARM).then((alarm) => {
   if (!alarm) extApi.alarms.create(ACCOUNT_ALARM, { periodInMinutes: ACCOUNT_CONFIG.syncMinutes });
 }).catch((e) => console.warn("[MetAgent] Account sync alarm setup failed:", e?.message));
 extApi.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === ACCOUNT_ALARM) account().sync().catch(() => {});
+  if (alarm.name === ACCOUNT_ALARM) {
+    account().sync().catch(() => {});
+    settingsSync().sync().catch(() => {});
+  }
 });
+
+// ── Settings sync: local edits go up (debounced), and a pull when the background starts ──
+extApi.storage?.onChanged?.addListener?.((changes, area) => {
+  if (area === "local") settingsSync().onStorageChanged(changes).catch(() => {});
+});
+settingsSync().syncSoon(1500);
 
 // Setting up Telegram or Discord alerts counts as real use of the account (one signal per save):
 // a key gets a value (switched on, a token or chat entered); switching off or clearing does not
