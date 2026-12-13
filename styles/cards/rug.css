@@ -60,7 +60,7 @@
   padding: 5px 6px;
   border-radius: 6px;
   background: hsl(252 50% 7.8% / 0.92);
-  border: 1px solid color-mix(in srgb, #8B5CF6 24%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 24%, transparent);
   display: flex;
   flex-direction: column;
   gap: 4px;

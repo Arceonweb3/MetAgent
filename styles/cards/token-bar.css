@@ -18,7 +18,7 @@
   gap: 5px;
   padding: 4.5px 7px;
   margin: 0 0 4px 0;
-  background: color-mix(in srgb, #8B5CF6 5%, transparent);
+  background: color-mix(in srgb, var(--metagent-ui-accent) 5%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 6px;
   box-sizing: border-box;
@@ -78,7 +78,7 @@
 }
 
 #metagent-widget .metagent-token-addr:hover {
-  color: #FFA066;
+  color: var(--metagent-ui-hot-soft);
 }
 
 #metagent-widget .metagent-token-bar-right {

@@ -34,6 +34,33 @@
   animation: metagent-slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* Look: "Drawer dots" with a little ember light (style pick, 13 Dec 2026). Near-black with a fine
+   dot grid and a light sheen, a warm orange glow from the top, orange accents instead of violet.
+   Only this window: the tokens are set on its own root, the other windows keep styles/base.css. */
+#metagent-widget.metagent-root {
+  --metagent-ui-accent: #FC880B;
+  --metagent-ui-accent-2: #F59E0B;
+  --metagent-ui-hot: #FC880B;
+  --metagent-ui-hot-soft: #FDBA74;
+  --metagent-ui-soft: #FDBA74;
+  --metagent-ui-on-primary: #0B0716;
+  --metagent-ui-bg: #08050A;
+  --metagent-ui-bg-gradient:
+    radial-gradient(ellipse at 50% -25%, rgba(249, 115, 22, 0.13) 0%, transparent 55%),
+    linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.035) 45%, rgba(255, 236, 214, 0.05) 50%, transparent 62%),
+    radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px);
+  --metagent-ui-border: rgba(255, 255, 255, 0.12);
+  --metagent-ui-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.8),
+    0 16px 40px -8px rgba(0, 0, 0, 0.9),
+    0 0 26px rgba(249, 115, 22, 0.07);
+  --metagent-ui-top-line: linear-gradient(90deg, transparent 8%, rgba(245, 158, 11, 0.75) 40%, rgba(252, 136, 11, 0.85) 70%, transparent 95%);
+  --metagent-ui-header: rgba(249, 115, 22, 0.035);
+  --metagent-ui-primary: linear-gradient(135deg, #FC880B 0%, #F59E0B 100%);
+  /* glow, sheen: one tile each; dots: a 14px grid */
+  background-size: auto, auto, 14px 14px;
+}
+
 /* Corner from Settings (src/widget/position.js). Bottom right is the rule above. The anchored edge
    stays put when the height changes, so collapsing folds toward it: up at the top, down at the bottom. */
 #metagent-widget[data-corner^="top"] {
@@ -120,7 +147,7 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.2px;
-  background: linear-gradient(95deg, #8B5CF6 0%, #D946EF 45%, #FF5A1F 100%);
+  background-image: linear-gradient(95deg, var(--metagent-ui-accent) 0%, var(--metagent-ui-accent-2) 45%, var(--metagent-ui-hot) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -190,8 +217,8 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #FF5A1F;
-  box-shadow: 0 0 5px #FF5A1F;
+  background: var(--metagent-ui-hot);
+  box-shadow: 0 0 5px var(--metagent-ui-hot);
 }
 
 /* ── Body ────────────────────────────────────────────────────── */
@@ -228,7 +255,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(100deg, transparent 25%, color-mix(in srgb, #8B5CF6 16%, transparent) 50%, transparent 75%);
+  background: linear-gradient(100deg, transparent 25%, color-mix(in srgb, var(--metagent-ui-accent) 16%, transparent) 50%, transparent 75%);
   transform: translateX(-100%);
   animation: metagent-sweep 2.8s linear infinite;
   animation-delay: -1s; /* the band is already a fifth of the way across when the skeleton appears */
@@ -245,7 +272,7 @@
   justify-content: space-between;
   gap: 5px;
   padding: 4.5px 7px;
-  background: color-mix(in srgb, #8B5CF6 5%, transparent);
+  background: color-mix(in srgb, var(--metagent-ui-accent) 5%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 6px;
   box-sizing: border-box;
@@ -272,7 +299,7 @@
   padding: 5px 6px 6px;
   border-radius: 7px;
   background: hsl(253 46.9% 9.6% / 0.72);
-  border: 1px solid color-mix(in srgb, #8B5CF6 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 18%, transparent);
   box-sizing: border-box;
 }
 
@@ -297,7 +324,7 @@
 /* A single box or the status pill waiting for its value */
 .metagent-skel,
 .metagent-status-loading {
-  background: linear-gradient(100deg, rgba(255, 255, 255, 0.04) 30%, color-mix(in srgb, #8B5CF6 22%, transparent) 50%, rgba(255, 255, 255, 0.04) 70%);
+  background-image: linear-gradient(100deg, rgba(255, 255, 255, 0.04) 30%, color-mix(in srgb, var(--metagent-ui-accent) 22%, transparent) 50%, rgba(255, 255, 255, 0.04) 70%);
   background-size: 250% 100%;
   animation: metagent-shimmer 2.8s linear infinite;
 }

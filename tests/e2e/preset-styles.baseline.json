@@ -1,18 +1,18 @@
 {
   "default": {
     "#metagent-widget": {
-      "backgroundColor": "rgb(14, 10, 30)",
-      "backgroundImage": "radial-gradient(at 50% -15%, rgb(37, 22, 72) 0%, rgb(19, 13, 41) 55%, rgb(10, 6, 23) 100%)",
+      "backgroundColor": "rgb(8, 5, 10)",
+      "backgroundImage": "radial-gradient(at 50% -25%, rgba(249, 115, 22, 0.13) 0%, rgba(0, 0, 0, 0) 55%), linear-gradient(115deg, rgba(0, 0, 0, 0) 30%, rgba(255, 255, 255, 0.035) 45%, rgba(255, 236, 214, 0.05) 50%, rgba(0, 0, 0, 0) 62%), radial-gradient(rgba(255, 255, 255, 0.07) 1px, rgba(0, 0, 0, 0) 1.2px)",
       "color": "rgb(241, 239, 248)",
-      "borderTopColor": "color(srgb 0.545098 0.360784 0.964706 / 0.32)",
+      "borderTopColor": "rgba(255, 255, 255, 0.12)",
       "borderTopWidth": "1px",
       "borderRadius": "10px",
-      "boxShadow": "rgba(0, 0, 0, 0.7) 0px 0px 0px 1px, rgba(0, 0, 0, 0.9) 0px 14px 38px -6px, rgba(0, 0, 0, 0.45) 0px 3px 10px 0px, color(srgb 0.545098 0.360784 0.964706 / 0.12) 0px 0px 28px 0px",
+      "boxShadow": "rgba(0, 0, 0, 0.8) 0px 0px 0px 1px, rgba(0, 0, 0, 0.9) 0px 16px 40px -8px, rgba(249, 115, 22, 0.07) 0px 0px 26px 0px",
       "outlineStyle": "none",
       "filter": "none"
     },
     "#metagent-header": {
-      "backgroundColor": "color(srgb 0.545098 0.360784 0.964706 / 0.08)",
+      "backgroundColor": "rgba(249, 115, 22, 0.035)",
       "backgroundImage": "none",
       "color": "rgb(241, 239, 248)",
       "borderTopColor": "rgb(241, 239, 248)",
@@ -24,7 +24,7 @@
     },
     ".metagent-title": {
       "backgroundColor": "rgba(0, 0, 0, 0)",
-      "backgroundImage": "linear-gradient(95deg, rgb(139, 92, 246) 0%, rgb(217, 70, 239) 45%, rgb(255, 90, 31) 100%)",
+      "backgroundImage": "linear-gradient(95deg, rgb(252, 136, 11) 0%, rgb(245, 158, 11) 45%, rgb(252, 136, 11) 100%)",
       "color": "rgb(241, 239, 248)",
       "borderTopColor": "rgb(241, 239, 248)",
       "borderTopWidth": "0px",
@@ -45,7 +45,7 @@
       "filter": "none"
     },
     ".metagent-token-bar": {
-      "backgroundColor": "color(srgb 0.545098 0.360784 0.964706 / 0.05)",
+      "backgroundColor": "color(srgb 0.988235 0.533333 0.0431373 / 0.05)",
       "backgroundImage": "none",
       "color": "rgb(241, 239, 248)",
       "borderTopColor": "rgba(255, 255, 255, 0.07)",
@@ -67,32 +67,32 @@
       "filter": "none"
     },
     ".metagent-pool-card.metagent-pool-top": {
-      "backgroundColor": "rgba(24, 17, 48, 0.88)",
+      "backgroundColor": "rgba(255, 255, 255, 0.03)",
       "backgroundImage": "none",
       "color": "rgb(241, 239, 248)",
-      "borderTopColor": "color(srgb 1 0.352941 0.121569 / 0.6)",
+      "borderTopColor": "color(srgb 0.988235 0.533333 0.0431373 / 0.55)",
       "borderTopWidth": "1px",
       "borderRadius": "7px",
-      "boxShadow": "rgba(0, 0, 0, 0.5) 0px 5px 18px 0px, color(srgb 1 0.352941 0.121569 / 0.24) 0px 0px 18px 0px",
+      "boxShadow": "color(srgb 0.988235 0.533333 0.0431373 / 0.15) 0px 0px 0px 1px inset, color(srgb 0.988235 0.533333 0.0431373 / 0.18) 0px 0px 18px 0px",
       "outlineStyle": "none",
       "filter": "none"
     },
     ".metagent-pool-card:not(.metagent-pool-top)": {
-      "backgroundColor": "rgba(24, 17, 48, 0.88)",
+      "backgroundColor": "rgba(255, 255, 255, 0.03)",
       "backgroundImage": "none",
       "color": "rgb(241, 239, 248)",
-      "borderTopColor": "color(srgb 0.545098 0.360784 0.964706 / 0.38)",
+      "borderTopColor": "rgba(255, 255, 255, 0.1)",
       "borderTopWidth": "1px",
       "borderRadius": "7px",
-      "boxShadow": "rgba(0, 0, 0, 0.5) 0px 5px 18px 0px, color(srgb 0.545098 0.360784 0.964706 / 0.12) 0px 0px 16px 0px",
+      "boxShadow": "rgba(255, 226, 200, 0.04) 0px 1px 0px 0px inset",
       "outlineStyle": "none",
       "filter": "none"
     },
     ".metagent-top-badge": {
-      "backgroundColor": "color(srgb 1 0.352941 0.121569 / 0.16)",
+      "backgroundColor": "color(srgb 0.988235 0.533333 0.0431373 / 0.16)",
       "backgroundImage": "none",
-      "color": "rgb(255, 160, 102)",
-      "borderTopColor": "color(srgb 1 0.352941 0.121569 / 0.35)",
+      "color": "rgb(253, 186, 116)",
+      "borderTopColor": "color(srgb 0.988235 0.533333 0.0431373 / 0.35)",
       "borderTopWidth": "1px",
       "borderRadius": "2.5px",
       "boxShadow": "none",
@@ -100,10 +100,10 @@
       "filter": "none"
     },
     ".metagent-badge-dlmm": {
-      "backgroundColor": "color(srgb 0.545098 0.360784 0.964706 / 0.18)",
+      "backgroundColor": "color(srgb 0.988235 0.533333 0.0431373 / 0.18)",
       "backgroundImage": "none",
-      "color": "rgb(196, 181, 253)",
-      "borderTopColor": "color(srgb 0.545098 0.360784 0.964706 / 0.32)",
+      "color": "rgb(253, 186, 116)",
+      "borderTopColor": "color(srgb 0.988235 0.533333 0.0431373 / 0.32)",
       "borderTopWidth": "1px",
       "borderRadius": "2.5px",
       "boxShadow": "none",
@@ -122,10 +122,10 @@
       "filter": "none"
     },
     ".metagent-tile": {
-      "backgroundColor": "color(srgb 1 0.352941 0.121569 / 0.035)",
+      "backgroundColor": "color(srgb 0.988235 0.533333 0.0431373 / 0.035)",
       "backgroundImage": "none",
       "color": "rgb(241, 239, 248)",
-      "borderTopColor": "color(srgb 1 0.352941 0.121569 / 0.18)",
+      "borderTopColor": "color(srgb 0.988235 0.533333 0.0431373 / 0.18)",
       "borderTopWidth": "1px",
       "borderRadius": "4.5px",
       "boxShadow": "none",
@@ -134,12 +134,12 @@
     },
     ".metagent-quick-trade": {
       "backgroundColor": "rgba(0, 0, 0, 0)",
-      "backgroundImage": "linear-gradient(135deg, rgb(255, 90, 31) 0%, rgb(217, 70, 239) 100%)",
-      "color": "rgb(255, 255, 255)",
-      "borderTopColor": "rgba(255, 255, 255, 0.22)",
+      "backgroundImage": "linear-gradient(135deg, rgb(252, 136, 11) 0%, rgb(245, 158, 11) 100%)",
+      "color": "rgb(11, 7, 22)",
+      "borderTopColor": "rgba(0, 0, 0, 0)",
       "borderTopWidth": "1px",
       "borderRadius": "7px",
-      "boxShadow": "rgba(255, 255, 255, 0.25) 0px 1px 0px 0px inset, color(srgb 1 0.352941 0.121569 / 0.28) 0px 2px 6px 0px",
+      "boxShadow": "color(srgb 0.988235 0.533333 0.0431373 / 0.22) 0px 0px 14px 0px",
       "outlineStyle": "none",
       "filter": "none"
     }

@@ -367,3 +367,18 @@ test("every export in src/ is used by another src/ file or in tests/", () => {
   }
   assert.deepEqual(unused, []);
 });
+
+test("the main window's stylesheets use the accent tokens, never the accent hex values (its look swaps them)", () => {
+  const ACCENT_HEX = /#(8B5CF6|C4B5FD|FF5A1F|FFA066|D946EF)\b/i;
+  const files = ["styles/widget.css", ...fs.readdirSync(path.join(ROOT, "styles/cards")).map((f) => `styles/cards/${f}`)];
+  const hits = [];
+  for (const f of files) {
+    fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+      // the wallet bin chart keeps its two token colours on purpose
+      if (ACCENT_HEX.test(line) && !line.includes("--metagent-wallet-bin-")) hits.push(`${f}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(hits, []);
+  const widget = fs.readFileSync(path.join(ROOT, "styles/widget.css"), "utf8");
+  assert.match(widget, /#metagent-widget\.metagent-root \{[^}]*--metagent-ui-accent: #FC880B;/);
+});

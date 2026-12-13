@@ -50,7 +50,7 @@
   padding: 9px 11px;
   border-radius: 7px;
   background: hsl(253 46.9% 9.6% / 0.72);
-  border: 1px solid color-mix(in srgb, #8B5CF6 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 20%, transparent);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
   text-align: center;
   box-sizing: border-box;
@@ -181,8 +181,8 @@
 
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill.active {
   z-index: 2;
-  background: color-mix(in srgb, #8B5CF6 18%, transparent);
-  border-color: color-mix(in srgb, #8B5CF6 60%, transparent);
+  background: color-mix(in srgb, var(--metagent-ui-accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ui-accent) 60%, transparent);
   box-shadow: none;
   color: #FFFFFF;
 }
@@ -207,12 +207,12 @@
   height: 5px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: linear-gradient(90deg, #8B5CF6 50%, #38BDF8 50%);
+  background: linear-gradient(90deg, var(--metagent-ui-accent) 50%, #38BDF8 50%);
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="dlmm"]::before,
 #metagent-widget .metagent-create-pool-btn[data-type="dlmm"]::before {
-  background: #8B5CF6;
+  background: var(--metagent-ui-accent);
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="damm"]::before,
@@ -270,10 +270,10 @@
   align-items: center;
   justify-content: center;
   padding: 5px 12px;
-  background: color-mix(in srgb, #8B5CF6 15%, transparent);
-  border: 1px solid color-mix(in srgb, #8B5CF6 35%, transparent);
+  background: color-mix(in srgb, var(--metagent-ui-accent) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 35%, transparent);
   border-radius: 6px;
-  color: #FFA066;
+  color: var(--metagent-ui-hot-soft);
   font-size: 10px;
   font-weight: 600;
   text-decoration: none;
@@ -282,8 +282,8 @@
 }
 
 #metagent-widget .metagent-action-btn:hover {
-  background: color-mix(in srgb, #8B5CF6 25%, transparent);
-  border-color: color-mix(in srgb, #FF5A1F 50%, transparent);
+  background: color-mix(in srgb, var(--metagent-ui-accent) 25%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ui-hot) 50%, transparent);
   color: #FFFFFF;
 }
 
