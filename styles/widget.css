@@ -61,6 +61,19 @@
   background-size: auto, auto, 14px 14px;
 }
 
+/* Fewer colours (ST2, 13 Dec 2026): a solid orange name and a neutral ACTIVE box with green text. */
+#metagent-widget .metagent-title {
+  background-image: none;
+  color: var(--metagent-ui-hot);
+  -webkit-text-fill-color: var(--metagent-ui-hot);
+}
+
+#metagent-widget .metagent-status-success {
+  color: #34D399;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
 /* Corner from Settings (src/widget/position.js). Bottom right is the rule above. The anchored edge
    stays put when the height changes, so collapsing folds toward it: up at the top, down at the bottom. */
 #metagent-widget[data-corner^="top"] {

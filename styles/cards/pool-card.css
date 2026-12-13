@@ -44,14 +44,21 @@
    Above its neighbours so the next card doesn't cover its glow. */
 #metagent-widget .metagent-pool-top {
   z-index: 2;
-  border-color: color-mix(in srgb, var(--metagent-ui-hot) 55%, transparent);
-  /* A soft warm glow, so it stands out from the other cards */
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--metagent-ui-hot) 15%, transparent),
-    0 0 18px color-mix(in srgb, var(--metagent-ui-hot) 18%, transparent);
+  /* Fewer colours (ST2): a white outline, no glow; Fees/TVL is the one lit number */
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: none;
 }
 
 /* ── Card Header (Title, Type, Top Badge, Quick Trade) ─── */
+
+/* Pool card badges: one neutral grey, no accent colour (ST2). The wallet view keeps its own. */
+#metagent-widget .metagent-pool-card .metagent-badge-dlmm,
+#metagent-widget .metagent-pool-card .metagent-badge-damm-v2,
+#metagent-widget .metagent-pool-card .metagent-top-badge {
+  color: #C9C6D3;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
+}
 
 #metagent-widget .metagent-card-head {
   display: flex;
@@ -291,14 +298,10 @@
 
 /* Data tiles are static: no hover effect */
 
+/* The one lit tile: 24h Fees/TVL, the number you decide on. Bin step looks like every other tile. */
 #metagent-widget .metagent-tile-yield {
-  background: color-mix(in srgb, var(--metagent-ui-hot) 3.5%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-ui-hot) 18%, transparent);
-}
-
-#metagent-widget .metagent-tile-binstep {
-  background: color-mix(in srgb, var(--metagent-ui-accent) 3.5%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-ui-accent) 18%, transparent);
+  background: color-mix(in srgb, var(--metagent-ui-hot) 7%, transparent);
+  border-color: color-mix(in srgb, var(--metagent-ui-hot) 40%, transparent);
 }
 
 #metagent-widget .metagent-tile-warning-severe {
@@ -373,12 +376,12 @@
 }
 
 #metagent-widget .metagent-fees-color {
-  color: #34D399;
+  color: #FFFFFF;
   font-weight: 800;
 }
 
 #metagent-widget .metagent-bin-color {
-  color: var(--metagent-ui-soft);
+  color: #FFFFFF;
   font-weight: 800;
 }
 
