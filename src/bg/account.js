@@ -9,6 +9,14 @@
    for the Stats tab, devices, restore with a key, activity. Settings
    sync (src/bg/settings-sync.js) hears about sign-ups and restores
    through onJoined.
+   Key backup: the account key (and account id, nothing else) is
+   also kept in storage.sync (KEYS.accountBackup), so a reinstall or
+   a new computer on the same browser profile joins the same account
+   by itself. On by default (KEYS.accountBackupPrefs, storage.local).
+   An account made by a silent sign-up gives way to a backup of
+   another account that lands later; one that was restored never.
+   After a 401 this install doesn't rejoin that account by itself
+   (KEYS.accountBackupSkip).
    Every failure answers "offline" and touches nothing else: all
    free features work without the account server.
    Speed: each server read (/v1/me, /v1/devices, /v1/stats) is kept
@@ -70,6 +78,13 @@ const isAccount = (a) => !!a && typeof a === "object"
   && typeof a.accountKey === "string";
 
 const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** storage.sync's backup as { accountId, accountKey }, or null if it isn't a valid one */
+function validBackup(b) {
+  if (!isPlainObject(b) || b.v !== 1 || typeof b.accountId !== "string" || !b.accountId) return null;
+  const accountKey = canonicalAccountKey(b.accountKey);
+  return accountKey ? { accountId: b.accountId, accountKey } : null;
+}
 const nonNeg = (n) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
 
 const OFFLINE = "offline";
@@ -85,6 +100,7 @@ const OFFLINE = "offline";
  *   now?: () => number,
  *   baseUrl?: string,
  *   onJoined?: (kind: "signup" | "restore") => void,
+ *   syncArea?: { get(k: string): Promise<any>, set(v: object): Promise<void>, remove(k: string | string[]): Promise<void> } | null,
  * }} deps
  */
 export function createAccountClient(deps) {
@@ -95,6 +111,7 @@ export function createAccountClient(deps) {
     now = () => Date.now(),
     baseUrl = ACCOUNT_API_URL,
     onJoined = () => {},
+    syncArea = null,
   } = deps;
 
   // ── Requests ──
@@ -147,6 +164,8 @@ export function createAccountClient(deps) {
   async function forget(token) {
     const current = await load();
     if (current && current.deviceToken !== token) return;
+    // This install no longer rejoins that account from the backup by itself
+    if (current) { try { await area.set({ [KEYS.accountBackupSkip]: current.accountId }); } catch {} }
     memo.clear();
     snap = null;
     snapLoaded = true;
@@ -228,7 +247,7 @@ export function createAccountClient(deps) {
       if (r.status === 201 && isAccount(r.body)) {
         const account = {
           accountId: r.body.accountId, deviceId: r.body.deviceId,
-          deviceToken: r.body.deviceToken, accountKey: r.body.accountKey,
+          deviceToken: r.body.deviceToken, accountKey: r.body.accountKey, origin: "signup",
         };
         await save(account);
         return account;
@@ -243,21 +262,185 @@ export function createAccountClient(deps) {
     throw new Error(OFFLINE);
   }
 
+  // ── Key backup (storage.sync) ──
+
+  async function backupEnabled() {
+    try {
+      const p = (await area.get(KEYS.accountBackupPrefs))?.[KEYS.accountBackupPrefs];
+      return !(isPlainObject(p) && p.enabled === false);
+    } catch {
+      return true;
+    }
+  }
+
+  /** A valid backup in storage.sync: { accountId, accountKey }, null when none; throws when storage.sync fails. */
+  async function readBackup() {
+    if (!syncArea) throw new Error("unavailable");
+    const b = (await syncArea.get(KEYS.accountBackup))?.[KEYS.accountBackup];
+    return validBackup(b);
+  }
+  /** readBackup, but null when storage.sync fails */
+  const readBackupSafe = () => readBackup().catch(() => null);
+
+  async function writeBackup(account) {
+    if (!syncArea) return;
+    try {
+      await syncArea.set({ [KEYS.accountBackup]: { v: 1, accountId: account.accountId, accountKey: account.accountKey, at: now() } });
+    } catch {}
+  }
+
+  /** Removes the backup, but only if it still holds `accountKey` (when given). */
+  async function removeBackup(accountKey) {
+    if (!syncArea) return;
+    try {
+      if (accountKey) {
+        const b = await readBackup();
+        if (!b || b.accountKey !== accountKey) return;
+      }
+      await syncArea.remove(KEYS.accountBackup);
+    } catch {}
+  }
+
+  async function skippedAccount() {
+    try {
+      const v = (await area.get(KEYS.accountBackupSkip))?.[KEYS.accountBackupSkip];
+      return typeof v === "string" ? v : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Writes the backup when it is on, there is an account, and storage.sync holds no valid backup. Inside serial() only. */
+  async function fillBackupNow() {
+    if (!syncArea || !(await backupEnabled())) return;
+    const account = await load();
+    if (!account) return;
+    let b;
+    try { b = await readBackup(); } catch { return; }
+    if (!b) await writeBackup(account);
+  }
+
+  // One sign-up, restore or switch at a time
+  /** @type {Promise<any>} */
+  let chain = Promise.resolve();
+  /** @template T @param {() => Promise<T>} fn @returns {Promise<T>} */
+  function serial(fn) {
+    const p = chain.then(fn, fn);
+    chain = p.catch(() => {});
+    return p;
+  }
+
+  /**
+   * Joins the account `accountKey` belongs to (a new device on it), replacing this browser's account.
+   * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+   */
+  async function join(accountKey, origin) {
+    const current = await load();
+    let id = await getInstallId();
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const r = await call("POST", "/v1/auth/restore", {
+          token: current?.deviceToken || null,
+          body: { accountKey, installId: id, label: label().slice(0, 40) },
+        });
+        if (r.status === 201 && r.body && typeof r.body.deviceToken === "string") {
+          dropCached(); // another account: its plan, devices and stats are read afresh
+          await save({ accountId: r.body.accountId, deviceId: r.body.deviceId, deviceToken: r.body.deviceToken, accountKey, origin });
+          try { await area.remove(KEYS.accountSync); } catch {}
+          await sync().catch(() => {}); // full upload of this browser's days to the restored account
+          try { onJoined("restore"); } catch {} // settings sync: the account's settings replace this browser's
+          return { ok: true };
+        }
+        if (r.status === 401) return { ok: false, error: "invalid_key" };
+        if (r.status === 400) return { ok: false, error: "bad_key" };
+        if (r.status === 429) return { ok: false, error: "rate_limited" };
+        // Install ID taken by a device whose token we don't hold: continue under a fresh ID, once
+        if (r.status === 409 && attempt === 0) { id = await replaceInstallId(); continue; }
+        break;
+      }
+    } catch {}
+    return { ok: false, error: OFFLINE };
+  }
+
+  /** Joins the backed-up account; a backup the server refuses is removed. */
+  async function joinBackup(b) {
+    const r = await join(b.accountKey, "backup");
+    if (!r.ok && r.error === "invalid_key") await removeBackup(b.accountKey);
+    return r;
+  }
+
   /** @type {Promise<any> | null} */
   let ensuring = null;
-  /** The stored account, or a new one from a silent sign-up. One sign-up at a time. */
+  /** The stored account, else the backed-up one, else a new one from a silent sign-up. One at a time. */
   function ensure() {
     if (!ensuring) {
-      ensuring = (async () => {
+      ensuring = serial(async () => {
         const stored = await load();
         if (stored) return stored;
+        const on = await backupEnabled();
+        if (on) {
+          const b = await readBackupSafe();
+          if (b && b.accountId !== (await skippedAccount())) {
+            const r = await joinBackup(b);
+            if (r.ok) {
+              const joined = await load();
+              if (joined) return joined;
+            }
+            // Offline or busy: no second account; the next call tries again
+            if (!r.ok && (r.error === OFFLINE || r.error === "rate_limited")) throw new Error(OFFLINE);
+          }
+        }
         const account = await signup();
         syncSoon(); // first upload: all local days
         try { onJoined("signup"); } catch {} // settings sync: this browser's settings go up
+        if (on) await fillBackupNow();
         return account;
-      })().finally(() => { ensuring = null; });
+      }).finally(() => { ensuring = null; });
     }
     return ensuring;
+  }
+
+  /** storage.sync changed the backup (e.g. browser sync landed after a silent sign-up) */
+  function backupChanged(value) {
+    return serial(async () => {
+      const b = validBackup(value);
+      if (!b || !(await backupEnabled())) return;
+      const account = await load();
+      if (!account || account.origin !== "signup" || account.accountId === b.accountId) return;
+      if (b.accountId === (await skippedAccount())) return;
+      await joinBackup(b);
+    });
+  }
+
+  /** ACCOUNT_BACKUP_GET */
+  async function backupStatus() {
+    const enabled = await backupEnabled();
+    const reply = (state) => ({ ok: true, enabled, state });
+    if (!enabled) return reply("off");
+    if (!syncArea) return reply("unavailable");
+    const account = await load();
+    if (!account) return reply("no_account");
+    let b;
+    try { b = await readBackup(); } catch { return reply("unavailable"); }
+    if (!b) return reply("missing");
+    return reply(b.accountId === account.accountId && b.accountKey === account.accountKey ? "saved" : "other_account");
+  }
+
+  /** fillBackupNow, after any sign-up, restore or switch in flight (so it can't undo "off") */
+  const fillBackup = () => serial(fillBackupNow);
+
+  /** ACCOUNT_BACKUP_SET */
+  async function setBackupEnabled(enabled) {
+    if (typeof enabled !== "boolean") return { ok: false, error: "bad_input" };
+    return serial(async () => {
+      try { await area.set({ [KEYS.accountBackupPrefs]: { enabled } }); } catch {}
+      if (!enabled) await removeBackup();
+      else {
+        const account = await load();
+        if (account) await writeBackup(account);
+      }
+      return { ok: true };
+    });
   }
 
   // ── Stats upload ──
@@ -335,7 +518,10 @@ export function createAccountClient(deps) {
         if (r.status === 401) await forget(account.deviceToken);
         return { value: null, keep: false };
       });
-      if (me) return { ok: true, status: "ready", plan: me.plan, deviceId: me.deviceId };
+      if (me) {
+        fillBackup().catch(() => {});
+        return { ok: true, status: "ready", plan: me.plan, deviceId: me.deviceId };
+      }
     } catch {}
     return { ok: true, status: "offline" };
   }
@@ -486,34 +672,35 @@ export function createAccountClient(deps) {
     },
 
     /** ACCOUNT_RESTORE: this browser joins the account the key belongs to (replacing its current device). */
-    async restore(input) {
+    restore(input) {
       const accountKey = canonicalAccountKey(input);
-      if (!accountKey) return { ok: false, error: "bad_key" };
-      const current = await load();
-      let id = await getInstallId();
-      try {
-        for (let attempt = 0; attempt < 2; attempt++) {
-          const r = await call("POST", "/v1/auth/restore", {
-            token: current?.deviceToken || null,
-            body: { accountKey, installId: id, label: label().slice(0, 40) },
-          });
-          if (r.status === 201 && r.body && typeof r.body.deviceToken === "string") {
-            dropCached(); // another account: its plan, devices and stats are read afresh
-            await save({ accountId: r.body.accountId, deviceId: r.body.deviceId, deviceToken: r.body.deviceToken, accountKey });
-            try { await area.remove(KEYS.accountSync); } catch {}
-            await sync().catch(() => {}); // full upload of this browser's days to the restored account
-            try { onJoined("restore"); } catch {} // settings sync: the account's settings replace this browser's
-            return { ok: true };
+      if (!accountKey) return Promise.resolve({ ok: false, error: "bad_key" });
+      return serial(async () => {
+        const r = await join(accountKey, "restore");
+        if (r.ok) {
+          try { await area.remove(KEYS.accountBackupSkip); } catch {}
+          if (syncArea && await backupEnabled()) {
+            const account = await load();
+            if (account) await writeBackup(account);
           }
-          if (r.status === 401) return { ok: false, error: "invalid_key" };
-          if (r.status === 400) return { ok: false, error: "bad_key" };
-          if (r.status === 429) return { ok: false, error: "rate_limited" };
-          // Install ID taken by a device whose token we don't hold: continue under a fresh ID, once
-          if (r.status === 409 && attempt === 0) { id = await replaceInstallId(); continue; }
-          break;
         }
-      } catch {}
-      return { ok: false, error: OFFLINE };
+        return r;
+      });
+    },
+
+    /** ACCOUNT_BACKUP_GET / ACCOUNT_BACKUP_SET */
+    backupStatus,
+    setBackupEnabled,
+    /** storage.sync's KEYS.accountBackup changed (its new value) */
+    backupChanged,
+    /** Background start / popup open: writes the backup if storage.sync has none */
+    fillBackup,
+    /** Background start: a backup that landed while the background slept is acted on, else one is written */
+    async checkBackup() {
+      let raw;
+      try { raw = syncArea ? (await syncArea.get(KEYS.accountBackup))?.[KEYS.accountBackup] : undefined; } catch { return; }
+      if (validBackup(raw)) await backupChanged(raw);
+      await fillBackup();
     },
 
     /** POST /v1/activity for real use that isn't a counter (e.g. setting up an alert). Silent. */
@@ -554,6 +741,7 @@ export function account() {
       statsStore: stats(),
       getInstallId: installId,
       replaceInstallId: newInstallId,
+      syncArea: extApi.storage?.sync || null,
       onJoined: (kind) => { settingsSync().joined(kind).catch(() => {}); },
     });
   }

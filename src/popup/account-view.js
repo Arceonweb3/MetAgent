@@ -2,11 +2,12 @@
    MetAgent — Popup Account tab ("midnight grid", styles/account.css)
    The main view: the title and account status, the stats box
    (src/popup/stats-view.js: period, Time saved, Tokens scanned,
-   Pools opened), then three rows, each opening a sub-page with a
+   Pools opened), then the rows, each opening a sub-page with a
    Back button:
      Account key              masked key, Show / Copy / Download
      Devices                  browsers on this account, Remove
-     Settings sync            strategies, hotkeys, Telegram, Discord
+     Key backup               account key kept in browser sync, on/off
+     Settings sync            strategies, hotkeys, Telegram/Discord chat IDs
                               follow the account (encrypted), on/off
      Use an existing account  switch this browser to another key
    The stats show in every state, also while the account is being
@@ -26,14 +27,15 @@ import { statsBox } from "./stats-view.js";
 
 const PANEL_ID = "metagent-popup-panel-account";
 
-/** @type {{ page: string | null, status: any, devices: any[] | null, sync: any, seq: number, from: string | null, stats: HTMLElement | null }} */
-const view = { page: null, status: null, devices: null, sync: null, seq: 0, from: null, stats: null };
+/** @type {{ page: string | null, status: any, devices: any[] | null, sync: any, backup: any, seq: number, from: string | null, stats: HTMLElement | null }} */
+const view = { page: null, status: null, devices: null, sync: null, backup: null, seq: 0, from: null, stats: null };
 
 const SECTIONS = [
   { id: "key", icon: "key", label: "Account key" },
   { id: "devices", icon: "laptop", label: "Devices" },
+  { id: "backup", icon: "refresh", label: "Key backup" },
   { id: "sync", icon: "swap", label: "Settings sync" },
-  { id: "restore", icon: "refresh", label: "Use an existing account" },
+  { id: "restore", icon: "user", label: "Use an existing account" },
 ];
 
 async function send(msg, timeoutMs = 12000) {
@@ -75,6 +77,15 @@ function syncValue(sync) {
   if (sync.status === "error") return "On · can't read";
   if (sync.status === "synced" && sync.lastSyncAt) return `On · ${sinceText(sync.lastSyncAt)}`;
   return sync.status === "pending" ? "On · syncing" : "On";
+}
+
+/** The Key backup row's value */
+function backupValue(b) {
+  if (!b?.ok) return "";
+  if (!b.enabled || b.state === "off") return "Off";
+  if (b.state === "saved") return "On";
+  if (b.state === "no_account") return "";
+  return "Not saved"; // missing, other_account, unavailable
 }
 
 // ── Main view ──
@@ -157,7 +168,10 @@ function paintMain(el, st) {
     view.stats,
     groupTitle(),
     h("div", { class: "metagent-popup-card metagent-popup-rows metagent-account-rows" },
-      SECTIONS.map((s) => rowFor(s, s.id === "devices" ? count : s.id === "sync" ? syncValue(view.sync) : "")),
+      SECTIONS.map((s) => rowFor(s, s.id === "devices" ? count
+        : s.id === "sync" ? syncValue(view.sync)
+        : s.id === "backup" ? backupValue(view.backup)
+        : "")),
     ),
     h("p", { class: "metagent-popup-hint metagent-account-foot", text: "No email, no password, no wallet. Everything free works without an account." }),
   );
@@ -185,6 +199,7 @@ function openPage(id) {
   if (id === "key") el.replaceChildren(keyPage());
   else if (id === "devices") el.replaceChildren(devicesPage());
   else if (id === "sync") el.replaceChildren(syncPage());
+  else if (id === "backup") el.replaceChildren(backupPage());
   else if (id === "restore") el.replaceChildren(restorePage());
   /** @type {HTMLElement | null} */ (el.querySelector(".metagent-popup-back"))?.focus({ preventScroll: true });
 }
@@ -385,10 +400,58 @@ function syncPage() {
       h("span", { class: "metagent-switch" }, input,
         h("span", { class: "metagent-switch-track", "aria-hidden": "true" }, h("span", { class: "metagent-switch-thumb" }))),
     ),
-    h("p", { class: "metagent-popup-text", text: "Your Quick Fill strategies, hotkeys and Telegram and Discord alert settings follow your account to every browser that uses it." }),
+    h("p", { class: "metagent-popup-text", text: "Your Quick Fill strategies, hotkeys and Telegram and Discord chat IDs follow your account to every browser that uses it. Bot tokens stay on this device." }),
     h("p", { class: "metagent-popup-hint", text: "They are encrypted with your account key before they leave this browser, so MetAgent can't read them." }),
     state,
     now,
+  );
+}
+
+// Key backup: the account key in the browser's own sync storage, on/off
+function backupPage() {
+  const input = /** @type {HTMLInputElement} */ (h("input", {
+    type: "checkbox", id: "metagent-account-backup-switch", class: "metagent-switch-input", role: "switch",
+    "aria-label": "Back up account key in browser sync", checked: view.backup?.enabled !== false,
+  }));
+  const state = h("p", { class: "metagent-popup-hint", id: "metagent-account-backup-state", role: "status", "aria-live": "polite" });
+
+  const paint = () => {
+    const b = view.backup;
+    input.checked = b?.enabled !== false;
+    state.classList.toggle("is-error", !!b && b.enabled !== false && b.state !== "saved" && b.state !== "no_account");
+    state.textContent = !b?.ok ? ""
+      : b.state === "off" ? "Off. If this browser loses MetAgent's data, the account is only back with your saved key."
+      : b.state === "saved" ? "Saved in this browser's sync storage."
+      : b.state === "other_account" ? "Browser sync holds the key of another MetAgent account (from another browser), so this account isn't backed up there. Save this account's key yourself, or switch to that account with Use an existing account."
+      : b.state === "unavailable" ? "This browser's sync storage can't be used right now."
+      : b.state === "no_account" ? "Waiting for your account."
+      : "Not saved yet. It's saved as soon as browser sync can be written.";
+  };
+  const refresh = async () => {
+    const r = await send({ type: MSG.ACCOUNT_BACKUP_GET });
+    if (r?.ok) view.backup = r;
+    if (view.page === "backup") paint();
+  };
+
+  input.addEventListener("change", async () => {
+    input.disabled = true;
+    await send({ type: MSG.ACCOUNT_BACKUP_SET, enabled: input.checked });
+    input.disabled = false;
+    await refresh();
+  });
+
+  paint();
+  refresh();
+  return pageShell("backup", "Key backup",
+    h("label", { class: "metagent-account-switch-row", for: "metagent-account-backup-switch" },
+      h("span", { class: "metagent-account-switch-text", text: "Back up account key in browser sync" }),
+      h("span", { class: "metagent-switch" }, input,
+        h("span", { class: "metagent-switch-track", "aria-hidden": "true" }, h("span", { class: "metagent-switch-thumb" }))),
+    ),
+    h("p", { class: "metagent-popup-text", text: "Keeps your account after a reinstall or on a new computer: MetAgent signs back in by itself. This only works if browser sync is on (Firefox Account or Google account, with extensions/add-ons synced)." }),
+    h("p", { class: "metagent-popup-hint", text: "Firefox encrypts synced data end to end. Chrome's sync can be read by Google unless you set a sync passphrase. Telegram and Discord bot tokens are never synced." }),
+    h("p", { class: "metagent-popup-hint", text: "Turning it off removes the backup for every browser that uses the same sync." }),
+    state,
   );
 }
 
@@ -477,9 +540,12 @@ async function load(cachedP = null) {
   const [st, d, sync] = await Promise.all([
     send({ type: MSG.ACCOUNT_GET }), send({ type: MSG.ACCOUNT_DEVICES }), send({ type: MSG.SETTINGS_SYNC_GET }),
   ]);
+  // After ACCOUNT_GET: a sign-up or restore has written the backup by then
+  const backup = await send({ type: MSG.ACCOUNT_BACKUP_GET });
   fresh = true;
   if (seq !== view.seq) return;
   if (sync?.ok) view.sync = sync;
+  if (backup?.ok) view.backup = backup;
   view.status = st?.ok ? st : { status: "offline" };
   // A failed devices answer keeps the last known count
   if (view.status.status === "ready" && d?.ok && Array.isArray(d.devices)) view.devices = d.devices;

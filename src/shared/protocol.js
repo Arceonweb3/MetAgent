@@ -60,6 +60,8 @@ export const MSG = Object.freeze({
   ACCOUNT_CACHED: "metagent_account_cached",       // popup: {} → { ok, status: "ready", plan, devices, stats: { "7d", "30d", "all" } } | { ok: false }: last known values, no network
   ACCOUNT_REMOVE_DEVICE: "metagent_account_remove_device", // popup: { deviceId } → { ok } | { ok: false, error }
   ACCOUNT_RESTORE: "metagent_account_restore",     // popup: { accountKey } → { ok } | { ok: false, error: "invalid_key" | "bad_key" | "offline" | "rate_limited" }
+  ACCOUNT_BACKUP_GET: "metagent_account_backup_get", // popup: {} → { ok, enabled, state: "saved" | "other_account" | "missing" | "off" | "no_account" | "unavailable" }
+  ACCOUNT_BACKUP_SET: "metagent_account_backup_set", // popup: { enabled: boolean } → { ok } | { ok: false, error: "bad_input" }
   SETTINGS_SYNC_GET: "metagent_settings_sync_get", // popup: {} → { ok, enabled, status: "synced" | "pending" | "offline" | "error" | "off" | "no_account", lastSyncAt }
   SETTINGS_SYNC_SET: "metagent_settings_sync_set", // popup: { enabled } → { ok }; on: syncs at once
   SETTINGS_SYNC_NOW: "metagent_settings_sync_now", // popup: {} → like SETTINGS_SYNC_GET, after a full pull/merge/upload attempt
@@ -101,6 +103,9 @@ export const KEYS = Object.freeze({
   account: "metagent_account",               // background, storage.local only: { accountId, deviceId, deviceToken, accountKey } (src/bg/account.js)
   accountSync: "metagent_account_sync",      // background: { deviceId, sent: { day: [scans, opens] } } last stats uploaded per UTC day
   accountView: "metagent_account_view",      // background, storage.local only: { deviceId, plan, devices, stats } the account server's last answers, shown at once on the Account tab while they reload
+  accountBackup: "metagent_account_backup",  // storage.sync ONLY: { v: 1, accountId, accountKey, at } so a reinstall rejoins the account (src/bg/account.js)
+  accountBackupPrefs: "metagent_account_backup_prefs", // storage.local: { enabled } key backup on/off (missing = on)
+  accountBackupSkip: "metagent_account_backup_skip",   // storage.local: account id this install was dropped from (no automatic rejoin)
   settingsSync: "metagent_settings_sync",    // background, storage.local only: settings sync state (src/bg/settings-sync.js); enabled false = off
   portfolioWallets: "metagent_portfolio_wallets",   // popup, storage.local only: [{ address, name }] wallets on the Portfolio tab
   portfolioSelected: "metagent_portfolio_selected", // popup: the address the Portfolio tab shows

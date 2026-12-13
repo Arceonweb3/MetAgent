@@ -1,7 +1,8 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Settings sync (background)
-   Quick Fill strategies, main window hotkeys, Telegram and Discord
-   follow the MetAgent account: GET/PUT /v1/settings holds one blob
+   Quick Fill strategies, main window hotkeys, the Telegram chat ID
+   and Discord user ID (with their on/off) follow the MetAgent
+   account; the bot tokens never leave this device: GET/PUT /v1/settings holds one blob
    per account, encrypted here with a key derived from the account
    key (HKDF-SHA-256 → AES-GCM), so the server never sees them.
    Four sections merge one by one: the newer local edit (`at`) wins,
@@ -18,8 +19,7 @@
    ────────────────────────────────────────────────────────────── */
 
 import {
-  KEYS, ACCOUNT_API_URL, TELEGRAM_KEYS, DISCORD_KEYS, readTelegramSettings, readDiscordSettings,
-  isTelegramBotToken, isTelegramChatId, isDiscordBotToken, isDiscordSnowflake,
+  KEYS, ACCOUNT_API_URL, readTelegramSettings, readDiscordSettings, isTelegramChatId, isDiscordSnowflake,
 } from "../shared/protocol.js";
 import { sanitizeSettings } from "../quickfill/defaults.js";
 import { fromStored } from "../shared/hotkey.js";
@@ -36,8 +36,8 @@ export const SECTIONS = Object.freeze(["quickfill", "hotkeys", "telegram", "disc
 export const SECTION_KEYS = Object.freeze({
   quickfill: [KEYS.quickfill],
   hotkeys: [KEYS.hotkeys],
-  telegram: [...TELEGRAM_KEYS],
-  discord: [...DISCORD_KEYS],
+  telegram: [KEYS.tgChatId, KEYS.tgEnabled], // never the bot token: it stays on this device
+  discord: [KEYS.dcUserId, KEYS.dcEnabled],
 });
 export const SYNCED_KEYS = Object.freeze(Object.values(SECTION_KEYS).flat());
 
@@ -115,8 +115,22 @@ function readSection(name, all) {
   const has = SECTION_KEYS[name].some((k) => all[k] !== undefined);
   if (name === "quickfill") return { present: has, data: has ? all[KEYS.quickfill] : null };
   if (name === "hotkeys") return { present: has, data: has ? all[KEYS.hotkeys] : null };
-  if (name === "telegram") return { present: has, data: readTelegramSettings(all) };
-  return { present: has, data: readDiscordSettings(all) };
+  if (name === "telegram") {
+    const t = readTelegramSettings(all);
+    return { present: has, data: { chatId: t.chatId, enabled: t.enabled } };
+  }
+  const d = readDiscordSettings(all);
+  return { present: has, data: { userId: d.userId, enabled: d.enabled } };
+}
+
+const TOKEN_SECTIONS = new Set(["telegram", "discord"]);
+/** True when a section from the server still carries a bot token (blobs from older versions) */
+const carriesToken = (name, data) => TOKEN_SECTIONS.has(name) && isObj(data) && "token" in data;
+/** A section's data without any bot token */
+function withoutToken(name, data) {
+  if (!carriesToken(name, data)) return data;
+  const { token, ...rest } = data;
+  return rest;
 }
 
 const optional = (v, check) => v === "" || check(v);
@@ -127,12 +141,13 @@ export function sectionEntries(name, data) {
   if (name === "hotkeys") return isObj(data) ? { [KEYS.hotkeys]: sanitizeMainHotkeys(data) } : null;
   if (!isObj(data) || typeof data.enabled !== "boolean") return null;
   if (name === "telegram") {
-    if (!optional(data.token, isTelegramBotToken) || !optional(data.chatId, isTelegramChatId)) return null;
-    return { [KEYS.tgToken]: data.token, [KEYS.tgChatId]: data.chatId, [KEYS.tgEnabled]: data.enabled };
+    // A token from an older version's blob is ignored: the local one is never touched
+    if (typeof data.chatId !== "string" || !optional(data.chatId, isTelegramChatId)) return null;
+    return { [KEYS.tgChatId]: data.chatId, [KEYS.tgEnabled]: data.enabled };
   }
   if (name === "discord") {
-    if (!optional(data.token, isDiscordBotToken) || !optional(data.userId, isDiscordSnowflake)) return null;
-    return { [KEYS.dcToken]: data.token, [KEYS.dcUserId]: data.userId, [KEYS.dcEnabled]: data.enabled };
+    if (typeof data.userId !== "string" || !optional(data.userId, isDiscordSnowflake)) return null;
+    return { [KEYS.dcUserId]: data.userId, [KEYS.dcEnabled]: data.enabled };
   }
   return null;
 }
@@ -281,7 +296,10 @@ export function createSettingsSync(deps) {
       const kept = new Set(); // sections this browser holds after the merge
       let upload = false;
       for (const name of SECTIONS) {
-        const r = isObj(remote[name]) && Number.isFinite(remote[name].at) ? remote[name] : null;
+        const raw = isObj(remote[name]) && Number.isFinite(remote[name].at) ? remote[name] : null;
+        // An older blob still holding a bot token: this sync uploads a token-free one
+        if (raw && carriesToken(name, raw.data)) upload = true;
+        const r = raw ? { at: raw.at, data: withoutToken(name, raw.data) } : null;
         const entries = r ? sectionEntries(name, r.data) : null;
         const hasLocal = hasLocalOf(name);
         const remoteWins = r && entries && (mode === "accountWins" || !hasLocal || r.at >= (at[name] || 0));

@@ -33,7 +33,7 @@ function fakeFetch(routes) {
   return { impl, calls };
 }
 
-function client({ routes, area = memoryArea(), stats = createStatsStore(memoryArea()), installIds = ["install-1111-aaaa"], now = undefined } = {}) {
+function client({ routes, area = memoryArea(), stats = createStatsStore(memoryArea()), installIds = ["install-1111-aaaa"], now = undefined, syncArea = undefined } = {}) {
   const ids = [...installIds];
   const f = fakeFetch(routes);
   const c = createAccountClient({
@@ -44,6 +44,7 @@ function client({ routes, area = memoryArea(), stats = createStatsStore(memoryAr
     replaceInstallId: async () => { ids.unshift(`install-new-${ids.length}`); return ids[0]; },
     label: () => "Chrome · macOS",
     ...(now ? { now } : {}),
+    ...(syncArea ? { syncArea } : {}),
   });
   return { c, f, area, stats, ids };
 }
@@ -176,7 +177,7 @@ test("restore: canonical key stored, current token sent, errors mapped", async (
   const call = f.calls.find((x) => x.path === "/v1/auth/restore");
   assert.equal(call.auth, `Bearer ${"o".repeat(43)}`);
   assert.equal(call.body.accountKey, KEY);
-  assert.deepEqual(area.data[KEYS.account], { accountId: "acc_2", deviceId: "dev_2", deviceToken: TOKEN, accountKey: KEY });
+  assert.deepEqual(area.data[KEYS.account], { accountId: "acc_2", deviceId: "dev_2", deviceToken: TOKEN, accountKey: KEY, origin: "restore" });
 
   assert.deepEqual(await c.restore("not a key"), { ok: false, error: "bad_key" });
   for (const [status, error] of [[401, "invalid_key"], [429, "rate_limited"], [503, "offline"]]) {
@@ -295,3 +296,95 @@ test("cached() gives the last answers without a request, also to a new backgroun
   assert.equal(got.stats["7d"].scans, 5);
   assert.ok(!JSON.stringify(area.data[KEYS.accountView]).includes(TOKEN), "the token isn't in the snapshot");
 });
+
+// ── Key backup (storage.sync) ──
+
+const KEY2 = ["MA", "ZZZZ", "YYYY", "XXXX", "WWWW", "VVVV", "TTTT"].join("-");
+const backupOf = (accountId, accountKey) => ({ [KEYS.accountBackup]: { v: 1, accountId, accountKey, at: 1 } });
+const restoreOk = () => [201, { accountId: "acc_b", deviceId: "dev_b", deviceToken: TOKEN }];
+const uploadOk = () => [200, { stored: 0, ignored: 0 }];
+
+test("backup: a silent sign-up writes only the account id and key to storage.sync", async () => {
+  const syncArea = memoryArea();
+  const { c } = client({ syncArea, routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
+  assert.equal((await c.get()).status, "ready");
+  const b = syncArea.data[KEYS.accountBackup];
+  assert.deepEqual(Object.keys(b).sort(), ["accountId", "accountKey", "at", "v"]);
+  assert.equal(b.accountKey, KEY);
+  assert.deepEqual(Object.keys(syncArea.data), [KEYS.accountBackup]);
+  assert.deepEqual(await c.backupStatus(), { ok: true, enabled: true, state: "saved" });
+});
+
+test("backup: a fresh install joins the backed-up account instead of signing up", async () => {
+  const syncArea = memoryArea(backupOf("acc_b", KEY2));
+  const { c, f, area } = client({ syncArea, routes: { "POST /v1/auth/restore": restoreOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
+  await Promise.all([c.get(), c.get(), c.get()]);
+  assert.equal(f.calls.filter((x) => x.path === "/v1/auth/restore").length, 1);
+  assert.equal(f.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 0);
+  assert.equal(area.data[KEYS.account].origin, "backup");
+  assert.equal(area.data[KEYS.account].accountKey, KEY2);
+});
+
+test("backup: offline makes no second account; a refused key is removed and a sign-up follows", async () => {
+  const off = client({ syncArea: memoryArea(backupOf("acc_b", KEY2)), routes: { "POST /v1/auth/restore": () => [503, {}] } });
+  assert.equal((await off.c.get()).status, "offline");
+  assert.equal(off.f.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 0);
+
+  const syncArea = memoryArea(backupOf("acc_b", KEY2));
+  const bad = client({ syncArea, routes: { "POST /v1/auth/restore": () => [401, {}], "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
+  assert.equal((await bad.c.get()).status, "ready");
+  assert.equal(bad.area.data[KEYS.account].origin, "signup");
+  assert.equal(syncArea.data[KEYS.accountBackup].accountKey, KEY, "the new account is backed up");
+});
+
+test("backup: a late backup switches only a silently made account", async () => {
+  const syncArea = memoryArea();
+  const { c, area } = client({ syncArea, routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/auth/restore": restoreOk, "POST /v1/stats": uploadOk } });
+  await c.get();
+  await c.backupChanged(backupOf("acc_b", KEY2)[KEYS.accountBackup]);
+  assert.equal(area.data[KEYS.account].accountId, "acc_b");
+  assert.equal(area.data[KEYS.account].origin, "backup");
+  // Not a "signup" account any more: another backup doesn't move it
+  await c.backupChanged(backupOf("acc_c", KEY)[KEYS.accountBackup]);
+  assert.equal(area.data[KEYS.account].accountId, "acc_b");
+});
+
+test("backup: after a 401 this install doesn't rejoin that account by itself", async () => {
+  const syncArea = memoryArea(backupOf("acc_1", KEY));
+  const area = memoryArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY, origin: "backup" } });
+  let me = 0;
+  const { c, f } = client({ area, syncArea, routes: {
+    "GET /v1/me": () => (me++ === 0 ? [401, {}] : meOk()),
+    "POST /v1/auth/anonymous": () => [201, { accountId: "acc_n", accountKey: KEY2, deviceId: "dev_n", deviceToken: TOKEN }],
+    "POST /v1/stats": uploadOk,
+  } });
+  await c.get(); // 401: dropped
+  await c.get(); // signs up fresh, no restore
+  assert.equal(f.calls.filter((x) => x.path === "/v1/auth/restore").length, 0);
+  assert.equal(area.data[KEYS.account].accountId, "acc_n");
+  assert.equal(syncArea.data[KEYS.accountBackup].accountId, "acc_1", "the other account's backup is kept");
+  assert.equal((await c.backupStatus()).state, "other_account");
+});
+
+test("backup: off removes it and stops every write; on writes it again; bad input refused", async () => {
+  const syncArea = memoryArea();
+  const { c } = client({ syncArea, routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
+  await c.get();
+  assert.deepEqual(await c.setBackupEnabled(false), { ok: true });
+  assert.equal(syncArea.data[KEYS.accountBackup], undefined);
+  await c.fillBackup();
+  assert.equal(syncArea.data[KEYS.accountBackup], undefined);
+  assert.deepEqual(await c.backupStatus(), { ok: true, enabled: false, state: "off" });
+  await c.setBackupEnabled(true);
+  assert.equal(syncArea.data[KEYS.accountBackup].accountKey, KEY);
+  assert.deepEqual(await c.setBackupEnabled("yes"), { ok: false, error: "bad_input" });
+});
+
+test("backup: storage.sync failing leaves the account alone", async () => {
+  const broken = { get: async () => { throw new Error("x"); }, set: async () => { throw new Error("x"); }, remove: async () => { throw new Error("x"); } };
+  const { c, area } = client({ syncArea: broken, routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
+  assert.equal((await c.get()).status, "ready");
+  assert.ok(area.data[KEYS.account]);
+  assert.equal((await c.backupStatus()).state, "unavailable");
+});
+

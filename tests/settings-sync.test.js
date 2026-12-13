@@ -77,7 +77,9 @@ test("the exported config and key lists cover the four sections", () => {
   assert.equal(SETTINGS_SYNC_CONFIG.maxTries, 3);
   assert.ok(SETTINGS_SYNC_CONFIG.debounceMs <= 10_000);
   assert.deepEqual(SYNCED_KEYS, Object.values(SECTION_KEYS).flat());
-  for (const k of [KEYS.quickfill, KEYS.hotkeys, KEYS.tgToken, KEYS.dcToken]) assert.ok(SYNCED_KEYS.includes(k));
+  for (const k of [KEYS.quickfill, KEYS.hotkeys, KEYS.tgChatId, KEYS.dcUserId]) assert.ok(SYNCED_KEYS.includes(k));
+  // Bot tokens never follow the account
+  for (const k of [KEYS.tgToken, KEYS.dcToken]) assert.ok(!SYNCED_KEYS.includes(k));
   assert.ok(!SYNCED_KEYS.includes(KEYS.settingsSync));
 });
 
@@ -100,12 +102,15 @@ test("a blob decrypts only with the same account key and id, and a fresh IV is u
 });
 
 test("sectionEntries accepts valid server data and refuses bad shapes", () => {
-  assert.deepEqual(sectionEntries("telegram", { token: TG_A, chatId: "-100123", enabled: true }),
-    { [KEYS.tgToken]: TG_A, [KEYS.tgChatId]: "-100123", [KEYS.tgEnabled]: true });
-  assert.deepEqual(sectionEntries("telegram", { token: "", chatId: "", enabled: false }),
-    { [KEYS.tgToken]: "", [KEYS.tgChatId]: "", [KEYS.tgEnabled]: false });
-  assert.equal(sectionEntries("telegram", { token: "nope", chatId: "1", enabled: true }), null);
-  assert.equal(sectionEntries("telegram", { token: TG_A, chatId: "1" }), null);
+  assert.deepEqual(sectionEntries("telegram", { chatId: "-100123", enabled: true }),
+    { [KEYS.tgChatId]: "-100123", [KEYS.tgEnabled]: true });
+  assert.deepEqual(sectionEntries("telegram", { chatId: "", enabled: false }),
+    { [KEYS.tgChatId]: "", [KEYS.tgEnabled]: false });
+  // A token in an old blob is ignored, never written
+  assert.deepEqual(sectionEntries("telegram", { token: TG_A, chatId: "1", enabled: true }),
+    { [KEYS.tgChatId]: "1", [KEYS.tgEnabled]: true });
+  assert.equal(sectionEntries("telegram", { chatId: "1" }), null);
+  assert.equal(sectionEntries("telegram", { chatId: "x<y", enabled: true }), null);
   assert.equal(sectionEntries("discord", { token: "", userId: "x<script>", enabled: true }), null);
   assert.equal(sectionEntries("quickfill", [1, 2]), null);
   assert.equal(sectionEntries("hotkeys", "x"), null);
@@ -123,7 +128,8 @@ test("a local edit uploads encrypted; the stored sync state holds no plaintext",
   assert.equal(puts(server).length, 1);
   assert.deepEqual(Object.keys(puts(server)[0].body).sort(), ["baseRevision", "blob"]);
   assert.equal(puts(server)[0].auth, `Bearer ${ACCOUNT.deviceToken}`);
-  assert.equal((await serverSections(server)).telegram.data.token, TG_A);
+  assert.deepEqual((await serverSections(server)).telegram.data, { chatId: "4242", enabled: true });
+  assert.ok(!JSON.stringify(await serverSections(server)).includes("AAAA"), "the bot token never goes up");
   const state = JSON.stringify(area.data[KEYS.settingsSync]);
   assert.ok(!state.includes("AAAA") && !state.includes("4242"), state);
   assert.equal((await sync.status()).status, "synced");
@@ -146,10 +152,16 @@ test("a newer section from another device is applied without uploading it back",
   await settle();
   await sync.syncNow(); // also drops the listener's debounce timer
   await settle();
-  assert.equal(area.data[KEYS.tgToken], TG_B);
+  assert.equal(area.data[KEYS.tgToken], TG_A, "an old blob's token never replaces the local one");
+  assert.equal(area.data[KEYS.tgChatId], "2");
   assert.equal(area.data[KEYS.tgEnabled], false);
+  // The blob held a token: one token-free upload, then quiet
+  assert.equal(puts(server).length, before + 1);
+  assert.ok(!("token" in (await serverSections(server)).telegram.data));
+  const after = puts(server).length;
+  await sync.syncNow();
+  assert.equal(puts(server).length, after, "no ping-pong");
   assert.ok(area.data[KEYS.quickfill]);
-  assert.equal(puts(server).length, before, "no ping-pong");
 });
 
 test("sections merge one by one: the newer edit wins each section", async () => {
@@ -159,7 +171,8 @@ test("sections merge one by one: the newer edit wins each section", async () => 
   await area.set({ [KEYS.tgToken]: TG_A, [KEYS.tgChatId]: "1", [KEYS.tgEnabled]: true });
   await settle();
   await sync.syncNow(); // also drops the listener's debounce timer // first sync: local values count as very old → account wins
-  assert.equal(area.data[KEYS.tgToken], TG_B);
+  assert.equal(area.data[KEYS.tgChatId], "2");
+  assert.equal(area.data[KEYS.tgToken], TG_A);
   await area.set({ [KEYS.tgChatId]: "77" });
   await settle();
   await sync.syncNow(); // also drops the listener's debounce timer
@@ -211,7 +224,8 @@ test("after a restore the account's sections replace this browser's", async () =
   await area.set({ [KEYS.tgToken]: TG_A, [KEYS.tgChatId]: "1", [KEYS.tgEnabled]: true });
   await settle();
   await sync.joined("restore");
-  assert.equal(area.data[KEYS.tgToken], TG_B);
+  assert.equal(area.data[KEYS.tgChatId], "2");
+  assert.equal(area.data[KEYS.tgToken], TG_A, "the local bot token stays");
 });
 
 test("sync off: no traffic; on again: syncs at once", async () => {
@@ -250,4 +264,16 @@ test("no account: nothing is sent", async () => {
   await sync.sync();
   assert.equal(server.calls.length, 0);
   assert.equal((await sync.status()).status, "no_account");
+});
+
+test("a token-only edit uploads nothing", async () => {
+  const { area, server, sync, settle } = await setup();
+  await area.set({ [KEYS.tgChatId]: "4242", [KEYS.tgEnabled]: true });
+  await settle();
+  await sync.syncNow();
+  const before = puts(server).length;
+  await area.set({ [KEYS.tgToken]: TG_A });
+  await settle();
+  await sync.syncNow();
+  assert.equal(puts(server).length, before);
 });

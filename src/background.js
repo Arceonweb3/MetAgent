@@ -151,6 +151,8 @@ const handlers = new Map([
   [MSG.ACCOUNT_DEVICES, (msg, sender) => (fromExtensionPage(sender) ? account().devices() : denied)],
   [MSG.ACCOUNT_REMOVE_DEVICE, (msg, sender) => (fromExtensionPage(sender) ? account().removeDevice(msg.deviceId) : denied)],
   [MSG.ACCOUNT_RESTORE, (msg, sender) => (fromExtensionPage(sender) ? account().restore(msg.accountKey) : denied)],
+  [MSG.ACCOUNT_BACKUP_GET, (msg, sender) => (fromExtensionPage(sender) ? account().backupStatus() : denied)],
+  [MSG.ACCOUNT_BACKUP_SET, (msg, sender) => (fromExtensionPage(sender) ? account().setBackupEnabled(msg.enabled) : denied)],
 
   // ── Settings sync (src/bg/settings-sync.js): strategies, hotkeys, Telegram, Discord follow the account ──
   [MSG.SETTINGS_SYNC_GET, (msg, sender) => (fromExtensionPage(sender) ? settingsSync().status() : denied)],
@@ -308,8 +310,11 @@ extApi.alarms.onAlarm.addListener((alarm) => {
 // ── Settings sync: local edits go up (debounced), and a pull when the background starts ──
 extApi.storage?.onChanged?.addListener?.((changes, area) => {
   if (area === "local") settingsSync().onStorageChanged(changes).catch(() => {});
+  // Key backup: browser sync brought (another) account key
+  if (area === "sync" && changes?.[KEYS.accountBackup]) account().backupChanged(changes[KEYS.accountBackup].newValue).catch(() => {});
 });
 settingsSync().syncSoon(1500);
+account().checkBackup().catch(() => {});
 
 // Setting up Telegram or Discord alerts counts as real use of the account (one signal per save):
 // a key gets a value (switched on, a token or chat entered); switching off or clearing does not
