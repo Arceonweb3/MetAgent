@@ -20,9 +20,10 @@
     @media (prefers-reduced-motion: reduce) { svg * { animation: none !important; } }
   </style>
   <defs>
-    <linearGradient id="mg-grad" gradientUnits="userSpaceOnUse" x1="0" y1="60" x2="0" y2="435"><stop offset="0" stop-color="#FC880B"/><stop offset="0.075" stop-color="#FC880B"/><stop offset="0.195" stop-color="#FB7E06"/><stop offset="0.373" stop-color="#F9672E"/><stop offset="0.608" stop-color="#DD339E"/><stop offset="0.848" stop-color="#D315E3"/><stop offset="0.928" stop-color="#C30FEF"/><stop offset="1" stop-color="#C30FEF"/></linearGradient>
-    <linearGradient id="mg-shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.34"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
-    <linearGradient id="mg-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#1A0630" stop-opacity="0"/><stop offset="1" stop-color="#1A0630" stop-opacity="0.38"/></linearGradient>
+    <linearGradient id="mg-grad" gradientUnits="userSpaceOnUse" x1="0" y1="60" x2="0" y2="435"><stop offset="0" stop-color="#FDBA74"/><stop offset="0.22" stop-color="#F59E0B"/><stop offset="0.52" stop-color="#FC880B"/><stop offset="0.82" stop-color="#EA580C"/><stop offset="1" stop-color="#B45309"/></linearGradient>
+    <linearGradient id="mg-bars" gradientUnits="userSpaceOnUse" x1="216" y1="352" x2="288" y2="424"><stop offset="0" stop-color="#FFF7ED"/><stop offset="0.55" stop-color="#FDBA74"/><stop offset="1" stop-color="#FC880B"/></linearGradient>
+    <linearGradient id="mg-shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF7ED" stop-opacity="0.34"/><stop offset="0.5" stop-color="#FFF7ED" stop-opacity="0"/></linearGradient>
+    <linearGradient id="mg-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#1F0B04" stop-opacity="0"/><stop offset="1" stop-color="#1F0B04" stop-opacity="0.38"/></linearGradient>
     <clipPath id="mg-window"><path d="M 187 440 L 187 400 A 68.5 75 0 0 1 324 400 L 324 440 Z"/></clipPath>
     <clipPath id="mg-helmet-clip"><path d="M 215 126 L 296 126 C 313 126.5, 348 149, 348 181 L 348 262 C 348 282, 315 299.5, 289 299.5 L 222 299.5 C 196 299.5, 163 282, 163 262 L 163 181 C 163 149, 198 126.5, 215 126 Z"/></clipPath>
     <clipPath id="mg-cape-clip"><path d="M 134 372 C 150 334, 200 310, 255.5 309 C 311 310, 361 334, 377 372 C 366 396, 346 415, 325 427 L 186 427 C 165 415, 145 396, 134 372 Z"/></clipPath>
@@ -39,18 +40,19 @@
   </defs>
   <g>
   <g class="mg-all">
+    <g fill="#08050A"><rect x="172" y="164" width="167" height="110" rx="52"/></g>
     <g mask="url(#mg-head-mask)">
       <g class="mg-antenna">
         <rect x="249" y="98" width="13" height="38" rx="6.5" fill="url(#mg-grad)"/>
         <circle class="mg-orb" cx="255.5" cy="88" r="22.5" fill="url(#mg-grad)"/>
-        <circle cx="248" cy="80" r="6.5" fill="#FFFFFF" opacity="0.55"/>
+        <circle cx="248" cy="80" r="6.5" fill="#FFF7ED" opacity="0.6"/>
       </g>
       <rect x="136" y="182" width="46" height="76" rx="24" fill="url(#mg-grad)"/>
       <rect x="329" y="182" width="46" height="76" rx="24" fill="url(#mg-grad)"/>
-      <path d="M 150 198 L 150 242 M 361 198 L 361 242" stroke="#1A0630" stroke-opacity="0.28" stroke-width="5" stroke-linecap="round"/>
+      <path d="M 150 198 L 150 242 M 361 198 L 361 242" stroke="#1F0B04" stroke-opacity="0.28" stroke-width="5" stroke-linecap="round"/>
       <path d="M 215 126 L 296 126 C 313 126.5, 348 149, 348 181 L 348 262 C 348 282, 315 299.5, 289 299.5 L 222 299.5 C 196 299.5, 163 282, 163 262 L 163 181 C 163 149, 198 126.5, 215 126 Z" fill="url(#mg-grad)"/>
       <rect x="163" y="126" width="185" height="174" fill="url(#mg-shine)" clip-path="url(#mg-helmet-clip)"/>
-      <path d="M 192 158 Q 208 140, 236 135" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="7" stroke-linecap="round" fill="none"/>
+      <path d="M 192 158 Q 208 140, 236 135" stroke="#FFF7ED" stroke-opacity="0.45" stroke-width="7" stroke-linecap="round" fill="none"/>
     </g>
     <path d="M 298 180 Q 318 184, 326 202" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="6" stroke-linecap="round" fill="none"/>
     <g><g mask="url(#mg-cape-mask)">
@@ -58,17 +60,17 @@
       <rect x="130" y="305" width="252" height="125" fill="url(#mg-shade)" clip-path="url(#mg-cape-clip)"/>
       <path d="M 176 336 Q 212 315, 255 313" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="6" stroke-linecap="round" fill="none"/>
     </g></g>
-    <g class="mg-mark" clip-path="url(#mg-window)" fill="url(#mg-grad)" stroke="url(#mg-grad)" stroke-width="4" stroke-linejoin="round"><path d="M 243.1 334.8 A 40 40 0 0 1 268.2 330.5 L 214.8 372 Z"/><path d="M 274.5 332 A 40 40 0 0 1 288.8 340.3 L 215.4 400.2 Z"/><path d="M 292.6 344.3 A 40 40 0 0 1 300.4 358.8 L 228.1 417.6 Z"/><path d="M 301.7 365.2 A 40 40 0 0 1 296.6 390.2 L 251.8 423.3 Z"/></g><g class="mg-eyes" stroke="url(#mg-grad)" stroke-width="14" stroke-linecap="round" fill="none"><path d="M 192 232 A 23 25 0 0 1 238 232"/><path d="M 273 232 A 23 25 0 0 1 319 232"/></g>
+    <g class="mg-mark" clip-path="url(#mg-window)" fill="url(#mg-bars)" stroke="url(#mg-bars)" stroke-width="4" stroke-linejoin="round"><path d="M 243.1 334.8 A 40 40 0 0 1 268.2 330.5 L 214.8 372 Z"/><path d="M 274.5 332 A 40 40 0 0 1 288.8 340.3 L 215.4 400.2 Z"/><path d="M 292.6 344.3 A 40 40 0 0 1 300.4 358.8 L 228.1 417.6 Z"/><path d="M 301.7 365.2 A 40 40 0 0 1 296.6 390.2 L 251.8 423.3 Z"/></g><g class="mg-eyes" stroke="#FFF7ED" stroke-width="14" stroke-linecap="round" fill="none"><path d="M 192 232 A 23 25 0 0 1 238 232"/><path d="M 273 232 A 23 25 0 0 1 319 232"/></g>
     <g clip-path="url(#mg-body-clip)"><g class="mg-pump-l">
-      <line x1="143.8" y1="320.2" x2="114.3" y2="276.4" stroke="#3A0758" stroke-opacity="0.55" stroke-width="35" stroke-linecap="round"/>
-      <circle cx="114.3" cy="276.4" r="23.5" fill="#3A0758" fill-opacity="0.55"/>
+      <line x1="143.8" y1="320.2" x2="114.3" y2="276.4" stroke="#260D04" stroke-opacity="0.55" stroke-width="35" stroke-linecap="round"/>
+      <circle cx="114.3" cy="276.4" r="23.5" fill="#260D04" fill-opacity="0.55"/>
     </g></g>
     <g class="mg-pump-l">
       <defs><linearGradient id="mg-arm-mg-pump-l-L" gradientUnits="userSpaceOnUse" x1="168" y1="356" x2="114.3" y2="276.4">
-        <stop offset="0" stop-color="#D51CD2"/><stop offset="1" stop-color="#B712D6"/></linearGradient></defs>
+        <stop offset="0" stop-color="#EA580C"/><stop offset="1" stop-color="#C2410C"/></linearGradient></defs>
       <line x1="168" y1="356" x2="114.3" y2="276.4" stroke="url(#mg-arm-mg-pump-l-L)" stroke-width="28" stroke-linecap="round"/>
       <line x1="158.1" y1="330.3" x2="135.5" y2="296.8" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="5" stroke-linecap="round"/>
-      <circle cx="114.3" cy="276.4" r="20" fill="#B712D6"/>
+      <circle cx="114.3" cy="276.4" r="20" fill="#C2410C"/>
       <circle cx="108.3" cy="269.4" r="5" fill="#FFFFFF" opacity="0.5"/>
     </g>
     <defs>
@@ -83,15 +85,15 @@
       
     </g></g>
     <g clip-path="url(#mg-body-clip)"><g class="mg-pump-r">
-      <line x1="367.2" y1="320.2" x2="396.7" y2="276.4" stroke="#3A0758" stroke-opacity="0.55" stroke-width="35" stroke-linecap="round"/>
-      <circle cx="396.7" cy="276.4" r="23.5" fill="#3A0758" fill-opacity="0.55"/>
+      <line x1="367.2" y1="320.2" x2="396.7" y2="276.4" stroke="#260D04" stroke-opacity="0.55" stroke-width="35" stroke-linecap="round"/>
+      <circle cx="396.7" cy="276.4" r="23.5" fill="#260D04" fill-opacity="0.55"/>
     </g></g>
     <g class="mg-pump-r">
       <defs><linearGradient id="mg-arm-mg-pump-r-R" gradientUnits="userSpaceOnUse" x1="343" y1="356" x2="396.7" y2="276.4">
-        <stop offset="0" stop-color="#D51CD2"/><stop offset="1" stop-color="#B712D6"/></linearGradient></defs>
+        <stop offset="0" stop-color="#EA580C"/><stop offset="1" stop-color="#C2410C"/></linearGradient></defs>
       <line x1="343" y1="356" x2="396.7" y2="276.4" stroke="url(#mg-arm-mg-pump-r-R)" stroke-width="28" stroke-linecap="round"/>
       <line x1="352.9" y1="330.3" x2="375.5" y2="296.8" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="5" stroke-linecap="round"/>
-      <circle cx="396.7" cy="276.4" r="20" fill="#B712D6"/>
+      <circle cx="396.7" cy="276.4" r="20" fill="#C2410C"/>
       <circle cx="390.7" cy="269.4" r="5" fill="#FFFFFF" opacity="0.5"/>
     </g>
     <defs>

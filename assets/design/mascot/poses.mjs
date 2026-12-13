@@ -13,12 +13,13 @@ import { fileURLToPath } from "node:url";
 const OUT = path.dirname(fileURLToPath(import.meta.url));
 const f = (n) => Math.round(n * 10) / 10;
 
-// The brand gradient (top → bottom), from metagent-mascot-geometry.json
+// The brand gradient (top → bottom): Ember Mascot (Concept 01, matched to the scan window theme)
 const STOPS = [
-  [0, "#FC880B"], [0.075, "#FC880B"], [0.195, "#FB7E06"], [0.373, "#F9672E"],
-  [0.608, "#DD339E"], [0.848, "#D315E3"], [0.928, "#C30FEF"], [1, "#C30FEF"],
+  [0, "#FDBA74"], [0.22, "#F59E0B"], [0.52, "#FC880B"],
+  [0.82, "#EA580C"], [1, "#B45309"],
 ];
 const G = "url(#mg-grad)";
+const BARS = "url(#mg-bars)";
 
 // ── Geometry ──
 
@@ -57,8 +58,9 @@ const STOP_LIST = STOPS.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>
 const defs = () => `
   <defs>
     <linearGradient id="mg-grad" gradientUnits="userSpaceOnUse" x1="0" y1="60" x2="0" y2="435">${STOP_LIST}</linearGradient>
-    <linearGradient id="mg-shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.34"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
-    <linearGradient id="mg-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#1A0630" stop-opacity="0"/><stop offset="1" stop-color="#1A0630" stop-opacity="0.38"/></linearGradient>
+    <linearGradient id="mg-bars" gradientUnits="userSpaceOnUse" x1="216" y1="352" x2="288" y2="424"><stop offset="0" stop-color="#FFF7ED"/><stop offset="0.55" stop-color="#FDBA74"/><stop offset="1" stop-color="#FC880B"/></linearGradient>
+    <linearGradient id="mg-shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF7ED" stop-opacity="0.34"/><stop offset="0.5" stop-color="#FFF7ED" stop-opacity="0"/></linearGradient>
+    <linearGradient id="mg-shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#1F0B04" stop-opacity="0"/><stop offset="1" stop-color="#1F0B04" stop-opacity="0.38"/></linearGradient>
     <clipPath id="mg-window"><path d="${WINDOW}"/></clipPath>
     <clipPath id="mg-helmet-clip"><path d="${HELMET}"/></clipPath>
     <clipPath id="mg-cape-clip"><path d="${CAPE}"/></clipPath>
@@ -74,24 +76,25 @@ const defs = () => `
     </mask>
   </defs>`;
 
-// Antenna, ears and helmet (visor cut out), then the cape (chest window cut out) with the mark
+// Antenna, ears and helmet (with recessed obsidian visor), then the cape (chest window cut out) with the mark
 const body = () => `
+    <g fill="#08050A">${VISOR}</g>
     <g mask="url(#mg-head-mask)">
       <g class="mg-antenna">
         <rect x="249" y="98" width="13" height="38" rx="6.5" fill="${G}"/>
         <circle class="mg-orb" cx="255.5" cy="88" r="22.5" fill="${G}"/>
-        <circle cx="248" cy="80" r="6.5" fill="#FFFFFF" opacity="0.55"/>
+        <circle cx="248" cy="80" r="6.5" fill="#FFF7ED" opacity="0.6"/>
       </g>
       <rect x="136" y="182" width="46" height="76" rx="24" fill="${G}"/>
       <rect x="329" y="182" width="46" height="76" rx="24" fill="${G}"/>
-      <path d="M 150 198 L 150 242 M 361 198 L 361 242" stroke="#1A0630" stroke-opacity="0.28" stroke-width="5" stroke-linecap="round"/>
+      <path d="M 150 198 L 150 242 M 361 198 L 361 242" stroke="#1F0B04" stroke-opacity="0.28" stroke-width="5" stroke-linecap="round"/>
       <path d="${HELMET}" fill="${G}"/>
       <rect x="163" y="126" width="185" height="174" fill="url(#mg-shine)" clip-path="url(#mg-helmet-clip)"/>
-      <path d="M 192 158 Q 208 140, 236 135" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="7" stroke-linecap="round" fill="none"/>
+      <path d="M 192 158 Q 208 140, 236 135" stroke="#FFF7ED" stroke-opacity="0.45" stroke-width="7" stroke-linecap="round" fill="none"/>
     </g>
     <path d="M 298 180 Q 318 184, 326 202" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="6" stroke-linecap="round" fill="none"/>
     ${capePaint()}
-    <g class="mg-mark" clip-path="url(#mg-window)" fill="${G}" stroke="${G}" stroke-width="4" stroke-linejoin="round">${meteoraMark()}</g>`;
+    <g class="mg-mark" clip-path="url(#mg-window)" fill="${BARS}" stroke="${BARS}" stroke-width="4" stroke-linejoin="round">${meteoraMark()}</g>`;
 
 // The cape's paint (colour, shade toward the edge, shine), window cut out. Drawn once for the body and
 // again, faded, over each arm's root so the arm grows out of the cape with no seam.
@@ -105,27 +108,27 @@ function capePaint(mask = "", shine = true) {
 
 // Eyes inside the visor
 const EYES = {
-  happy: `<g class="mg-eyes" stroke="${G}" stroke-width="13" stroke-linecap="round" fill="none"><path d="M 195 228 A 20 21 0 0 1 235 228"/><path d="M 276 228 A 20 21 0 0 1 316 228"/></g>`,
-  joy: `<g class="mg-eyes" stroke="${G}" stroke-width="14" stroke-linecap="round" fill="none"><path d="M 192 232 A 23 25 0 0 1 238 232"/><path d="M 273 232 A 23 25 0 0 1 319 232"/></g>`,
+  happy: `<g class="mg-eyes" stroke="#FFF7ED" stroke-width="14" stroke-linecap="round" fill="none"><path d="M 195 228 A 20 21 0 0 1 235 228"/><path d="M 276 228 A 20 21 0 0 1 316 228"/></g>`,
+  joy: `<g class="mg-eyes" stroke="#FFF7ED" stroke-width="14" stroke-linecap="round" fill="none"><path d="M 192 232 A 23 25 0 0 1 238 232"/><path d="M 273 232 A 23 25 0 0 1 319 232"/></g>`,
   // Round eyes with a light dot; `dx`/`dy` look that way (the class animates the glance)
-  round: (dx, dy) => `<g class="mg-eyes"><g class="mg-look" fill="${G}"><circle cx="${215 + dx}" cy="${222 + dy}" r="16"/><circle cx="${296 + dx}" cy="${222 + dy}" r="16"/></g><g fill="#FFFFFF" opacity="0.7"><circle cx="${210 + dx}" cy="${216 + dy}" r="4.5"/><circle cx="${291 + dx}" cy="${216 + dy}" r="4.5"/></g></g>`,
+  round: (dx, dy) => `<g class="mg-eyes"><g class="mg-look" fill="#FFF7ED"><circle cx="${215 + dx}" cy="${222 + dy}" r="16"/><circle cx="${296 + dx}" cy="${222 + dy}" r="16"/></g><g fill="#FDBA74" opacity="0.65"><circle cx="${210 + dx}" cy="${216 + dy}" r="4.5"/><circle cx="${291 + dx}" cy="${216 + dy}" r="4.5"/></g></g>`,
 };
 
-const SIGNAL_L = `<g class="mg-sig mg-sig-l" stroke="${G}" stroke-width="13" stroke-linecap="round"><line x1="102" y1="178" x2="122" y2="194"/><line x1="85" y1="219" x2="112" y2="219"/><line x1="122" y1="244" x2="101" y2="260"/></g>`;
-const SIGNAL_R = `<g class="mg-sig mg-sig-r" stroke="${G}" stroke-width="13" stroke-linecap="round"><line x1="409" y1="178" x2="389" y2="194"/><line x1="426" y1="219" x2="399" y2="219"/><line x1="389" y1="244" x2="410" y2="260"/></g>`;
+const SIGNAL_L = `<g class="mg-sig mg-sig-l" stroke="#FDBA74" stroke-opacity="0.82" stroke-width="13" stroke-linecap="round"><line x1="102" y1="178" x2="122" y2="194"/><line x1="85" y1="219" x2="112" y2="219"/><line x1="122" y1="244" x2="101" y2="260"/></g>`;
+const SIGNAL_R = `<g class="mg-sig mg-sig-r" stroke="#FDBA74" stroke-opacity="0.82" stroke-width="13" stroke-linecap="round"><line x1="409" y1="178" x2="389" y2="194"/><line x1="426" y1="219" x2="399" y2="219"/><line x1="389" y1="244" x2="410" y2="260"/></g>`;
 
 // ── Arms ──
 // Every arm is the same: it starts on the cape at a fixed shoulder point, in the cape's own colour
 // there; its root is covered by the cape's own paint, faded out (so the join has no seam), is ARM_LEN long and ends in the one hand (a round mitten with a
 // light dot, like the antenna ball). It is drawn in front of the body and never cuts into it; where
 // it lies on the body, a thin dark rim along the forearm keeps the two apart.
-const ARM = "#D51CD2";              // the cape's colour at the shoulders' height (mg-grad at y 356)
-const ARM_END = "#B712D6";          // deeper toward the hand, as the cape deepens toward its edge
+const ARM = "#EA580C";              // the cape's colour at the shoulders' height (mg-grad at y 356)
+const ARM_END = "#C2410C";          // deeper toward the hand, as the cape deepens toward its edge
 const ARM_W = 28;
 const ARM_LEN = 96;
 const HAND_R = 20;
 const SHOULDER = { L: [168, 356], R: [343, 356] };
-const RIM = "#3A0758";
+const RIM = "#260D04";
 
 /** The hand's centre for an arm on `side` at `deg` (0 = right, -90 = up, SVG degrees) */
 function handAt(side, deg) {
