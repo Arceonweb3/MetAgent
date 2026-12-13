@@ -17,7 +17,6 @@ import {
 } from "../shared/protocol.js";
 import { h } from "../config.js";
 import { icon } from "../ui/icons.js";
-import { findThemePreset, getThemeId, onThemeChange } from "../theme.js";
 import { getWidgetCorner } from "../widget/position.js";
 import { state } from "../state.js";
 import { qfStore } from "../quickfill/store.js";
@@ -150,9 +149,7 @@ async function refreshSettingsValues(saved = null) {
   const seq = ++settingsSeq;
   const qf = saved || settingsUi.qf || await qfStore.load().catch(() => null);
   if (seq !== settingsSeq) return;
-  setValue("colours", findThemePreset(getThemeId())?.name || "Default");
   setValue("position", CORNER_NAMES[getWidgetCorner()] || "Bottom right");
-  setValue("backup", "Export · Import");
   if (!qf) return;
   setValue("wallet", qf.wallet ? shortAddress(qf.wallet) : "Not set", qf.wallet ? "plain" : "muted");
   setValue("hotkeys", `${Object.keys(state.hotkeys || {}).length + (qf.hotkeys?.length || 0)} set`);
@@ -216,7 +213,6 @@ function ensureMenu(kind) {
   const listShown = () => view.settings.section === null;
   watchlist.watch(renderWatchCount);
   qfStore.watch((next) => { if (listShown()) refreshSettingsValues(next); });
-  onThemeChange(() => { if (listShown()) refreshSettingsValues(); });
   /** @type {Set<string>} */
   const channelKeys = new Set([...TELEGRAM_KEYS, ...DISCORD_KEYS, KEYS.watchlist]);
   extApi.storage.onChanged.addListener((changes, area) => {

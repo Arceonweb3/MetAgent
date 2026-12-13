@@ -401,8 +401,6 @@ test("logo and styles load on a page whose CSP blocks all images and styles", as
   const logo = () => inShadow(page, "#metagent-widget img.metagent-logo").evaluate((img) => ({ src: img.getAttribute("src"), loaded: img.complete && img.naturalWidth === 96 }));
   expect(await logo()).toMatchObject({ src: expect.stringMatching(/\/assets\/icons\/logos\/default\.png$/), loaded: true });
   expect(await inShadow(page, "#metagent-widget").evaluate((el) => getComputedStyle(el).position)).toBe("fixed");
-  await storageSet(serviceWorker, { metagent_theme: "candy" });
-  await expect.poll(logo).toMatchObject({ src: expect.stringMatching(/\/assets\/icons\/logos\/candy\.png$/), loaded: true });
 });
 
 // Playwright normally treats every page as focused; with that emulation off, the page's real window

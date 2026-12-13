@@ -243,14 +243,6 @@ sw.panes.hotkeys = {
     ];
   },
   isDirty,
-  // After a backup import: drop drafts so the pane rebuilds them from the restored values
-  discardAll() {
-    setRecording(null);
-    local.main = null;
-    local.slots = null;
-    local.mainErrors = {};
-    local.slotErrors = {};
-  },
   onEnter() {
     // Fresh drafts each time the tab is opened, like the old hotkey popup (once the saved values are loaded)
     if (sw.qf && (!local.main || !isDirty())) initDrafts();

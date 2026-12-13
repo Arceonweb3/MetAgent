@@ -13,7 +13,6 @@
 
 import { shadowHost, UI_STYLES, $, $$, activeElement, eventTarget } from "./shadow.js";
 import { BASE_CSS, SCANNER_CSS } from "./style-bundles.js";
-import { paintTheme } from "../theme.js";
 import { state } from "../state.js";
 
 const windows = [];
@@ -113,9 +112,7 @@ export function overlayWindow(opts) {
       overlay = document.createElement("div");
       overlay.id = opts.id;
       overlay.className = "metagent-modal-overlay metagent-root";
-      // Painted before it is appended (no flash of the default colours); built after, so the
-      // window's own setup can look its elements up by id
-      paintTheme(overlay);
+      // Built after it is appended, so the window's own setup can look its elements up by id
       shadowHost(UI_STYLES.scanner, [BASE_CSS, SCANNER_CSS]).appendChild(overlay);
       card = opts.build(overlay);
       card.setAttribute("role", "dialog");

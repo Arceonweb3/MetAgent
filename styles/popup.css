@@ -1,12 +1,11 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Toolbar popup (src/popup/)
-   A wallet-style frame: header with the preset's mascot, one panel,
+   A wallet-style frame: header with the mascot, one panel,
    bottom nav. Settings and Alerts reuse their window stylesheets
    (the panels keep the ids #metagent-settings-overlay and
    #metagent-notifications-overlay); the rules here only make their
    card fill the panel instead of floating over a page.
-   Colours come from the --metagent-* tokens (styles/base.css) and
-   the preset painted on #metagent-popup (src/theme.js).
+   Colours come from the --metagent-* tokens (styles/base.css).
    ────────────────────────────────────────────────────────────── */
 
 html,
@@ -186,7 +185,7 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  color: var(--metagent-glow, var(--metagent-ui-text));
+  color: var(--metagent-ui-text);
   background: var(--metagent-ui-input-bg);
   border: 1px solid var(--metagent-ui-surface-border);
 }

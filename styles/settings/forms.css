@@ -29,7 +29,7 @@
 #metagent-notifications-overlay {
   --metagent-sw-field-bg: rgba(255, 255, 255, 0.04);
   --metagent-sw-field-border: rgba(255, 255, 255, 0.1);
-  --metagent-sw-field-hover: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 40%, transparent);
+  --metagent-sw-field-hover: color-mix(in srgb, #8B5CF6 40%, transparent);
 }
 
 .metagent-sw-input {
@@ -136,8 +136,8 @@
   overflow-y: auto;
   scrollbar-width: none;
   list-style: none;
-  background: hsl(var(--metagent-bg-h, 252.9) 51.9% 10.6%);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 48%, transparent);
+  background: hsl(252.9 51.9% 10.6%);
+  border: 1px solid color-mix(in srgb, #8B5CF6 48%, transparent);
   border-radius: 7.5px;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
   animation: metagent-rise-in var(--metagent-motion-enter) ease-out;
@@ -165,11 +165,11 @@
 
 .metagent-sw-select-option:hover,
 .metagent-sw-select-option:focus-visible {
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
+  background: color-mix(in srgb, #8B5CF6 12%, transparent);
 }
 
 .metagent-sw-select-option[aria-selected="true"] {
-  color: var(--metagent-tertiary-soft, #FFA066);
+  color: #FFA066;
   font-weight: 700;
 }
 

@@ -15,7 +15,7 @@ import { createStore } from "../shared/store.js";
 import { defaultHotkeys, state } from "../state.js";
 
 // Every action with a usable hotkey: the stored keys when valid, else the default.
-// Lenient (one bad entry doesn't lose the others). A backup import is strict: backup.checkMainHotkeys.
+// Lenient: one bad entry doesn't lose the others.
 export function sanitizeHotkeys(input) {
   const stored = input && typeof input === "object" ? input : {};
   const out = {};

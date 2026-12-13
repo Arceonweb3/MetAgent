@@ -1,13 +1,13 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Settings (shell)
    Every setting in one panel: Quick Fill strategies, wallet,
-   backup and all hotkeys. Lives in the toolbar popup's Settings
+   window position and all hotkeys. Lives in the toolbar popup's Settings
    tab (src/popup/popup.js); the gear button in the main window's
    header and the Open Settings hotkey open the popup there.
    The panes live in general.js, strategies.js, damm-pane.js and
    hotkeys.js and register themselves in `settingsUi.panes`.
    Built with DOM calls and textContent only (no innerHTML): strategy
-   names and imported files are user-controlled.
+   names are user-controlled.
    ────────────────────────────────────────────────────────────── */
 
 import { deepEqual } from "../shared/protocol.js";
@@ -19,10 +19,8 @@ import { qfStore } from "../quickfill/store.js";
 
 // The sections, in the popup's list order and groups (src/popup/menus.js)
 export const SETTINGS_SECTIONS = Object.freeze([
-  { id: "colours", group: "General", icon: "sliders", label: "Colours", hint: "Colour preset" },
   { id: "position", group: "General", icon: "sliders", label: "Window position", hint: "Corner of the page window" },
   { id: "wallet", group: "General", icon: "wallet", label: "Wallet", hint: "Public address" },
-  { id: "backup", group: "General", icon: "sliders", label: "Backup", hint: "Export, import" },
   { id: "hotkeys", group: "General", icon: "keyboard", label: "Hotkeys", hint: "Keyboard shortcuts" },
   { id: "dlmm", group: "Quick Fill", icon: "bars", label: "DLMM positions", hint: "Strategies for new positions" },
   { id: "damm", group: "Quick Fill", icon: "droplet", label: "DAMM v2 positions", hint: "Deposit amount" },
@@ -31,15 +29,17 @@ export const SETTINGS_SECTIONS = Object.freeze([
 ]);
 const TABS = SETTINGS_SECTIONS;
 
-/** "general" (before the redesign: colours, position, wallet and backup on one page) opens Colours */
-export const settingsSectionId = (id) => (id === "general" ? "colours" : id);
+// Ids of removed pages ("general": the old one-page General; Colours and Backup were dropped
+// 12 Dec 2026) open Window position, the first General page
+const LEGACY_SECTIONS = new Set(["general", "colours", "backup"]);
+export const settingsSectionId = (id) => (LEGACY_SECTIONS.has(id) ? "position" : id);
 const tabOf = (id) => TABS.find((t) => t.id === settingsSectionId(id)) || TABS[0];
 /** True while the section holds edits that aren't saved yet */
 export const isSettingsSectionDirty = (id) => settingsUi.panes[id]?.isDirty?.() || false;
 
 /** @type {any} */
 export const settingsUi = {
-  tab: "colours",
+  tab: "position",
   qf: null,            // last saved Quick Fill settings (sanitized)
   loading: null,       // Promise while the first load runs
   message: null,       // { text, kind: "ok" | "error" } in the footer

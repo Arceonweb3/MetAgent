@@ -122,15 +122,12 @@ test.describe("wallet view", () => {
     expect(page.metagentErrors).toEqual([]);
   });
 
-  test("screenshots of the open cards (bin chart) in every colour preset", async ({ context, page, serviceWorker }, testInfo) => {
+  test("screenshot of the open cards (bin chart)", async ({ context, page }, testInfo) => {
     await mockApis(context, [], { wallets: [LP] });
     await openWallet(page, LP);
     await expect(cards(page).first().locator(".metagent-wallet-bin")).toHaveCount(21);
-    for (const theme of ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"]) {
-      await storageSet(serviceWorker, { metagent_theme: theme });
-      await page.waitForTimeout(400);
-      await inShadow(page, "#metagent-widget").screenshot({ path: testInfo.outputPath(`wallet-open-${theme}.png`) });
-    }
+    await page.waitForTimeout(400);
+    await inShadow(page, "#metagent-widget").screenshot({ path: testInfo.outputPath("wallet-open.png") });
     expect(page.metagentErrors).toEqual([]);
   });
 

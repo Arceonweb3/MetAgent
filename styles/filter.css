@@ -54,7 +54,7 @@
   font-size: 8.5px;
   font-weight: 700;
   letter-spacing: 0.5px;
-  color: hsl(var(--metagent-bg-h, 248.3) 18.2% 68.8%);
+  color: hsl(248.3 18.2% 68.8%);
   text-transform: uppercase;
   flex-shrink: 0;
 }
@@ -78,9 +78,9 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.4px;
-  color: hsl(var(--metagent-bg-h, 247.2) 15.2% 67.6%);
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+  color: hsl(247.2 15.2% 67.6%);
+  background: color-mix(in srgb, #8B5CF6 12%, transparent);
+  border: 1px solid color-mix(in srgb, #8B5CF6 25%, transparent);
   padding: 1px 4px;
   border-radius: 3px;
   line-height: normal;
@@ -89,7 +89,7 @@
 .metagent-flabel-sub {
   font-size: 8.5px;
   font-weight: 600;
-  color: var(--metagent-tertiary-soft, #FFA066);
+  color: #FFA066;
   letter-spacing: 0.2px;
   text-align: right;
   overflow: hidden;
@@ -102,7 +102,7 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  background: hsl(var(--metagent-bg-h, 253.8) 48.1% 5.3% / 0.6);
+  background: hsl(253.8 48.1% 5.3% / 0.6);
   padding: 2.5px;
   border-radius: 7px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -136,10 +136,10 @@
 }
 
 .metagent-fbtn.active {
-  color: var(--metagent-on-secondary, #FFFFFF);
-  background: linear-gradient(135deg, var(--metagent-secondary-deep, #7C3AED) 0%, var(--metagent-secondary-deeper, #6366F1) 100%);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--metagent-secondary-deep, #7C3AED) 35%, transparent);
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #7C3AED 0%, #6366F1 100%);
+  border: 1px solid color-mix(in srgb, #8B5CF6 50%, transparent);
+  box-shadow: 0 2px 8px color-mix(in srgb, #7C3AED 35%, transparent);
   font-weight: 600;
 }
 
@@ -159,7 +159,7 @@
   justify-content: center;
   padding: 0 3px;
   font-weight: 600;
-  color: hsl(var(--metagent-bg-h, 247.2) 15.2% 67.6%);
+  color: hsl(247.2 15.2% 67.6%);
   background: rgba(255, 255, 255, 0.035);
   border: 1px solid rgba(255, 255, 255, 0.08);
   cursor: pointer;
@@ -186,21 +186,21 @@
 .metagent-fee-chip:hover {
   color: #FFFFFF;
   background: rgba(255, 255, 255, 0.08);
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
+  border-color: color-mix(in srgb, #8B5CF6 35%, transparent);
   transform: translateY(-1px);
 }
 
 .metagent-binstep-chip.active,
 .metagent-fee-chip.active {
-  color: var(--metagent-tertiary-soft, #FFA066);
-  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 14%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 50%, transparent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 22%, transparent);
+  color: #FFA066;
+  background: color-mix(in srgb, #FF5A1F 14%, transparent);
+  border-color: color-mix(in srgb, #FF5A1F 50%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, #FF5A1F 22%, transparent);
 }
 
 .metagent-binstep-chip.has-pools,
 .metagent-fee-chip.has-pools {
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+  border-color: color-mix(in srgb, #8B5CF6 25%, transparent);
 }
 
 .metagent-binstep-chip.is-disabled,
@@ -210,7 +210,7 @@
   cursor: not-allowed;
   border-color: rgba(255, 255, 255, 0.03);
   background: rgba(255, 255, 255, 0.015);
-  color: hsl(var(--metagent-bg-h, 248.2) 11.8% 36.5%);
+  color: hsl(248.2 11.8% 36.5%);
   transform: none;
   box-shadow: none;
 }
@@ -240,9 +240,9 @@
 }
 
 .metagent-checkbox-box.checked {
-  border-color: var(--metagent-tertiary, #FF5A1F);
-  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 25%, transparent);
-  box-shadow: 0 0 5px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 45%, transparent);
+  border-color: #FF5A1F;
+  background: color-mix(in srgb, #FF5A1F 25%, transparent);
+  box-shadow: 0 0 5px color-mix(in srgb, #FF5A1F 45%, transparent);
 }
 
 .metagent-binstep-chip.is-disabled .metagent-checkbox-box,
@@ -267,8 +267,8 @@
   width: 3.5px;
   height: 3.5px;
   border-radius: 50%;
-  background: var(--metagent-secondary-light, #06B6D4);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--metagent-secondary-light, #06B6D4) 90%, transparent);
+  background: #06B6D4;
+  box-shadow: 0 0 4px color-mix(in srgb, #06B6D4 90%, transparent);
   pointer-events: none;
 }
 
@@ -326,22 +326,22 @@
 }
 
 .metagent-badge-match {
-  color: var(--metagent-secondary-light, #06B6D4);
-  background: color-mix(in srgb, var(--metagent-secondary-light, #06B6D4) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-secondary-light, #06B6D4) 30%, transparent);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--metagent-secondary-light, #06B6D4) 15%, transparent);
+  color: #06B6D4;
+  background: color-mix(in srgb, #06B6D4 12%, transparent);
+  border: 1px solid color-mix(in srgb, #06B6D4 30%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, #06B6D4 15%, transparent);
 }
 
 .metagent-badge-neutral {
-  color: hsl(var(--metagent-bg-h, 247.2) 15.2% 67.6%);
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+  color: hsl(247.2 15.2% 67.6%);
+  background: color-mix(in srgb, #8B5CF6 12%, transparent);
+  border: 1px solid color-mix(in srgb, #8B5CF6 25%, transparent);
 }
 
 .metagent-badge-zero {
-  color: var(--metagent-danger-text, #F87171);
-  background: color-mix(in srgb, var(--metagent-danger, #EF4444) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-danger, #EF4444) 30%, transparent);
+  color: #F87171;
+  background: color-mix(in srgb, #EF4444 12%, transparent);
+  border: 1px solid color-mix(in srgb, #EF4444 30%, transparent);
 }
 
 .metagent-slider-wrap {
@@ -374,7 +374,7 @@
   background: var(--metagent-ui-primary);
   border: 1.5px solid rgba(255, 255, 255, 0.45);
   box-shadow:
-    0 0 10px color-mix(in srgb, var(--metagent-accent, #D946EF) 60%, transparent),
+    0 0 10px color-mix(in srgb, #D946EF 60%, transparent),
     0 2px 6px rgba(0, 0, 0, 0.5);
   cursor: pointer;
   transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
@@ -384,15 +384,15 @@
   transform: scale(1.18);
   border-color: rgba(255, 255, 255, 0.8);
   box-shadow:
-    0 0 14px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 75%, transparent),
-    0 0 12px color-mix(in srgb, var(--metagent-accent, #D946EF) 80%, transparent);
+    0 0 14px color-mix(in srgb, #FF5A1F 75%, transparent),
+    0 0 12px color-mix(in srgb, #D946EF 80%, transparent);
 }
 
 .metagent-range-slider::-webkit-slider-thumb:active {
   transform: scale(1.28);
   box-shadow:
-    0 0 18px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 90%, transparent),
-    0 0 16px color-mix(in srgb, var(--metagent-accent, #D946EF) 95%, transparent);
+    0 0 18px color-mix(in srgb, #FF5A1F 90%, transparent),
+    0 0 16px color-mix(in srgb, #D946EF 95%, transparent);
 }
 
 .metagent-range-slider::-moz-range-thumb {
@@ -402,7 +402,7 @@
   background: var(--metagent-ui-primary);
   border: 1.5px solid rgba(255, 255, 255, 0.45);
   box-shadow:
-    0 0 10px color-mix(in srgb, var(--metagent-accent, #D946EF) 60%, transparent),
+    0 0 10px color-mix(in srgb, #D946EF 60%, transparent),
     0 2px 6px rgba(0, 0, 0, 0.5);
   cursor: pointer;
   transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
@@ -450,7 +450,7 @@
   padding: 0 3px;
   font-size: 9px;
   font-weight: 500;
-  color: hsl(var(--metagent-bg-h, 247.2) 15.2% 67.6%);
+  color: hsl(247.2 15.2% 67.6%);
   background: rgba(255, 255, 255, 0.035);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 6px;
@@ -468,11 +468,11 @@
 }
 
 .metagent-preset-btn.active {
-  color: var(--metagent-tertiary-soft, #FFA066);
-  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 14%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 50%, transparent);
+  color: #FFA066;
+  background: color-mix(in srgb, #FF5A1F 14%, transparent);
+  border-color: color-mix(in srgb, #FF5A1F 50%, transparent);
   font-weight: 600;
-  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 22%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, #FF5A1F 22%, transparent);
 }
 
 /* ── Custom Numeric Input ───────────────────────────────────── */
@@ -482,8 +482,8 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  background: hsl(var(--metagent-bg-h, 253.3) 47.4% 7.5% / 0.95);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
+  background: hsl(253.3 47.4% 7.5% / 0.95);
+  border: 1px solid color-mix(in srgb, #8B5CF6 35%, transparent);
   border-radius: 6px;
   padding: 0 6px;
   width: 86px;
@@ -494,26 +494,26 @@
 }
 
 .metagent-custom-input-wrap:hover {
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 60%, transparent);
-  background: hsl(var(--metagent-bg-h, 253.8) 48.1% 10.6% / 0.95);
+  border-color: color-mix(in srgb, #8B5CF6 60%, transparent);
+  background: hsl(253.8 48.1% 10.6% / 0.95);
 }
 
 .metagent-custom-input-wrap:focus-within {
-  border-color: var(--metagent-tertiary, #FF5A1F);
-  background: hsl(var(--metagent-bg-h, 256) 51.7% 11.4% / 1);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 35%, transparent), inset 0 1px 2px rgba(0, 0, 0, 0.3);
+  border-color: #FF5A1F;
+  background: hsl(256 51.7% 11.4% / 1);
+  box-shadow: 0 0 10px color-mix(in srgb, #FF5A1F 35%, transparent), inset 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 .metagent-custom-input-wrap.has-value {
-  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 65%, transparent);
-  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 12%, transparent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 25%, transparent);
+  border-color: color-mix(in srgb, #FF5A1F 65%, transparent);
+  background: color-mix(in srgb, #FF5A1F 12%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, #FF5A1F 25%, transparent);
 }
 
 .metagent-custom-prefix {
   font-size: 9.5px;
   font-weight: 700;
-  color: var(--metagent-tertiary, #FF5A1F);
+  color: #FF5A1F;
   user-select: none;
   line-height: normal;
   flex-shrink: 0;
@@ -585,13 +585,13 @@
 }
 
 .metagent-condition-card:hover {
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 6%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
+  background: color-mix(in srgb, #8B5CF6 6%, transparent);
+  border-color: color-mix(in srgb, #8B5CF6 25%, transparent);
 }
 
 .metagent-condition-card:has(input[type="checkbox"]:checked) {
-  background: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 8%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 35%, transparent);
+  background: color-mix(in srgb, #FF5A1F 8%, transparent);
+  border-color: color-mix(in srgb, #FF5A1F 35%, transparent);
 }
 
 .metagent-condition-card-wide {
@@ -635,15 +635,15 @@
 }
 
 .metagent-condition-card input[type="checkbox"]:checked + .metagent-check-custom {
-  background: var(--metagent-tertiary, #FF5A1F);
-  border-color: var(--metagent-tertiary, #FF5A1F);
+  background: #FF5A1F;
+  border-color: #FF5A1F;
 }
 
 .metagent-condition-card input[type="checkbox"]:checked + .metagent-check-custom::after {
   content: "";
   width: 3.2px;
   height: 6.5px;
-  border: solid var(--metagent-on-tertiary, #FFFFFF);
+  border: solid #FFFFFF;
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg) translate(-0.5px, -0.5px);
 }
@@ -667,22 +667,22 @@
 }
 
 .metagent-filter-icon-path {
-  stroke: var(--metagent-tertiary, #FF5A1F);
+  stroke: #FF5A1F;
 }
 
-/* ── Preset emphasis (see the matching block in cards/emphasis.css; Apply's is in base.css) ── */
+/* ── Flat active chips (see the matching block in cards/emphasis.css; Apply's is in base.css) ── */
 .metagent-binstep-chip.active:not(:focus-visible),
 .metagent-fee-chip.active:not(:focus-visible),
 .metagent-preset-btn.active:not(:focus-visible) {
-  outline: var(--metagent-ring, none);
+  outline: none;
   outline-offset: -1px;
 }
 
 .metagent-fbtn.active {
-  filter: var(--metagent-lift, none);
+  filter: none;
 }
 
 .metagent-fbtn.active:not(:focus-visible) {
-  outline: var(--metagent-btn-ring, none);
+  outline: none;
   outline-offset: -1px;
 }

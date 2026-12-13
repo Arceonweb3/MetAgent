@@ -38,7 +38,7 @@
 /* A conflict keeps its danger tint, as a soft block */
 #metagent-settings-overlay .metagent-sw-hotkey-row.has-conflict {
   padding: 6px 8px;
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 6%, transparent);
+  background: color-mix(in srgb, #F43F5E 6%, transparent);
   border-radius: 8px;
 }
 
@@ -70,9 +70,9 @@
 #metagent-settings-overlay .metagent-hotkey-conflict-msg {
   font-size: 10px;
   font-weight: 600;
-  color: var(--metagent-danger-text, #FDA4AF);
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 15%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 30%, transparent);
+  color: #FDA4AF;
+  background: color-mix(in srgb, #F43F5E 15%, transparent);
+  border: 1px solid color-mix(in srgb, #F43F5E 30%, transparent);
   padding: 1px 4px;
   border-radius: 3px;
 }
@@ -106,7 +106,7 @@
   padding: 0 6px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 30%, transparent);
+  border: 1px solid color-mix(in srgb, #8B5CF6 30%, transparent);
   border-radius: 6px;
   font-family: inherit;
   font-size: 10.5px;
@@ -117,16 +117,16 @@
 }
 
 #metagent-settings-overlay .metagent-hotkey-btn:hover {
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 16%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 50%, transparent);
+  background: color-mix(in srgb, #8B5CF6 16%, transparent);
+  border-color: color-mix(in srgb, #8B5CF6 50%, transparent);
   color: #FFFFFF;
 }
 
 #metagent-settings-overlay .metagent-hotkey-btn.is-recording {
-  background: color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 16%, transparent);
-  border-color: var(--metagent-secondary-light, #38BDF8);
-  color: var(--metagent-secondary-light, #38BDF8);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--metagent-secondary-light, #38BDF8) 35%, transparent);
+  background: color-mix(in srgb, #38BDF8 16%, transparent);
+  border-color: #38BDF8;
+  color: #38BDF8;
+  box-shadow: 0 0 12px color-mix(in srgb, #38BDF8 35%, transparent);
   animation: metagent-pulse 1s infinite alternate;
 }
 

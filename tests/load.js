@@ -160,8 +160,3 @@ export const CORE = [
   "src/shared/hotkey.js", "src/shared/store.js", "src/config.js", "src/state.js",
   "src/formatters.js", "src/url.js", "src/scan/payload.js", "src/filter/apply.js",
 ];
-
-// A Quick Fill-only backup file (the older format the importer still reads)
-export function quickFillBackup(qf, settings) {
-  return JSON.stringify({ format: qf.EXPORT_FORMAT, ...settings, version: qf.SETTINGS_VERSION }, null, 2);
-}

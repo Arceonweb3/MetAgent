@@ -12,7 +12,7 @@ import { html, setHtml } from "../config.js";
 import { shadowHost, UI_STYLES, $ } from "../ui/shadow.js";
 import { BASE_CSS, SCANNER_CSS } from "../ui/style-bundles.js";
 import { iconHtml } from "../ui/icons.js";
-import { paintTheme, themeLogo } from "../theme.js";
+import { logoUrl } from "../ui/logo.js";
 import { defaultHotkeys, state } from "../state.js";
 import { getWidgetCorner, applyWidgetCorner } from "./position.js";
 import { toggleFilterModal } from "../filter/events.js";
@@ -30,7 +30,7 @@ export function createWidget() {
   setHtml(el, html`
     <div class="metagent-header" id="metagent-header">
       <div class="metagent-brand">
-        <img class="metagent-logo" src="${themeLogo()}" width="15" height="15" alt="MetAgent" />
+        <img class="metagent-logo" src="${logoUrl()}" width="15" height="15" alt="MetAgent" />
         <span class="metagent-title">MetAgent</span>
       </div>
       <div class="metagent-header-actions">
@@ -44,7 +44,7 @@ export function createWidget() {
         <button class="metagent-btn-icon" id="metagent-btn-notifications" aria-label="Alerts &amp; Watchlist">
           ${iconHtml("bell", { size: 12, strokeWidth: 1.3 })}
         </button>
-        <!-- Settings: strategies, wallet, backup, hotkeys. Collapsing is by hotkey only. -->
+        <!-- Settings: strategies, wallet, hotkeys. Collapsing is by hotkey only. -->
         <button class="metagent-btn-icon" id="metagent-btn-settings" aria-label="Settings">
           ${iconHtml("gear", { size: 12 })}
         </button>
@@ -71,7 +71,6 @@ export function createWidget() {
 
   // The wallet view is taller and wider (styles/cards/wallet.css)
   if (state.mode === "wallet") el.dataset.mode = "wallet";
-  paintTheme(el);
   // Corner before the first paint, so it never shows up in the wrong one
   applyWidgetCorner(getWidgetCorner(), el);
   root.appendChild(el);

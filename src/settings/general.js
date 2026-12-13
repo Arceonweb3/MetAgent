@@ -1,99 +1,20 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Settings Window: the General pages
-   Four small pages, each a row of the Settings list: Colours
-   (presets and painting in src/theme.js), Window position
-   (src/widget/position.js), Wallet (public address, read-only
-   use: token balances) and Backup (export / import, file format
-   in backup.js).
+   Two small pages, each a row of the Settings list: Window
+   position (src/widget/position.js) and Wallet (public address,
+   read-only use: token balances).
    ────────────────────────────────────────────────────────────── */
 
 import { h, WIDGET_CORNERS } from "../config.js";
-import { $, shadowHost } from "../ui/shadow.js";
-import { themePresets, getThemeId, saveTheme, onThemeChange } from "../theme.js";
-import { state } from "../state.js";
-import { saveHotkeys } from "../widget/hotkey-store.js";
+import { $ } from "../ui/shadow.js";
 import { getWidgetCorner, saveWidgetCorner } from "../widget/position.js";
-import {
-  getNotificationSettings, saveNotificationSettings,
-  getDiscordSettings, saveDiscordSettings,
-} from "../notifications/storage.js";
 import { checkWallet } from "../quickfill/validate.js";
 import { settingsUi as sw, settingsGroup } from "./window.js";
-import { backup } from "./backup.js";
 
-/** @type {{ walletNote: { text: string, kind: string } | null, importCandidate: any, importError: string | null }} */
+/** @type {{ walletNote: { text: string, kind: string } | null }} */
 const local = {
   walletNote: null,     // { text, kind } below the wallet field
-  importCandidate: null,
-  importError: null,
 };
-
-// ── Colour presets: a radio group, arrows move and select (WAI-ARIA radio pattern) ──
-function renderTheme() {
-  const current = getThemeId();
-  const group = h("div", {
-    class: "metagent-sw-theme-grid",
-    role: "radiogroup",
-    "aria-labelledby": "metagent-sw-theme-title",
-    onkeydown: onThemeKey,
-  }, themePresets.map((p) => {
-    const checked = p.id === current;
-    return h("button", {
-      type: "button",
-      id: `metagent-sw-theme-${p.id}`,
-      class: "metagent-sw-theme",
-      role: "radio",
-      "aria-checked": String(checked),
-      tabindex: checked ? "0" : "-1",
-      "data-theme": p.id,
-      onclick: () => selectTheme(p.id),
-    },
-      // Fixed preset constants, never user input
-      h("span", { class: "metagent-sw-theme-stripe", "aria-hidden": "true" },
-        h("span", { style: `background: ${p.primary}` }),
-        h("span", { style: `background: ${p.secondary}` }),
-        h("span", { style: `background: ${p.tertiary}` }),
-      ),
-      h("span", { class: "metagent-sw-theme-name", text: p.name }),
-    );
-  }));
-  return settingsGroup("Preset", { id: "metagent-sw-theme-title", hint: "Colours the window on Meteora pages. The popup keeps the default look." }, group);
-}
-
-function selectTheme(id, { focus = false } = {}) {
-  saveTheme(id);
-  markTheme(id, focus);
-}
-
-// Checks one preset (roving tabindex); focus moves only for the user's own keyboard choice
-function markTheme(id, focus = false) {
-  const group = sw.root?.querySelector(".metagent-sw-theme-grid");
-  if (!group) return;
-  for (const btn of group.querySelectorAll(".metagent-sw-theme")) {
-    const on = btn.dataset.theme === id;
-    btn.setAttribute("aria-checked", String(on));
-    btn.tabIndex = on ? 0 : -1;
-    if (on && focus) btn.focus();
-  }
-}
-
-// A preset chosen elsewhere (another tab, a backup import) shows here at once, focus untouched
-onThemeChange((id) => markTheme(id));
-
-function onThemeKey(e) {
-  const ids = themePresets.map((p) => p.id);
-  const at = ids.indexOf(e.target.dataset?.theme);
-  if (at < 0) return;
-  /** @type {number | null} */
-  let next = null;
-  if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (at + 1) % ids.length;
-  else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (at - 1 + ids.length) % ids.length;
-  else if (e.key === "Home") next = 0;
-  else if (e.key === "End") next = ids.length - 1;
-  if (next === null) return;
-  e.preventDefault();
-  selectTheme(ids[next], { focus: true });
-}
 
 // ── Window position: a 2×2 radio group; arrows move across the grid like the corners on screen ──
 const CORNER_LABELS = {
@@ -197,156 +118,9 @@ async function onWalletChange(e) {
   sw.render();
 }
 
-function renderBackup() {
-  const parts = [
-    h("div", { class: "metagent-sw-row" },
-      h("button", { type: "button", id: "metagent-sw-export", class: "metagent-btn-freset", text: "Export backup", onclick: exportBackup }),
-      h("button", {
-        type: "button",
-        id: "metagent-sw-import",
-        class: "metagent-btn-freset",
-        text: "Import backup",
-        onclick: () => sw.root.querySelector("#metagent-sw-import-file").click(),
-      }),
-    ),
-    h("input", { id: "metagent-sw-import-file", type: "file", accept: "application/json,.json", hidden: true, onchange: onImportFile }),
-  ];
-  if (local.importCandidate) {
-    const question = local.importCandidate.hotkeys
-      ? `Replace all current strategies, the wallet, all hotkeys and your ${local.importCandidate.discord ? "Telegram and Discord" : "Telegram"} settings with this backup?`
-      : "This is an older Quick Fill backup. Replace all current strategies, strategy hotkeys and the wallet with it? Main window hotkeys, Telegram and Discord stay as they are.";
-    parts.push(h("div", { class: "metagent-sw-confirm", role: "alert" },
-      h("p", { text: question }),
-      h("div", { class: "metagent-sw-row" },
-        h("button", {
-          type: "button",
-          id: "metagent-sw-import-keep",
-          class: "metagent-btn-freset",
-          text: "Keep current",
-          onclick: () => { local.importCandidate = null; sw.render(); },
-        }),
-        h("button", { type: "button", id: "metagent-sw-import-replace", class: "metagent-btn-fapply", text: "Replace", onclick: confirmImport }),
-      ),
-    ));
-  }
-  if (local.importError) parts.push(h("p", { class: "metagent-sw-error", role: "alert", text: local.importError }));
-  parts.push(h("p", { class: "metagent-sw-hint", text: "The file contains your Telegram and Discord bot tokens. Don't share it or upload it anywhere." }));
-  return [
-    h("p", { class: "metagent-sw-intro", text: "Strategies, wallet, hotkeys, Telegram, Discord, colours and window position. Stored only in this browser. Filters and watchlist not included." }),
-    settingsGroup("File", {}, h("div", { class: "metagent-sw-field metagent-sw-field-stack" }, ...parts)),
-  ];
-}
-
-function exportBackup() {
-  Promise.all([getNotificationSettings(), getDiscordSettings()]).then(([tg, dc]) => {
-    const text = backup.build({
-      quickfill: sw.qf,
-      hotkeys: state.hotkeys,
-      telegram: { token: tg.token, chatId: tg.chatId, enabled: tg.enabled },
-      discord: { token: dc.token, userId: dc.userId, enabled: dc.enabled },
-      theme: getThemeId(),
-      corner: getWidgetCorner(),
-    });
-    const blob = new Blob([text], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = h("a", { href: url, download: backup.FILE_NAME });
-    shadowHost().append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    sw.setMessage("Backup saved to your downloads.", "ok");
-  });
-}
-
-function onImportFile(e) {
-  const file = e.target.files?.[0];
-  e.target.value = ""; // Choosing the same file again still triggers change
-  if (!file) return;
-  local.importCandidate = null;
-  local.importError = null;
-  if (file.size > 256 * 1024) {
-    local.importError = "This file is too large to be a MetAgent backup.";
-    sw.render();
-    return;
-  }
-  const reader = new FileReader();
-  reader.onload = () => {
-    const result = backup.parse(String(reader.result));
-    if (result.error) local.importError = result.error;
-    else local.importCandidate = result;
-    sw.render();
-    $(local.importCandidate ? "metagent-sw-import-keep" : "metagent-sw-import")?.focus();
-  };
-  reader.onerror = () => {
-    local.importError = "Couldn't read this file.";
-    sw.render();
-  };
-  reader.readAsText(file);
-}
-
-async function confirmImport() {
-  const candidate = local.importCandidate;
-  if (!candidate) return;
-  local.importCandidate = null;
-  const saved = await sw.saveQf(() => candidate.quickfill);
-  if (saved) {
-    // Quick Fill is written first: if that fails, nothing else changes
-    let hotkeysStored = true;
-    if (candidate.hotkeys) {
-      // The header tooltips follow through storage.onChanged (src/runtime/listeners.js)
-      hotkeysStored = await saveHotkeys(candidate.hotkeys);
-    }
-    let telegramStored = true;
-    if (candidate.telegram) {
-      telegramStored = await saveNotificationSettings({
-        token: candidate.telegram.token,
-        chatId: candidate.telegram.chatId,
-        enabled: candidate.telegram.enabled,
-      });
-    }
-    let discordStored = true;
-    if (candidate.discord) {
-      discordStored = await saveDiscordSettings({
-        token: candidate.discord.token,
-        userId: candidate.discord.userId,
-        enabled: candidate.discord.enabled,
-      });
-    }
-    let themeStored = true;
-    if (candidate.theme) themeStored = await saveTheme(candidate.theme);
-    let cornerStored = true;
-    if (candidate.corner) cornerStored = await saveWidgetCorner(candidate.corner);
-    sw.panes.hotkeys?.discardAll?.();
-    sw.panes.dlmm?.discardAll?.();
-    sw.panes.createDlmm?.discardAll?.();
-    sw.panes.createDamm?.discardAll?.();
-    sw.panes.damm?.discardAll?.();
-    const failed = [
-      !hotkeysStored && "the main window hotkeys",
-      !telegramStored && "the Telegram settings",
-      !discordStored && "the Discord settings",
-      !themeStored && "the colour preset",
-      !cornerStored && "the window position",
-    ].filter(Boolean);
-    if (!failed.length) sw.setMessage("Backup restored.", "ok");
-    else sw.setMessage(`Backup restored, but ${failed.join(", ").replace(/, ([^,]*)$/, " and $1")} couldn't be saved.`, "error");
-  }
-  sw.render();
-  $("metagent-sw-import")?.focus();
-}
-
 const noActions = () => [];
 
-sw.panes.colours = { render: () => [renderTheme()], actions: noActions };
 sw.panes.position = { render: () => [renderCorner()], actions: noActions };
-sw.panes.backup = {
-  render: () => renderBackup(),
-  actions: noActions,
-  onLeave() {
-    local.importError = null;
-    local.importCandidate = null;
-  },
-};
 sw.panes.wallet = {
   render: () => [renderWallet()],
   actions: noActions,

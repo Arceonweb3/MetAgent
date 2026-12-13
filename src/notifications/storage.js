@@ -1,8 +1,7 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Alert channel settings and the watchlist in storage
    Telegram and Discord settings live in storage.local only
-   (readTelegramSettings / readDiscordSettings); they move to
-   another browser through the backup file, never browser sync.
+   (readTelegramSettings / readDiscordSettings), never browser sync.
    The watchlist is storage.local only, through createStore.
    ────────────────────────────────────────────────────────────── */
 

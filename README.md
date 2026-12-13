@@ -27,7 +27,7 @@ A browser extension (Chromium + Firefox) that reads the Solana token on the page
 - **Wallet LP history**: On a wallet or profile page (GMGN `/sol/address/…`, pump.fun `/profile/…`, Solscan `/account/…`, Jupiter `/portfolio/…`) the widget shows that wallet's Meteora LP positions, DLMM and DAMM v2, newest first, Open or Closed. Each position card shows in/out of range, entry range bar and live bin liquidity chart (for open DLMM positions), decoded **strategy** (Spot, Curve, Bid-Ask, or weighted mixes), PnL in $ and %, size, fees earned, bin step and base fee, hold time, and Hide / Meteora buttons. Switch amounts between **USD and SOL**, search by ticker/CA/pool, hide tokens, and filter by time (24H, 7D, 30D, 90D or custom dates). Covers the last 12 months.
 - **Alerts**: Watch a token that has no pool yet and get a Telegram message, a Discord DM, or a browser alert when a DLMM pool, a DAMM v2 pool, or either goes live. Telegram and Discord each use your own bot; the Alerts tab of the toolbar popup (bell button, `Alt + P`) includes a step-by-step **How to** guide for both.
 - **Quick Fill on meteora.ag**: Hotkeys fill the position and pool-creation forms from your saved strategies. **By default it only fills the form and never submits.** On position pages (DLMM and DAMM v2) you can optionally turn on **Auto-submit** per strategy: the hotkey then fills, verifies the form, and clicks Meteora's Add Liquidity. Pool creation never submits automatically, and your wallet always has to confirm.
-- **Hotkeys, layout & colour presets**: `Alt + M` collapse/expand, `Alt + S` settings, `Alt + F` filters, `Alt + P` alerts, `Alt + C` copy top pool address, `Alt + 1/2/3` open top pools. All hotkeys, widget corner position, 7 colour presets, and JSON backup export/import live in Settings.
+- **Hotkeys & layout**: `Alt + M` collapse/expand, `Alt + S` settings, `Alt + F` filters, `Alt + P` alerts, `Alt + C` copy top pool address, `Alt + 1/2/3` open top pools. All hotkeys and the widget corner position live in Settings.
 
 > DAMM v1 pools are excluded on purpose.
 
@@ -78,15 +78,10 @@ The alert itself still confirms the pool with Meteora and carries the rug check 
     </td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
+    <td colspan="2" valign="top">
       <img src="docs/media/wallet-history.png" alt="Wallet LP history with PnL, fees earned, range bars and decoded strategies">
       <br><b>Any wallet's LP history</b>
       <br>Open and closed positions with PnL, fees earned, range and the decoded strategy — in USD or SOL, over the last 12 months.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/media/presets.png" alt="The widget in seven colour presets">
-      <br><b>Seven colour presets</b>
-      <br>Pick a preset, a corner and your own hotkeys in Settings, and carry them to another browser with a JSON backup.
     </td>
   </tr>
 </table>
@@ -141,9 +136,8 @@ After pulling updates, run `npm run build`, then click the **Reload** icon on th
 2. **Open any supported wallet/profile page** (GMGN `/sol/address/…`, pump.fun `/profile/…`, Solscan `/account/…`, Jupiter `/portfolio/…`) — MetAgent switches automatically to **Wallet LP History**.
 3. **Open a pool or create-pool page on `meteora.ag`** — the **Quick Fill** pill appears next to Swap so you can fill forms with your saved strategies (`Alt + 1` to `Alt + 5`).
 4. **Customize in Settings (`Alt + S`)**:
-   - Change widget corner, colour preset, and all shortcuts.
+   - Change widget corner and all shortcuts.
    - Configure Quick Fill strategies and optional **public** wallet address (for % of balance).
-   - Use **Export / Import Backup** before upgrading or moving to another browser so you keep your strategies, hotkeys, and alert settings.
 5. **Set up alerts (`Alt + P`)**: Click the bell icon (or the MetAgent toolbar icon → Alerts) to configure Telegram or Discord DMs (step-by-step instructions are built in) and manage your watched tokens.
 
 ---

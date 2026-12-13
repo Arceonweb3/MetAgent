@@ -49,8 +49,8 @@
   gap: 7px;
   padding: 9px 11px;
   border-radius: 7px;
-  background: hsl(var(--metagent-bg-h, 253) 46.9% 9.6% / 0.72);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 20%, transparent);
+  background: hsl(253 46.9% 9.6% / 0.72);
+  border: 1px solid color-mix(in srgb, #8B5CF6 20%, transparent);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
   text-align: center;
   box-sizing: border-box;
@@ -95,8 +95,8 @@
   flex-shrink: 0;
   margin: auto -6px -6px; /* auto: sits at the bottom even when the list is short */
   padding: 6px;
-  background: hsl(var(--metagent-bg-h, 253.3) 56.3% 6.3%);
-  box-shadow: 0 -8px 10px -2px hsl(var(--metagent-bg-h, 253.3) 56.3% 6.3% / 0.95);
+  background: hsl(253.3 56.3% 6.3%);
+  box-shadow: 0 -8px 10px -2px hsl(253.3 56.3% 6.3% / 0.95);
 }
 
 #metagent-widget .metagent-missing-pool-bar .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn {
@@ -131,7 +131,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.04);
   box-shadow: none;
-  color: hsl(var(--metagent-bg-h, 251.4) 25.3% 83.7%);
+  color: hsl(251.4 25.3% 83.7%);
   font-size: 10px;
   font-weight: 600;
   line-height: 1;
@@ -181,23 +181,23 @@
 
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-pills .metagent-type-pill.active {
   z-index: 2;
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 60%, transparent);
+  background: color-mix(in srgb, #8B5CF6 18%, transparent);
+  border-color: color-mix(in srgb, #8B5CF6 60%, transparent);
   box-shadow: none;
   color: #FFFFFF;
 }
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn.is-scheduled {
-  background: color-mix(in srgb, var(--metagent-ok, #10B981) 12%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-ok, #10B981) 40%, transparent);
-  color: var(--metagent-ok-text, #34D399);
+  background: color-mix(in srgb, #10B981 12%, transparent);
+  border-color: color-mix(in srgb, #10B981 40%, transparent);
+  color: #34D399;
 }
 
 #metagent-widget .metagent-notify-card.metagent-notify-card-embedded .metagent-notify-btn.is-scheduled:hover {
   z-index: 1;
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 14%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent);
-  color: var(--metagent-danger-text, #FDA4AF);
+  background: color-mix(in srgb, #F43F5E 14%, transparent);
+  border-color: color-mix(in srgb, #F43F5E 45%, transparent);
+  color: #FDA4AF;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill::before,
@@ -207,17 +207,17 @@
   height: 5px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: linear-gradient(90deg, var(--metagent-dlmm, #8B5CF6) 50%, var(--metagent-damm, #38BDF8) 50%);
+  background: linear-gradient(90deg, #8B5CF6 50%, #38BDF8 50%);
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="dlmm"]::before,
 #metagent-widget .metagent-create-pool-btn[data-type="dlmm"]::before {
-  background: var(--metagent-dlmm, #8B5CF6);
+  background: #8B5CF6;
 }
 
 #metagent-widget .metagent-notify-card-embedded .metagent-type-pill[data-type="damm"]::before,
 #metagent-widget .metagent-create-pool-btn[data-type="damm"]::before {
-  background: var(--metagent-damm, #38BDF8);
+  background: #38BDF8;
 }
 
 #metagent-widget .metagent-create-pool-links {
@@ -233,7 +233,7 @@
 #metagent-widget .metagent-notify-card-embedded .metagent-notify-btn:focus-visible,
 #metagent-widget .metagent-create-pool-btn:focus-visible {
   z-index: 3;
-  outline: 2px solid var(--metagent-secondary-light, #A78BFA);
+  outline: 2px solid #A78BFA;
   outline-offset: 1px;
 }
 
@@ -250,7 +250,7 @@
 }
 
 #metagent-widget .metagent-empty-title-error {
-  color: var(--metagent-danger, #F43F5E);
+  color: #F43F5E;
 }
 
 .metagent-notify-btn-icon {
@@ -270,10 +270,10 @@
   align-items: center;
   justify-content: center;
   padding: 5px 12px;
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 15%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 35%, transparent);
+  background: color-mix(in srgb, #8B5CF6 15%, transparent);
+  border: 1px solid color-mix(in srgb, #8B5CF6 35%, transparent);
   border-radius: 6px;
-  color: var(--metagent-tertiary-soft, #FFA066);
+  color: #FFA066;
   font-size: 10px;
   font-weight: 600;
   text-decoration: none;
@@ -282,8 +282,8 @@
 }
 
 #metagent-widget .metagent-action-btn:hover {
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 25%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-tertiary, #FF5A1F) 50%, transparent);
+  background: color-mix(in srgb, #8B5CF6 25%, transparent);
+  border-color: color-mix(in srgb, #FF5A1F 50%, transparent);
   color: #FFFFFF;
 }
 

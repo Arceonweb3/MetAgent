@@ -31,7 +31,7 @@ export function label(hk) {
   return parts.join(" + ");
 }
 
-// A hotkey read from storage or a backup file, on top of `base`, or null when `raw` has no valid key code.
+// A hotkey read from storage, on top of `base`, or null when `raw` has no valid key code.
 export function fromStored(raw, base = {}) {
   if (!raw || typeof raw !== "object" || typeof raw.code !== "string" || !KEY_CODE.test(raw.code)) return null;
   const hk = {

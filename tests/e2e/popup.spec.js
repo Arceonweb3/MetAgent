@@ -180,58 +180,26 @@ test.describe("popup", () => {
     expect.soft(total, "serious/critical axe violations (see annotations)").toBe(0);
   });
 
-  test("every tab fits 420 × 600 and keeps the default colours in every colour preset (screenshots)", async ({ context, extensionId, serviceWorker }, testInfo) => {
+  test("every tab fits 420 × 600 (screenshots)", async ({ context, extensionId }, testInfo) => {
     const pop = await openPopup(context, extensionId, { tab: "account" });
-    const colours = () => pop.evaluate(() => {
-      const css = (sel, prop) => { const el = document.querySelector(sel); return el ? getComputedStyle(el)[prop] : null; };
-      return [css("#metagent-popup", "backgroundColor"), css("#metagent-popup", "color"),
-        css(".metagent-popup-tab.active", "color"), css(".metagent-account-stats-period[aria-checked=true]", "backgroundColor")];
-    });
-    const brand = await colours();
-    for (const theme of ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"]) {
-      await storageSet(serviceWorker, { metagent_theme: theme });
-      await pop.waitForTimeout(150);
-      // The popup is our brand surface: the preset colours only the widget on the page
-      expect.soft(await colours(), `${theme} colours`).toEqual(brand);
-      for (const tab of theme === "default" ? ["portfolio", "alerts", "settings", "account"] : ["account", "settings"]) {
-        await showPopupTab(pop, tab);
-        await pop.waitForTimeout(250);
-        const overflow = await pop.evaluate(() => {
-          const root = document.getElementById("metagent-popup");
-          return { x: document.documentElement.scrollWidth > window.innerWidth, w: root.offsetWidth, h: root.offsetHeight };
-        });
-        expect.soft(overflow, `${theme} ${tab}`).toEqual({ x: false, w: 420, h: 600 });
-        await pop.screenshot({ path: testInfo.outputPath(`popup-${tab}-${theme}.png`) });
-      }
+    for (const tab of ["portfolio", "alerts", "settings", "account"]) {
+      await showPopupTab(pop, tab);
+      await pop.waitForTimeout(250);
+      const overflow = await pop.evaluate(() => {
+        const root = document.getElementById("metagent-popup");
+        return { x: document.documentElement.scrollWidth > window.innerWidth, w: root.offsetWidth, h: root.offsetHeight };
+      });
+      expect.soft(overflow, tab).toEqual({ x: false, w: 420, h: 600 });
+      await pop.screenshot({ path: testInfo.outputPath(`popup-${tab}.png`) });
     }
     expect(pop.metagentErrors).toEqual([]);
   });
 });
 
 test.describe("popup settings", () => {
-  test("the colour picker follows a preset chosen elsewhere, without moving focus", async ({ context, extensionId, serviceWorker }) => {
-    const pop = await openPopup(context, extensionId, { tab: "settings", section: "colours" });
-    const radio = (id) => pop.locator(`#metagent-sw-theme-${id}`);
-    await expect(radio("default")).toHaveAttribute("aria-checked", "true");
-    await pop.locator(".metagent-popup-back").focus();
-    for (const [stored, shown] of [["jungle", "jungle"], ["nope", "default"], ["candy", "candy"]]) {
-      await storageSet(serviceWorker, { metagent_theme: stored });
-      await expect(radio(shown)).toHaveAttribute("aria-checked", "true");
-      await expect(radio(shown)).toHaveAttribute("tabindex", "0");
-      await expect(pop.locator('.metagent-sw-theme[aria-checked="true"]')).toHaveCount(1);
-      await expect(pop.locator(".metagent-popup-back")).toBeFocused();
-    }
-    // Quick clicks here: the last one stays, its earlier echoes don't undo it
-    for (const id of ["blaze", "crimson", "midnight"]) await radio(id).click();
-    await pop.waitForTimeout(500);
-    await expect(radio("midnight")).toHaveAttribute("aria-checked", "true");
-    expect(await storageGet(serviceWorker, "metagent_theme")).toEqual({ metagent_theme: "midnight" });
-    expect(pop.metagentErrors).toEqual([]);
-  });
-
   test("every section renders; a hotkey edit is saved and a conflict is flagged", async ({ context, extensionId, serviceWorker }) => {
     const pop = await openPopup(context, extensionId, { tab: "settings" });
-    for (const tab of ["colours", "position", "wallet", "backup", "hotkeys", "dlmm", "damm", "createDlmm", "createDamm"]) {
+    for (const tab of ["position", "wallet", "hotkeys", "dlmm", "damm", "createDlmm", "createDamm"]) {
       await settingsTab(pop, tab);
       await expect(pop.locator(`#metagent-sw-panel-${tab}`)).toBeVisible();
     }
@@ -379,24 +347,15 @@ test.describe("popup settings", () => {
     expect(Math.abs(discard.y - save.y)).toBeLessThan(2);
   });
 
-  test("backup export and import round-trip", async ({ context, extensionId, serviceWorker }) => {
-    await storageSet(serviceWorker, { metagent_tg_chat_id: "777" });
-    const pop = await openPopup(context, extensionId, { tab: "settings" });
-    await settingsTab(pop, "backup");
-    const [download] = await Promise.all([pop.waitForEvent("download"), pop.locator("#metagent-sw-export").click()]);
-    const file = await download.path();
-    const backup = JSON.parse(fs.readFileSync(file, "utf8"));
-    test.info().annotations.push({ type: "backup keys", description: Object.keys(backup).join(", ") });
-    expect(JSON.stringify(backup)).toContain("777");
-    await expect(settingsCard(pop)).toBeVisible();
-
-    // Changed elsewhere after the export: the import must still restore the backup
-    await storageSet(serviceWorker, { metagent_tg_chat_id: "changed" });
-    await pop.locator("#metagent-sw-import-file").setInputFiles(file);
-    const replace = pop.locator("#metagent-sw-import-replace");
-    await expect(replace).toBeVisible();
-    await replace.click();
-    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_tg_chat_id"])).metagent_tg_chat_id).toBe("777");
+  test("old saved Colours and Backup section ids open Window position", async ({ context, extensionId, serviceWorker }) => {
+    for (const section of ["colours", "backup", "general"]) {
+      await serviceWorker.evaluate((s) => chrome.storage.session.set({ metagent_popup_tab: { tab: "settings", section: s } }), section);
+      const pop = await openPopup(context, extensionId);
+      await expect(pop.locator("#metagent-sw-panel-position")).toBeVisible();
+      await expect(pop.locator(".metagent-sw-theme, #metagent-sw-export, #metagent-sw-import")).toHaveCount(0);
+      expect(pop.metagentErrors).toEqual([]);
+      await pop.close();
+    }
   });
 });
 
@@ -405,7 +364,6 @@ test.describe("popup settings list", () => {
     const pop = await openPopup(context, extensionId, { tab: "settings" });
     const value = (id) => pop.locator(`#metagent-popup-row-${id} .metagent-popup-row-value`);
     await expect(pop.locator("#metagent-popup-settings-status")).toHaveText("All saved");
-    await expect(value("colours")).toHaveText("Default");
     await expect(value("position")).toHaveText("Bottom right");
     await expect(value("wallet")).toHaveText("Not set");
     await expect(value("hotkeys")).toHaveText("13 set");
@@ -773,7 +731,7 @@ test.describe("popup portfolio", () => {
       const logos = Object.fromEntries(mints.map((m, i) => [m, i === 0 ? null : `https://static.datapi.jup.ag/token-icons/${m}.webp`]));
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ logos }) });
     });
-    const png = fs.readFileSync("assets/icons/logos/amethyst.png");
+    const png = fs.readFileSync("assets/icons/logos/default.png");
     await context.route(/static\.datapi\.jup\.ag/, (r) => (r.request().url().includes("So1111")
       ? r.fulfill({ status: 404, body: "" })
       : r.fulfill({ status: 200, contentType: "image/png", body: png })));
@@ -811,7 +769,7 @@ test.describe("popup portfolio", () => {
       const mints = new URL(r.request().url()).searchParams.get("mints").split(",");
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ logos: Object.fromEntries(mints.map((m) => [m, `https://static.datapi.jup.ag/token-icons/${m}.webp`])) }) });
     });
-    const png = fs.readFileSync("assets/icons/logos/amethyst.png");
+    const png = fs.readFileSync("assets/icons/logos/default.png");
     await context.route(/static\.datapi\.jup\.ag/, (r) => r.fulfill({ status: 200, contentType: "image/png", body: png }));
     await storageSet(serviceWorker, { metagent_portfolio_wallets: [{ address: lp.address, name: "Main Wallet" }], metagent_portfolio_selected: lp.address });
     const first = await openPopup(context, extensionId);

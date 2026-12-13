@@ -18,7 +18,7 @@
   gap: 5px;
   padding: 4.5px 7px;
   margin: 0 0 4px 0;
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 5%, transparent);
+  background: color-mix(in srgb, #8B5CF6 5%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 6px;
   box-sizing: border-box;
@@ -32,7 +32,7 @@
   text-align: left;
   font-size: 8px;
   font-family: "SF Mono", "Fira Code", monospace;
-  color: hsl(var(--metagent-bg-h, 248.2) 16.4% 73.7%);
+  color: hsl(248.2 16.4% 73.7%);
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -48,7 +48,7 @@
 }
 
 #metagent-widget .metagent-token-addr:focus-visible {
-  outline: 2px solid var(--metagent-secondary-light, #A78BFA);
+  outline: 2px solid #A78BFA;
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -78,7 +78,7 @@
 }
 
 #metagent-widget .metagent-token-addr:hover {
-  color: var(--metagent-tertiary-soft, #FFA066);
+  color: #FFA066;
 }
 
 #metagent-widget .metagent-token-bar-right {
@@ -104,7 +104,7 @@
 }
 
 #metagent-widget .metagent-market-ref strong {
-  color: hsl(var(--metagent-bg-h, 250.6) 32.1% 89.6%);
+  color: hsl(250.6 32.1% 89.6%);
 }
 
 #metagent-widget .metagent-pool-count {

@@ -21,7 +21,7 @@ test("manifest icons and web-accessible images point into assets/icons", () => {
     assert.ok(fs.existsSync(path.join(ROOT, p)), p);
   }
   const war = manifest.web_accessible_resources.flatMap((w) => w.resources);
-  assert.ok(war.includes("assets/icons/logos/*.png"));
+  assert.ok(war.includes("assets/icons/logos/default.png"));
   assert.ok(!war.some((r) => r.startsWith("icons/")));
 });
 

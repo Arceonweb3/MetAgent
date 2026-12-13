@@ -15,7 +15,7 @@ import {
 } from "../ui/shadow.js";
 import { BASE_CSS, QUICKFILL_CSS } from "../ui/style-bundles.js";
 import { icon } from "../ui/icons.js";
-import { paintTheme, themeLogo } from "../theme.js";
+import { logoUrl } from "../ui/logo.js";
 import { parseRoute, checkMint } from "./validate.js";
 import { qfStore } from "./store.js";
 import { dom, WIDGET_ID, isOwnUi } from "./selectors.js";
@@ -246,7 +246,7 @@ function render() {
     onclick: toggleExpanded,
   },
     h("span", { class: dotClass() }),
-    h("img", { class: "metagent-logo", src: themeLogo(), width: "14", height: "14", alt: "" }),
+    h("img", { class: "metagent-logo", src: logoUrl(), width: "14", height: "14", alt: "" }),
     h("span", { class: "metagent-qf-pill-name", text: `Quick Fill · ${PAGE_NAMES[ui.route.kind]}` }),
     h("span", { class: "metagent-qf-pill-keys", text: ui.route.kind === "unsupportedCreate" ? "not supported" : keyRangeLabel() }),
   ));
@@ -263,7 +263,7 @@ function renderPanel() {
 
   return h("div", { class: `metagent-qf-panel${enter ? " metagent-qf-panel-enter metagent-stagger" : ""}`, role: "region", "aria-label": "Quick Fill" },
     h("div", { class: "metagent-qf-header" },
-      h("img", { class: "metagent-logo", src: themeLogo(), width: "15", height: "15", alt: "" }),
+      h("img", { class: "metagent-logo", src: logoUrl(), width: "15", height: "15", alt: "" }),
       h("h2", { class: "metagent-qf-title", text: `Quick Fill · ${PAGE_NAMES[ui.route.kind]}` }),
       h("button", {
         type: "button",
@@ -433,7 +433,6 @@ export const widget = {
     ui.root = h("div", { id: WIDGET_ID, class: "metagent-root", hidden: true });
     // Typing here must not reach Meteora's own shortcuts (such as / for search)
     ui.root.addEventListener("keydown", (e) => e.stopPropagation());
-    paintTheme(ui.root);
     shadowHost(UI_STYLES.quickfill, [BASE_CSS, QUICKFILL_CSS]).append(ui.root);
     // The pill's width is only right once its stylesheet has loaded inside the root
     shadowReady().then(updateDock);

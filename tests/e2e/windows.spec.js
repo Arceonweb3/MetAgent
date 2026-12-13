@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect, token, address, mockApis, inShadow, waitForWidget, storageSet } from "./fixtures.js";
+import { test, expect, token, address, mockApis, inShadow, waitForWidget } from "./fixtures.js";
 
 const T = token({
   seed: "windows",
@@ -195,18 +195,15 @@ const PRESET_PROPS = [
   "filter",
 ];
 
-// Automates CONTRIBUTING.md's per-preset computed-style parity rule across all 7 colour presets.
-// Computed styles are OS-independent (no cross-platform font rasterization flake in CI).
-// For an intentional visual change, regenerate the baseline with:
-//   UPDATE_PRESET_BASELINE=1 npx playwright test tests/e2e/windows.spec.js -g "colour preset"
-test("computed styles and logos match baseline in every colour preset", async ({ context, page, serviceWorker }, testInfo) => {
+// Computed-style parity of the main window (CONTRIBUTING.md). Computed styles are OS-independent
+// (no cross-platform font rasterization flake in CI). For an intentional visual change, regenerate with:
+//   UPDATE_PRESET_BASELINE=1 npx playwright test tests/e2e/windows.spec.js -g "computed styles"
+test("computed styles and logo match the baseline", async ({ context, page }, testInfo) => {
   await open(page, context);
-  const themes = ["default", "amethyst", "blaze", "candy", "jungle", "crimson", "midnight"];
-  const outlined = new Set(["amethyst", "blaze", "candy", "midnight"]);
+  const themes = ["default"];
   const snapshot = {};
 
   for (const theme of themes) {
-    await storageSet(serviceWorker, { metagent_theme: theme });
     await page.waitForFunction((expectedTheme) => {
       const root = document.querySelector("metagent-host")?.shadowRoot;
       const widget = root?.getElementById("metagent-widget");
@@ -215,7 +212,7 @@ test("computed styles and logos match baseline in every colour preset", async ({
       const srcOk = logo.getAttribute("src")?.endsWith(`/assets/icons/logos/${expectedTheme}.png`);
       const loaded = logo.complete && logo.naturalWidth > 0;
       const hasInlineVars = [...widget.style].some((p) => p.startsWith("--metagent-"));
-      const varsReady = expectedTheme === "default" ? !hasInlineVars : hasInlineVars;
+      const varsReady = !hasInlineVars;
       const settled = widget.getAnimations({ subtree: true }).every((a) => a.playState !== "running");
       return Boolean(srcOk && loaded && varsReady && settled);
     }, theme, { timeout: 10000 });
@@ -231,7 +228,6 @@ test("computed styles and logos match baseline in every colour preset", async ({
       const widget = root.getElementById("metagent-widget");
       const logo = root.querySelector(".metagent-logo");
       const inlineVars = [...widget.style].filter((p) => p.startsWith("--metagent-"));
-      const ring = getComputedStyle(widget).getPropertyValue("--metagent-ring").trim();
       const styles = {};
       for (const sel of selectors) {
         const el = root.querySelector(sel);
@@ -243,7 +239,6 @@ test("computed styles and logos match baseline in every colour preset", async ({
       }
       return {
         inlineVarCount: inlineVars.length,
-        hasRing: Boolean(ring && ring !== "none"),
         logoLoaded: Boolean(logo?.complete && logo.naturalWidth > 0),
         logoPath: logo?.getAttribute("src")?.match(/assets\/icons\/logos\/[^/]+$/)?.[0] || null,
         styles,
@@ -252,8 +247,7 @@ test("computed styles and logos match baseline in every colour preset", async ({
 
     expect(data.logoLoaded, `${theme} logo loaded`).toBe(true);
     expect(data.logoPath, `${theme} logo filename`).toBe(`assets/icons/logos/${theme}.png`);
-    expect(data.inlineVarCount === 0, `${theme} inline var count`).toBe(theme === "default");
-    expect(data.hasRing, `${theme} emphasis ring`).toBe(outlined.has(theme));
+    expect(data.inlineVarCount, `${theme} inline var count`).toBe(0);
     for (const sel of PRESET_SELECTORS) {
       expect(data.styles[sel], `${theme}: missing element ${sel}`).not.toBeNull();
     }

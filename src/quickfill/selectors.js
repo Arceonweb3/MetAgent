@@ -20,7 +20,7 @@ export const WIDGET_ID = "metagent-qf";
 
 // Never look inside our own windows. The main window and its Settings can also be on this
 // page (toolbar icon), and Settings has look-alike labels such as "Base fee" and "50%".
-// Every MetAgent window (styles/base.css, src/theme.js), and the shadow host they live in: that is
+// Every MetAgent window (styles/base.css), and the shadow host they live in: that is
 // what a listener on window or document gets as e.target unless it uses eventTarget.
 const OWN_UI = ".metagent-root, metagent-host";
 export const isOwnUi = (el) => !!el?.closest?.(OWN_UI);

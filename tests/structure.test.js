@@ -277,10 +277,9 @@ test("shared classes from base.css have no unscoped rule in another stylesheet",
 });
 
 // A token without a fallback must be defined in a stylesheet (base.css), or the property is dropped;
-// one with a fallback must be set by some preset (src/theme.js) or stylesheet, or it is a typo.
+// one with a fallback must be set by a stylesheet or inline by a script, or it is a typo.
+const SET_INLINE = new Set(["--metagent-wallet-bin-y-share", "--metagent-select-row", "--metagent-qf-dock-left", "--metagent-qf-dock-width"]);
 test("every var(--metagent-…) in the stylesheets is defined", () => {
-  const M = loadMetAgent(["src/theme.js"]);
-  const fromPresets = new Set(M.themePresets.flatMap((p) => Object.keys(M.themeVars(p.id))));
   const inCss = new Set();
   const used = [];
   for (const file of STYLES) {
@@ -288,7 +287,7 @@ test("every var(--metagent-…) in the stylesheets is defined", () => {
     for (const m of css.matchAll(/(--metagent-[\w-]+)\s*:/g)) inCss.add(m[1]);
     for (const m of css.matchAll(/var\((--metagent-[\w-]+)\s*(,)?/g)) used.push({ name: m[1], fallback: !!m[2], file });
   }
-  const missing = used.filter((u) => (u.fallback ? !inCss.has(u.name) && !fromPresets.has(u.name) : !inCss.has(u.name)));
+  const missing = used.filter((u) => (u.fallback ? !inCss.has(u.name) && !SET_INLINE.has(u.name) : !inCss.has(u.name)));
   assert.deepEqual([...new Set(missing.map((u) => `${u.name}${u.fallback ? " (with fallback)" : ""}  ${u.file}`))], []);
 });
 

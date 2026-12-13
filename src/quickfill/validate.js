@@ -13,7 +13,6 @@ import { same as sameHotkey } from "../shared/hotkey.js";
 
 export const SETTINGS_KEY = KEYS.quickfill;
 export const SETTINGS_VERSION = 1;
-export const EXPORT_FORMAT = "metagent-quickfill";
 
 export const SHAPES = ["Spot", "Curve", "Bid Ask"];
 const QUOTES = ["SOL", "USDC"];

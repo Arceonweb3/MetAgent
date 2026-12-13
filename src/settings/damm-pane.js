@@ -101,8 +101,4 @@ sw.panes.damm = {
     damm.percentDraft = null;
     damm.percentError = null;
   },
-  discardAll() {
-    damm.percentDraft = null;
-    damm.percentError = null;
-  },
 };

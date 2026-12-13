@@ -120,7 +120,7 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.2px;
-  background: linear-gradient(95deg, var(--metagent-secondary, #8B5CF6) 0%, var(--metagent-accent, #D946EF) 45%, var(--metagent-tertiary, #FF5A1F) 100%);
+  background: linear-gradient(95deg, #8B5CF6 0%, #D946EF 45%, #FF5A1F 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -165,15 +165,15 @@
 }
 
 .metagent-status-success {
-  color: var(--metagent-ok, #10B981);
-  background: color-mix(in srgb, var(--metagent-ok, #10B981) 10%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-ok, #10B981) 25%, transparent);
+  color: #10B981;
+  background: color-mix(in srgb, #10B981 10%, transparent);
+  border-color: color-mix(in srgb, #10B981 25%, transparent);
 }
 
 .metagent-status-error {
-  color: var(--metagent-danger, #F43F5E);
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 10%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-danger, #F43F5E) 25%, transparent);
+  color: #F43F5E;
+  background: color-mix(in srgb, #F43F5E 10%, transparent);
+  border-color: color-mix(in srgb, #F43F5E 25%, transparent);
 }
 
 .metagent-status-idle {
@@ -190,8 +190,8 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--metagent-tertiary, #FF5A1F);
-  box-shadow: 0 0 5px var(--metagent-tertiary, #FF5A1F);
+  background: #FF5A1F;
+  box-shadow: 0 0 5px #FF5A1F;
 }
 
 /* ── Body ────────────────────────────────────────────────────── */
@@ -228,7 +228,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(100deg, transparent 25%, color-mix(in srgb, var(--metagent-glow, #8B5CF6) 16%, transparent) 50%, transparent 75%);
+  background: linear-gradient(100deg, transparent 25%, color-mix(in srgb, #8B5CF6 16%, transparent) 50%, transparent 75%);
   transform: translateX(-100%);
   animation: metagent-sweep 2.8s linear infinite;
   animation-delay: -1s; /* the band is already a fifth of the way across when the skeleton appears */
@@ -245,7 +245,7 @@
   justify-content: space-between;
   gap: 5px;
   padding: 4.5px 7px;
-  background: color-mix(in srgb, var(--metagent-glow, #8B5CF6) 5%, transparent);
+  background: color-mix(in srgb, #8B5CF6 5%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 6px;
   box-sizing: border-box;
@@ -263,16 +263,16 @@
   gap: 6px;
   padding: 6px;
   box-sizing: border-box;
-  background: hsl(var(--metagent-bg-h, 253.3) 56.3% 6.3%);
-  box-shadow: 0 -8px 10px -2px hsl(var(--metagent-bg-h, 253.3) 56.3% 6.3% / 0.95);
+  background: hsl(253.3 56.3% 6.3%);
+  box-shadow: 0 -8px 10px -2px hsl(253.3 56.3% 6.3% / 0.95);
 }
 
 /* Placeholder cards that mirror the real pool cards, so nothing jumps when data arrives */
 .metagent-skel-card {
   padding: 5px 6px 6px;
   border-radius: 7px;
-  background: hsl(var(--metagent-bg-h, 253) 46.9% 9.6% / 0.72);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 18%, transparent);
+  background: hsl(253 46.9% 9.6% / 0.72);
+  border: 1px solid color-mix(in srgb, #8B5CF6 18%, transparent);
   box-sizing: border-box;
 }
 
@@ -297,7 +297,7 @@
 /* A single box or the status pill waiting for its value */
 .metagent-skel,
 .metagent-status-loading {
-  background: linear-gradient(100deg, rgba(255, 255, 255, 0.04) 30%, color-mix(in srgb, var(--metagent-glow, #8B5CF6) 22%, transparent) 50%, rgba(255, 255, 255, 0.04) 70%);
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.04) 30%, color-mix(in srgb, #8B5CF6 22%, transparent) 50%, rgba(255, 255, 255, 0.04) 70%);
   background-size: 250% 100%;
   animation: metagent-shimmer 2.8s linear infinite;
 }

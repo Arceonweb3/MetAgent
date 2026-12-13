@@ -19,7 +19,7 @@
   --mn-hover: rgba(255, 255, 255, 0.04);
   --mn-text: #ECEBF2;
   --mn-muted: #8F8CA0;
-  --mn-accent: var(--metagent-secondary, #8B5CF6);
+  --mn-accent: #8B5CF6;
   --mn-accent-soft: color-mix(in srgb, var(--mn-accent) 8%, transparent);
   --mn-ok: var(--metagent-ui-ok);
   --mn-warn: var(--metagent-ui-warn);
@@ -555,21 +555,21 @@
 }
 
 /* ── General pages and Hotkeys inside the boxes ── */
-#metagent-popup #metagent-settings-overlay .metagent-sw-box > :is(.metagent-sw-theme-grid, .metagent-sw-corner-grid, .metagent-hotkeys-list) {
+#metagent-popup #metagent-settings-overlay .metagent-sw-box > :is(.metagent-sw-corner-grid, .metagent-hotkeys-list) {
   margin: 0;
 }
 
-#metagent-popup #metagent-settings-overlay .metagent-sw-box > :is(.metagent-sw-theme-grid, .metagent-sw-corner-grid) {
+#metagent-popup #metagent-settings-overlay .metagent-sw-box > .metagent-sw-corner-grid {
   padding: 10px 12px;
 }
 
-#metagent-popup #metagent-settings-overlay :is(.metagent-sw-theme, .metagent-sw-corner) {
+#metagent-popup #metagent-settings-overlay .metagent-sw-corner {
   border: 1px solid var(--mn-line);
   background: var(--mn-bg);
   color: var(--mn-text);
 }
 
-#metagent-popup #metagent-settings-overlay :is(.metagent-sw-theme, .metagent-sw-corner)[aria-checked="true"] {
+#metagent-popup #metagent-settings-overlay .metagent-sw-corner[aria-checked="true"] {
   border-color: var(--mn-text);
   box-shadow: inset 0 0 0 1px var(--mn-text);
 }
@@ -591,11 +591,6 @@
   color: var(--mn-text);
   font-size: 13px;
   font-weight: 500;
-}
-
-#metagent-popup #metagent-settings-overlay .metagent-sw-confirm {
-  border-color: var(--mn-warn);
-  background: color-mix(in srgb, var(--mn-warn) 8%, transparent);
 }
 
 /* ── Alerts pages ── */
@@ -693,7 +688,7 @@
   justify-content: center;
 }
 
-/* A page without a message or buttons has no footer (Colours, Window position, …) */
+/* A page without a message or buttons has no footer (Window position, …) */
 #metagent-popup #metagent-settings-overlay .metagent-sw-footer:has(.metagent-sw-message:empty):has(.metagent-sw-actions:empty) {
   display: none;
 }

@@ -9,7 +9,6 @@ import { KEYS, isContextAlive } from "./shared/protocol.js";
 import { extStorage } from "./shared/store.js";
 import { removeStaleHosts, shadowHost } from "./ui/shadow.js";
 import { setWindowHotkeyHandler, stopOverlayWindows } from "./ui/window.js";
-import { startTheme, stopTheme } from "./theme.js";
 import { state } from "./state.js";
 import { extractWalletFromURL } from "./url.js";
 import { loadWidgetCorner, stopWidgetCornerWatch } from "./widget/position.js";
@@ -57,7 +56,6 @@ if (!window.__METAGENT_INJECTED__) {
     }
     stopScanController();
     stopStatusTimers();
-    stopTheme();
     stopWidgetCornerWatch();
     stopChannelWatchers();
     stopOverlayWindows();
@@ -118,7 +116,7 @@ if (!window.__METAGENT_INJECTED__) {
       // The event fires before the URL changes and before the page renders the new route: scanning the
       // destination right away saves that render time. A cancelled navigation is fixed by the polling below.
       const onNavigate = (e) => {
-        // A download (e.g. the Settings backup export) also fires "navigate" but never leaves the page;
+        // A download also fires "navigate" but never leaves the page;
         // treating it as a route change would close Settings and reset the token session
         if (e.downloadRequest != null) return;
         const dest = e.destination?.url;
@@ -174,14 +172,13 @@ if (!window.__METAGENT_INJECTED__) {
         onDomReady = () => { onDomReady = null; resolve(); };
         document.addEventListener("DOMContentLoaded", onDomReady, { once: true });
       });
-  const startupKeys = [KEYS.widgetCollapsed, KEYS.widgetCorner, KEYS.theme, KEYS.hotkeys];
+  const startupKeys = [KEYS.widgetCollapsed, KEYS.widgetCorner, KEYS.hotkeys];
   const prefsReady = extStorage.get(startupKeys).then(
     (res) => res || {},
     () => ({})
   );
   Promise.all([prefsReady, bodyReady]).then(([prefs]) => {
     if (tornDown) return;
-    startTheme({ hasInitial: true, initial: prefs[KEYS.theme] });
     loadWidgetCorner({ hasInitial: true, initial: prefs[KEYS.widgetCorner] });
     loadSavedHotkeys({ hasInitial: true, initial: prefs[KEYS.hotkeys] });
     init(prefs[KEYS.widgetCollapsed] === true);

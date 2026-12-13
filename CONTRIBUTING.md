@@ -22,7 +22,7 @@ npm run build
   - One test: `node --test --test-name-pattern="normalizePair" tests/`
 - **E2E (`tests/e2e/`, Playwright loads `dist/` into Chromium):**
   - First run: `npx playwright install chromium`
-  - `npm run test:e2e` — builds `dist/` and runs mocked desktop + 375px mobile suites plus per-preset computed-style assertions (`tests/e2e/preset-styles.baseline.json`).
+  - `npm run test:e2e` — builds `dist/` and runs mocked desktop + 375px mobile suites plus computed-style assertions for the main window (`tests/e2e/preset-styles.baseline.json`).
   - `npm run test:e2e:live` — hits real APIs and live `app.meteora.ag` Quick Fill selector checks across DLMM/DAMM v2 pool and create pages (Telegram/Discord stay mocked).
   - `npm run test:e2e:perf` — records timing/DOM/memory metrics to `test-results/perf.json`.
 - **CI:** `.github/workflows/ci.yml` runs typecheck, unit tests, build, `web-ext lint`, deterministic packaging, and mocked E2E on push/PR; `.github/workflows/live-canary.yml` runs `test:e2e:live` nightly.
@@ -71,7 +71,7 @@ E2E covers the main window, modals, keyboard navigation, accessibility (axe), an
 ### UI & Visual Parity
 - All DOM IDs, CSS classes, and custom elements start with `metagent-`.
 - Centred modals use `overlayWindow` (`src/ui/window.js`).
-- CSS refactors and cleanups must keep the Default preset pixel-identical (`tests/e2e/windows.spec.js` automatically verifies computed styles across all 7 presets against `tests/e2e/preset-styles.baseline.json`). For an intentional visual change, describe it in the PR/commit message, inspect all 7 presets in the browser, and regenerate the baseline with `UPDATE_PRESET_BASELINE=1 npx playwright test tests/e2e/windows.spec.js -g "colour preset"`.
+- CSS refactors and cleanups must keep the main window pixel-identical (`tests/e2e/windows.spec.js` verifies computed styles against `tests/e2e/preset-styles.baseline.json`). For an intentional visual change, describe it in the PR/commit message, check it in the browser, and regenerate the baseline with `UPDATE_PRESET_BASELINE=1 npx playwright test tests/e2e/windows.spec.js -g "computed styles"`.
 
 ### Privacy, Assets & Disclaimers
 - Strip metadata (EXIF/XMP/C2PA) from images before committing them.

@@ -1,13 +1,13 @@
 /* ──────────────────────────────────────────────────────────────
-   MetAgent — Quick Fill: defaults, stored settings, backup files
-   What a new install starts with, the lenient clean-up of stored
-   settings and the strict check of imported files. Pure logic;
+   MetAgent — Quick Fill: defaults and stored settings
+   What a new install starts with and the lenient clean-up of
+   stored settings. Pure logic;
    loads in both content-script entries
    ────────────────────────────────────────────────────────────── */
 
 import { fromStored } from "../shared/hotkey.js";
 import {
-  SETTINGS_VERSION, EXPORT_FORMAT, MAX_STRATEGIES, HOTKEY_SLOTS,
+  SETTINGS_VERSION, MAX_STRATEGIES, HOTKEY_SLOTS,
   asText, checkWallet, checkDammPercent, validateStrategy, checkHotkey,
 } from "./validate.js";
 
@@ -69,7 +69,7 @@ export function defaultSettings() {
   };
 }
 
-// Options added after strategies were first saved: missing means off, so older settings and backups stay valid
+// Options added after strategies were first saved: missing means off, so older settings stay valid
 const ADDED_LATER = new Set(["autoStart"]);
 
 // Copies only the fields a strategy has, so unknown or hostile keys can't reach storage
@@ -131,50 +131,4 @@ export function sanitizeSettings(input) {
     });
   }
   return out;
-}
-
-// ── Backup files ──
-// Strict: a file is all-or-nothing, so an invalid one changes nothing.
-// Returns { settings } or { error }.
-export function parseImport(text) {
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    return { error: "This file isn't valid JSON." };
-  }
-  if (!data || typeof data !== "object" || data.format !== EXPORT_FORMAT) return { error: "This isn't a MetAgent Quick Fill backup." };
-  if (data.version !== SETTINGS_VERSION) return { error: "This backup is from an unsupported version." };
-  return checkImportedSettings(data);
-}
-
-// Strict check of a parsed Quick Fill settings object (the format/version marker is checked by the caller).
-// Also used by the full backup file (src/settings/backup.js). Returns { settings } or { error }.
-export function checkImportedSettings(data) {
-  if (!data || typeof data !== "object") return { error: "This backup has no Quick Fill settings." };
-  const walletError = checkWallet(data.wallet);
-  if (walletError) return { error: walletError };
-  if (checkDammPercent(data.dammPercent)) return { error: "The DAMM percentage in this file is invalid." };
-  if (typeof data.autoTickRisk !== "boolean" || typeof data.dammAutoFill !== "boolean") return { error: "This backup has invalid options." };
-  // Added later: a backup from before it has none
-  if (data.dammAutoStart !== undefined && typeof data.dammAutoStart !== "boolean") return { error: "This backup has invalid options." };
-
-  for (const kind of Object.keys(MAX_STRATEGIES)) {
-    const list = data[kind];
-    if (!Array.isArray(list) || list.length < 1 || list.length > MAX_STRATEGIES[kind]) return { error: "This backup has the wrong number of strategies." };
-    for (const strategy of list) {
-      const errors = validateStrategy(kind, pickStrategy(kind, strategy));
-      const field = Object.keys(errors)[0];
-      if (field) return { error: `Invalid value for "${field}" in this backup.` };
-    }
-  }
-
-  if (!Array.isArray(data.hotkeys) || data.hotkeys.length !== HOTKEY_SLOTS) return { error: "This backup has invalid hotkeys." };
-  const seen = [];
-  for (const raw of data.hotkeys) {
-    const hk = fromStored(raw);
-    if (!hk || checkHotkey(hk, seen)) return { error: "This backup has invalid hotkeys." };
-    seen.push(hk);
-  }
-  return { settings: sanitizeSettings(data) };
 }

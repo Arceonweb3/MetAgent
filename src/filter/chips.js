@@ -34,7 +34,7 @@ export function pruneMultiSelect(list, isValidFn) {
 
 export function paintRatioSliderBg(el, val) {
   const pct = (Math.min(10, val) / 10) * 100;
-  el.style.background = `linear-gradient(90deg, var(--metagent-tertiary, #FF5A1F) 0%, var(--metagent-accent, #D946EF) ${pct}%, rgba(255, 255, 255, 0.1) ${pct}%)`;
+  el.style.background = `linear-gradient(90deg, #FF5A1F 0%, #D946EF ${pct}%, rgba(255, 255, 255, 0.1) ${pct}%)`;
 }
 
 // One multi-select chip grid (bin steps or base fees): "All", the standard values and every value

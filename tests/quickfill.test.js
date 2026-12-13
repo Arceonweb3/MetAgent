@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { loadMetAgent, fakeStorage, quickFillBackup, ROOT } from "./load.js";
+import { loadMetAgent, fakeStorage, ROOT } from "./load.js";
 
 const M = loadMetAgent(["src/shared/pools.js", "src/shared/solana.js", "src/shared/hotkey.js", "src/quickfill/validate.js", "src/quickfill/defaults.js"]);
 const { qf } = M;
@@ -237,61 +237,8 @@ test("sanitizeSettings keeps the saved number of strategies and caps it at the m
   assert.equal(qf.sanitizeSettings({ dlmm: [] }).dlmm.length, 1);
 });
 
-test("parseImport accepts any strategy count from one to the maximum", () => {
-  const file = (n) => {
-    const f = JSON.parse(quickFillBackup(qf, qf.defaultSettings()));
-    f.dlmm = Array.from({ length: n }, (_, slot) => qf.newStrategy("dlmm", slot));
-    return JSON.stringify(f);
-  };
-  assert.equal(qf.parseImport(file(1)).error, undefined);
-  assert.equal(qf.parseImport(file(5)).settings.dlmm.length, 5);
-  assert.ok(qf.parseImport(file(6)).error);
-});
-
 test("the risk checkbox setting defaults to off", () => {
   assert.equal(qf.defaultSettings().autoTickRisk, false);
-});
-
-test("export then import restores the same settings", () => {
-  const settings = qf.defaultSettings();
-  settings.wallet = WALLET;
-  settings.autoTickRisk = true;
-  settings.dlmm[0].name = "Mine";
-  settings.dlmm[0].solAmount = "1.25";
-  settings.hotkeys[0] = { code: "KeyQ", keyChar: "Q", alt: true, ctrl: false, shift: true, label: "Alt + Shift + Q" };
-  const { settings: restored, error } = qf.parseImport(quickFillBackup(qf, settings));
-  assert.equal(error, undefined);
-  assert.deepEqual(clone(restored), clone(settings));
-});
-
-test("parseImport rejects malformed files without returning settings", () => {
-  const valid = () => JSON.parse(quickFillBackup(qf, qf.defaultSettings()));
-  const cases = {
-    "not json": "{oops",
-    "wrong format": JSON.stringify({ ...valid(), format: "other" }),
-    "array": "[]",
-    "null": "null",
-    "wrong version": JSON.stringify({ ...valid(), version: 99 }),
-    "private key": JSON.stringify({ ...valid(), wallet: "5".repeat(88) }),
-    "negative amount": (() => { const f = valid(); f.dlmm[0].solAmount = "-1"; return JSON.stringify(f); })(),
-    "bad bin step": (() => { const f = valid(); f.createDlmm[0].binStep = "9999"; return JSON.stringify(f); })(),
-    "too few strategies": (() => { const f = valid(); f.dlmm.pop(); return JSON.stringify(f); })(),
-    "bare Tab hotkey": (() => { const f = valid(); Object.assign(f.hotkeys[0], { alt: false, code: "Tab" }); return JSON.stringify(f); })(),
-    "duplicate hotkeys": (() => { const f = valid(); f.hotkeys[1] = f.hotkeys[0]; return JSON.stringify(f); })(),
-    "non-boolean option": JSON.stringify({ ...valid(), autoTickRisk: "yes" }),
-  };
-  for (const [name, text] of Object.entries(cases)) {
-    const result = qf.parseImport(text);
-    assert.ok(result.error, `${name} should be rejected`);
-    assert.equal(result.settings, undefined, name);
-  }
-});
-
-test("parseImport error never contains a pasted secret", () => {
-  const file = JSON.parse(quickFillBackup(qf, qf.defaultSettings()));
-  const secret = "5".repeat(88);
-  file.wallet = secret;
-  assert.ok(!qf.parseImport(JSON.stringify(file)).error.includes(secret));
 });
 
 test("poolSides finds the token by mint in normal and flipped pools", () => {
@@ -394,21 +341,6 @@ test("auto-start defaults to off, and settings saved before it keep their strate
   assert.equal(clean.dammAutoStart, false);
   assert.equal(qf.sanitizeSettings({ dlmm: [{ ...old.dlmm[0], autoStart: "yes" }] }).dlmm[0].name, "Spot tight");
   assert.equal(qf.sanitizeSettings({ dlmm: [{ ...old.dlmm[0], autoStart: true }], dammAutoStart: true }).dammAutoStart, true);
-});
-
-test("parseImport accepts backups from before auto-start and restores it when present", () => {
-  const file = JSON.parse(quickFillBackup(qf, qf.defaultSettings()));
-  delete file.dammAutoStart;
-  delete file.dlmm[0].autoStart;
-  const old = qf.parseImport(JSON.stringify(file));
-  assert.equal(old.error, undefined);
-  assert.equal(old.settings.dlmm[0].autoStart, false);
-  assert.equal(old.settings.dammAutoStart, false);
-  const on = qf.parseImport(JSON.stringify({ ...file, dammAutoStart: true, dlmm: [{ ...file.dlmm[0], autoStart: true }] }));
-  assert.equal(on.settings.dammAutoStart, true);
-  assert.equal(on.settings.dlmm[0].autoStart, true);
-  assert.ok(qf.parseImport(JSON.stringify({ ...file, dammAutoStart: "yes" })).error);
-  assert.ok(qf.parseImport(JSON.stringify({ ...file, dlmm: [{ ...file.dlmm[0], autoStart: 1 }] })).error);
 });
 
 test("isForbiddenControl allows the form options a fill needs", () => {

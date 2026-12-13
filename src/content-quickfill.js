@@ -4,13 +4,11 @@
    ────────────────────────────────────────────────────────────── */
 
 import { isContextAlive } from "./shared/protocol.js";
-import { startTheme, stopTheme } from "./theme.js";
 import { widget } from "./quickfill/widget.js";
 import { setupHotkeys } from "./quickfill/hotkeys.js";
 
 if (!window.__METAGENT_QUICKFILL_INJECTED__) {
   window.__METAGENT_QUICKFILL_INJECTED__ = true;
-  startTheme();
 
   const ROUTE_POLL_MS = 250;
   /** @type {string | null} */
@@ -58,7 +56,6 @@ if (!window.__METAGENT_QUICKFILL_INJECTED__) {
     document.removeEventListener("visibilitychange", onVisibilityChange);
     stopHotkeys?.();
     stopHotkeys = null;
-    stopTheme();
     widget.teardown();
   }
 

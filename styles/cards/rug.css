@@ -26,9 +26,9 @@
 }
 
 #metagent-widget .metagent-rug-safe {
-  color: var(--metagent-ok-text, #34D399);
-  background: color-mix(in srgb, var(--metagent-ok, #10B981) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-ok, #10B981) 32%, transparent);
+  color: #34D399;
+  background: color-mix(in srgb, #10B981 12%, transparent);
+  border: 1px solid color-mix(in srgb, #10B981 32%, transparent);
 }
 
 /* On-chain checks couldn't run: neutral, dashed (not a result), still opens the drawer */
@@ -39,16 +39,16 @@
 }
 
 #metagent-widget .metagent-rug-caution {
-  color: var(--metagent-warn-text, #FCD34D);
-  background: color-mix(in srgb, var(--metagent-warn, #F59E0B) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-warn, #F59E0B) 36%, transparent);
+  color: #FCD34D;
+  background: color-mix(in srgb, #F59E0B 14%, transparent);
+  border: 1px solid color-mix(in srgb, #F59E0B 36%, transparent);
 }
 
 #metagent-widget .metagent-rug-danger {
-  color: var(--metagent-danger-text, #FDA4AF);
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 18%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 50%, transparent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--metagent-danger, #F43F5E) 22%, transparent);
+  color: #FDA4AF;
+  background: color-mix(in srgb, #F43F5E 18%, transparent);
+  border: 1px solid color-mix(in srgb, #F43F5E 50%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, #F43F5E 22%, transparent);
 }
 
 #metagent-widget .metagent-rug-open {
@@ -59,8 +59,8 @@
   margin: 0 0 4px 0;
   padding: 5px 6px;
   border-radius: 6px;
-  background: hsl(var(--metagent-bg-h, 252) 50% 7.8% / 0.92);
-  border: 1px solid color-mix(in srgb, var(--metagent-glow, #8B5CF6) 24%, transparent);
+  background: hsl(252 50% 7.8% / 0.92);
+  border: 1px solid color-mix(in srgb, #8B5CF6 24%, transparent);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -117,12 +117,12 @@
 }
 
 #metagent-widget .metagent-rug-note-danger {
-  color: var(--metagent-danger-text, #FDA4AF);
+  color: #FDA4AF;
   font-weight: 600;
 }
 
 #metagent-widget .metagent-rug-note-caution {
-  color: var(--metagent-warn-text, #FCD34D);
+  color: #FCD34D;
 }
 
 #metagent-widget .metagent-rug-note-info {
@@ -137,11 +137,11 @@
   margin: 0 0 2px 0;
   padding: 11px 10px;
   border-radius: 8px;
-  background: linear-gradient(155deg, color-mix(in srgb, var(--metagent-danger, #F43F5E) 13%, transparent) 0%, hsl(var(--metagent-bg-h, 253) 46.9% 9.6% / 0.95) 100%);
-  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 45%, transparent);
+  background: linear-gradient(155deg, color-mix(in srgb, #F43F5E 13%, transparent) 0%, hsl(253 46.9% 9.6% / 0.95) 100%);
+  border: 1px solid color-mix(in srgb, #F43F5E 45%, transparent);
   box-shadow:
     0 4px 16px rgba(0, 0, 0, 0.42),
-    0 0 18px color-mix(in srgb, var(--metagent-danger, #F43F5E) 10%, transparent);
+    0 0 18px color-mix(in srgb, #F43F5E 10%, transparent);
   box-sizing: border-box;
   flex-shrink: 0;
 }
@@ -159,8 +159,8 @@
   width: 28px;
   height: 28px;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 30%, transparent);
+  background: color-mix(in srgb, #F43F5E 14%, transparent);
+  border: 1px solid color-mix(in srgb, #F43F5E 30%, transparent);
   flex-shrink: 0;
 }
 
@@ -175,7 +175,7 @@
   margin: 0;
   font-size: 11px;
   font-weight: 800;
-  color: var(--metagent-danger-text, #FFE4E6);
+  color: #FFE4E6;
   letter-spacing: 0.15px;
   line-height: 1.2;
 }
@@ -183,7 +183,7 @@
 #metagent-widget .metagent-rug-gate-sub {
   margin: 0;
   font-size: 8px;
-  color: var(--metagent-danger-text, #FDA4AF);
+  color: #FDA4AF;
   opacity: 0.9;
   line-height: 1.2;
 }
@@ -194,7 +194,7 @@
   padding: 6px 8px;
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.32);
-  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 20%, transparent);
+  border: 1px solid color-mix(in srgb, #F43F5E 20%, transparent);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -217,29 +217,29 @@
 }
 
 #metagent-widget .metagent-rug-gate-hard {
-  color: var(--metagent-danger-text, #FECDD3);
+  color: #FECDD3;
   font-weight: 600;
 }
 
 #metagent-widget .metagent-rug-gate-hard::before {
-  color: var(--metagent-danger, #F43F5E);
+  color: #F43F5E;
 }
 
 #metagent-widget .metagent-rug-gate-caution {
-  color: var(--metagent-warn-text, #FDE68A);
+  color: #FDE68A;
 }
 
 #metagent-widget .metagent-rug-gate-caution::before {
-  color: var(--metagent-warn, #F59E0B);
+  color: #F59E0B;
 }
 
 #metagent-widget .metagent-rug-bypass-btn {
   width: 100%;
   padding: 5.5px 10px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 42%, transparent);
-  color: var(--metagent-danger-text, #FFE4E6);
+  background: color-mix(in srgb, #F43F5E 16%, transparent);
+  border: 1px solid color-mix(in srgb, #F43F5E 42%, transparent);
+  color: #FFE4E6;
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.2px;
@@ -249,8 +249,8 @@
 }
 
 #metagent-widget .metagent-rug-bypass-btn:hover {
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 28%, transparent);
-  border-color: color-mix(in srgb, var(--metagent-danger-text, #FB7185) 70%, transparent);
+  background: color-mix(in srgb, #F43F5E 28%, transparent);
+  border-color: color-mix(in srgb, #FB7185 70%, transparent);
   color: #FFFFFF;
 }
 
@@ -272,9 +272,9 @@
   margin-left: auto;
   padding: 1px 5px;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 22%, transparent);
-  border: 1px solid color-mix(in srgb, var(--metagent-danger, #F43F5E) 40%, transparent);
-  color: var(--metagent-danger-text, #FFE4E6);
+  background: color-mix(in srgb, #F43F5E 22%, transparent);
+  border: 1px solid color-mix(in srgb, #F43F5E 40%, transparent);
+  color: #FFE4E6;
   font-size: 7px;
   font-weight: 700;
   cursor: pointer;
@@ -282,19 +282,19 @@
 }
 
 #metagent-widget .metagent-rug-relock-btn:hover {
-  background: color-mix(in srgb, var(--metagent-danger, #F43F5E) 38%, transparent);
+  background: color-mix(in srgb, #F43F5E 38%, transparent);
 }
 
 .metagent-rug-gate-shield {
-  stroke: var(--metagent-danger, #F43F5E);
-  fill: color-mix(in srgb, var(--metagent-danger, #F43F5E) 12%, transparent);
+  stroke: #F43F5E;
+  fill: color-mix(in srgb, #F43F5E 12%, transparent);
 }
 
 .metagent-rug-gate-mark {
-  stroke: var(--metagent-danger-text, #FDA4AF);
+  stroke: #FDA4AF;
 }
 
 .metagent-rug-gate-dot {
-  fill: var(--metagent-danger-text, #FDA4AF);
+  fill: #FDA4AF;
 }
 

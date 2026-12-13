@@ -82,12 +82,12 @@ export const KEYS = Object.freeze({
   dcEnabled: "metagent_dc_enabled",
   dcIdentified: "metagent_dc_identified",    // background: bot ids that logged in to Gateway once
   hotkeys: "metagent_hotkeys",
-  theme: "metagent_theme",
   quickfill: "metagent_quickfill",
   widgetPos: "metagent_widget_pos",          // obsolete drag position: removed on install/update (src/background.js)
   widgetCorner: "metagent_widget_corner",
   widgetCollapsed: "metagent_widget_collapsed",
   warmCache: "metagent_warm_cache",          // storage.session (background): mints, pairs, security & seq
+  oldTheme: "metagent_theme",                // obsolete colour preset: removed on install/update (src/background.js)
   recentResults: "metagent_recent_results",  // storage.session (background): recent scan payloads (throttled)
   lpStrategies: "metagent_lp_strategies",    // storage.session (background): decoded LP strategies
   popupTab: "metagent_popup_tab",            // storage.session: { tab, section } the popup opens on (OPEN_POPUP), read once
@@ -193,7 +193,7 @@ export function readDiscordSettings(localData) {
   };
 }
 
-// Credential shapes, checked before any API request, in the UI, and on backup import.
+// Credential shapes, checked before any API request and in the UI.
 export const isTelegramBotToken = (s) => typeof s === "string" && /^\d{1,20}:[A-Za-z0-9_-]{20,80}$/.test(s);
 export const isTelegramChatId = (s) => typeof s === "string" && /^(-?\d{1,20}|@[A-Za-z0-9_]{4,64})$/.test(s);
 export const isDiscordBotToken = (s) => typeof s === "string" && /^[A-Za-z0-9_-]{20,100}\.[A-Za-z0-9_-]{4,20}\.[A-Za-z0-9_-]{20,100}$/.test(s);

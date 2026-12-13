@@ -1,8 +1,7 @@
-/* MetAgent — Pool cards: preset emphasis */
+/* MetAgent — Pool cards: flat badges and buttons */
 
-/* ── Preset emphasis (src/theme.js EMPHASIS; unset on Default, Jungle and Crimson) ──
-   A thin outline in the element's own colour on tinted badges and pills, and a dark
-   rim plus lift on solid buttons. Focused elements keep their focus ring. */
+/* ── No outline on tinted badges and pills, no rim or lift on solid buttons (left from the
+   removed colour presets; kept so nothing changes visually). Focused elements keep their focus ring. */
 #metagent-widget .metagent-type-badge:not(:focus-visible),
 #metagent-widget .metagent-top-badge:not(:focus-visible),
 #metagent-widget .metagent-blacklisted-badge:not(:focus-visible),
@@ -12,15 +11,15 @@
 #metagent-widget .metagent-rug-caution:not(:focus-visible),
 #metagent-widget .metagent-rug-danger:not(:focus-visible),
 #metagent-widget .metagent-type-pill.active:not(:focus-visible) {
-  outline: var(--metagent-ring, none);
+  outline: none;
   outline-offset: -1px;
 }
 
 #metagent-widget .metagent-quick-trade {
-  filter: var(--metagent-lift, none);
+  filter: none;
 }
 
 #metagent-widget .metagent-quick-trade:not(:focus-visible) {
-  outline: var(--metagent-btn-ring, none);
+  outline: none;
   outline-offset: -1px;
 }

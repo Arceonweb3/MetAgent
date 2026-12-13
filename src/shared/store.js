@@ -2,7 +2,7 @@
    MetAgent — Stored values (both content-script entries)
    createStore(key, { sanitize }) is the one way the pages keep a
    value in storage.local: Quick Fill settings, main window
-   hotkeys, colour preset, window corner, and the watchlist.
+   hotkeys, window corner, and the watchlist.
    - sanitize(raw) turns whatever is stored into a usable value;
      sanitize(undefined) is the default value.
    - update(mutate) queues read → change → sanitize → write, so two

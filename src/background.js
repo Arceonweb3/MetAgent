@@ -307,7 +307,8 @@ extApi.storage?.onChanged?.addListener?.((changes, area) => {
 // ── Start-up clean-up: the Telegram settings older versions kept in browser sync ──
 dropSyncedTelegramSettings();
 
-// ── Install/update clean-up: drop obsolete drag position key from pre-corner versions ──
+// ── Install/update clean-up: drop obsolete keys (drag position from pre-corner versions,
+// the colour preset from before presets were removed) ──
 extApi.runtime?.onInstalled?.addListener?.(() => {
-  extApi.storage?.local?.remove?.(KEYS.widgetPos)?.catch?.(() => {});
+  extApi.storage?.local?.remove?.([KEYS.widgetPos, KEYS.oldTheme])?.catch?.(() => {});
 });

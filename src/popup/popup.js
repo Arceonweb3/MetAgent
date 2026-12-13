@@ -27,7 +27,6 @@ import { h } from "../config.js";
 import { useDocumentRoot, $ } from "../ui/shadow.js";
 import { icon } from "../ui/icons.js";
 import { bindTablistKeys } from "../ui/helpers.js";
-import { startTheme } from "../theme.js";
 import { state } from "../state.js";
 import { loadSavedHotkeys } from "../widget/hotkey-store.js";
 import { loadWidgetCorner } from "../widget/position.js";
@@ -174,9 +173,6 @@ async function readRequestedTab() {
 
 async function start() {
   if (popup.inTab) document.documentElement.classList.add("metagent-popup-in-tab");
-  // The popup is our brand surface: always the default colours. The chosen preset colours the
-  // widget on the page; the picker in Settings still shows and saves it.
-  startTheme({ paintAs: "default" });
   buildNav();
   // Alerts has no list of its own: its sections are rows of the Settings list, and Back (or the
   // Toggle Notifications hotkey, which asks for Alerts without a section) lands on that list

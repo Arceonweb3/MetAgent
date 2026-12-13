@@ -312,12 +312,6 @@ function strategyPane(kind) {
       local.openSelect = null;
       local.armedDelete = null;
     },
-    discardAll() {
-      local.drafts = [];
-      local.errors = [];
-      local.openSelect = null;
-      local.armedDelete = null;
-    },
   };
 }
 

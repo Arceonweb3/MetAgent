@@ -16,7 +16,7 @@ Data flow: URL change (`src/content.js`) → `extractAddressesFromURL` → `FETC
 | Rug check | `src/shared/rugcheck.js`, `src/bg/pools.js`, `src/cards/token-bar.js`, `src/cards/pool-card.js` | `evaluateTokenRugRisk`, `parseMintAccountRpc` (epoch-aware Token-2022 transfer fee + `permanentDelegate`, `defaultAccountState: frozen`, `transferHook`), `needsTransferFeeEpoch`, `fetchMintSecurity` (lazy cached `getEpochInfo`), `rugSignals`, `isRugGateBlocking` (`src/state.js`) |
 | Solana keys, token accounts | `src/shared/solana.js` | `PROGRAMS` (token, Token-2022, ATA program ids), `isPublicKey`, `deriveTokenAccounts`, `percentOfRaw` |
 | Hotkey helpers | `src/shared/hotkey.js` | `matches`, `label`, `fromEvent`, `fromStored`, `findConflicts` |
-| Colour presets | `src/theme.js`, `assets/icons/logos/<preset>.png` | `themePresets`, `themeVars`, `paintTheme`, `applyTheme`, `saveTheme`, `startTheme`, `stopTheme` (ref-counted across bundles), `themeLogo`, `themeLogoGlow` |
+| Header logo | `src/ui/logo.js`, `assets/icons/logos/default.png` | `logoUrl` |
 | Icons | `src/ui/icons.js` | `iconHtml`, `icon`, `svg` (close, filter, gear, bell, bellOutline, check, copy, tick, telegram, discord, clock, arrowUpRight, eye, rugShield, warnTriangle, emptyCircle, calendar, refresh; Settings nav: sliders, keyboard, bars, droplet, plusSquare, plusCircle, trash; `className` option, no inline styles) |
 | Feedback label, clipboard | `src/ui/helpers.js` | `flashLabel`, `copyText` |
 | Centred windows (filter) | `src/ui/window.js` | `overlayWindow` (one open at a time, dialog semantics, focus trap/restore, keys kept from the page, Escape + backdrop close, short exit animation), `setWindowHotkeyHandler`, `stopOverlayWindows` |
@@ -61,7 +61,7 @@ Data flow: URL change (`src/content.js`) → `extractAddressesFromURL` → `FETC
 | Open DLMM position's liquidity per bin (bin chart) | `src/bg/bins.js` | `lpBins` (parallel PDAs + selective bin decoding), `decodePosition`, `decodeBinArray`, `positionBins`, `binArrayIndex`, `base64Bytes` |
 | DLMM position strategy (Spot / Curve / Bid-Ask, mixes) | `src/bg/strategy.js` | `lpStrategies`, `decodeDlmmAdd`, `shapesInTransaction`, `combineShapes`, `linearShape`, `pointsShape` |
 | Quick Fill rules, validation, amounts | `src/quickfill/validate.js` | `validateStrategy`, `strategyFields`, `dammInitialFees`, `parseRoute`, `marketPriceOf`, `isForbiddenControl`, `isStartControl`, `checkWallet`, `checkHotkey`, `isPlainHotkey`, `hotkeyNote`, `applyOffset`, `poolSides` |
-| Quick Fill defaults, stored settings, backup files | `src/quickfill/defaults.js` | `defaultSettings`, `newStrategy`, `addStrategy`, `removeStrategy`, `sanitizeSettings`, `parseImport`, `checkImportedSettings` |
+| Quick Fill defaults, stored settings | `src/quickfill/defaults.js` | `defaultSettings`, `newStrategy`, `addStrategy`, `removeStrategy`, `sanitizeSettings` |
 | Quick Fill settings | `src/quickfill/store.js` | `qfStore` (`metagent_quickfill`) |
 | Meteora DOM lookups, the only click paths | `src/quickfill/selectors.js` | `dom.safeClick`, `startButton` / `startPosition` (auto-start), `fieldButton`, `tokenField`, `dropdownOptions`, `isOwnUi` |
 | Form fill runner | `src/quickfill/fill.js` | `fillStrategy`, `fillDamm` |
@@ -92,7 +92,7 @@ The order in `UI_STYLES` (`src/ui/shadow.js`) is the cascade order. Files in a f
 
 **Splitting a file**
 - Use standard ES module `import` / `export` between files under `src/`. No `var MetAgent` globals; `tests/structure.test.js` verifies all three bundles build and load cleanly.
-- Cross-bundle state shared when both `dist/content.js` and `dist/content-quickfill.js` run on `meteora.ag` uses `globalThis.__METAGENT_*__` singletons (`shadow.js`, `theme.js`, `quickfill/store.js`, `state.js`).
+- Cross-bundle state shared when both `dist/content.js` and `dist/content-quickfill.js` run on `meteora.ag` uses `globalThis.__METAGENT_*__` singletons (`shadow.js`, `quickfill/store.js`, `state.js`).
 
 **Shadow root**
 - A new stylesheet goes in `UI_STYLES` (`src/ui/style-list.js`, re-exported by `src/ui/shadow.js`) and `web_accessible_resources`, nowhere else. `scripts/build.js` bundles the CSS into unminified constructable `CSSStyleSheet` strings (`BASE_CSS`, `SCANNER_CSS`, `QUICKFILL_CSS`) that `shadowHost()` adopts synchronously via `adoptedStyleSheets` (deduplicated across bundles on Meteora, with automatic `<link>` fallback if constructable sheets are unavailable). Windows inherit nothing from the page (`all: initial` on the host), so a root window sets its own font.
@@ -104,7 +104,7 @@ The order in `UI_STYLES` (`src/ui/shadow.js`) is the cascade order. Files in a f
 - A new token's scan replaces one in flight (`scanGeneration`). Filters reset when the token changes. `applyPoolsResult` drops a payload whose `seq` isn't newer than the one on screen.
 - A `POOLS_ENRICHED` push applies only to the token on screen. An incomplete one never replaces more pools. While the filter window is open it waits in `state.deferredResult` until the window closes.
 - Auto-poll: 1.5s (3s without pools), 4× slower while the window isn't focused (`document.hasFocus()`, true with focus in a page iframe; `onWindowFocus` catches up), no overlap, backoff doubling up to 16× base (24s / 48s focused; 96s / 192s unfocused). Paused while collapsed or the tab is hidden; skipped while the filter window is open. A `partial` result with fewer pools keeps the last good data.
-- The widget sits flush in the corner chosen in Settings → General (`metagent_widget_corner`, a `createStore`, other tabs follow; in the backup). It is only a `data-corner` attribute: `styles/widget.css` anchors the widget to that edge, so collapsing folds up in a top corner and down in a bottom one. Never place the widget with inline pixel offsets.
+- The widget sits flush in the corner chosen in Settings → Window position (`metagent_widget_corner`, a `createStore`, other tabs follow). It is only a `data-corner` attribute: `styles/widget.css` anchors the widget to that edge, so collapsing folds up in a top corner and down in a bottom one. Never place the widget with inline pixel offsets.
 - Collapsing is by the `toggleWidget` hotkey only (no button; the gear works while collapsed). It writes `metagent_widget_collapsed` (other tabs follow) and closes the filter and alerts windows, not Settings. Switching to another token inside the page opens it again (`scan({ navigated })`, saved); a page load keeps the saved state. While Settings is open, the other shortcuts pause.
 - `state.js` has no DOM code: whoever changes state updates the view. The filter window edits `draftFilterState` and copies it into `filterState` on Apply.
 - Rug gate: a `danger` result hides the pool cards behind "Show Pools Anyway" and blocks Alt+1/2/3/C until dismissed for that token.
@@ -137,10 +137,10 @@ The order in `UI_STYLES` (`src/ui/shadow.js`) is the cascade order. Files in a f
 - A per-mint in-flight lock plus the background's single-writer `watchlistQueue` prevent duplicate alerts and read-modify-write races. Content scripts send watchlist edits via `WATCHLIST_MUTATE` and observe changes via `storage.onChanged`.
 - In the alerts window, watchlist changes re-render only the list, never the Telegram or Discord inputs, so typing isn't overwritten.
 
-**Theme and styles** (details in the `src/theme.js` header)
-- Write accent/background colours as `var(--metagent-<token>, <Default literal>)`. Default sets no variables.
+**Styles**
+- Write shared colours as the `--metagent-ui-*` tokens (styles/base.css). Colour presets were removed (12 Dec 2026): every window has one look.
 - A window adjusts a shared base.css part only under its own scope (e.g. `#metagent-settings-overlay .metagent-btn-fapply`).
-- Pool cards have no hover effect on any preset; the top pool's outline uses the tertiary. Only clickable elements get `:hover`.
+- Pool cards have no hover effect; the top pool's outline uses the coral accent. Only clickable elements get `:hover`.
 - Window text is not selectable; only inputs are. Copyable values get a click-to-copy control.
 - Windows use `z-index: 2147483647`.
 
