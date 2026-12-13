@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" fill="none" role="img" aria-label="MetAgent Ember Mascot logo">
+  <defs>
+    <linearGradient id="mg-ember-body" x1="64" y1="14" x2="64" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDBA74"/>
+      <stop offset="22%" stop-color="#F59E0B"/>
+      <stop offset="52%" stop-color="#FC880B"/>
+      <stop offset="82%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="mg-ember-bars" x1="54" y1="88" x2="72" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF7ED"/>
+      <stop offset="55%" stop-color="#FDBA74"/>
+      <stop offset="100%" stop-color="#FC880B"/>
+    </linearGradient>
+    <mask id="mg-ember-chest-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+      <rect width="128" height="128" fill="#FFFFFF"/>
+      <path d="M 47 110 L 47 99.5 A 17 18.5 0 0 1 81 99.5 L 81 110 Z" fill="#000000"/>
+    </mask>
+  </defs>
+  <g transform="translate(64 65) scale(1.04) translate(-64 -62)">
+    <!-- Signal rays -->
+    <g stroke="#FDBA74" stroke-opacity="0.78" stroke-width="3.8" stroke-linecap="round">
+      <line x1="25" y1="45" x2="30" y2="49"/>
+      <line x1="21" y1="55" x2="27.5" y2="55"/>
+      <line x1="30" y1="61" x2="25" y2="65"/>
+      <line x1="103" y1="45" x2="98" y2="49"/>
+      <line x1="107" y1="55" x2="100.5" y2="55"/>
+      <line x1="98" y1="61" x2="103" y2="65"/>
+    </g>
+    <!-- Antenna -->
+    <rect x="61.75" y="23.5" width="4.5" height="10.5" rx="2.25" fill="url(#mg-ember-body)"/>
+    <circle cx="64" cy="20" r="6.4" fill="url(#mg-ember-body)"/>
+    <circle cx="62" cy="18" r="1.9" fill="#FFF7ED" opacity="0.65"/>
+    <!-- Ears -->
+    <rect x="33.5" y="45" width="11.5" height="19.5" rx="5.75" fill="url(#mg-ember-body)"/>
+    <rect x="83" y="45" width="11.5" height="19.5" rx="5.75" fill="url(#mg-ember-body)"/>
+    <!-- Helmet -->
+    <path d="M 53.75 31.5 L 74.25 31.5 C 78.5 31.6, 87.25 37.25, 87.25 45.25 L 87.25 65.5 C 87.25 70.5, 79 74.9, 72.5 74.9 L 55.5 74.9 C 49 74.9, 40.75 70.5, 40.75 65.5 L 40.75 45.25 C 40.75 37.25, 49.5 31.6, 53.75 31.5 Z" fill="url(#mg-ember-body)"/>
+    <!-- Recessed obsidian visor -->
+    <rect x="43.5" y="41" width="41" height="27.5" rx="13" fill="#08050A"/>
+    <!-- Helmet specular highlight -->
+    <path d="M 48 39 Q 53 35 61 34.2" stroke="#FFF7ED" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
+    <!-- Happy eyes -->
+    <g stroke="#FFF7ED" stroke-width="4.4" stroke-linecap="round" fill="none">
+      <path d="M 49.5 57.5 A 4.8 5 0 0 1 59 57.5"/>
+      <path d="M 69 57.5 A 4.8 5 0 0 1 78.5 57.5"/>
+    </g>
+    <!-- Cape -->
+    <path d="M 33.5 93 C 37.5 83.5, 50 77.5, 64 77.25 C 78 77.5, 90.5 83.5, 94.5 93 C 91.75 99, 86.75 103.75, 81.5 106.75 L 46.5 106.75 C 41.25 103.75, 36.25 99, 33.5 93 Z" fill="url(#mg-ember-body)" mask="url(#mg-ember-chest-mask)"/>
+    <!-- 3 Meteora bars -->
+    <g stroke="url(#mg-ember-bars)" stroke-width="4.6" stroke-linecap="round">
+      <line x1="55" y1="96.5" x2="63" y2="88.5"/>
+      <line x1="56.5" y1="103.5" x2="69.5" y2="90.5"/>
+      <line x1="63" y1="105.5" x2="72" y2="96.5"/>
+    </g>
+  </g>
+</svg>
