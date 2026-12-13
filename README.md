@@ -97,16 +97,11 @@ Wherever CoinGecko data is shown, the widget credits it with **Powered by CoinGe
 
 ## 🧑‍⚖️ How to run it (for judges)
 
-The new features are on `main` and not yet in a release zip, so build from source. You need **Node.js 22+** and a Chromium browser or Firefox 121+. **No API key needed**: the CoinGecko proxy is already deployed.
+You need a Chromium browser (Chrome, Brave, Edge) or Firefox 121+. **No API key needed**: the CoinGecko proxy is already deployed.
 
-```bash
-git clone https://github.com/Arceonweb3/MetAgent.git
-cd MetAgent
-npm install
-npm run build
-```
-
-1. Load the **`dist/`** folder: `chrome://extensions/` → **Developer mode** → **Load unpacked** → select `MetAgent/dist` (Firefox: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → `dist/manifest.json`).
+1. Install it, either way works:
+   - **Release zip (no Node.js)**: download `MetAgent-v1.7.0.zip` from the [v1.7.0 release](https://github.com/Arceonweb3/MetAgent/releases/tag/v1.7.0), unzip it, then `chrome://extensions/` → **Developer mode** → **Load unpacked** → select the unzipped folder (Firefox: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → its `manifest.json`).
+   - **From source (Node.js 22+)**: `git clone https://github.com/Arceonweb3/MetAgent.git && cd MetAgent && npm install && npm run build`, then load the **`dist/`** folder the same way.
 2. **Pools and rug check**: open any Solana token on DexScreener, GMGN or Birdeye that has Meteora pools. The widget lists them with **Powered by CoinGecko API** under the data; click the token bar for the rug check and its CoinGecko signals.
 3. **Alerts**: press `Alt + P`, add a token that has no Meteora pool yet, and turn on browser alerts.
 4. **Popup**: click the MetAgent toolbar icon for Portfolio (paste any public Solana wallet with Meteora LP positions) and Discovery.

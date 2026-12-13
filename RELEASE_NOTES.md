@@ -2,7 +2,7 @@
 
 ## [v1.7.0] - 2026-12-13
 
-Built for the CoinGecko x Superteam "Long Tail" hackathon. No release zip yet: build from source (see the README).
+Built for the CoinGecko x Superteam "Long Tail" hackathon. **Download**: `MetAgent-v1.7.0.zip` from the GitHub release (install steps in the README).
 
 ### 🦎 CoinGecko data
 - **CoinGecko is the main pool source**: a token's Meteora DLMM and DAMM v2 pools, price, market cap and FDV now come from CoinGecko's on-chain API. DexScreener is only the fallback when CoinGecko is down or knows no pool. Unverified CoinGecko Meteora pools are hidden without extra Data API checks.
