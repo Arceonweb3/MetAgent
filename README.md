@@ -78,9 +78,11 @@ Clicking the MetAgent icon opens a wallet-style popup with four tabs:
 - **Settings and Alerts**: moved out of the page into the popup.
 - **Account**: an invisible account, made in the background the first time the popup opens. No email, password or wallet connection. It keeps your usage stats, lists your devices, and lets you restore on another browser with an account key. Settings sync is end-to-end encrypted (see [Privacy](#️-privacy-permissions--referral-disclosure)). All free features work without the account server.
 
-### How MetAgent uses CoinGecko
+---
 
-All calls go through the proxy to CoinGecko's on-chain (GeckoTerminal) API on the Solana network.
+## 🦎 How CoinGecko API is used
+
+CoinGecko data drives the pool list, the rug check and the alerts. All calls go through the proxy to CoinGecko's on-chain (GeckoTerminal) API on the Solana network.
 
 | MetAgent feature | CoinGecko endpoint |
 |---|---|
@@ -91,7 +93,20 @@ All calls go through the proxy to CoinGecko's on-chain (GeckoTerminal) API on th
 | Rug check: holders, top 10, honeypot, GT Score | `/onchain/networks/solana/tokens/{mint}/info` |
 | New-pool feed for alerts | `/onchain/pools/megafilter` (Meteora DLMM + DAMM v2, newest first) |
 
-Wherever CoinGecko data is shown, the widget credits it with **Powered by CoinGecko API**, following CoinGecko's attribution guide.
+Wherever CoinGecko data is shown, the widget credits it with **Powered by CoinGecko API**, following CoinGecko's [attribution guide](https://brand.coingecko.com/resources/attribution-guide).
+
+---
+
+## ◎ How Solana is used
+
+MetAgent is built for Solana liquidity providers on Meteora, and reads Solana on-chain data directly:
+
+- **Meteora pools on Solana**: every pool shown is a Meteora DLMM or DAMM v2 pool, found through CoinGecko's Solana on-chain API and confirmed with Meteora's Data API.
+- **Rug check from the chain**: each token's mint account is read from a public Solana RPC for freeze and mint authority and Token-2022 transfer fees. When CoinGecko's data disagrees, the chain wins.
+- **Wallets**: on a wallet page and in the Portfolio tab, MetAgent loads a public wallet's Meteora LP positions, decodes each position's strategy (Spot, Curve, Bid-Ask) from its add-liquidity transactions on-chain, and reads the wallet's free SOL and USDC with one `getMultipleAccounts` call.
+- **Acting on it**: Quick Fill fills Meteora's add-liquidity and create-pool forms on `meteora.ag`; the transaction is always signed in your own Solana wallet. MetAgent never asks for a private key.
+
+All of this runs on Solana mainnet.
 
 ---
 
@@ -106,7 +121,7 @@ You need a Chromium browser (Chrome, Brave, Edge) or Firefox 121+. **No API key 
 3. **Alerts**: press `Alt + P`, add a token that has no Meteora pool yet, and turn on browser alerts.
 4. **Popup**: click the MetAgent toolbar icon for Portfolio (paste any public Solana wallet with Meteora LP positions) and Discovery.
 
-To run the proxy yourself instead, see [`proxy/`](proxy/): `npx wrangler secret put CG_API_KEY`, then `npx wrangler deploy`, and point `PROXY_URL` in `src/shared/protocol.js` at your Worker.
+The extension itself needs no `.env`. To run the proxy yourself instead, see [`proxy/`](proxy/) and its [`.env.example`](proxy/.env.example) (placeholders only): `npx wrangler secret put CG_API_KEY`, then `npx wrangler deploy`, and point `PROXY_URL` in `src/shared/protocol.js` at your Worker.
 
 ---
 
