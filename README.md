@@ -17,16 +17,20 @@
 
 A browser extension (Chromium + Firefox) that reads the Solana token on the page you are viewing and shows its best Meteora liquidity pools in a small floating widget.
 
+> 🏁 **CoinGecko x Superteam hackathon — "Long Tail: Trading & Financial Markets"**
+> CoinGecko's on-chain API is now MetAgent's main data source on Solana: pool discovery, prices and market cap, the rug check's holder signals, and a shared feed of new Meteora pools for alerts. Everything built from 1 Dec 2026 is listed in [Built from 1 Dec 2026](#-built-from-1-dec-2026). Judges: see [How to run it](#-how-to-run-it-for-judges) — no API key needed.
+
 ---
 
 ## ⚡ Key Features
 
-- **Auto-detection**: Finds the token address in the URL on DexScreener, Birdeye (`birdeye.so` and Birdeye Terminal), GMGN, BullX, Photon, pump.fun, Axiom, Jupiter, Raydium, Solscan, FOMO, Titan and DEXTools (Solana pairs). On any other site, click the toolbar icon and press **Scan this page**.
+- **Auto-detection**: Finds the token address in the URL on DexScreener, Birdeye (`birdeye.so` and Birdeye Terminal), GMGN, BullX, Photon, pump.fun, Axiom, Jupiter, Raydium, Solscan, FOMO, Titan and DEXTools (Solana pairs).
 - **Top Meteora pools**: Lists DLMM and DAMM v2 pools with 24h yield, fees, volume, TVL, base fee and bin step, plus a 1-click **Trade** link. Refreshes live while the widget is open.
 - **Filter & sort**: By pool type, bin step, fee tier, minimum volume and yield. **Verified Quotes Only** hides spoofed or exotic quote tokens, and pools priced away from the market are flagged.
 - **Wallet LP history**: On a wallet or profile page (GMGN `/sol/address/…`, pump.fun `/profile/…`, Solscan `/account/…`, Jupiter `/portfolio/…`) the widget shows that wallet's Meteora LP positions, DLMM and DAMM v2, newest first, Open or Closed. Each position card shows in/out of range, entry range bar and live bin liquidity chart (for open DLMM positions), decoded **strategy** (Spot, Curve, Bid-Ask, or weighted mixes), PnL in $ and %, size, fees earned, bin step and base fee, hold time, and Hide / Meteora buttons. Switch amounts between **USD and SOL**, search by ticker/CA/pool, hide tokens, and filter by time (24H, 7D, 30D, 90D or custom dates). Covers the last 12 months.
-- **Alerts**: Watch a token that has no pool yet and get a Telegram message, a Discord DM, or a browser alert when a DLMM pool, a DAMM v2 pool, or either goes live. Telegram and Discord each use your own bot; the Alerts tab of the toolbar popup (bell button, `Alt + P`) includes a step-by-step **How to** guide for both.
+- **Alerts**: Watch a token that has no pool yet and get a Telegram message, a Discord DM, or a browser alert when a DLMM pool, a DAMM v2 pool, or either goes live. Telegram and Discord each use your own bot; Alerts in the toolbar popup (bell button, `Alt + P`) include a step-by-step **How to** guide for both.
 - **Quick Fill on meteora.ag**: Hotkeys fill the position and pool-creation forms from your saved strategies. **By default it only fills the form and never submits.** On position pages (DLMM and DAMM v2) you can optionally turn on **Auto-submit** per strategy: the hotkey then fills, verifies the form, and clicks Meteora's Add Liquidity. Pool creation never submits automatically, and your wallet always has to confirm.
+- **Toolbar popup**: Click the MetAgent icon for **Portfolio** (your wallets' open Meteora LP positions), **Discovery** (the best Meteora pools to LP right now), **Settings** (with Alerts) and **Account**.
 - **Hotkeys & layout**: `Alt + M` collapse/expand, `Alt + S` settings, `Alt + F` filters, `Alt + P` alerts, `Alt + C` copy top pool address, `Alt + 1/2/3` open top pools. All hotkeys and the widget corner position live in Settings.
 
 > DAMM v1 pools are excluded on purpose.
@@ -35,18 +39,79 @@ A browser extension (Chromium + Firefox) that reads the Solana token on the page
 
 ## 🆕 Built from 1 Dec 2026
 
-New, built from 1 Dec 2026 for the CoinGecko x Superteam hackathon: faster pool alerts from a shared CoinGecko feed.
+MetAgent existed before the hackathon (v1.6.1, 28 Nov 2026). Everything below was built from 1 Dec 2026 for the CoinGecko x Superteam "Long Tail" hackathon. The full commit list is in the git history from `0270290` onward.
 
-### Pool alerts from a shared CoinGecko feed
+### 1. CoinGecko as the main pool source
+
+When you open a token page, MetAgent asks CoinGecko's on-chain API for every pool of that token on Solana, keeps the Meteora DLMM and DAMM v2 pools, and shows them with price, market cap and FDV. DexScreener is now only the fallback for when CoinGecko is down or knows no pool. Token names for many tokens at once come from one batched CoinGecko call.
+
+### 2. CoinGecko signals in the rug check (Beta)
+
+The on-chain rug check (freeze and mint authority, transfer tax, pool age) now also uses CoinGecko's token info:
+
+- **Holders and top-10 share**: a token whose top 10 wallets hold too much is flagged; a broad holder base lifts the flag.
+- **Honeypot**: when CoinGecko says a token is a honeypot (can be bought but not sold), it is marked high risk.
+- **GT Score** is shown next to the other signals.
+- **Cross-check**: when CoinGecko's authority data disagrees with the chain, the chain wins and the mismatch is shown.
+
+### 3. Pool alerts from a shared CoinGecko feed
 
 Watchlist alerts now start from one shared list of new Meteora pools instead of asking about each watched token every minute.
 
 - **One list for everyone**: MetAgent's proxy reads CoinGecko's pool megafilter (Solana, Meteora DLMM and DAMM v2, newest first) and keeps the answer for 30 seconds. Every install shares that one answer, so more users don't mean more CoinGecko calls.
 - **Fast**: CoinGecko lists a new Meteora pool within about 20 seconds of its creation (measured 6 Dec 2026). The watchlist check runs every minute.
-- **Fewer requests**: a watched token gets its own full scan only when one of its pools shows up in the list, or every 10 minutes as a safety net. Before, every watched token was scanned every minute.
+- **Fewer requests**: a watched token gets its own full scan only when one of its pools shows up in the list, or every 10 minutes as a safety net.
 - **Nothing missed**: one page reaches back about 18 minutes. If two pages in a row don't overlap, or the list can't be loaded, every watched token is scanned as before.
 
 The alert itself still confirms the pool with Meteora and carries the rug check result to Telegram, Discord or the browser.
+
+### 4. A CoinGecko proxy that keeps the key secret
+
+The extension never holds a CoinGecko key. It calls a small Cloudflare Worker ([`proxy/`](proxy/)) that adds the key on the server and only forwards an allowlist of CoinGecko on-chain routes. Unknown query parameters are dropped, answers are cached (30 seconds for live pool data, 10 minutes for token info), and requests are rate-limited per install and per IP. A gitleaks rule for CoinGecko keys ([`.gitleaks.toml`](.gitleaks.toml)) catches a key before it is committed.
+
+### 5. Toolbar popup
+
+Clicking the MetAgent icon opens a wallet-style popup with four tabs:
+
+- **Portfolio**: add up to 10 Solana wallets (yours or tracked, view-only) and see their open Meteora LP positions, total value and PnL, free SOL and USDC, and per-position bin charts.
+- **Discovery**: the 20 best Meteora pools to LP right now, ranked by 24h fees per dollar of liquidity (Fee/TVL), with tiny pools left out and a rug-risk flag on each.
+- **Settings and Alerts**: moved out of the page into the popup.
+- **Account**: an invisible account, made in the background the first time the popup opens. No email, password or wallet connection. It keeps your usage stats, lists your devices, and lets you restore on another browser with an account key. Settings sync is end-to-end encrypted (see [Privacy](#️-privacy-permissions--referral-disclosure)). All free features work without the account server.
+
+### How MetAgent uses CoinGecko
+
+All calls go through the proxy to CoinGecko's on-chain (GeckoTerminal) API on the Solana network.
+
+| MetAgent feature | CoinGecko endpoint |
+|---|---|
+| A token's pools | `/onchain/networks/solana/tokens/{mint}/pools` |
+| One pool, and which token it belongs to | `/onchain/networks/solana/pools/{address}` |
+| Price, market cap, FDV | `/onchain/networks/solana/tokens/{mint}` |
+| Token names, many at once | `/onchain/networks/solana/tokens/multi/{mints}` |
+| Rug check: holders, top 10, honeypot, GT Score | `/onchain/networks/solana/tokens/{mint}/info` |
+| New-pool feed for alerts | `/onchain/pools/megafilter` (Meteora DLMM + DAMM v2, newest first) |
+
+Wherever CoinGecko data is shown, the widget credits it with **Powered by CoinGecko API**, following CoinGecko's attribution guide.
+
+---
+
+## 🧑‍⚖️ How to run it (for judges)
+
+The new features are on `main` and not yet in a release zip, so build from source. You need **Node.js 22+** and a Chromium browser or Firefox 121+. **No API key needed**: the CoinGecko proxy is already deployed.
+
+```bash
+git clone https://github.com/Arceonweb3/MetAgent.git
+cd MetAgent
+npm install
+npm run build
+```
+
+1. Load the **`dist/`** folder: `chrome://extensions/` → **Developer mode** → **Load unpacked** → select `MetAgent/dist` (Firefox: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → `dist/manifest.json`).
+2. **Pools and rug check**: open any Solana token on DexScreener, GMGN or Birdeye that has Meteora pools. The widget lists them with **Powered by CoinGecko API** under the data; click the token bar for the rug check and its CoinGecko signals.
+3. **Alerts**: press `Alt + P`, add a token that has no Meteora pool yet, and turn on browser alerts.
+4. **Popup**: click the MetAgent toolbar icon for Portfolio (paste any public Solana wallet with Meteora LP positions) and Discovery.
+
+To run the proxy yourself instead, see [`proxy/`](proxy/): `npx wrangler secret put CG_API_KEY`, then `npx wrangler deploy`, and point `PROXY_URL` in `src/shared/protocol.js` at your Worker.
 
 ---
 
@@ -138,7 +203,7 @@ After pulling updates, run `npm run build`, then click the **Reload** icon on th
 4. **Customize in Settings (`Alt + S`)**:
    - Change widget corner and all shortcuts.
    - Configure Quick Fill strategies and optional **public** wallet address (for % of balance).
-5. **Set up alerts (`Alt + P`)**: Click the bell icon (or the MetAgent toolbar icon → Alerts) to configure Telegram or Discord DMs (step-by-step instructions are built in) and manage your watched tokens.
+5. **Set up alerts (`Alt + P`)**: Click the bell icon (or the MetAgent toolbar icon → Settings → Alerts) to configure Telegram or Discord DMs (step-by-step instructions are built in) and manage your watched tokens.
 
 ---
 
@@ -159,8 +224,10 @@ For contributor setup, coding rules, and PR guidelines, see [CONTRIBUTING.md](CO
 
 ## 🛡️ Privacy, Permissions & Referral Disclosure
 
-- **Local only**: No telemetry or analytics.
-- **Read-only**: Fetches public pool data from DexScreener and Meteora APIs, and mint info from public Solana RPCs. Only token and pool addresses are sent, plus, on a wallet or profile page, that page's public wallet address to Meteora's data API (for the LP history) and the public signatures of its add-liquidity transactions to a public Solana RPC (for the strategy).
+- **No tracking**: No analytics, no ads, no third-party trackers.
+- **Read-only**: Fetches public pool and token data from CoinGecko (through MetAgent's proxy), DexScreener and Meteora APIs, and mint info from public Solana RPCs. Only token and pool addresses are sent, plus, on a wallet or profile page, that page's public wallet address to Meteora's data API (for the LP history) and the public signatures of its add-liquidity transactions to a public Solana RPC (for the strategy).
+- **MetAgent proxy and account**: Requests to the proxy carry a random install ID (used only for rate limiting). The invisible account stores per-day counts of scans and opened pools (kept 365 days, UTC days), and the list of your devices (browser and OS). The server keeps only hashes of your account key and device tokens. No email, name, wallet or IP address is stored.
+- **Portfolio wallets**: The wallets you add stay in this browser. Only their public addresses are sent, to Meteora's data API and a Solana RPC, to load positions.
 - **Quick Fill wallet**: Optional, **public** address only, stored in your browser. Never enter a private key; MetAgent refuses anything shaped like one.
 - **Alert bots**: Your Telegram and Discord bot tokens are stored in this browser and used only with Telegram or Discord. Credentials are validated locally before any request is sent, and messages never mention anyone so a token's name can't ping a server.
 - **Settings sync**: Quick Fill strategies (with the optional wallet address), hotkeys and the Telegram/Discord settings follow your MetAgent account to your other browsers. They are encrypted in your browser with a key derived from your account key (AES-GCM) before upload, so the MetAgent server stores only data it cannot read. You can switch sync off under Account → Settings sync.
