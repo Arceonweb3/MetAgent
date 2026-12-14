@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import worker, { resetForTests, isAllowedOrigin } from "../src/index.js";
-import { matchRoute, BadRequest } from "../src/routes.js";
+import { matchRoute } from "../src/routes.js";
 
 const KEY = "CG-" + "fake".repeat(6); // fake, built at runtime so secret scanners do not flag it
 const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
@@ -78,6 +78,9 @@ test("simultaneous identical requests share one upstream call", async () => {
 test("refuses unknown routes, other origins and missing install ids", async () => {
   assert.equal((await get("/v1/search?q=x")).status, 404);
   assert.equal((await get("/api/v3/ping")).status, 404);
+  assert.equal((await get("/v1/top-meteora-pools")).status, 404);
+  assert.equal((await get(`/v1/pool/${POOL}/ohlcv/hour`)).status, 404);
+  assert.equal((await get(`/v1/pool/${POOL}/trades`)).status, 404);
   assert.equal((await get(`/v1/token/${JUP}`, { origin: "https://evil.example" })).status, 403);
   assert.equal((await get(`/v1/token/${JUP}`, { origin: null, install: null })).status, 403, "no origin and no install id");
   assert.equal((await get(`/v1/token/${JUP}`, { origin: null, install: "not-a-uuid" })).status, 403);
@@ -96,25 +99,29 @@ test("a request without Origin but with a valid install id is the extension's se
   assert.equal(calls.length, 1);
 });
 
+const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const uniqueMints = (base, count) => Array.from({ length: count }, (_, i) =>
+  base.slice(0, -2) + BASE58[Math.floor(i / 58)] + BASE58[i % 58]);
+
 test("rejects bad input before calling CoinGecko", async () => {
   for (const path of [
     "/v1/token/not-an-address",
     `/v1/token/${JUP}0OIl`, // characters outside base58
-    `/v1/pool/${POOL}/ohlcv/week`,
-    `/v1/pool/${POOL}/ohlcv/hour?aggregate=7`,
-    `/v1/pool/${POOL}/ohlcv/hour?limit=5000`,
     `/v1/token/${JUP}/pools?page=-1`,
+    `/v1/token/${JUP}/pools?page=11`,
     "/v1/tokens",
-    `/v1/tokens?mints=${Array(51).fill(0).map((_, i) => JUP.slice(0, -2) + String(i).padStart(2, "1")).join(",")}`,
   ]) {
     assert.equal((await get(path)).status, 400, path);
   }
+  const tooMany = await get(`/v1/tokens?mints=${uniqueMints(JUP, 51).join(",")}`);
+  assert.equal(tooMany.status, 400);
+  assert.match((await tooMany.json()).message, /at most 50/);
   assert.equal(calls.length, 0);
 });
 
 test("drops query parameters the route does not know", () => {
-  const r = matchRoute(new URL(`https://p/v1/pool/${POOL}/trades?x_cg_pro_api_key=steal&min_usd=100`));
-  assert.equal(r.upstream, `/onchain/networks/solana/pools/${POOL}/trades?trade_volume_in_usd_greater_than=100`);
+  const r = matchRoute(new URL(`https://p/v1/token/${JUP}/pools?x_cg_pro_api_key=steal&page=2`));
+  assert.equal(r.upstream, `/onchain/networks/solana/tokens/${JUP}/pools?include=base_token,quote_token,dex&page=2`);
 });
 
 test("multi-token route sorts and removes duplicates so the cache key is stable", () => {
@@ -122,15 +129,6 @@ test("multi-token route sorts and removes duplicates so the cache key is stable"
   const a = matchRoute(new URL(`https://p/v1/tokens?mints=${JUP},${other},${JUP}`));
   const b = matchRoute(new URL(`https://p/v1/tokens?mints=${other},${JUP}`));
   assert.equal(a.upstream, b.upstream);
-});
-
-test("ohlcv route builds the expected upstream query", () => {
-  const r = matchRoute(new URL(`https://p/v1/pool/${POOL}/ohlcv/hour?limit=1000&before_timestamp=1796331600`));
-  assert.equal(r.upstream, `/onchain/networks/solana/pools/${POOL}/ohlcv/hour?aggregate=1&limit=1000&before_timestamp=1796331600&token=base&currency=usd`);
-  assert.throws(() => matchRoute(new URL(`https://p/v1/pool/${POOL}/ohlcv/day?aggregate=4`)), BadRequest);
-  const inToken = matchRoute(new URL(`https://p/v1/pool/${POOL}/ohlcv/day?currency=token&limit=1000`));
-  assert.equal(inToken.upstream, `/onchain/networks/solana/pools/${POOL}/ohlcv/day?aggregate=1&limit=1000&token=base&currency=token`);
-  assert.throws(() => matchRoute(new URL(`https://p/v1/pool/${POOL}/ohlcv/day?currency=eur`)), BadRequest);
 });
 
 test("new Meteora pools route: one fixed upstream query, whatever the caller adds", async () => {
@@ -141,19 +139,6 @@ test("new Meteora pools route: one fixed upstream query, whatever the caller add
   assert.equal(plain.ttl, 30);
   assert.equal(matchRoute(new URL("https://p/v1/new-meteora-pools/x")), null);
   const res = await get("/v1/new-meteora-pools");
-  assert.equal(res.status, 200);
-  assert.equal(calls[0].url, "https://pro-api.coingecko.com/api/v3" + plain.upstream);
-});
-
-test("top Meteora pools route: one fixed upstream query, whatever the caller adds", async () => {
-  const plain = matchRoute(new URL("https://p/v1/top-meteora-pools"));
-  const extra = matchRoute(new URL("https://p/v1/top-meteora-pools?sort=pool_created_at_desc&dexes=raydium&page=9"));
-  assert.equal(plain.name, "top_meteora_pools");
-  assert.equal(plain.upstream, "/onchain/pools/megafilter?networks=solana&dexes=meteora,meteora-damm-v2&sort=h24_volume_usd_desc&page=1&include=base_token,quote_token");
-  assert.equal(extra.upstream, plain.upstream); // same cache entry for every install
-  assert.equal(plain.ttl, 30);
-  assert.equal(matchRoute(new URL("https://p/v1/top-meteora-pools/x")), null);
-  const res = await get("/v1/top-meteora-pools");
   assert.equal(res.status, 200);
   assert.equal(calls[0].url, "https://pro-api.coingecko.com/api/v3" + plain.upstream);
 });
@@ -255,9 +240,12 @@ test("token-logos uses the keyed Jupiter host when JUP_API_KEY is set, never ech
 });
 
 test("token-logos: bad input is 400; a non-array answer is 502 and not cached", async () => {
-  for (const q of ["", "mints=", "mints=nope", `mints=${Array.from({ length: 101 }, (_, i) => `${SOL.slice(0, 40)}${String(i).padStart(3, "1")}`).join(",")}`]) {
+  for (const q of ["", "mints=", "mints=nope"]) {
     assert.equal((await get(`/v1/token-logos?${q}`)).status, 400, q.slice(0, 30));
   }
+  const tooMany = await get(`/v1/token-logos?mints=${uniqueMints(SOL, 101).join(",")}`);
+  assert.equal(tooMany.status, 400);
+  assert.match((await tooMany.json()).message, /at most 100/);
   upstream = () => Response.json({ error: "oops" });
   assert.equal((await get(`/v1/token-logos?mints=${SOL}`)).status, 502);
   upstream = () => Response.json([{ id: SOL, icon: jupIcon(SOL) }]);

@@ -8,10 +8,10 @@ description = "CoinGecko API key"
 regex = '''\bCG-[A-Za-z0-9]{20,40}\b'''
 keywords = ["cg-"]
 
-# Saved CoinGecko answers for the LP Planner tests: the generic rule takes the public Solana token
-# addresses after "from_token_address" for keys. Only that rule, only these files; the CoinGecko key
-# rule above and every other rule still scan them.
+# Historical LP Planner CoinGecko fixture still present in git history (commit f0c981b):
+# the generic rule flags public Solana token addresses after "from_token_address".
 [[allowlists]]
-description = "Public Solana addresses in saved CoinGecko test answers"
+description = "Public Solana addresses in historical CoinGecko test fixture"
 targetRules = ["generic-api-key"]
+commits = ["f0c981b6d1a95de5be062a630a64f189aabbd5be"]
 paths = ['''tests/fixtures/coingecko/[^/]+\.json$''']

@@ -11,10 +11,7 @@ interface Window {
   };
 }
 
-declare var __METAGENT_STATE__: any;
-declare var __METAGENT_THEME__: any;
 declare var __METAGENT_SHADOW__: any;
-declare var __METAGENT_QF_STORE__: any;
 declare var MetAgent: any;
 
 interface Element {

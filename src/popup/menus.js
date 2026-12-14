@@ -27,6 +27,7 @@ import { NOTIF_SECTIONS } from "../notifications/markup.js";
 import {
   mountSettings, showSettings, hideSettings, settingsUi, SETTINGS_SECTIONS, isSettingsSectionDirty, settingsSectionId,
 } from "../settings/window.js";
+import { shortAddress } from "./portfolio-store.js";
 
 /**
  * @typedef {{ id: string, group: string, icon: string, label: string, hint?: string }} Section
@@ -137,8 +138,6 @@ function setValue(id, text, tone = "muted") {
 
 const CORNER_NAMES = { "top-left": "Top left", "top-right": "Top right", "bottom-left": "Bottom left", "bottom-right": "Bottom right" };
 const countOf = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
-/** A public address as "7xKp…3fQ2" */
-export const shortAddress = (a) => (a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
 
 let settingsSeq = 0;
 

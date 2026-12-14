@@ -1,7 +1,6 @@
 /* ──────────────────────────────────────────────────────────────
    MetAgent — Main window entrypoint (bundled to dist/content.js)
-   Imports all settings panes so they register on settingsUi.panes,
-   then starts the widget, first scan, page events (keys, tab
+   Starts the widget, first scan, page events (keys, tab
    visibility, URL changes) and extension listeners.
    ────────────────────────────────────────────────────────────── */
 
@@ -27,8 +26,6 @@ import { listenToExtension } from "./runtime/listeners.js";
 if (!window.__METAGENT_INJECTED__) {
   window.__METAGENT_INJECTED__ = true;
 
-  // Shared across bundles so Quick Fill on meteora.ag pauses its own hotkeys while Settings or hotkey recording is open
-  globalThis.__METAGENT_STATE__ = state;
   // Overlay windows forward non-Escape keys to handleHotkey via this callback
   setWindowHotkeyHandler(handleHotkey);
 
@@ -65,7 +62,6 @@ if (!window.__METAGENT_INJECTED__) {
     teardownFns = [];
     state.widgetEl?.remove();
     state.widgetEl = null;
-    if (globalThis.__METAGENT_STATE__ === state) delete globalThis.__METAGENT_STATE__;
   }
 
   function init(startCollapsed) {
@@ -109,7 +105,7 @@ if (!window.__METAGENT_INJECTED__) {
     const onUrlMaybeChanged = (href = window.location.href) => {
       if (href === lastUrl) return;
       lastUrl = href;
-      scan({ closeAllModals: true, navigated: true, url: href });
+      scan({ navigated: true, url: href });
     };
 
     try {

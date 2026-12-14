@@ -168,7 +168,7 @@ export const filterWindow = overlayWindow({
   label: "Filter & Sort Pools",
   returnFocus: "#metagent-btn-filter",
   build: buildFilterWindow,
-  onOpen({ alreadyOpen } = {}) {
+  onOpen({ alreadyOpen = false } = {}) {
     // Every section starts closed: the window opens as a short list
     const overlay = $("metagent-modal-overlay");
     if (overlay && !alreadyOpen) {

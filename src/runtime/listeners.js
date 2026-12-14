@@ -24,9 +24,6 @@ const ACTIVITY_EVENTS = ["pointermove", "pointerdown", "keydown", "scroll"];
 
 function onMessage(msg, _, sendResponse) {
   switch (msg?.type) {
-    case MSG.PING:
-      sendResponse?.({ alive: true });
-      return false;
     case MSG.POOLS_ENRICHED:
       receivePoolsPush(msg);
       return false;

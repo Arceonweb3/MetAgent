@@ -81,6 +81,7 @@ function bundleEntry(entryFile) {
     target: ["chrome120", "firefox121"],
     write: false,
   });
+  assert.deepEqual(result.warnings, [], `${entryFile} esbuild warnings`);
   return result.outputFiles[0].text;
 }
 
@@ -162,12 +163,18 @@ function cssRules(file) {
 }
 
 const shadowStyles = () => loadMetAgent(["src/ui/shadow.js"]).UI_STYLES;
-// Every sheet the windows load, in both entries
+// Every sheet the shadow-root windows load, in both entries
 const STYLES = [...new Set(Object.values(shadowStyles()).flat())];
+// Settings and Alerts sheets live in popup.html (not content-script shadow roots)
+const POPUP_SHARED_STYLES = [
+  "styles/settings/shell.css", "styles/settings/forms.css", "styles/settings/hotkeys.css", "styles/settings/narrow.css",
+  "styles/notifications/frame.css", "styles/notifications/channels.css", "styles/notifications/watchlist.css",
+];
+const ALL_CHECKED_STYLES = [...new Set([...STYLES, ...POPUP_SHARED_STYLES])];
 
 // The stylesheet tests below loop over STYLES: an empty list would pass them without checking anything
 test("the stylesheet tests have sheets to check", () => {
-  assert.ok(STYLES.length > 10 && STYLES.includes("styles/cards/rug.css"));
+  assert.ok(STYLES.length >= 8 && STYLES.includes("styles/cards/rug.css"));
 });
 
 test("every shadow-root stylesheet is web-accessible", () => {
@@ -265,7 +272,7 @@ test("shared classes from base.css have no unscoped rule in another stylesheet",
   }
   shared.delete("metagent-root");
   const leaks = [];
-  for (const file of STYLES.filter((f) => f !== "styles/base.css")) {
+  for (const file of ALL_CHECKED_STYLES.filter((f) => f !== "styles/base.css")) {
     for (const [sel] of cssRules(file)) {
       for (const one of sel.split(",").map((s) => s.trim())) {
         if (/[\s>+~]/.test(one.replace(/\([^)]*\)/g, ""))) continue; // has an ancestor or sibling: scoped
@@ -282,7 +289,7 @@ const SET_INLINE = new Set(["--metagent-wallet-bin-y-share", "--metagent-select-
 test("every var(--metagent-…) in the stylesheets is defined", () => {
   const inCss = new Set();
   const used = [];
-  for (const file of STYLES) {
+  for (const file of ALL_CHECKED_STYLES) {
     const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
     for (const m of css.matchAll(/(--metagent-[\w-]+)\s*:/g)) inCss.add(m[1]);
     for (const m of css.matchAll(/var\((--metagent-[\w-]+)\s*(,)?/g)) used.push({ name: m[1], fallback: !!m[2], file });
@@ -302,7 +309,7 @@ test("src/bg files only define functions while loading: no browser listeners out
 // Prefer raising the selector's specificity.
 test("only the known !important declarations are in the stylesheets", () => {
   const found = [];
-  for (const file of STYLES) {
+  for (const file of ALL_CHECKED_STYLES) {
     const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
     for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
       const sel = m[1].trim().replace(/\s+/g, " ");

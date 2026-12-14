@@ -28,9 +28,6 @@ function onKeyDown(e) {
   const target = eventTarget(e);
   if (target instanceof Node && isOwnUi(target)) return;
   if (e.repeat) return;
-  // The main window's Settings may be open on this page (toolbar icon): never fill under it
-  const mainState = globalThis.__METAGENT_STATE__;
-  if (mainState?.isSettingsOpen || mainState?.isRecordingHotkey) return;
 
   const keys = widget.activeHotkeys();
   const slot = keys.findIndex((hk) => matchesHotkey(e, hk));

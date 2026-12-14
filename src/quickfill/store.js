@@ -11,6 +11,4 @@ import { createStore } from "../shared/store.js";
 import { SETTINGS_KEY } from "./validate.js";
 import { sanitizeSettings } from "./defaults.js";
 
-// Shared across bundles when both Quick Fill and the toolbar-injected scanner run on meteora.ag
-export const qfStore = globalThis.__METAGENT_QF_STORE__
-  || (globalThis.__METAGENT_QF_STORE__ = createStore(SETTINGS_KEY, { sanitize: sanitizeSettings }));
+export const qfStore = createStore(SETTINGS_KEY, { sanitize: sanitizeSettings });

@@ -54,6 +54,9 @@ playwright-report/
 # Local scratch folder (notes, briefs, drafts — not part of the extension)
 Claude outputs/
 
+# Local non-git archive (promo video projects, planning docs, trademarked reference assets)
+_local/
+
 # Local audit plan (working document, not part of the extension)
 AUDIT.md
 

@@ -19,7 +19,6 @@ const call = (method, arg) => Promise.resolve().then(() => extApi.storage.local[
 export const extStorage = Object.freeze({
   get: (keys) => call("get", keys),
   set: (values) => call("set", values),
-  remove: (keys) => call("remove", keys),
 });
 
 export const NO_CHANGE = Symbol.for("metagent.store.no_change");

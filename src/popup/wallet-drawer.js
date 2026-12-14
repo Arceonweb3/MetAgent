@@ -28,7 +28,7 @@ import { walletLabel, walletMonogram, shortAddress, MAX_WALLETS, NAME_MAX } from
  * A wallet's round avatar: its two-letter monogram on gray, as on the Portfolio's profile button.
  * @param {import("./portfolio-store.js").Wallet} w
  */
-export function walletAvatar(w, size = 36) {
+function walletAvatar(w, size = 36) {
   return h("span", { class: "metagent-wd-avatar", style: `--wd-size:${size}px`, "aria-hidden": "true" },
     h("span", { class: "metagent-wd-avatar-letters", text: walletMonogram(w) }));
 }

@@ -10,11 +10,9 @@ export const isSolanaAddress = (s) => typeof s === "string" && SOLANA_ADDRESS.te
 
 const MAX_MULTI_TOKENS = 50;
 const MAX_LOGO_TOKENS = 100;
-const OHLCV_AGGREGATES = { minute: ["1", "5", "15"], hour: ["1", "4", "12"], day: ["1"] };
-const MAX_OHLCV_LIMIT = 1000;
 
 // Cache times in seconds. CoinGecko itself refreshes onchain data every 10–60 s.
-export const TTL = { live: 30, info: 600, history: 300, logos: 86400 };
+export const TTL = { live: 30, info: 600, logos: 86400 };
 
 /** Thrown for bad input; the message is safe to show to the client. */
 export class BadRequest extends Error {}
@@ -41,7 +39,7 @@ export function matchRoute(url) {
   const parts = url.pathname.split("/").filter(Boolean);
   const q = url.searchParams;
   if (parts[0] !== "v1") return null;
-  const [, kind, id, sub, arg] = parts;
+  const [, kind, id, sub] = parts;
 
   // #6 /v1/tokens?mints=a,b,c → several tokens in one call
   if (kind === "tokens" && parts.length === 2) {
@@ -62,17 +60,6 @@ export function matchRoute(url) {
     return {
       name: "new_meteora_pools",
       upstream: "/onchain/pools/megafilter?networks=solana&dexes=meteora,meteora-damm-v2&sort=pool_created_at_desc&page=1",
-      ttl: TTL.live,
-    };
-  }
-
-  // #10 /v1/top-meteora-pools → the 20 Meteora DLMM and DAMM v2 pools with the most 24h volume
-  // (popup Discovery tab). Like #9: one fixed URL, no parameters, one shared cached answer (30 s);
-  // the extension sorts it itself. `include` brings the token symbols along.
-  if (kind === "top-meteora-pools" && parts.length === 2) {
-    return {
-      name: "top_meteora_pools",
-      upstream: "/onchain/pools/megafilter?networks=solana&dexes=meteora,meteora-damm-v2&sort=h24_volume_usd_desc&page=1&include=base_token,quote_token",
       ttl: TTL.live,
     };
   }
@@ -111,30 +98,6 @@ export function matchRoute(url) {
     // #2 /v1/pool/:address → pool data, and which token it belongs to
     if (parts.length === 3) {
       return { name: "pool", upstream: `${NETWORK}/pools/${pool}?include=base_token,quote_token,dex`, ttl: TTL.live };
-    }
-    // #7 /v1/pool/:address/ohlcv/:timeframe → price history for the LP Planner
-    if (parts.length === 5 && sub === "ohlcv") {
-      const aggregates = OHLCV_AGGREGATES[arg];
-      if (!aggregates) throw new BadRequest("timeframe must be minute, hour or day");
-      const params = new URLSearchParams();
-      const aggregate = q.get("aggregate") || "1";
-      if (!aggregates.includes(aggregate)) throw new BadRequest(`aggregate for ${arg} must be one of ${aggregates.join(", ")}`);
-      params.set("aggregate", aggregate);
-      params.set("limit", q.has("limit") ? intInRange(q.get("limit"), 1, MAX_OHLCV_LIMIT, "limit") : "100");
-      if (q.has("before_timestamp")) params.set("before_timestamp", intInRange(q.get("before_timestamp"), 1, 1e11, "before_timestamp"));
-      const token = q.get("token") || "base";
-      if (token !== "base" && token !== "quote") throw new BadRequest("token must be base or quote");
-      params.set("token", token);
-      // usd: prices in dollars; token: in the pool's other token (what a DLMM bin price is in)
-      const currency = q.get("currency") || "usd";
-      if (currency !== "usd" && currency !== "token") throw new BadRequest("currency must be usd or token");
-      params.set("currency", currency);
-      return { name: "pool_ohlcv", upstream: `${NETWORK}/pools/${pool}/ohlcv/${arg}?${params}`, ttl: TTL.history };
-    }
-    // #8 /v1/pool/:address/trades → recent trades for slippage and fee estimates
-    if (parts.length === 4 && sub === "trades") {
-      const min = q.has("min_usd") ? intInRange(q.get("min_usd"), 0, 1e9, "min_usd") : "0";
-      return { name: "pool_trades", upstream: `${NETWORK}/pools/${pool}/trades?trade_volume_in_usd_greater_than=${min}`, ttl: TTL.live };
     }
     return null;
   }

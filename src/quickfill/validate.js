@@ -14,7 +14,7 @@ import { same as sameHotkey } from "../shared/hotkey.js";
 export const SETTINGS_KEY = KEYS.quickfill;
 export const SETTINGS_VERSION = 1;
 
-export const SHAPES = ["Spot", "Curve", "Bid Ask"];
+const SHAPES = ["Spot", "Curve", "Bid Ask"];
 const QUOTES = ["SOL", "USDC"];
 const DLMM_FEE_MODES = ["Quote", "Base + Quote"];
 const DAMM_COLLECTION_MODES = ["Base + Quote", "Quote", "Quote + Compounding"];

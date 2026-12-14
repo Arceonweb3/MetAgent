@@ -8,7 +8,7 @@
    a stored value is never trusted as a URL to load.
    ────────────────────────────────────────────────────────────── */
 
-export const JUPITER_LOGO_HOST = "static.datapi.jup.ag";
+const JUPITER_LOGO_HOST = "static.datapi.jup.ag";
 // Every host a token logo is ever loaded from (https only): CoinGecko's two image hosts and Jupiter's
 const SHOWN_LOGO_HOSTS = new Set(["coin-images.coingecko.com", "assets.geckoterminal.com", JUPITER_LOGO_HOST]);
 

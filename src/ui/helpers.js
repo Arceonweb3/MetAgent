@@ -2,7 +2,6 @@
    MetAgent — Shared UI helpers (content scripts)
    ────────────────────────────────────────────────────────────── */
 
-import { extApi } from "../shared/protocol.js";
 import { flashStatusError } from "../widget/status.js";
 
 // Shows a short feedback label on an element ("Copied!", "Delivered ✓"), then restores it.
@@ -49,13 +48,6 @@ export function copyText(text, { el, show, ms } = {}) {
     },
     fail
   );
-}
-
-// Extension version string for modal subtitles ("Settings · v1.4.0", "Alerts · v1.4.0")
-export function versionLabel(prefix) {
-  const manifest = extApi?.runtime?.getManifest?.();
-  const version = manifest?.version_name || manifest?.version;
-  return version ? `${prefix} · v${version}` : prefix;
 }
 
 // Arrow / Home / End keyboard navigation for vertical or horizontal ARIA tablists

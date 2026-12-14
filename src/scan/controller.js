@@ -264,7 +264,7 @@ export function toggleCollapse() {
 /* ── Scan (single-flight) ────────────────────────────────────── */
 
 // A new token (or leaving one): forget its data, filters and per-token choices
-function resetTokenSession({ closeAllModals = false } = {}) {
+function resetTokenSession() {
   const s = state;
   stopAutoPoll();
   s.pollFailures = 0;
@@ -292,7 +292,7 @@ function retryScan() {
 }
 
 // A wallet or profile page: the main window shows the wallet's LP history (src/scan/wallet.js)
-function showWallet(wallet, { closeAllModals, navigated }) {
+function showWallet(wallet, { navigated }) {
   const s = state;
   const isNewWallet = s.mode !== "wallet" || s.wallet !== wallet;
   // Drops a token scan still in flight
@@ -300,7 +300,7 @@ function showWallet(wallet, { closeAllModals, navigated }) {
   s.isScanning = false;
   if (isNewWallet) {
     s.currentMint = null;
-    resetTokenSession({ closeAllModals });
+    resetTokenSession();
   }
   // Set before the widget is built, so it is never painted at the token views' size first
   s.mode = "wallet";
@@ -360,12 +360,11 @@ function watchPumpProfile(name, { navigated, url }) {
 }
 
 /**
- * closeAllModals: also close settings/notifications when the token changes (URL navigation).
  * navigated: the URL changed inside the page (not the first scan after a page load).
  * url: the address to scan (the Navigation API knows it before window.location changes).
- * @param {{ closeAllModals?: boolean, navigated?: boolean, url?: string }} [opts]
+ * @param {{ navigated?: boolean, url?: string }} [opts]
  */
-export async function scan({ closeAllModals = false, navigated = false, url = undefined } = {}) {
+export async function scan({ navigated = false, url = undefined } = {}) {
   const s = state;
   const href = url || window.location.href;
   stopProfileWatch?.();
@@ -374,7 +373,7 @@ export async function scan({ closeAllModals = false, navigated = false, url = un
   // Not rendered yet: carry on as a page without a token until the header shows the wallet
   if (profileName && !wallet) watchPumpProfile(profileName, { navigated, url: href });
   if (wallet) {
-    showWallet(wallet, { closeAllModals, navigated });
+    showWallet(wallet, { navigated });
     return;
   }
   if (s.mode === "wallet") leaveWalletMode();
@@ -388,7 +387,7 @@ export async function scan({ closeAllModals = false, navigated = false, url = un
     // A page load keeps the saved collapsed state.
     reopen = navigated && !!mint && s.isCollapsed && !s.autoCollapsed;
     s.currentMint = null;
-    resetTokenSession({ closeAllModals });
+    resetTokenSession();
   } else if (mint && (s.isScanning || (s.cachedAllPools.length > 0 && s.widgetEl && $("metagent-content")?.firstChild))) {
     // Same token: already being scanned, or already rendered with cached pools
     return;
