@@ -147,6 +147,8 @@ export const LP_BINS_MAX_ID = 500_000;
 export const SYMBOL_RE = /^[\p{L}\p{N}._-]{1,20}$/u;
 export const walletPagerReach = (page) => Math.min(WALLET_LP_MAX_PAGE, Math.max(5, page + 2));
 
+export const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
 // Strict finite number parser: returns null on null, undefined, "", booleans, objects, NaN, ±Infinity
 export function toFiniteNumber(v) {
   if (v == null || v === "" || typeof v === "boolean" || typeof v === "object") return null;
@@ -207,3 +209,14 @@ export const isTelegramBotToken = (s) => typeof s === "string" && /^\d{1,20}:[A-
 export const isTelegramChatId = (s) => typeof s === "string" && /^(-?\d{1,20}|@[A-Za-z0-9_]{4,64})$/.test(s);
 export const isDiscordBotToken = (s) => typeof s === "string" && /^[A-Za-z0-9_-]{20,100}\.[A-Za-z0-9_-]{4,20}\.[A-Za-z0-9_-]{20,100}$/.test(s);
 export const isDiscordSnowflake = (s) => typeof s === "string" && /^\d{17,20}$/.test(s);
+
+const ACCOUNT_KEY_CROCKFORD_RE = /^[0-9A-HJKMNP-TV-Z]{24}$/;
+
+/** A typed account key in canonical form (MA-XXXX-… upper case), or null if malformed. Same rules as the server. */
+export function canonicalAccountKey(raw) {
+  if (typeof raw !== "string") return null;
+  let s = raw.toUpperCase().replace(/[\s-]/g, "");
+  if (s.startsWith("MA")) s = s.slice(2);
+  s = s.replace(/[IL]/g, "1").replace(/O/g, "0");
+  return ACCOUNT_KEY_CROCKFORD_RE.test(s) ? "MA-" + (s.match(/.{4}/g) || []).join("-") : null;
+}

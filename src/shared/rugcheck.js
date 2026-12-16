@@ -1,10 +1,4 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — Shared Anti-Rug Evaluator (Ported from Meteora DLMM AI)
-   Pure, stateless Stage 1 token safety engine.
-   Loaded by both background (for alerts) and content scripts
-   (for the widget safety badge and protective pool gate).
-   Keep free of DOM and window-only globals.
-   ────────────────────────────────────────────────────────────── */
+/* Shared Stage 1 token anti-rug evaluator (pure, stateless, DOM-free) */
 
 import { toFiniteNumber } from "./protocol.js";
 import { MINTS } from "./pools.js";
@@ -14,55 +8,41 @@ export const RUG_THRESHOLDS = {
   MIN_HOLDERS: 100,
   MIN_FDV_USD: 8000,
   MIN_AGE_HOURS: 1.0,
-  ACCEL_MIN_AGE_HOURS: 0.4,   // 24m fast-track for high-traction launches
+  ACCEL_MIN_AGE_HOURS: 0.4,
   ACCEL_MIN_HOLDERS: 200,
   ACCEL_MIN_FDV_USD: 20000,
-  MAX_TRANSFER_FEE_PCT: 7.5,  // > 7.5% Token-2022 fee indicates honeypot tax risk
-  // CoinGecko holder data (sampled 4 Dec 2026): memecoins' top 10 usually hold 15–30% (the pool's own
-  // vault included); blue chips with locked team supply hold 50–88% (JUP 65%, TRUMP 88%). The check
-  // is skipped once a token has CONCENTRATION_EXEMPT_HOLDERS holders. The creator wallet's share is
-  // shown in the drawer but never flagged: the top-10 share already covers it.
+  MAX_TRANSFER_FEE_PCT: 7.5,
   MAX_TOP10_PCT: 50,
   CONCENTRATION_EXEMPT_HOLDERS: 1000,
 };
 
 /**
- * CoinGecko's token info (src/bg/coingecko.js parseTokenInfo); every field null when unknown.
- * Authorities: true = still set, false = renounced.
  * @typedef {{ holders: number | null, top10Pct: number | null, devHoldingPct: number | null,
  *   honeypot: boolean | null, gtScore: number | null, mintAuthority: boolean | null,
  *   freezeAuthority: boolean | null }} CoingeckoTokenInfo
  */
 
-// Regulated institutional mints that legitimately retain compliance freeze authorities
 const INSTITUTIONAL_FREEZE_MINTS = new Set([
-  MINTS.USDC,
-  MINTS.USDT,
-  MINTS.PYUSD,
-  MINTS.USDG,
-  MINTS.EURC,
-  "USDH1SM1ojwWUga67PGrgFWUHibbjqMvuMaDkRJTgkX",  // USDH (Hubble)
-  "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",  // cbBTC (Coinbase)
+  MINTS.USDC, MINTS.USDT, MINTS.PYUSD, MINTS.USDG, MINTS.EURC,
+  "USDH1SM1ojwWUga67PGrgFWUHibbjqMvuMaDkRJTgkX",
+  "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",
 ]);
 
-// Regulated issuer freeze authority pubkeys (stablecoins, cbBTC, tokenized equities)
 const INSTITUTIONAL_FREEZE_AUTHORITIES = new Set([
-  "7dGbd2QZcCKcTndnHcTL8q7SMVXAkp688NTQYwrRCrar", // Circle (USDC)
-  "6FF2CPcL6fat16QVJH6W27DeBcX7TSqbwY3a5wtyVJLC", // Circle (EURC)
-  "Q6XprfkF8RQQKoQVG33xT88H7wi8Uk1B1CC7YAs69Gi",  // Tether (USDT)
-  "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk", // Paxos (PYUSD, USDG)
-  "DSFAkPhfrSR95J9oq9Sh8rUetbj5vgFmwiSuHw6rAVnz", // Coinbase (cbBTC)
-  "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a", // Backed / xStocks tokenized equities
-  "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs", // Backed / xStocks (MSFTx, AAPLx, TSLAx, NVDAx, GOOGLx)
-  "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",  // PreStocks tokenized pre-IPO shares (e.g. ANTHROPIC); user-trusted issuer
+  "7dGbd2QZcCKcTndnHcTL8q7SMVXAkp688NTQYwrRCrar",
+  "6FF2CPcL6fat16QVJH6W27DeBcX7TSqbwY3a5wtyVJLC",
+  "Q6XprfkF8RQQKoQVG33xT88H7wi8Uk1B1CC7YAs69Gi",
+  "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk",
+  "DSFAkPhfrSR95J9oq9Sh8rUetbj5vgFmwiSuHw6rAVnz",
+  "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
+  "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
+  "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
 ]);
 
-// Regulated issuer permanent-delegate authorities not already listed as freeze authorities
 const INSTITUTIONAL_PERMANENT_DELEGATES = new Set([
-  "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq", // Backed / xStocks compliance permanent delegate (e.g. MSFTx)
+  "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
 ]);
 
-// What a mint check reports when there is no mint account to read (also used by src/bg/pools.js)
 export const NO_MINT_ACCOUNT = Object.freeze({
   exists: false,
   freezeAuthority: null,
@@ -85,14 +65,7 @@ function extensionsOf(rpcValue) {
   return Array.isArray(parsed?.info?.extensions) ? parsed.info.extensions : [];
 }
 
-function extensionStateOf(extensions, name) {
-  const ext = extensions.find((e) => e && e.extension === name);
-  return ext?.state ?? null;
-}
-
-function transferFeeConfigOf(rpcValue) {
-  return extensionStateOf(extensionsOf(rpcValue), "transferFeeConfig");
-}
+const extensionStateOf = (extensions, name) => extensions.find((e) => e && e.extension === name)?.state ?? null;
 
 const feeBpsOf = (fee) => {
   const n = Number(fee?.transferFeeBasisPoints);
@@ -105,123 +78,82 @@ const feeEpochOf = (fee) => {
   return Number.isInteger(n) && n >= 0 ? n : null;
 };
 
-/**
- * True when a Token-2022 mint has differing older/newer transfer fees and needs the cluster
- * epoch to distinguish an active/scheduled fee change from obsolete historical olderTransferFee.
- */
 export function needsTransferFeeEpoch(rpcValue) {
   if (!rpcValue || rpcValue.owner !== PROGRAMS.TOKEN_2022) return false;
-  const state = transferFeeConfigOf(rpcValue);
-  if (!state) return false;
-  if (feeBpsOf(state.olderTransferFee) === feeBpsOf(state.newerTransferFee)) return false;
+  const state = extensionStateOf(extensionsOf(rpcValue), "transferFeeConfig");
+  if (!state || feeBpsOf(state.olderTransferFee) === feeBpsOf(state.newerTransferFee)) return false;
   const newerEpoch = feeEpochOf(state.newerTransferFee);
   return newerEpoch != null && newerEpoch > 0;
 }
 
-/**
- * Parses Solana JSON-RPC `getAccountInfo` (`encoding: "jsonParsed"`) result.value
- * for SPL Token and Token-2022 mint accounts.
- * `currentEpoch` (optional) resolves Token-2022 older/newer transfer fees accurately:
- * - currentEpoch >= newer.epoch: newer is enforced and older is obsolete history
- * - currentEpoch < newer.epoch: older is enforced now and newer is pending at newer.epoch
- * - currentEpoch unavailable: fail-safe to Math.max(older, newer)
- */
 export function parseMintAccountRpc(rpcValue, currentEpoch = null) {
   if (!rpcValue || !rpcValue.data) return { ...NO_MINT_ACCOUNT };
-
   const owner = rpcValue.owner || "";
   const isToken2022 = owner === PROGRAMS.TOKEN_2022;
-  const isSplToken = owner === PROGRAMS.TOKEN;
   const parsed = rpcValue.data && typeof rpcValue.data === "object" && !Array.isArray(rpcValue.data)
-    ? rpcValue.data.parsed
-    : null;
-  if ((!isSplToken && !isToken2022) || !parsed || (parsed.type && parsed.type !== "mint")) {
-    return { ...NO_MINT_ACCOUNT };
-  }
-  const info = parsed.info || {};
+    ? rpcValue.data.parsed : null;
+  if (
+    (owner !== PROGRAMS.TOKEN && !isToken2022) ||
+    !parsed || typeof parsed !== "object" || parsed.type !== "mint" ||
+    !parsed.info || typeof parsed.info !== "object" || Array.isArray(parsed.info)
+  ) return { ...NO_MINT_ACCOUNT };
 
-  const freezeAuthority = info.freezeAuthority || null;
-  const mintAuthority = info.mintAuthority || null;
-
+  const info = parsed.info;
   const extensions = extensionsOf(rpcValue);
   let transferFeeBps = 0;
-  /** @type {number | null} */
-  let pendingTransferFeeBps = null;
-  /** @type {number | null} */
-  let pendingTransferFeeEpoch = null;
+  /** @type {number | null} */ let pendingTransferFeeBps = null;
+  /** @type {number | null} */ let pendingTransferFeeEpoch = null;
   const feeState = extensionStateOf(extensions, "transferFeeConfig");
   if (feeState) {
     const olderBps = feeBpsOf(feeState.olderTransferFee);
     const newerBps = feeBpsOf(feeState.newerTransferFee);
     const newerEpoch = feeEpochOf(feeState.newerTransferFee);
     const epoch = currentEpoch != null && currentEpoch !== "" && Number.isInteger(Number(currentEpoch)) && Number(currentEpoch) >= 0
-      ? Number(currentEpoch)
-      : null;
-
-    if (olderBps === newerBps) {
-      transferFeeBps = newerBps;
-    } else if (epoch != null && newerEpoch != null) {
-      if (epoch >= newerEpoch) {
-        transferFeeBps = newerBps;
-      } else {
-        transferFeeBps = olderBps;
-        pendingTransferFeeBps = newerBps;
-        pendingTransferFeeEpoch = newerEpoch;
-      }
-    } else if (newerEpoch === 0) {
-      transferFeeBps = newerBps;
-    } else {
-      transferFeeBps = Math.max(olderBps, newerBps);
-    }
+      ? Number(currentEpoch) : null;
+    if (olderBps === newerBps) transferFeeBps = newerBps;
+    else if (epoch != null && newerEpoch != null) {
+      if (epoch >= newerEpoch) transferFeeBps = newerBps;
+      else { transferFeeBps = olderBps; pendingTransferFeeBps = newerBps; pendingTransferFeeEpoch = newerEpoch; }
+    } else if (newerEpoch === 0) transferFeeBps = newerBps;
+    else transferFeeBps = Math.max(olderBps, newerBps);
   }
 
-  const permDelState = extensionStateOf(extensions, "permanentDelegate");
-  const permanentDelegate = typeof permDelState?.delegate === "string" && permDelState.delegate
-    ? permDelState.delegate
-    : null;
-
-  const defaultState = extensionStateOf(extensions, "defaultAccountState");
-  const defaultAccountStateVal = typeof defaultState === "string"
-    ? defaultState
-    : (defaultState?.accountState ?? defaultState?.state ?? null);
-  const defaultAccountStateFrozen = typeof defaultAccountStateVal === "string"
-    && defaultAccountStateVal.toLowerCase() === "frozen";
-
+  const permDel = extensionStateOf(extensions, "permanentDelegate");
+  const permanentDelegate = typeof permDel?.delegate === "string" && permDel.delegate ? permDel.delegate : null;
+  const defState = extensionStateOf(extensions, "defaultAccountState");
+  const defVal = typeof defState === "string" ? defState : (defState?.accountState ?? defState?.state ?? null);
   const hookState = extensionStateOf(extensions, "transferHook");
-  const transferHookProgramId = typeof hookState?.programId === "string" && hookState.programId
-    ? hookState.programId
-    : null;
 
   return {
     exists: true,
-    freezeAuthority,
-    mintAuthority,
+    freezeAuthority: info.freezeAuthority || null,
+    mintAuthority: info.mintAuthority || null,
     transferFeeBps,
     transferFeePct: Math.round(transferFeeBps) / 100,
     pendingTransferFeeBps,
     pendingTransferFeePct: pendingTransferFeeBps != null ? Math.round(pendingTransferFeeBps) / 100 : null,
     pendingTransferFeeEpoch,
     permanentDelegate,
-    defaultAccountStateFrozen,
-    transferHookProgramId,
+    defaultAccountStateFrozen: typeof defVal === "string" && defVal.toLowerCase() === "frozen",
+    transferHookProgramId: typeof hookState?.programId === "string" && hookState.programId ? hookState.programId : null,
     isToken2022,
   };
 }
 
-// Normalize epoch timestamps that may arrive in seconds or milliseconds
 export function normalizeEpochMs(ts) {
   const n = toFiniteNumber(ts);
   if (n == null || n <= 0) return null;
   return n > 1e12 ? n : n * 1000;
 }
 
-/**
- * Evaluates Stage 1 Anti-Rug & Market Quality checks for a token.
- */
+const shortKey = (k) => (k ? ` (${k.slice(0, 4)}…${k.slice(-4)})` : "");
+const pushFlag = (list, code, short, detail) => list.push({ code, short, detail });
+
 export function evaluateTokenRugRisk(input = {}) {
   const T = RUG_THRESHOLDS;
   const mint = String(input.mint || "");
   const mintMeta = input.mintMeta || null;
+  const rpcChecked = !!(mintMeta && mintMeta.exists);
   const rpcFailed = !!(mintMeta && mintMeta.rpcFailed);
   /** @type {CoingeckoTokenInfo | null} */
   const cg = input.coingeckoInfo && typeof input.coingeckoInfo === "object" ? input.coingeckoInfo : null;
@@ -234,245 +166,139 @@ export function evaluateTokenRugRisk(input = {}) {
   /** @type {number | null} */
   let ageHours = null;
   const rawAge = toFiniteNumber(input.poolAgeHours);
-  if (rawAge != null) {
-    ageHours = Math.max(0, rawAge);
-  } else {
+  if (rawAge != null) ageHours = Math.max(0, rawAge);
+  else {
     const createdMs = normalizeEpochMs(input.createdAtMs);
     const nowMs = input.nowMs != null ? Number(input.nowMs) : Date.now();
-    if (createdMs != null && nowMs >= createdMs) {
-      ageHours = (nowMs - createdMs) / 3600000;
-    } else if (createdMs != null) {
-      ageHours = 0;
-    }
+    if (createdMs != null) ageHours = nowMs >= createdMs ? (nowMs - createdMs) / 3600000 : 0;
   }
 
-  const isAccelerated =
-    holders != null && holders >= T.ACCEL_MIN_HOLDERS &&
-    fdvUsd != null && fdvUsd >= T.ACCEL_MIN_FDV_USD;
+  const isAccelerated = holders != null && holders >= T.ACCEL_MIN_HOLDERS && fdvUsd != null && fdvUsd >= T.ACCEL_MIN_FDV_USD;
   const effectiveMinAgeHours = isAccelerated ? T.ACCEL_MIN_AGE_HOURS : T.MIN_AGE_HOURS;
 
   const hardFlags = [];
   const cautionFlags = [];
   const infoFlags = [];
 
-  // 1. Freeze Authority check (RPC primary; without it, Meteora datapi `freeze_authority_disabled` or
-  // CoinGecko's `freeze_authority`, either one reporting it set is enough)
-  let freezeActive = false;
-  /** @type {string | null} */
-  let freezeAddr = null;
-  if (mintMeta && mintMeta.exists) {
-    freezeAddr = mintMeta.freezeAuthority || null;
-    freezeActive = !!freezeAddr;
-  } else if (input.freezeAuthorityDisabledHint === false || cg?.freezeAuthority === true) {
-    freezeActive = true;
-  }
-
-  const isWhitelistedFreeze =
-    INSTITUTIONAL_FREEZE_MINTS.has(mint) ||
+  // 1. Freeze Authority
+  const freezeAddr = rpcChecked ? (mintMeta.freezeAuthority || null) : null;
+  const freezeActive = rpcChecked ? !!freezeAddr : (input.freezeAuthorityDisabledHint === false || cg?.freezeAuthority === true);
+  const isWhitelistedFreeze = INSTITUTIONAL_FREEZE_MINTS.has(mint) ||
     (freezeAddr != null && INSTITUTIONAL_FREEZE_AUTHORITIES.has(freezeAddr));
-
   if (freezeActive && !isWhitelistedFreeze) {
-    const shortAddr = freezeAddr ? ` (${freezeAddr.slice(0, 4)}…${freezeAddr.slice(-4)})` : "";
-    hardFlags.push({
-      code: "freeze_authority",
-      short: "Freeze Authority active",
-      detail: `Freeze authority enabled${shortAddr} — issuer can freeze token & LP accounts`,
-    });
-  } else if (freezeActive && isWhitelistedFreeze) {
-    infoFlags.push({
-      code: "freeze_whitelisted",
-      short: "Verified issuer freeze authority",
-      detail: "Compliance freeze authority belongs to a whitelisted regulated issuer",
-    });
+    pushFlag(hardFlags, "freeze_authority", "Freeze Authority active",
+      `Freeze authority enabled${shortKey(freezeAddr)} — issuer can freeze token & LP accounts`);
+  } else if (freezeActive) {
+    pushFlag(infoFlags, "freeze_whitelisted", "Verified issuer freeze authority",
+      "Compliance freeze authority belongs to a whitelisted regulated issuer");
   }
 
-  // 2. Token-2022 Transfer Fee trap check (> 7.5% hard block; > 0% informational)
-  // Both the currently enforced fee and any pending scheduled fee are checked so neither
-  // an active honeypot dropping to 0% nor a 0% token scheduling a rug fee can look clean.
-  const transferFeePct = mintMeta?.exists ? (toFiniteNumber(mintMeta.transferFeePct) ?? 0) : 0;
-  const rawPendingFee = mintMeta?.exists ? toFiniteNumber(mintMeta.pendingTransferFeePct) : null;
+  // 2. Token-2022 transfer fee & extensions
+  const transferFeePct = rpcChecked ? (toFiniteNumber(mintMeta.transferFeePct) ?? 0) : 0;
+  const rawPendingFee = rpcChecked ? toFiniteNumber(mintMeta.pendingTransferFeePct) : null;
   const pendingTransferFeePct = rawPendingFee != null ? Math.max(0, rawPendingFee) : null;
   const pendingTransferFeeEpoch = pendingTransferFeePct != null && Number.isInteger(mintMeta?.pendingTransferFeeEpoch)
-    ? mintMeta.pendingTransferFeeEpoch
-    : null;
+    ? mintMeta.pendingTransferFeeEpoch : null;
   const effectiveFeePct = Math.max(transferFeePct, pendingTransferFeePct ?? 0);
   const epochSuffix = pendingTransferFeeEpoch != null ? ` at epoch ${pendingTransferFeeEpoch}` : " next epoch";
-  const isToken2022 = !!(mintMeta?.exists && mintMeta.isToken2022);
+  const isToken2022 = !!(rpcChecked && mintMeta.isToken2022);
 
   if (effectiveFeePct > T.MAX_TRANSFER_FEE_PCT) {
-    if (transferFeePct > T.MAX_TRANSFER_FEE_PCT && pendingTransferFeePct != null) {
-      hardFlags.push({
-        code: "transfer_fee_trap",
-        short: `${transferFeePct.toFixed(1)}% Token-2022 tax`,
-        detail: `Token-2022 transfer fee is ${transferFeePct.toFixed(1)}% now (changing to ${pendingTransferFeePct.toFixed(1)}%${epochSuffix}; > ${T.MAX_TRANSFER_FEE_PCT}% honeypot threshold)`,
-      });
-    } else if (pendingTransferFeePct != null && pendingTransferFeePct > T.MAX_TRANSFER_FEE_PCT) {
-      hardFlags.push({
-        code: "transfer_fee_trap",
-        short: `${pendingTransferFeePct.toFixed(1)}% Token-2022 tax pending`,
-        detail: `Token-2022 transfer fee is ${transferFeePct.toFixed(1)}% now, rising to ${pendingTransferFeePct.toFixed(1)}%${epochSuffix} (> ${T.MAX_TRANSFER_FEE_PCT}% honeypot threshold)`,
-      });
-    } else {
-      hardFlags.push({
-        code: "transfer_fee_trap",
-        short: `${transferFeePct.toFixed(1)}% Token-2022 tax`,
-        detail: `Token-2022 transfer fee is ${transferFeePct.toFixed(1)}% (> ${T.MAX_TRANSFER_FEE_PCT}% honeypot threshold)`,
-      });
-    }
+    const rising = pendingTransferFeePct != null && !(transferFeePct > T.MAX_TRANSFER_FEE_PCT);
+    const short = `${(rising ? pendingTransferFeePct : transferFeePct).toFixed(1)}% Token-2022 tax${rising ? " pending" : ""}`;
+    const detail = rising
+      ? `Token-2022 transfer fee is ${transferFeePct.toFixed(1)}% now, rising to ${pendingTransferFeePct.toFixed(1)}%${epochSuffix} (> ${T.MAX_TRANSFER_FEE_PCT}% honeypot threshold)`
+      : pendingTransferFeePct != null
+        ? `Token-2022 transfer fee is ${transferFeePct.toFixed(1)}% now (changing to ${pendingTransferFeePct.toFixed(1)}%${epochSuffix}; > ${T.MAX_TRANSFER_FEE_PCT}% honeypot threshold)`
+        : `Token-2022 transfer fee is ${transferFeePct.toFixed(1)}% (> ${T.MAX_TRANSFER_FEE_PCT}% honeypot threshold)`;
+    pushFlag(hardFlags, "transfer_fee_trap", short, detail);
   } else if (effectiveFeePct > 0) {
-    if (pendingTransferFeePct != null) {
-      infoFlags.push({
-        code: "transfer_fee_moderate",
-        short: `${transferFeePct.toFixed(2)}% → ${pendingTransferFeePct.toFixed(2)}% Token-2022 fee`,
-        detail: `Token-2022 transfer fee is ${transferFeePct.toFixed(2)}% now, changing to ${pendingTransferFeePct.toFixed(2)}%${epochSuffix} (within ${T.MAX_TRANSFER_FEE_PCT}% cap)`,
-      });
-    } else {
-      infoFlags.push({
-        code: "transfer_fee_moderate",
-        short: `${transferFeePct.toFixed(2)}% Token-2022 fee`,
-        detail: `Token-2022 transfer fee of ${transferFeePct.toFixed(2)}% (within ${T.MAX_TRANSFER_FEE_PCT}% cap)`,
-      });
-    }
+    const short = pendingTransferFeePct != null
+      ? `${transferFeePct.toFixed(2)}% → ${pendingTransferFeePct.toFixed(2)}% Token-2022 fee`
+      : `${transferFeePct.toFixed(2)}% Token-2022 fee`;
+    const detail = pendingTransferFeePct != null
+      ? `Token-2022 transfer fee is ${transferFeePct.toFixed(2)}% now, changing to ${pendingTransferFeePct.toFixed(2)}%${epochSuffix} (within ${T.MAX_TRANSFER_FEE_PCT}% cap)`
+      : `Token-2022 transfer fee of ${transferFeePct.toFixed(2)}% (within ${T.MAX_TRANSFER_FEE_PCT}% cap)`;
+    pushFlag(infoFlags, "transfer_fee_moderate", short, detail);
   }
 
-  // 2b. Dangerous Token-2022 extensions: Permanent Delegate, DefaultAccountState (frozen), Transfer Hook
-  const permanentDelegate = mintMeta?.exists ? (mintMeta.permanentDelegate || null) : null;
+  const permanentDelegate = rpcChecked ? (mintMeta.permanentDelegate || null) : null;
   const isWhitelistedPermanentDelegate = permanentDelegate != null && (
     INSTITUTIONAL_FREEZE_MINTS.has(mint) ||
     INSTITUTIONAL_FREEZE_AUTHORITIES.has(permanentDelegate) ||
     INSTITUTIONAL_PERMANENT_DELEGATES.has(permanentDelegate)
   );
   if (permanentDelegate && !isWhitelistedPermanentDelegate) {
-    const shortAddr = ` (${permanentDelegate.slice(0, 4)}…${permanentDelegate.slice(-4)})`;
-    hardFlags.push({
-      code: "permanent_delegate",
-      short: "Permanent Delegate active",
-      detail: `Token-2022 permanent delegate enabled${shortAddr} — issuer can transfer or burn tokens from any account`,
-    });
-  } else if (permanentDelegate && isWhitelistedPermanentDelegate) {
-    infoFlags.push({
-      code: "permanent_delegate_whitelisted",
-      short: "Verified issuer permanent delegate",
-      detail: "Compliance permanent delegate belongs to a whitelisted regulated issuer",
-    });
+    pushFlag(hardFlags, "permanent_delegate", "Permanent Delegate active",
+      `Token-2022 permanent delegate enabled${shortKey(permanentDelegate)} — issuer can transfer or burn tokens from any account`);
+  } else if (permanentDelegate) {
+    pushFlag(infoFlags, "permanent_delegate_whitelisted", "Verified issuer permanent delegate",
+      "Compliance permanent delegate belongs to a whitelisted regulated issuer");
   }
 
-  const defaultAccountStateFrozen = !!(mintMeta?.exists && mintMeta.defaultAccountStateFrozen);
+  const defaultAccountStateFrozen = !!(rpcChecked && mintMeta.defaultAccountStateFrozen);
   if (defaultAccountStateFrozen) {
-    hardFlags.push({
-      code: "default_account_frozen",
-      short: "Accounts frozen by default",
-      detail: "Token-2022 DefaultAccountState is frozen — new holder and LP accounts start frozen",
-    });
+    pushFlag(hardFlags, "default_account_frozen", "Accounts frozen by default",
+      "Token-2022 DefaultAccountState is frozen — new holder and LP accounts start frozen");
   }
 
-  const transferHookProgramId = mintMeta?.exists ? (mintMeta.transferHookProgramId || null) : null;
+  const transferHookProgramId = rpcChecked ? (mintMeta.transferHookProgramId || null) : null;
   if (transferHookProgramId) {
-    const shortProg = ` (${transferHookProgramId.slice(0, 4)}…${transferHookProgramId.slice(-4)})`;
-    hardFlags.push({
-      code: "transfer_hook",
-      short: "Transfer Hook active",
-      detail: `Token-2022 transfer hook program enabled${shortProg} — transfers execute custom code that can block sells or drain`,
-    });
+    pushFlag(hardFlags, "transfer_hook", "Transfer Hook active",
+      `Token-2022 transfer hook program enabled${shortKey(transferHookProgramId)} — transfers execute custom code that can block sells or drain`);
   }
 
-  // 2c. CoinGecko honeypot verdict (only "yes" counts; "unknown" is the usual answer on Solana)
   const honeypot = cg?.honeypot ?? null;
   if (honeypot === true) {
-    hardFlags.push({
-      code: "honeypot",
-      short: "Honeypot (CoinGecko)",
-      detail: "CoinGecko flags this token as a honeypot — it can be bought but not sold",
-    });
+    pushFlag(hardFlags, "honeypot", "Honeypot (CoinGecko)",
+      "CoinGecko flags this token as a honeypot — it can be bought but not sold");
   }
 
-  // 3. Maturity / Caution checks (Holders, FDV, Pool Age with Accelerated 24m tier)
+  // 3. Maturity & holder concentration
   if (holders != null && holders < T.MIN_HOLDERS) {
-    cautionFlags.push({
-      code: "low_holders",
-      short: `Low holders (${holders})`,
-      detail: `Holder count (${holders}) is below ${T.MIN_HOLDERS} minimum`,
-    });
+    pushFlag(cautionFlags, "low_holders", `Low holders (${holders})`, `Holder count (${holders}) is below ${T.MIN_HOLDERS} minimum`);
   }
-
   if (fdvUsd != null && fdvUsd < T.MIN_FDV_USD) {
     const fdvTxt = `$${Math.round(fdvUsd).toLocaleString("en-US")}`;
-    cautionFlags.push({
-      code: "low_fdv",
-      short: `Low FDV (${fdvTxt})`,
-      detail: `Market cap / FDV (${fdvTxt}) is below $${T.MIN_FDV_USD.toLocaleString("en-US")} minimum`,
-    });
+    pushFlag(cautionFlags, "low_fdv", `Low FDV (${fdvTxt})`, `Market cap / FDV (${fdvTxt}) is below $${T.MIN_FDV_USD.toLocaleString("en-US")} minimum`);
   }
-
   if (ageHours != null && ageHours < effectiveMinAgeHours) {
     const mins = Math.max(1, Math.round(ageHours * 60));
-    const reqMins = Math.round(effectiveMinAgeHours * 60);
-    cautionFlags.push({
-      code: "young_pool",
-      short: `Young pool (${mins}m)`,
-      detail: `Pool age (${mins}m) is under the ${reqMins}m maturity window`,
-    });
+    pushFlag(cautionFlags, "young_pool", `Young pool (${mins}m)`, `Pool age (${mins}m) is under the ${Math.round(effectiveMinAgeHours * 60)}m maturity window`);
   }
 
-  // 4. Holder concentration (CoinGecko). A broad holder base (CONCENTRATION_EXEMPT_HOLDERS) exempts the
-  // top-10 check: there the large wallets are usually locked team or treasury supply.
-  const broadHolderBase = holders != null && holders >= T.CONCENTRATION_EXEMPT_HOLDERS;
   const top10Pct = cg?.top10Pct ?? null;
-  if (top10Pct != null && top10Pct > T.MAX_TOP10_PCT && !broadHolderBase) {
-    cautionFlags.push({
-      code: "top10_concentration",
-      short: `Top 10 hold ${Math.round(top10Pct)}%`,
-      detail: `The 10 largest holders own ${top10Pct.toFixed(1)}% of the supply (over ${T.MAX_TOP10_PCT}%) — a few wallets can move the price`,
-    });
+  if (top10Pct != null && top10Pct > T.MAX_TOP10_PCT && !(holders != null && holders >= T.CONCENTRATION_EXEMPT_HOLDERS)) {
+    pushFlag(cautionFlags, "top10_concentration", `Top 10 hold ${Math.round(top10Pct)}%`,
+      `The 10 largest holders own ${top10Pct.toFixed(1)}% of the supply (over ${T.MAX_TOP10_PCT}%) — a few wallets can move the price`);
   }
 
-  // The creator wallet's share is shown only (metrics), never flagged
-  const devHoldingPct = cg?.devHoldingPct ?? null;
-
-  // 5. Informational notes (Mint Authority is explicitly NOT penalized)
-  const mintAuthority = mintMeta?.exists ? (mintMeta.mintAuthority || null) : null;
-
-  // CoinGecko's authority data is only a cross-check: when it disagrees with the chain, the chain wins
-  if (mintMeta?.exists && cg) {
+  // 4. Informational notes
+  const mintAuthority = rpcChecked ? (mintMeta.mintAuthority || null) : null;
+  if (rpcChecked && cg) {
     const differs = [];
     if (cg.freezeAuthority != null && cg.freezeAuthority !== !!mintMeta.freezeAuthority) differs.push("freeze");
     if (cg.mintAuthority != null && cg.mintAuthority !== !!mintMeta.mintAuthority) differs.push("mint");
     if (differs.length) {
-      infoFlags.push({
-        code: "coingecko_authority_mismatch",
-        short: "CoinGecko authority data differs",
-        detail: `CoinGecko reports a different ${differs.join(" and ")} authority than the chain — the on-chain result is used`,
-      });
+      pushFlag(infoFlags, "coingecko_authority_mismatch", "CoinGecko authority data differs",
+        `CoinGecko reports a different ${differs.join(" and ")} authority than the chain — the on-chain result is used`);
     }
   }
   if (mintAuthority) {
-    infoFlags.push({
-      code: "mint_authority",
-      short: "Mint authority active (info)",
-      detail: "Mint authority is enabled — informational only (common on LSTs, bridges, and emission tokens)",
-    });
+    pushFlag(infoFlags, "mint_authority", "Mint authority active (info)",
+      "Mint authority is enabled — informational only (common on LSTs, bridges, and emission tokens)");
+  }
+  if (!rpcChecked) {
+    pushFlag(infoFlags,
+      rpcFailed ? "rpc_unavailable" : "onchain_unchecked",
+      rpcFailed ? "RPC check unavailable" : "On-chain checks not run",
+      rpcFailed
+        ? "On-chain Token-2022 extension inspection timed out; using Meteora API metadata"
+        : "No mint account was read, so freeze authority and Token-2022 extensions are unchecked"
+    );
   }
 
-  if (rpcFailed && !(mintMeta && mintMeta.exists)) {
-    infoFlags.push({
-      code: "rpc_unavailable",
-      short: "RPC check unavailable",
-      detail: "On-chain Token-2022 extension inspection timed out; using Meteora API metadata",
-    });
-  } else if (!(mintMeta && mintMeta.exists)) {
-    infoFlags.push({
-      code: "onchain_unchecked",
-      short: "On-chain checks not run",
-      detail: "No mint account was read, so freeze authority and Token-2022 extensions are unchecked",
-    });
-  }
-
-  const rpcChecked = !!(mintMeta && mintMeta.exists);
-  let status = "safe";
-  if (hardFlags.length > 0) status = "danger";
-  else if (!rpcChecked) status = "unknown";
-  else if (cautionFlags.length > 0) status = "caution";
-
+  const status = hardFlags.length > 0 ? "danger" : !rpcChecked ? "unknown" : cautionFlags.length > 0 ? "caution" : "safe";
   return {
     status,
     hardFlags,
@@ -486,8 +312,7 @@ export function evaluateTokenRugRisk(input = {}) {
       isAccelerated,
       freezeAuthority: freezeAddr,
       freezeActive,
-      freezeKnown: !!(mintMeta && mintMeta.exists) || typeof input.freezeAuthorityDisabledHint === "boolean" ||
-        typeof cg?.freezeAuthority === "boolean",
+      freezeKnown: rpcChecked || typeof input.freezeAuthorityDisabledHint === "boolean" || typeof cg?.freezeAuthority === "boolean",
       isWhitelistedFreeze,
       mintAuthority,
       transferFeePct,
@@ -499,11 +324,10 @@ export function evaluateTokenRugRisk(input = {}) {
       transferHookProgramId,
       isToken2022,
       rpcChecked,
-      // CoinGecko (Beta): where `holders` came from, and the extra holder signals
       holdersSource: holders == null ? null : (input.holdersSource || null),
       coingeckoChecked: !!cg,
       top10Pct,
-      devHoldingPct,
+      devHoldingPct: cg?.devHoldingPct ?? null,
       honeypot,
       gtScore: cg?.gtScore ?? null,
     },

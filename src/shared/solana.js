@@ -1,34 +1,20 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — Solana Address & Amount Helpers
-   Loaded by the background (balance reads, bin arrays) and the
-   content scripts, so keep it free of DOM code.
-
-   A wallet's token balance lives in a separate "associated token
-   account" whose address can be calculated from wallet + mint.
-   Reading that account directly avoids getTokenAccountsByOwner,
-   which public RPCs reject or answer in seconds.
-   ────────────────────────────────────────────────────────────── */
-
+// Solana base58, PDA/ATA derivation & token amount helpers (DOM-free)
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const BASE58_MAP = new Int8Array(128).fill(-1);
 for (let i = 0; i < ALPHABET.length; i++) BASE58_MAP[ALPHABET.charCodeAt(i)] = i;
 const PDA_SUFFIX = new TextEncoder().encode("ProgramDerivedAddress");
 
-// The token programs (normal SPL and Token-2022) and the associated-token-account program.
 export const PROGRAMS = Object.freeze({
   TOKEN: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   TOKEN_2022: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
   ATA: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
 });
 
-// Field prime and curve constant of ed25519
 const P = 2n ** 255n - 19n;
 const HALF_P_MINUS_1 = (P - 1n) / 2n;
 
 function modPow(base, exp) {
-  let result = 1n;
-  let b = ((base % P) + P) % P;
-  let e = exp;
+  let result = 1n, b = ((base % P) + P) % P, e = exp;
   while (e > 0n) {
     if (e & 1n) result = (result * b) % P;
     b = (b * b) % P;
@@ -37,32 +23,37 @@ function modPow(base, exp) {
   return result;
 }
 
-const modInv = (x) => modPow(x, P - 2n);
-const D = ((P - 121665n) * modInv(121666n)) % P;
+const D = ((P - 121665n) * modPow(121666n, P - 2n)) % P;
+
+function decodeInto(str, buf, size, zeros) {
+  let length = 0;
+  for (let i = zeros; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code >= 128) return -1;
+    let carry = BASE58_MAP[code];
+    if (carry < 0) return -1;
+    let j = 0;
+    for (let k = size - 1; (carry !== 0 || j < length) && k >= 0; k--, j++) {
+      carry += 58 * buf[k];
+      buf[k] = carry & 255;
+      carry >>>= 8;
+    }
+    if (carry !== 0) return -1;
+    length = j;
+  }
+  let start = size - length;
+  while (start < size && buf[start] === 0) start++;
+  return start;
+}
 
 export function base58Decode(str) {
   if (typeof str !== "string" || !str) return null;
   let zeros = 0;
-  const len = str.length;
-  while (zeros < len && str.charCodeAt(zeros) === 49) zeros++;
-  const size = Math.floor(((len - zeros) * 733) / 1000) + 1;
+  while (zeros < str.length && str.charCodeAt(zeros) === 49) zeros++;
+  const size = Math.floor(((str.length - zeros) * 733) / 1000) + 1;
   const b256 = new Uint8Array(size);
-  let length = 0;
-  for (let i = zeros; i < len; i++) {
-    const code = str.charCodeAt(i);
-    if (code >= 128) return null;
-    let carry = BASE58_MAP[code];
-    if (carry < 0) return null;
-    let j = 0;
-    for (let k = size - 1; (carry !== 0 || j < length) && k >= 0; k--, j++) {
-      carry += 58 * b256[k];
-      b256[k] = carry & 255;
-      carry >>>= 8;
-    }
-    length = j;
-  }
-  let start = size - length;
-  while (start < size && b256[start] === 0) start++;
+  const start = decodeInto(str, b256, size, zeros);
+  if (start < 0) return null;
   const out = new Uint8Array(zeros + (size - start));
   out.set(b256.subarray(start), zeros);
   return out;
@@ -72,47 +63,21 @@ export function base58Encode(bytes) {
   let n = 0n;
   for (const b of bytes) n = (n << 8n) | BigInt(b);
   let out = "";
-  while (n > 0n) {
-    out = ALPHABET[Number(n % 58n)] + out;
-    n /= 58n;
-  }
-  for (const b of bytes) {
-    if (b !== 0) break;
-    out = "1" + out;
-  }
+  while (n > 0n) { out = ALPHABET[Number(n % 58n)] + out; n /= 58n; }
+  for (const b of bytes) { if (b !== 0) break; out = "1" + out; }
   return out;
 }
 
-// Reusable scratch buffer for isPublicKey (single-threaded JS; never escapes the function)
 const PUBKEY_SCRATCH = new Uint8Array(33);
 
-// A real public key decodes to exactly 32 bytes (anything else, like a 64-byte secret key, does not)
 export function isPublicKey(str) {
-  if (typeof str !== "string") return false;
-  const len = str.length;
-  if (len < 32 || len > 44) return false;
+  if (typeof str !== "string" || str.length < 32 || str.length > 44) return false;
   let zeros = 0;
-  while (zeros < len && str.charCodeAt(zeros) === 49) zeros++;
+  while (zeros < str.length && str.charCodeAt(zeros) === 49) zeros++;
   if (zeros > 32) return false;
   PUBKEY_SCRATCH.fill(0);
-  let length = 0;
-  for (let i = zeros; i < len; i++) {
-    const code = str.charCodeAt(i);
-    if (code >= 128) return false;
-    let carry = BASE58_MAP[code];
-    if (carry < 0) return false;
-    let j = 0;
-    for (let k = 32; (carry !== 0 || j < length) && k >= 0; k--, j++) {
-      carry += 58 * PUBKEY_SCRATCH[k];
-      PUBKEY_SCRATCH[k] = carry & 255;
-      carry >>>= 8;
-    }
-    if (carry !== 0) return false;
-    length = j;
-  }
-  let start = 33 - length;
-  while (start < 33 && PUBKEY_SCRATCH[start] === 0) start++;
-  return zeros + (33 - start) === 32;
+  const start = decodeInto(str, PUBKEY_SCRATCH, 33, zeros);
+  return start >= 0 && zeros + (33 - start) === 32;
 }
 
 // Program-derived addresses must NOT be valid ed25519 points
