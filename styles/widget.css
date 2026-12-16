@@ -1,380 +1,95 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — The main window (widget)
-   Frame, header, status pill, loading skeleton. The reset, the
-   icon button and the colour tokens are in styles/base.css.
-   ────────────────────────────────────────────────────────────── */
-
+/* Main floating widget: frame, header, status pill, loading skeleton */
 #metagent-widget {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  line-height: 1.35;
-  -webkit-font-smoothing: antialiased;
-  position: fixed;
-  bottom: 0;
-  right: 0;
-  z-index: 2147483647;
-  display: flex;
-  flex-direction: column;
-  width: 290px;
-  max-width: 100%;
-  /* Fixed height = the "no token" state (34px header + 210px body + 2px border), so the window never resizes */
-  height: min(246px, calc(100vh - 30px));
-  max-height: min(340px, calc(100vh - 30px));
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--metagent-ui-bg);
-  background-image: var(--metagent-ui-bg-gradient);
-  border: 1px solid var(--metagent-ui-border);
-  box-shadow: var(--metagent-ui-shadow);
-  font-size: 10.5px;
-  color: var(--metagent-ui-text);
-  transition: box-shadow 0.25s ease, border-color 0.25s ease;
-  animation: metagent-slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+  box-sizing: border-box; margin: 0; padding: 0; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 10.5px; line-height: 1.35; -webkit-font-smoothing: antialiased; position: fixed; bottom: 0; right: 0; z-index: 2147483647;
+  display: flex; flex-direction: column; width: 290px; max-width: 100%; height: min(246px, calc(100vh - 30px)); max-height: min(340px, calc(100vh - 30px));
+  border-radius: 10px; overflow: hidden; background: var(--metagent-ui-bg); background-image: var(--metagent-ui-bg-gradient);
+  border: 1px solid var(--metagent-ui-border); box-shadow: var(--metagent-ui-shadow); color: var(--metagent-ui-text);
+  transition: box-shadow 0.25s ease, border-color 0.25s ease; animation: metagent-slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-
-/* Look: "Drawer dots" with a little ember light (style pick, 13 Dec 2026). Near-black with a fine
-   dot grid and a light sheen, a warm orange glow from the top, orange accents instead of violet.
-   Only this window: the tokens are set on its own root, the other windows keep styles/base.css. */
 #metagent-widget.metagent-root {
-  --metagent-ui-accent: #FC880B;
-  --metagent-ui-accent-2: #F59E0B;
-  --metagent-ui-hot: #FC880B;
-  --metagent-ui-hot-soft: #FDBA74;
-  --metagent-ui-soft: #FDBA74;
-  --metagent-ui-on-primary: #0B0716;
-  --metagent-ui-bg: #08050A;
-  --metagent-ui-bg-gradient:
-    radial-gradient(ellipse at 50% -25%, rgba(249, 115, 22, 0.13) 0%, transparent 55%),
-    linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.035) 45%, rgba(255, 236, 214, 0.05) 50%, transparent 62%),
-    radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px);
+  --metagent-ui-accent: #FC880B; --metagent-ui-accent-2: #F59E0B; --metagent-ui-hot: #FC880B; --metagent-ui-hot-soft: #FDBA74;
+  --metagent-ui-soft: #FDBA74; --metagent-ui-on-primary: #0B0716; --metagent-ui-bg: #08050A;
+  --metagent-ui-bg-gradient: radial-gradient(ellipse at 50% -25%, rgba(249, 115, 22, 0.13) 0%, transparent 55%), linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.035) 45%, rgba(255, 236, 214, 0.05) 50%, transparent 62%), radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px);
   --metagent-ui-border: rgba(255, 255, 255, 0.12);
-  --metagent-ui-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.8),
-    0 16px 40px -8px rgba(0, 0, 0, 0.9),
-    0 0 26px rgba(249, 115, 22, 0.07);
+  --metagent-ui-shadow: 0 0 0 1px rgba(0, 0, 0, 0.8), 0 16px 40px -8px rgba(0, 0, 0, 0.9), 0 0 26px rgba(249, 115, 22, 0.07);
   --metagent-ui-top-line: linear-gradient(90deg, transparent 8%, rgba(245, 158, 11, 0.75) 40%, rgba(252, 136, 11, 0.85) 70%, transparent 95%);
-  --metagent-ui-header: rgba(249, 115, 22, 0.035);
-  --metagent-ui-primary: linear-gradient(135deg, #FC880B 0%, #F59E0B 100%);
-  /* Fewer colours (ST2): neutral chips, white values, green only as status text */
-  --metagent-ui-chip-text: #C9C6D3;
-  --metagent-ui-chip-bg: rgba(255, 255, 255, 0.05);
-  --metagent-ui-chip-border: rgba(255, 255, 255, 0.12);
-  --metagent-ui-status-bg: rgba(255, 255, 255, 0.04);
-  --metagent-ui-status-border: rgba(255, 255, 255, 0.1);
-  --metagent-ui-status-ok-text: #34D399;
-  --metagent-ui-value: #FFFFFF;
-  --metagent-ui-top-card-border: rgba(255, 255, 255, 0.35);
-  /* glow, sheen: one tile each; dots: a 14px grid */
+  --metagent-ui-header: rgba(249, 115, 22, 0.035); --metagent-ui-primary: linear-gradient(135deg, #FC880B 0%, #F59E0B 100%);
+  --metagent-ui-chip-text: #C9C6D3; --metagent-ui-chip-bg: rgba(255, 255, 255, 0.05); --metagent-ui-chip-border: rgba(255, 255, 255, 0.12);
+  --metagent-ui-status-bg: rgba(255, 255, 255, 0.04); --metagent-ui-status-border: rgba(255, 255, 255, 0.1);
+  --metagent-ui-status-ok-text: #34D399; --metagent-ui-value: #FFFFFF; --metagent-ui-top-card-border: rgba(255, 255, 255, 0.35);
   background-size: auto, auto, 14px 14px;
 }
-
-/* Fewer colours (ST2, 13 Dec 2026): a solid orange name and a neutral ACTIVE box with green text. */
-#metagent-widget .metagent-title {
-  background-image: none;
-  color: var(--metagent-ui-hot);
-  -webkit-text-fill-color: var(--metagent-ui-hot);
-}
-
-#metagent-widget .metagent-status-success {
-  color: var(--metagent-ui-status-ok-text);
-  background: var(--metagent-ui-status-bg);
-  border-color: var(--metagent-ui-status-border);
-}
-
-/* Corner from Settings (src/widget/position.js). Bottom right is the rule above. The anchored edge
-   stays put when the height changes, so collapsing folds toward it: up at the top, down at the bottom. */
-#metagent-widget[data-corner^="top"] {
-  top: 0;
-  bottom: auto;
-  --metagent-slide-from: -14px;
-}
-
-#metagent-widget[data-corner$="left"] {
-  left: 0;
-  right: auto;
-}
-
-#metagent-widget.metagent-is-collapsed {
-  height: 34px;
-  min-height: 34px;
-  max-height: 34px;
-}
-
-#metagent-widget::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--metagent-ui-top-line);
-  pointer-events: none;
-  z-index: 30;
-}
-
-
-@keyframes metagent-slide-in {
-  from {
-    opacity: 0;
-    /* Slides in from the edge it is anchored to */
-    transform: translateY(var(--metagent-slide-from, 14px)) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-/* ── Header ──────────────────────────────────────────────────── */
-
+#metagent-widget[data-corner^="top"] { top: 0; bottom: auto; --metagent-slide-from: -14px; }
+#metagent-widget[data-corner$="left"] { left: 0; right: auto; }
+#metagent-widget.metagent-is-collapsed { height: 34px; min-height: 34px; max-height: 34px; }
+#metagent-widget::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--metagent-ui-top-line); pointer-events: none; z-index: 30; }
+@keyframes metagent-slide-in { from { opacity: 0; transform: translateY(var(--metagent-slide-from, 14px)) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .metagent-header {
-  position: relative;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  height: 34px;
-  min-height: 34px;
-  max-height: 34px;
-  padding: 0 10px;
-  background: var(--metagent-ui-header);
-  border-bottom: 1px solid var(--metagent-ui-line);
-  user-select: none;
-  box-sizing: border-box;
-  overflow: hidden;
-  white-space: nowrap;
-  flex-shrink: 0;
+  position: relative; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  height: 34px; min-height: 34px; max-height: 34px; padding: 0 10px; background: var(--metagent-ui-header);
+  border-bottom: 1px solid var(--metagent-ui-line); user-select: none; box-sizing: border-box; overflow: hidden; white-space: nowrap; flex-shrink: 0;
 }
-
-.metagent-brand {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  pointer-events: none;
-  flex-shrink: 0;
-}
-
-:where(#metagent-widget) .metagent-logo {
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-
-.metagent-title {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
-  background-image: linear-gradient(95deg, var(--metagent-ui-accent) 0%, var(--metagent-ui-accent-2) 45%, var(--metagent-ui-hot) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.metagent-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  flex-wrap: nowrap;
-}
-
+.metagent-brand { display: flex; align-items: center; gap: 6px; pointer-events: none; flex-shrink: 0; }
+:where(#metagent-widget) .metagent-logo { width: 15px; height: 15px; border-radius: 50%; object-fit: contain; flex-shrink: 0; }
+.metagent-title { font-size: 12px; font-weight: 700; letter-spacing: 0.2px; color: var(--metagent-ui-hot); }
+.metagent-header-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; flex-wrap: nowrap; }
 .metagent-status {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 17px;
-  min-height: 17px;
-  max-height: 17px;
-  line-height: 1;
-  font-size: 7.5px;
-  font-weight: 600;
-  letter-spacing: 0.25px;
-  text-transform: uppercase;
-  padding: 0 5px;
-  border-radius: 3.5px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid transparent;
-  color: var(--metagent-ui-icon);
-  box-sizing: border-box;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 66px;
+  display: inline-flex; align-items: center; justify-content: center; height: 17px; min-height: 17px; max-height: 17px; line-height: 1;
+  font-size: 7.5px; font-weight: 600; letter-spacing: 0.25px; text-transform: uppercase; padding: 0 5px; border-radius: 3.5px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid transparent; color: var(--metagent-ui-icon); box-sizing: border-box;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 66px; flex-shrink: 1;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-  flex-shrink: 1;
 }
-
-.metagent-status-loading {
-  min-width: 46px;
-}
-
-.metagent-status-success {
-  color: #10B981;
-  background: color-mix(in srgb, #10B981 10%, transparent);
-  border-color: color-mix(in srgb, #10B981 25%, transparent);
-}
-
-.metagent-status-error {
-  color: #F43F5E;
-  background: color-mix(in srgb, #F43F5E 10%, transparent);
-  border-color: color-mix(in srgb, #F43F5E 25%, transparent);
-}
-
-.metagent-status-idle {
-  color: var(--metagent-ui-icon);
-  background: rgba(255, 255, 255, 0.04);
-  border-color: transparent;
-}
-
+.metagent-status-loading { min-width: 46px; }
+.metagent-status-success { color: var(--metagent-ui-status-ok-text); background: var(--metagent-ui-status-bg); border-color: var(--metagent-ui-status-border); }
+.metagent-status-error { color: #F43F5E; background: color-mix(in srgb, #F43F5E 10%, transparent); border-color: color-mix(in srgb, #F43F5E 25%, transparent); }
+.metagent-status-idle { color: var(--metagent-ui-icon); background: rgba(255, 255, 255, 0.04); border-color: transparent; }
 .metagent-filter-dot {
-  display: none; /* toggled by syncFilterDot */
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--metagent-ui-hot);
-  box-shadow: 0 0 5px var(--metagent-ui-hot);
+  display: none; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--metagent-ui-hot); box-shadow: 0 0 5px var(--metagent-ui-hot);
 }
-
-/* ── Body ────────────────────────────────────────────────────── */
-
-.metagent-body {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  min-height: 0;
-  position: relative;
-  box-sizing: border-box;
-  flex: 1 1 auto;
-}
-
-/* ── Loading ─────────────────────────────────────────────────── */
-
+.metagent-body { display: flex; flex-direction: column; overflow: hidden; min-height: 0; position: relative; box-sizing: border-box; flex: 1 1 auto; }
+/* Loading skeleton */
 .metagent-loading {
-  display: none; /* toggled by showLoading */
-  flex-direction: column;
-  justify-content: flex-start;
-  flex: 1 1 auto;
-  min-height: min(200px, calc(100vh - 64px));
-  gap: 4px;
-  padding: 6px;
-  box-sizing: border-box;
-  width: 100%;
-  position: relative;
-  overflow: hidden;
+  display: none; flex-direction: column; justify-content: flex-start; flex: 1 1 auto; min-height: min(200px, calc(100vh - 64px));
+  gap: 4px; padding: 6px; box-sizing: border-box; width: 100%; position: relative; overflow: hidden;
 }
-
-/* One slow band crossing the whole window, left to right */
 .metagent-loading::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+  content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%); animation: metagent-sweep 2.8s linear infinite -1s;
   background: linear-gradient(100deg, transparent 25%, color-mix(in srgb, var(--metagent-ui-accent) 16%, transparent) 50%, transparent 75%);
-  transform: translateX(-100%);
-  animation: metagent-sweep 2.8s linear infinite;
-  animation-delay: -1s; /* the band is already a fifth of the way across when the skeleton appears */
 }
-
-@keyframes metagent-sweep {
-  to { transform: translateX(100%); }
-}
-
-/* Placeholders for the token bar and the Notify / Create buttons */
+@keyframes metagent-sweep { to { transform: translateX(100%); } }
 .metagent-skel-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px;
-  padding: 4.5px 7px;
-  background: color-mix(in srgb, var(--metagent-ui-accent) 5%, transparent);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 6px;
-  box-sizing: border-box;
-  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 4.5px 7px;
+  background: color-mix(in srgb, var(--metagent-ui-accent) 5%, transparent); border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 6px; box-sizing: border-box; flex-shrink: 0;
 }
-
-/* Pinned over the second card, like the real bottom bar over a longer pool list */
 .metagent-skel-footer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 6px;
-  box-sizing: border-box;
-  background: hsl(253.3 56.3% 6.3%);
-  box-shadow: 0 -8px 10px -2px hsl(253.3 56.3% 6.3% / 0.95);
+  position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px;
+  box-sizing: border-box; background: hsl(253.3 56.3% 6.3%); box-shadow: 0 -8px 10px -2px hsl(253.3 56.3% 6.3% / 0.95);
 }
-
-/* Placeholder cards that mirror the real pool cards, so nothing jumps when data arrives */
 .metagent-skel-card {
-  padding: 5px 6px 6px;
-  border-radius: 7px;
-  background: hsl(253 46.9% 9.6% / 0.72);
-  border: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 18%, transparent);
-  box-sizing: border-box;
+  padding: 5px 6px 6px; border-radius: 7px; background: hsl(253 46.9% 9.6% / 0.72);
+  border: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 18%, transparent); box-sizing: border-box;
 }
-
-.metagent-skel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
-}
-
-.metagent-skel-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 2.5px;
-}
-
-.metagent-skel {
-  display: block;
-  border-radius: 4.5px;
-}
-
-/* A single box or the status pill waiting for its value */
-.metagent-skel,
-.metagent-status-loading {
+.metagent-skel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.metagent-skel-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.5px; }
+.metagent-skel { display: block; border-radius: 4.5px; }
+.metagent-skel, .metagent-status-loading {
   background-image: linear-gradient(100deg, rgba(255, 255, 255, 0.04) 30%, color-mix(in srgb, var(--metagent-ui-accent) 22%, transparent) 50%, rgba(255, 255, 255, 0.04) 70%);
-  background-size: 250% 100%;
-  animation: metagent-shimmer 2.8s linear infinite;
+  background-size: 250% 100%; animation: metagent-shimmer 2.8s linear infinite;
 }
-
-/* The full skeleton has one band across it (above), so its parts stay still */
-.metagent-loading .metagent-skel {
-  background: rgba(255, 255, 255, 0.05);
-  animation: none;
-}
-
+.metagent-loading .metagent-skel { background: rgba(255, 255, 255, 0.05); animation: none; }
 .metagent-skel-symbol { width: 120px; height: 12px; }
 .metagent-skel-chips { width: 130px; height: 13.4px; }
 .metagent-skel-action { height: 26px; border-radius: 6px; }
-
 .metagent-skel-title { width: 90px; height: 12px; }
 .metagent-skel-btn { width: 56px; height: 22px; border-radius: 7px; }
 .metagent-skel-tile { height: 26px; }
-
-@keyframes metagent-shimmer {
-  from { background-position: 150% 0; }
-  to { background-position: -50% 0; }
-}
-
+@keyframes metagent-shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 @media (prefers-reduced-motion: reduce) {
-  #metagent-widget { animation: none; }
-  #metagent-widget .metagent-quick-trade,
-  #metagent-widget .metagent-quick-trade svg { transition: none; }
-  .metagent-skel,
-  .metagent-status-loading { animation: none; }
+  #metagent-widget, .metagent-skel, .metagent-status-loading { animation: none; }
+  #metagent-widget .metagent-quick-trade, #metagent-widget .metagent-quick-trade svg { transition: none; }
   .metagent-loading::after { display: none; }
 }

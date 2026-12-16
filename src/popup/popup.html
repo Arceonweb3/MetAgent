@@ -7,22 +7,8 @@
   <!-- Token logos (Discovery, Portfolio): open the image host's connection while the popup starts,
        so the first logo doesn't also wait for DNS + TLS -->
   <link rel="preconnect" href="https://static.datapi.jup.ag" />
-  <!-- Same files and cascade order as the page windows (src/ui/style-list.js), then the popup's own -->
-  <link rel="stylesheet" href="styles/base.css" />
-  <link rel="stylesheet" href="styles/settings/shell.css" />
-  <link rel="stylesheet" href="styles/settings/forms.css" />
-  <link rel="stylesheet" href="styles/settings/hotkeys.css" />
-  <link rel="stylesheet" href="styles/settings/narrow.css" />
-  <link rel="stylesheet" href="styles/notifications/frame.css" />
-  <link rel="stylesheet" href="styles/notifications/channels.css" />
-  <link rel="stylesheet" href="styles/notifications/watchlist.css" />
-  <link rel="stylesheet" href="styles/popup.css" />
-  <link rel="stylesheet" href="styles/portfolio.css" />
-  <link rel="stylesheet" href="styles/wallet-drawer.css" />
-  <link rel="stylesheet" href="styles/toast.css" />
-  <link rel="stylesheet" href="styles/settings/midnight.css" />
-  <link rel="stylesheet" href="styles/account.css" />
-  <link rel="stylesheet" href="styles/discovery.css" />
+  <!-- Single bundled stylesheet concatenated from POPUP_STYLES (src/ui/style-list.js) by scripts/build.js -->
+  <link rel="stylesheet" href="styles/popup-bundle.css" />
 </head>
 <body>
   <div id="metagent-popup" class="metagent-root">

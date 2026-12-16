@@ -1,61 +1,16 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — Extension build script (esbuild + static assets)
-   Bundles the 4 ES-module entrypoints (src/background.js,
-   src/content.js, src/content-quickfill.js, src/popup/popup.js)
-   into unminified IIFE files in dist/, copies manifest.json,
-   popup.html, styles/, assets/icons/, assets/fonts/ and docs,
-   and checks that every asset referenced by manifest.json exists.
-   Run with `npm run build` or `npm run watch`.
-   ────────────────────────────────────────────────────────────── */
-
 import esbuild from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { UI_STYLES } from "../src/ui/style-list.js";
+import { UI_STYLES, POPUP_STYLES } from "../src/ui/style-list.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const ROOT = path.resolve(__dirname, "..");
-
-function readCssConcat(files) {
-  return files
-    .map((rel) => `/* === ${rel} === */\n${fs.readFileSync(path.join(ROOT, rel), "utf8")}`)
-    .join("\n");
-}
-
-function inlineCssBundlesPlugin() {
-  const target = path.join(ROOT, "src/ui/style-bundles.js");
-  return {
-    name: "inline-css-bundles",
-    setup(build) {
-      build.onLoad({ filter: /style-bundles\.js$/ }, (args) => {
-        if (path.resolve(args.path) !== target) return null;
-        const baseCss = readCssConcat([UI_STYLES.scanner[0]]);
-        const scannerCss = readCssConcat(UI_STYLES.scanner.slice(1));
-        const quickfillCss = readCssConcat(UI_STYLES.quickfill.slice(1));
-        const watchFiles = [...new Set([...UI_STYLES.scanner, ...UI_STYLES.quickfill])]
-          .map((rel) => path.join(ROOT, rel));
-        return {
-          contents: [
-            `export const BASE_CSS = ${JSON.stringify(baseCss)};`,
-            `export const SCANNER_CSS = ${JSON.stringify(scannerCss)};`,
-            `export const QUICKFILL_CSS = ${JSON.stringify(quickfillCss)};`,
-          ].join("\n"),
-          loader: "js",
-          watchFiles,
-        };
-      });
-    },
-  };
-}
-
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ENTRY_POINTS = {
   background: path.join(ROOT, "src/background.js"),
   content: path.join(ROOT, "src/content.js"),
   "content-quickfill": path.join(ROOT, "src/content-quickfill.js"),
   popup: path.join(ROOT, "src/popup/popup.js"),
 };
-
 const STATIC_FILES = [
   ["src/manifest.json", "manifest.json"],
   ["src/popup/popup.html", "popup.html"],
@@ -65,13 +20,36 @@ const STATIC_FILES = [
 ];
 const STATIC_DIRS = ["styles", "assets/icons", "assets/fonts"];
 
+function readCssConcat(files) {
+  return files.map((rel) => `/* === ${rel} === */\n${fs.readFileSync(path.join(ROOT, rel), "utf8")}`).join("\n");
+}
+
+function inlineCssBundlesPlugin() {
+  const target = path.join(ROOT, "src/ui/style-bundles.js");
+  return {
+    name: "inline-css-bundles",
+    setup(build) {
+      build.onLoad({ filter: /style-bundles\.js$/ }, (args) => {
+        if (path.resolve(args.path) !== target) return null;
+        return {
+          contents: [
+            `export const BASE_CSS = ${JSON.stringify(readCssConcat([UI_STYLES.scanner[0]]))};`,
+            `export const SCANNER_CSS = ${JSON.stringify(readCssConcat(UI_STYLES.scanner.slice(1)))};`,
+            `export const QUICKFILL_CSS = ${JSON.stringify(readCssConcat(UI_STYLES.quickfill.slice(1)))};`,
+          ].join("\n"),
+          loader: "js",
+          watchFiles: [...new Set([...UI_STYLES.scanner, ...UI_STYLES.quickfill])].map((rel) => path.join(ROOT, rel)),
+        };
+      });
+    },
+  };
+}
+
 function copyRecursive(src, dest) {
-  const stat = fs.statSync(src);
-  if (stat.isDirectory()) {
+  if (fs.statSync(src).isDirectory()) {
     fs.mkdirSync(dest, { recursive: true });
     for (const entry of fs.readdirSync(src)) {
-      if (entry === ".DS_Store" || entry === "Thumbs.db") continue;
-      copyRecursive(path.join(src, entry), path.join(dest, entry));
+      if (entry !== ".DS_Store" && entry !== "Thumbs.db") copyRecursive(path.join(src, entry), path.join(dest, entry));
     }
     return;
   }
@@ -88,6 +66,9 @@ function copyStaticAssets(outDir) {
     const src = path.join(ROOT, dir);
     if (fs.existsSync(src)) copyRecursive(src, path.join(outDir, dir));
   }
+  const popupBundlePath = path.join(outDir, "styles/popup-bundle.css");
+  fs.mkdirSync(path.dirname(popupBundlePath), { recursive: true });
+  fs.writeFileSync(popupBundlePath, readCssConcat(POPUP_STYLES), "utf8");
 }
 
 export function verifyManifestAssets(outDir) {
@@ -102,28 +83,19 @@ export function verifyManifestAssets(outDir) {
     ...(manifest.web_accessible_resources || []).flatMap((w) => w.resources || []),
   ].filter((p) => typeof p === "string");
 
-  const missing = [];
-  for (const rel of named) {
-    if (rel.includes("*")) {
-      const dir = path.join(outDir, path.dirname(rel));
-      const pattern = new RegExp(`^${path.basename(rel).replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
-      const hasMatch = fs.existsSync(dir) && fs.readdirSync(dir).some((f) => pattern.test(f));
-      if (!hasMatch) missing.push(rel);
-    } else if (!fs.existsSync(path.join(outDir, rel))) {
-      missing.push(rel);
-    }
-  }
-  if (missing.length) {
-    throw new Error(`Manifest references missing built files: ${missing.join(", ")}`);
-  }
+  const missing = named.filter((rel) => {
+    if (!rel.includes("*")) return !fs.existsSync(path.join(outDir, rel));
+    const dir = path.join(outDir, path.dirname(rel));
+    const rx = new RegExp(`^${path.basename(rel).replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
+    return !fs.existsSync(dir) || !fs.readdirSync(dir).some((f) => rx.test(f));
+  });
+  if (missing.length) throw new Error(`Manifest references missing built files: ${missing.join(", ")}`);
 
   for (const field of ["host_permissions", "optional_host_permissions"]) {
-    const badHostPerms = (manifest[field] || []).filter(
+    const bad = (manifest[field] || []).filter(
       (p) => typeof p !== "string" || !(p === "<all_urls>" || /^(https?|file|ftp|urn|\*):\/\/[^/]+\//.test(p))
     );
-    if (badHostPerms.length) {
-      throw new Error(`Manifest contains invalid Chromium ${field}: ${badHostPerms.join(", ")}`);
-    }
+    if (bad.length) throw new Error(`Manifest contains invalid Chromium ${field}: ${bad.join(", ")}`);
   }
 }
 
@@ -147,50 +119,37 @@ export async function buildExtension({ outDir = path.join(ROOT, "dist"), watch =
   };
 
   if (watch) {
+    const syncStatic = (msg) => {
+      try {
+        copyStaticAssets(outDir);
+        verifyManifestAssets(outDir);
+        if (!silent) console.log(msg);
+      } catch (err) {
+        console.error(`[MetAgent] ${err.message}`);
+      }
+    };
     const ctx = await esbuild.context({
       ...buildOptions,
       plugins: [inlineCssBundlesPlugin(), {
         name: "copy-static",
         setup(build) {
-          build.onEnd((result) => {
-            if (result.errors.length) return;
-            copyStaticAssets(outDir);
-            try {
-              verifyManifestAssets(outDir);
-              if (!silent) console.log(`[MetAgent] Rebuilt ${path.relative(ROOT, outDir) || outDir}`);
-            } catch (err) {
-              console.error(`[MetAgent] ${err.message}`);
-            }
-          });
+          build.onEnd((r) => { if (!r.errors.length) syncStatic(`[MetAgent] Rebuilt ${path.relative(ROOT, outDir) || outDir}`); });
         },
       }],
     });
     await ctx.watch();
     const watchers = [];
     let staticTimer = null;
-    const syncStatic = () => {
+    const onFs = () => {
       if (staticTimer) clearTimeout(staticTimer);
-      staticTimer = setTimeout(() => {
-        staticTimer = null;
-        try {
-          copyStaticAssets(outDir);
-          verifyManifestAssets(outDir);
-          if (!silent) console.log(`[MetAgent] Synced static assets → ${path.relative(ROOT, outDir) || outDir}/`);
-        } catch (err) {
-          console.error(`[MetAgent] ${err.message}`);
-        }
-      }, 100);
+      staticTimer = setTimeout(() => { staticTimer = null; syncStatic(`[MetAgent] Synced static assets -> ${path.relative(ROOT, outDir) || outDir}/`); }, 100);
     };
     const watchTree = (target) => {
       if (!fs.existsSync(target)) return;
-      try {
-        watchers.push(fs.watch(target, { recursive: true }, syncStatic));
-      } catch {
-        watchers.push(fs.watch(target, syncStatic));
+      try { watchers.push(fs.watch(target, { recursive: true }, onFs)); } catch {
+        watchers.push(fs.watch(target, onFs));
         if (fs.statSync(target).isDirectory()) {
-          for (const entry of fs.readdirSync(target, { withFileTypes: true })) {
-            if (entry.isDirectory()) watchTree(path.join(target, entry.name));
-          }
+          for (const e of fs.readdirSync(target, { withFileTypes: true })) if (e.isDirectory()) watchTree(path.join(target, e.name));
         }
       }
     };
@@ -199,12 +158,10 @@ export async function buildExtension({ outDir = path.join(ROOT, "dist"), watch =
     const origDispose = ctx.dispose.bind(ctx);
     ctx.dispose = async () => {
       if (staticTimer) clearTimeout(staticTimer);
-      for (const w of watchers) {
-        try { w.close(); } catch {}
-      }
+      for (const w of watchers) try { w.close(); } catch {}
       return origDispose();
     };
-    if (!silent) console.log(`[MetAgent] Watching src/, styles/, assets/icons/, assets/fonts/, manifest → ${path.relative(ROOT, outDir)}/`);
+    if (!silent) console.log(`[MetAgent] Watching src/, styles/, assets/icons/, assets/fonts/, manifest -> ${path.relative(ROOT, outDir)}/`);
     return ctx;
   }
 
@@ -212,7 +169,7 @@ export async function buildExtension({ outDir = path.join(ROOT, "dist"), watch =
   verifyManifestAssets(outDir);
   if (!silent) {
     const sizes = Object.keys(ENTRY_POINTS)
-      .map((name) => `${name}.js (${Math.round(fs.statSync(path.join(outDir, `${name}.js`)).size / 1024)} KB)`)
+      .map((n) => `${n}.js (${Math.round(fs.statSync(path.join(outDir, `${n}.js`)).size / 1024)} KB)`)
       .join(", ");
     console.log(`[MetAgent] Built ${path.relative(ROOT, outDir) || outDir}/: ${sizes}`);
   }
@@ -220,9 +177,5 @@ export async function buildExtension({ outDir = path.join(ROOT, "dist"), watch =
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const watch = process.argv.includes("--watch");
-  buildExtension({ watch }).catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
+  buildExtension({ watch: process.argv.includes("--watch") }).catch((err) => { console.error(err); process.exit(1); });
 }

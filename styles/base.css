@@ -1,29 +1,10 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — Base stylesheet (first in both content-script entries)
-   1. UI tokens: colours the windows share, defined once on every
-      root window (.metagent-root).
-   2. Root reset: box sizing, text selection, cursors.
-   3. Shared parts: the logo, the small icon button, the centred
-      windows (filter, alerts, Settings: overlay, card, header,
-      footer, Apply / Reset buttons, cards) and the switch.
-   A window's own stylesheet may adjust a shared part only under its
-   own scope (e.g. #metagent-settings-overlay .metagent-btn-fapply);
-   tests/structure.test.js checks that a shared class has no
-   unscoped rule anywhere else.
-   ────────────────────────────────────────────────────────────── */
-
-/* ── 1. UI tokens ── */
+/* MetAgent base tokens, reset, shared controls, and animations */
 .metagent-root {
-  /* Bundled ticker font stack (src/ui/fonts.js, planning/fonts.md); not applied anywhere yet */
-  --metagent-font-ticker: "MetAgent Mona Sans", "MetAgent Noto Sans SC", "MetAgent Noto Sans TC",
-    "MetAgent Noto Sans JP", "MetAgent Noto Sans KR", "MetAgent Noto Sans Thai", system-ui, sans-serif,
-    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --metagent-font-ticker: "MetAgent Mona Sans", "MetAgent Noto Sans SC", "MetAgent Noto Sans TC", "MetAgent Noto Sans JP", "MetAgent Noto Sans KR", "MetAgent Noto Sans Thai", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
   --metagent-motion-window: 300ms;
   --metagent-motion-enter: 220ms;
   --metagent-motion-exit: 150ms;
   --metagent-motion-step: 40ms;
-  /* Accent colours: windows use these, never the hex values, so one window can swap its accents
-     (the main window does: styles/widget.css) */
   --metagent-ui-accent: #8B5CF6;
   --metagent-ui-accent-2: #D946EF;
   --metagent-ui-hot: #FF5A1F;
@@ -37,17 +18,11 @@
   --metagent-ui-bg: hsl(252 50% 7.8%);
   --metagent-ui-bg-gradient: radial-gradient(ellipse at 50% -15%, hsl(258 53.2% 18.4%) 0%, hsl(252.9 51.9% 10.6%) 55%, hsl(254.1 58.6% 5.7%) 100%);
   --metagent-ui-border: color-mix(in srgb, var(--metagent-ui-accent) 32%, transparent);
-  --metagent-ui-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.7),
-    0 14px 38px -6px rgba(0, 0, 0, 0.9),
-    0 3px 10px rgba(0, 0, 0, 0.45),
-    0 0 28px color-mix(in srgb, var(--metagent-ui-accent) 12%, transparent);
-  /* The 2px coloured line along the top edge of every window */
+  --metagent-ui-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 14px 38px -6px rgba(0, 0, 0, 0.9), 0 3px 10px rgba(0, 0, 0, 0.45), 0 0 28px color-mix(in srgb, var(--metagent-ui-accent) 12%, transparent);
   --metagent-ui-top-line: linear-gradient(90deg, transparent 5%, var(--metagent-ui-accent) 30%, var(--metagent-ui-accent-2) 60%, var(--metagent-ui-hot) 95%, transparent);
   --metagent-ui-header: color-mix(in srgb, var(--metagent-ui-accent) 8%, transparent);
   --metagent-ui-hover: color-mix(in srgb, var(--metagent-ui-accent) 15%, transparent);
-  /* Main buttons (Apply, Run, Notify me) */
-  --metagent-ui-on-primary: #FFFFFF; /* text on the main button gradient */
+  --metagent-ui-on-primary: #FFFFFF;
   --metagent-ui-primary: linear-gradient(135deg, var(--metagent-ui-hot) 0%, var(--metagent-ui-accent-2) 100%);
   --metagent-ui-line: rgba(255, 255, 255, 0.08);
   --metagent-ui-surface: rgba(255, 255, 255, 0.025);
@@ -55,71 +30,31 @@
   --metagent-ui-input-bg: rgba(0, 0, 0, 0.42);
   --metagent-ui-focus: #38BDF8;
   --metagent-ui-soft: #C4B5FD;
-  /* Status text */
   --metagent-ui-ok: #4ADE80;
   --metagent-ui-warn: #FBBF24;
   --metagent-ui-error: #FB7185;
 }
-
-/* ── 2. Root reset ── */
-#metagent-widget *,
-#metagent-widget *::before,
-#metagent-widget *::after,
-#metagent-qf *,
-#metagent-qf *::before,
-#metagent-qf *::after,
-#metagent-settings-overlay *,
-#metagent-settings-overlay *::before,
-#metagent-settings-overlay *::after {
+#metagent-widget *, #metagent-widget *::before, #metagent-widget *::after, #metagent-qf *, #metagent-qf *::before, #metagent-qf *::after, #metagent-settings-overlay *, #metagent-settings-overlay *::before, #metagent-settings-overlay *::after {
   box-sizing: border-box;
   font-family: inherit;
 }
-/* The filter and alerts windows: same reset, but :where() keeps it at zero specificity, so their
-   class rules (monospace fields, content-box sizes) still win over it */
 :where(#metagent-modal-overlay, #metagent-notifications-overlay) :where(*, *::before, *::after) {
   box-sizing: border-box;
   font-family: inherit;
 }
-
-/* Interface text is not selectable and shows the arrow cursor; only fields take a text cursor. */
-#metagent-widget,
-#metagent-qf,
-.metagent-modal-overlay {
-  -webkit-user-select: none;
-  user-select: none;
-  cursor: default;
-}
-
-#metagent-widget :is(input, textarea, [contenteditable="true"]),
-#metagent-qf :is(input, textarea, [contenteditable="true"]),
-.metagent-modal-overlay :is(input, textarea, [contenteditable="true"]) {
+#metagent-widget, #metagent-qf, .metagent-modal-overlay { -webkit-user-select: none; user-select: none; cursor: default; }
+#metagent-widget :is(input, textarea, [contenteditable="true"]), #metagent-qf :is(input, textarea, [contenteditable="true"]), .metagent-modal-overlay :is(input, textarea, [contenteditable="true"]) {
   -webkit-user-select: text;
   user-select: text;
 }
-
-/* Zero-specificity fallbacks: any element's own cursor rule still wins */
 :where(#metagent-widget, #metagent-qf, .metagent-modal-overlay) :where(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, [contenteditable="true"]) {
   cursor: text;
 }
-
 :where(#metagent-widget, #metagent-qf, .metagent-modal-overlay) :where(button, [role="button"]):where(:not(:disabled)) {
   cursor: pointer;
 }
-
-/* ── 3. Shared parts ── */
-
-/* The mascot glows in its own colour.
-   Its size and shape come from each window (widget.css, quickfill.css). */
-.metagent-logo {
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--metagent-ui-hot) 35%, transparent));
-}
-
-/* The checkbox tick (icon "tick") */
-.metagent-tick-path {
-  stroke: var(--metagent-ui-hot-soft);
-}
-
-/* Small square icon button (header buttons, close buttons) */
+.metagent-logo { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--metagent-ui-hot) 35%, transparent)); }
+.metagent-tick-path { stroke: var(--metagent-ui-hot-soft); }
 .metagent-btn-icon {
   position: relative;
   display: inline-flex;
@@ -140,28 +75,16 @@
   box-sizing: border-box;
   flex-shrink: 0;
 }
-
 .metagent-btn-icon:hover {
   background: var(--metagent-ui-hover);
   border-color: color-mix(in srgb, var(--metagent-ui-accent) 30%, transparent);
   color: var(--metagent-ui-text);
 }
-
-.metagent-btn-icon:focus-visible {
-  outline: 2px solid var(--metagent-ui-focus);
-  outline-offset: 1px;
-}
-
-/* Centred windows (src/ui/window.js): the overlay over the page and the card in it */
+.metagent-btn-icon:focus-visible { outline: 2px solid var(--metagent-ui-focus); outline-offset: 1px; }
 .metagent-modal-overlay {
-  /* Nothing is inherited from the page inside the shadow root */
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   position: fixed;
   inset: 0;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
   width: 100vw;
   height: 100vh;
   max-width: 100vw;
@@ -176,27 +99,12 @@
   box-sizing: border-box;
   animation: metagent-fade-in var(--metagent-motion-enter) ease-out both;
 }
-
-.metagent-modal-overlay.metagent-modal-open {
-  display: flex;
-}
-
-/* Still on screen for its short exit (src/ui/window.js), but the page is usable again */
+.metagent-modal-overlay.metagent-modal-open { display: flex; }
 .metagent-modal-overlay.metagent-modal-closing {
   pointer-events: none;
   animation: metagent-fade-out var(--metagent-motion-exit) linear forwards;
 }
-
-.metagent-modal-closing .metagent-modal-card {
-  animation: metagent-modal-out var(--metagent-motion-exit) ease-in forwards;
-}
-
-/* The card takes focus when a window opens (src/ui/window.js) so the keyboard starts inside it.
-   It isn't a control itself, so it shows no focus ring; its buttons and fields keep theirs. */
-.metagent-modal-card:focus {
-  outline: none;
-}
-
+.metagent-modal-closing .metagent-modal-card { animation: metagent-modal-out var(--metagent-motion-exit) ease-in forwards; }
 .metagent-modal-card {
   position: relative;
   margin: auto;
@@ -204,11 +112,7 @@
   background-image: var(--metagent-ui-bg-gradient);
   border: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 38%, transparent);
   border-radius: 14px;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--metagent-ui-accent) 30%, transparent),
-    0 24px 60px -8px rgba(0, 0, 0, 0.95),
-    0 0 40px color-mix(in srgb, var(--metagent-ui-accent) 20%, transparent),
-    0 0 80px color-mix(in srgb, var(--metagent-ui-hot) 8%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--metagent-ui-accent) 30%, transparent), 0 24px 60px -8px rgba(0, 0, 0, 0.95), 0 0 40px color-mix(in srgb, var(--metagent-ui-accent) 20%, transparent), 0 0 80px color-mix(in srgb, var(--metagent-ui-hot) 8%, transparent);
   width: 340px;
   max-width: min(340px, calc(100vw - 24px));
   max-height: 66vh;
@@ -218,7 +122,7 @@
   box-sizing: border-box;
   animation: metagent-modal-pop var(--metagent-motion-window) cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-
+.metagent-modal-card:focus { outline: none; }
 .metagent-modal-card::before {
   content: "";
   position: absolute;
@@ -229,7 +133,6 @@
   background: var(--metagent-ui-top-line);
   pointer-events: none;
 }
-
 .metagent-modal-header {
   display: flex;
   align-items: center;
@@ -239,13 +142,7 @@
   background: var(--metagent-ui-header);
   flex-shrink: 0;
 }
-
-.metagent-modal-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
+.metagent-modal-title-wrap { display: flex; align-items: center; gap: 9px; }
 .metagent-modal-icon-badge {
   display: flex;
   align-items: center;
@@ -258,12 +155,7 @@
   box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-ui-hot) 18%, transparent);
   flex-shrink: 0;
 }
-
-.metagent-modal-icon-badge svg {
-  width: 12px;
-  height: 12px;
-}
-
+.metagent-modal-icon-badge svg { width: 12px; height: 12px; }
 .metagent-modal-title {
   font-size: 12.5px;
   font-weight: 700;
@@ -271,59 +163,25 @@
   color: #FFFFFF;
   line-height: 1.2;
 }
-
 .metagent-modal-subtitle {
   font-size: 9.5px;
   color: var(--metagent-ui-muted);
   margin-top: 1.5px;
   font-weight: 400;
 }
-
 .metagent-modal-close-btn {
   border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-
-.metagent-modal-close-btn svg {
-  width: 8px;
-  height: 8px;
-}
-
-/* A grouped panel inside a window (filter sections, Settings cards) */
-.metagent-filter-card {
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 10px;
-  padding: 7px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  box-sizing: border-box;
-  transition: border-color 0.15s ease, background 0.15s ease, opacity 0.2s ease;
-}
-
-.metagent-filter-card.is-disabled {
-  opacity: 0.38;
-  pointer-events: none;
-  filter: grayscale(0.65);
-  user-select: none;
-  cursor: not-allowed;
-}
-
-.metagent-filter-card:not(.metagent-sw-card):focus-within {
-  border-color: color-mix(in srgb, var(--metagent-ui-accent) 40%, transparent);
-  background: color-mix(in srgb, var(--metagent-ui-accent) 3%, transparent);
-}
-
-/* The footer of every centred window: fixed height, buttons on the right */
+.metagent-modal-close-btn svg { width: 8px; height: 8px; }
 .metagent-modal-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   height: 52px;
-  padding: 10px 18px 12px 18px;
+  padding: 10px 18px 12px;
   border-top: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 24%, transparent);
   background: hsl(252.9 53.8% 5.1%);
   flex-shrink: 0;
@@ -331,8 +189,6 @@
   position: relative;
   z-index: 10;
 }
-
-/* Secondary button (Reset, Cancel) */
 .metagent-btn-freset {
   display: inline-flex;
   align-items: center;
@@ -346,19 +202,16 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   line-height: normal;
   text-align: center;
   box-sizing: border-box;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-
 .metagent-btn-freset:hover {
   color: var(--metagent-ui-hot-soft);
   border-color: color-mix(in srgb, var(--metagent-ui-hot) 40%, transparent);
   background: color-mix(in srgb, var(--metagent-ui-hot) 8%, transparent);
 }
-
-/* Main button (Apply, Save, Done) */
 .metagent-btn-fapply {
   display: inline-flex;
   align-items: center;
@@ -373,23 +226,19 @@
   border-radius: 6px;
   cursor: pointer;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--metagent-ui-hot) 40%, transparent);
-  transition: box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
   letter-spacing: 0.25px;
   line-height: normal;
   text-align: center;
   box-sizing: border-box;
+  filter: none;
+  transition: box-shadow 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
 }
-
 .metagent-btn-fapply:hover {
   box-shadow: 0 0 16px color-mix(in srgb, var(--metagent-ui-hot) 60%, transparent);
   transform: translateY(-1px);
 }
-
-.metagent-btn-fapply:active {
-  transform: translateY(0);
-}
-
-/* On / off switch (alerts window, Settings) */
+.metagent-btn-fapply:active { transform: translateY(0); }
+.metagent-btn-fapply:not(:focus-visible) { outline: none; outline-offset: -1px; }
 .metagent-switch {
   position: relative;
   display: inline-flex;
@@ -398,7 +247,6 @@
   user-select: none;
   flex-shrink: 0;
 }
-
 .metagent-switch-input {
   position: absolute;
   opacity: 0;
@@ -406,7 +254,6 @@
   height: 0;
   pointer-events: none;
 }
-
 .metagent-switch-track {
   width: 36px;
   height: 20px;
@@ -416,7 +263,6 @@
   position: relative;
   transition: background 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s, box-shadow 0.22s;
 }
-
 .metagent-switch-thumb {
   position: absolute;
   top: 1.5px;
@@ -428,32 +274,35 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
-
 .metagent-switch-input:checked + .metagent-switch-track {
   background: var(--metagent-ui-accent);
   border-color: #A78BFA;
   box-shadow: 0 0 10px color-mix(in srgb, var(--metagent-ui-accent) 45%, transparent);
 }
-
 .metagent-switch-input:checked + .metagent-switch-track .metagent-switch-thumb {
   background: #FFFFFF;
   transform: translateX(16px);
 }
-
+.metagent-switch-input:focus-visible + .metagent-switch-track {
+  outline: 2px solid var(--metagent-ui-focus);
+  outline-offset: 2px;
+}
 @keyframes metagent-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
+@keyframes metagent-fade-out {
+  to { opacity: 0; }
+}
+
 @keyframes metagent-modal-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.95) translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes metagent-modal-out {
+  to { opacity: 0; transform: scale(0.95) translateY(8px); }
 }
 
 @keyframes metagent-pulse {
@@ -461,59 +310,21 @@
   50% { opacity: 0.55; }
 }
 
-@keyframes metagent-fade-out {
-  to { opacity: 0; }
-}
-
-@keyframes metagent-modal-out {
-  to {
-    opacity: 0;
-    transform: scale(0.95) translateY(8px);
-  }
-}
-
-/* Shared entrance. No `to` block: every element ends on its own style, so nothing changes once it
-   has played. Moves down by default; set --metagent-rise-from to reverse it. */
 @keyframes metagent-rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--metagent-rise-from, -4px));
-  }
+  from { opacity: 0; transform: translateY(var(--metagent-rise-from, -4px)); }
 }
 
-/* Children of a .metagent-stagger container enter one after another. Put the class only on content
-   drawn once per open or tab change: a container rebuilt on every edit would replay it each time.
-   The sixth child onward share a delay, so a long pane still settles in about 420ms. */
 .metagent-stagger > * {
   animation: metagent-rise-in var(--metagent-motion-enter) ease-out calc(var(--metagent-stagger-index, 5) * var(--metagent-motion-step)) backwards;
 }
-
 .metagent-stagger > :nth-child(1) { --metagent-stagger-index: 0; }
 .metagent-stagger > :nth-child(2) { --metagent-stagger-index: 1; }
 .metagent-stagger > :nth-child(3) { --metagent-stagger-index: 2; }
 .metagent-stagger > :nth-child(4) { --metagent-stagger-index: 3; }
 .metagent-stagger > :nth-child(5) { --metagent-stagger-index: 4; }
-
-/* Doubled ID specificity (2,0,0) beats later modal selectors like #metagent-settings-overlay .metagent-hotkey-btn.is-recording (1,2,0) without !important */
 @media (prefers-reduced-motion: reduce) {
-  #metagent-modal-overlay#metagent-modal-overlay,
-  #metagent-modal-overlay#metagent-modal-overlay *,
-  #metagent-notifications-overlay#metagent-notifications-overlay,
-  #metagent-notifications-overlay#metagent-notifications-overlay *,
-  #metagent-settings-overlay#metagent-settings-overlay,
-  #metagent-settings-overlay#metagent-settings-overlay * {
+  #metagent-modal-overlay#metagent-modal-overlay, #metagent-modal-overlay#metagent-modal-overlay *, #metagent-notifications-overlay#metagent-notifications-overlay, #metagent-notifications-overlay#metagent-notifications-overlay *, #metagent-settings-overlay#metagent-settings-overlay, #metagent-settings-overlay#metagent-settings-overlay * {
     animation: none;
     transition: none;
   }
-}
-
-/* ── Flat solid buttons: no rim or lift (left from the removed colour presets; kept so
-   nothing changes visually). Each stylesheet ends with its own block; see cards/emphasis.css. */
-.metagent-btn-fapply {
-  filter: none;
-}
-
-.metagent-btn-fapply:not(:focus-visible) {
-  outline: none;
-  outline-offset: -1px;
 }
