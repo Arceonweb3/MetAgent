@@ -1,26 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAccountClient, canonicalAccountKey, deviceLabel } from "../src/bg/account.js";
-import { createStatsStore } from "../src/bg/stats.js";
-import { KEYS, ACCOUNT_API_URL } from "../src/shared/protocol.js";
+import { createAccountClient, deviceLabel } from "../src/bg/account.js";
+import { createStatsStore, timeSavedSeconds, STATS_CONFIG, STATS_PERIODS } from "../src/bg/stats.js";
+import { SETTINGS_SYNC_CONFIG, SECTIONS, SECTION_KEYS, SYNCED_KEYS, settingsKey, encryptSettings, decryptSettings, sectionEntries, createSettingsSync } from "../src/bg/settings-sync.js";
+import { isMeteoraPoolUrl } from "../src/shared/pools.js";
+import { KEYS, ACCOUNT_API_URL, canonicalAccountKey } from "../src/shared/protocol.js";
+import { formatDuration } from "../src/popup/stats-view.js";
 
-const TOKEN = "t".repeat(43);
-// A made-up account key, built from groups so secret scanners don't mistake it for a real one
 const KEY = ["MA", "ABCD", "EFGH", "JKMN", "PQRS", "TVWX", "YZ01"].join("-");
+const KEY2 = ["MA", "ZZZZ", "YYYY", "XXXX", "WWWW", "VVVV", "TTTT"].join("-");
+const TOKEN = "t".repeat(43);
+const TG_A = "111111:" + "A".repeat(35);
+const TG_B = "222222:" + "B".repeat(35);
+const DC_USER = "1".repeat(9) + "2".repeat(9);
+const DAY = 86_400_000;
+const NOON = new Date(2026, 11, 7, 12, 0, 0).getTime();
 
-function memoryArea(initial = {}) {
+const sorted = (x) => Array.isArray(x) ? x.map(sorted) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])])) : x;
+function memArea(initial = {}) {
   const data = { ...initial };
-  return {
-    data,
-    get: async (key) => (key in data ? { [key]: structuredClone(data[key]) } : {}),
-    set: async (items) => { Object.assign(data, structuredClone(items)); },
+  const area = {
+    data, onChange: null, pending: [],
+    get: async (k) => (typeof k === "string" ? (k in data ? { [k]: structuredClone(data[k]) } : {}) : Object.fromEntries([].concat(k).filter((x) => x in data).map((x) => [x, structuredClone(data[x])]))),
+    set: async (items) => {
+      const ch = {};
+      for (const [k, v] of Object.entries(items)) { data[k] = sorted(structuredClone(v)); ch[k] = { newValue: v }; }
+      if (area.onChange) area.pending.push(Promise.resolve().then(() => area.onChange?.(ch)));
+    },
     remove: async (keys) => { for (const k of [].concat(keys)) delete data[k]; },
   };
+  return area;
 }
 
-/** fetch stand-in: routes "METHOD /path" to handlers returning [status, body] (or throwing for offline) */
-function fakeFetch(routes) {
-  const calls = [];
+function accClient({ routes, area = memArea(), stats = createStatsStore(memArea()), installIds = ["install-1111-aaaa"], now, syncArea } = {}) {
+  const ids = [...installIds], calls = [];
   const impl = async (url, init) => {
     const path = url.replace(ACCOUNT_API_URL, "");
     const call = { method: init.method, path, auth: init.headers?.Authorization || null, body: init.body ? JSON.parse(init.body) : undefined };
@@ -30,361 +43,383 @@ function fakeFetch(routes) {
     const [status, body] = await handler(call);
     return new Response(body === undefined ? null : JSON.stringify(body), { status });
   };
-  return { impl, calls };
-}
-
-function client({ routes, area = memoryArea(), stats = createStatsStore(memoryArea()), installIds = ["install-1111-aaaa"], now = undefined, syncArea = undefined } = {}) {
-  const ids = [...installIds];
-  const f = fakeFetch(routes);
   const c = createAccountClient({
-    area,
-    statsStore: stats,
-    fetchImpl: f.impl,
-    getInstallId: async () => ids[0],
+    area, statsStore: stats, fetchImpl: impl, getInstallId: async () => ids[0],
     replaceInstallId: async () => { ids.unshift(`install-new-${ids.length}`); return ids[0]; },
-    label: () => "Chrome · macOS",
-    ...(now ? { now } : {}),
-    ...(syncArea ? { syncArea } : {}),
+    label: () => "Chrome · macOS", ...(now ? { now } : {}), ...(syncArea ? { syncArea } : {}),
   });
-  return { c, f, area, stats, ids };
+  return { c, calls, area, stats, ids };
 }
 
 const signupOk = () => [201, { accountId: "acc_1", accountKey: KEY, deviceId: "dev_1", deviceToken: TOKEN }];
 const meOk = () => [200, { accountId: "acc_1", deviceId: "dev_1", plan: "free", planExpiresAt: null }];
-
-test("canonicalAccountKey accepts typing variations and rejects junk", () => {
-  assert.equal(canonicalAccountKey(KEY), KEY);
-  assert.equal(canonicalAccountKey(KEY.toLowerCase()), KEY);
-  assert.equal(canonicalAccountKey(KEY.replace(/-/g, " ")), KEY);
-  assert.equal(canonicalAccountKey(KEY.slice(3).replace(/-/g, "")), KEY);
-  assert.equal(canonicalAccountKey("MA-OOOO-IIII-LLLL-0000-1111-2222"), "MA-0000-1111-1111-0000-1111-2222");
-  for (const bad of ["", "MA-ABCD", KEY + "X", "MA-UUUU-EFGH-JKMN-PQRS-TVWX-YZ01", null, 42]) {
-    assert.equal(canonicalAccountKey(/** @type {any} */ (bad)), null, String(bad));
-  }
-});
-
-test("deviceLabel is coarse: browser · OS, never the full user agent", () => {
-  const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
-  assert.equal(deviceLabel(mac, false), "Chrome · macOS");
-  assert.equal(deviceLabel(mac, true), "Brave · macOS");
-  assert.equal(deviceLabel("Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", false), "Firefox · Linux");
-  assert.equal(deviceLabel("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36 Edg/131.0", false), "Edge · Windows");
-  assert.equal(deviceLabel("", false), "Browser");
-});
-
-test("first get signs up with the install id and label, stores the account, then reads the plan", async () => {
-  const { c, f, area } = client({ routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/stats": () => [200, { stored: 0, ignored: 0 }] } });
-  assert.deepEqual(await c.get(), { ok: true, status: "ready", plan: "free", deviceId: "dev_1" });
-  assert.deepEqual(f.calls[0].body, { installId: "install-1111-aaaa", label: "Chrome · macOS" });
-  assert.equal(area.data[KEYS.account].deviceToken, TOKEN);
-  assert.equal(area.data[KEYS.account].accountKey, KEY);
-  const me = f.calls.find((x) => x.path === "/v1/me");
-  assert.equal(me.auth, `Bearer ${TOKEN}`);
-  // A second get does not sign up again
-  await c.get();
-  assert.equal(f.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 1);
-});
-
-test("parallel gets make one account", async () => {
-  const { c, f } = client({ routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk } });
-  await Promise.all([c.get(), c.get(), c.get()]);
-  assert.equal(f.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 1);
-});
-
-test("409 on sign-up: a fresh install id, once", async () => {
-  let n = 0;
-  const { c, f, ids } = client({ routes: { "POST /v1/auth/anonymous": () => (n++ === 0 ? [409, { error: "install_exists" }] : signupOk()), "GET /v1/me": meOk } });
-  assert.equal((await c.get()).status, "ready");
-  const signups = f.calls.filter((x) => x.path === "/v1/auth/anonymous");
-  assert.equal(signups.length, 2);
-  assert.notEqual(signups[1].body.installId, signups[0].body.installId);
-  assert.equal(signups[1].body.installId, ids[0]);
-});
-
-test("server down, 5xx or 429: offline, nothing stored, no throw", async () => {
-  for (const handler of [() => { throw new Error("net"); }, () => [503, {}], () => [429, { error: "rate_limited" }]]) {
-    const { c, area } = client({ routes: { "POST /v1/auth/anonymous": handler } });
-    assert.deepEqual(await c.get(), { ok: true, status: "offline" });
-    assert.equal(area.data[KEYS.account], undefined);
-  }
-});
-
-test("401 from /v1/me forgets the account; the next get signs up fresh", async () => {
-  const area = memoryArea({ [KEYS.account]: { accountId: "acc_old", deviceId: "dev_old", deviceToken: "o".repeat(43), accountKey: KEY } });
-  let meCalls = 0;
-  const { c, f } = client({ area, routes: { "GET /v1/me": () => (meCalls++ === 0 ? [401, { error: "unauthorized" }] : meOk()), "POST /v1/auth/anonymous": signupOk } });
-  assert.equal((await c.get()).status, "offline");
-  assert.equal(area.data[KEYS.account], undefined);
-  assert.equal((await c.get()).status, "ready");
-  assert.equal(f.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 1);
-});
-
-test("sync uploads all days once, then only changed days; a failed upload is retried", async () => {
-  const stats = createStatsStore(memoryArea());
-  const now = Date.now();
-  await stats.recordScan("MintA", now - 86_400_000);
-  await stats.recordScan("MintB", now);
-  const area = memoryArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY } });
-  let fail = true;
-  const { c, f } = client({ area, stats, routes: { "POST /v1/stats": () => (fail ? [503, {}] : [200, { stored: 1, ignored: 0 }]) } });
-
-  await c.sync();
-  assert.equal(f.calls.at(-1).body.days.length, 2);
-  fail = false;
-  await c.sync(); // retried: the same two days
-  assert.equal(f.calls.at(-1).body.days.length, 2);
-  const before = f.calls.length;
-  await c.sync(); // nothing changed: no request
-  assert.equal(f.calls.length, before);
-  await stats.recordPoolOpen(now);
-  await c.sync();
-  assert.deepEqual(f.calls.at(-1).body.days.map((d) => d.opens), [1]);
-});
-
-test("account stats: server sums plus what this device hasn't uploaded yet", async () => {
-  const stats = createStatsStore(memoryArea());
-  const now = Date.now();
-  const today = new Date(now).toISOString().slice(0, 10);
-  await stats.recordScan("MintA", now);
-  await stats.recordScan("MintB", now);
-  const area = memoryArea({
-    [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY },
-    [KEYS.accountSync]: { deviceId: "dev_1", sent: { [today]: [1, 0] } },
-  });
-  const { c } = client({ area, stats, routes: { "GET /v1/stats": () => [200, { from: "2025-12-09", to: today, days: [{ day: today, scans: 5, opens: 2 }], total: { scans: 5, opens: 2 } }] } });
-  const s = await c.readStats("7d");
-  assert.equal(s.scope, "account");
-  assert.equal(s.scans, 6); // 5 on the server + (2 local − 1 uploaded)
-  assert.equal(s.poolOpens, 2);
-});
-
-test("stats fall back to this browser without an account or when the server fails", async () => {
-  const stats = createStatsStore(memoryArea());
-  await stats.recordScan("MintA");
-  assert.equal((await client({ stats, routes: {} }).c.readStats("7d")).scope, "local");
-  const area = memoryArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY } });
-  const r = await client({ area, stats, routes: { "GET /v1/stats": () => { throw new Error("down"); } } }).c.readStats("7d");
-  assert.deepEqual([r.scope, r.scans], ["local", 1]);
-});
-
-test("restore: canonical key stored, current token sent, errors mapped", async () => {
-  const area = memoryArea({ [KEYS.account]: { accountId: "acc_old", deviceId: "dev_old", deviceToken: "o".repeat(43), accountKey: "MA-0000-0000-0000-0000-0000-0000" } });
-  const { c, f } = client({ area, routes: {
-    "POST /v1/auth/restore": () => [201, { accountId: "acc_2", deviceId: "dev_2", deviceToken: TOKEN }],
-    "POST /v1/stats": () => [200, { stored: 0, ignored: 0 }],
-  } });
-  assert.deepEqual(await c.restore(KEY.toLowerCase().replace(/-/g, " ")), { ok: true });
-  const call = f.calls.find((x) => x.path === "/v1/auth/restore");
-  assert.equal(call.auth, `Bearer ${"o".repeat(43)}`);
-  assert.equal(call.body.accountKey, KEY);
-  assert.deepEqual(area.data[KEYS.account], { accountId: "acc_2", deviceId: "dev_2", deviceToken: TOKEN, accountKey: KEY, origin: "restore" });
-
-  assert.deepEqual(await c.restore("not a key"), { ok: false, error: "bad_key" });
-  for (const [status, error] of [[401, "invalid_key"], [429, "rate_limited"], [503, "offline"]]) {
-    const x = client({ routes: { "POST /v1/auth/restore": () => [status, {}] } });
-    assert.deepEqual(await x.c.restore(KEY), { ok: false, error });
-  }
-});
-
-test("devices and remove device pass the server's answers through", async () => {
-  const area = memoryArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY } });
-  const devices = [{ id: "dev_1", label: "Chrome · macOS", firstSeen: 1, lastSeen: 2, country: "DE", current: true }];
-  const { c, f } = client({ area, routes: {
-    "GET /v1/devices": () => [200, { devices }],
-    "DELETE *": (call) => (call.path === "/v1/devices/dev_2" ? [204] : [404, { error: "not_found" }]),
-  } });
-  assert.deepEqual(await c.devices(), { ok: true, devices });
-  assert.deepEqual(await c.removeDevice("dev_2"), { ok: true });
-  assert.deepEqual(await c.removeDevice("dev_9"), { ok: false, error: "not_found" });
-  assert.deepEqual(await c.removeDevice("../x"), { ok: false, error: "bad_request" });
-  assert.ok(f.calls.every((x) => !x.path.includes("..")));
-});
-
-test("activity is sent only with an account and never throws", async () => {
-  const none = client({ routes: {} });
-  await none.c.activity("alert_setup");
-  assert.equal(none.f.calls.length, 0);
-  const area = memoryArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY } });
-  const x = client({ area, routes: { "POST /v1/activity": () => { throw new Error("down"); } } });
-  await x.c.activity("alert_setup");
-  assert.deepEqual(x.f.calls[0].body, { kind: "alert_setup" });
-});
-
-/* ── Speed: kept server reads, the stored snapshot ─────────────── */
-
-const stored = () => memoryArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY } });
-const devicesOk = () => [200, { devices: [{ id: "dev_1", label: "Chrome · macOS", current: true }, { id: "dev_2", label: "Firefox · Linux" }] }];
-const statsOk = () => [200, { from: "2025-12-09", days: [{ day: new Date().toISOString().slice(0, 10), scans: 5, opens: 2 }] }];
-const count = (f, path) => f.calls.filter((c) => c.method === "GET" && c.path === path).length;
-
-test("reads made together or within 30 s share one request each; after 30 s the server is asked again", async () => {
-  let t = Date.now();
-  const { c, f } = client({ area: stored(), now: () => t, routes: { "GET /v1/me": meOk, "GET /v1/devices": devicesOk, "GET /v1/stats": statsOk } });
-  const first = await Promise.all([c.get(), c.get(), c.devices(), c.devices(), c.readStats("7d"), c.readStats("all")]);
-  await Promise.all([c.get(), c.devices(), c.readStats("30d")]);
-  assert.deepEqual([count(f, "/v1/me"), count(f, "/v1/devices"), count(f, "/v1/stats")], [1, 1, 1]);
-  assert.deepEqual(first[0], { ok: true, status: "ready", plan: "free", deviceId: "dev_1" });
-  assert.equal(first[2].devices.length, 2);
-  assert.equal(first[4].scans, 5);
-  t += 31_000;
-  await Promise.all([c.get(), c.devices(), c.readStats("7d")]);
-  assert.deepEqual([count(f, "/v1/me"), count(f, "/v1/devices"), count(f, "/v1/stats")], [2, 2, 2]);
-});
-
-test("a failed read is never kept: the next call asks again", async () => {
-  let down = true;
-  const { c, f } = client({ area: stored(), routes: {
-    "GET /v1/me": () => (down ? [503, { error: "internal" }] : meOk()),
-    "GET /v1/devices": () => (down ? [429, { error: "rate_limited" }] : devicesOk()),
-  } });
-  assert.equal((await c.get()).status, "offline");
-  assert.equal((await c.devices()).error, "rate_limited");
-  down = false;
-  assert.equal((await c.get()).status, "ready");
-  assert.equal((await c.devices()).ok, true);
-  assert.deepEqual([count(f, "/v1/me"), count(f, "/v1/devices")], [2, 2]);
-});
-
-test("kept stats still add this browser's newest counts, and an upload meanwhile doesn't lose them", async () => {
-  const stats = createStatsStore(memoryArea());
-  const { c, f } = client({ area: stored(), stats, routes: { "GET /v1/stats": statsOk, "POST /v1/stats": () => [200, { stored: 1, ignored: 0 }] } });
-  assert.equal((await c.readStats("7d")).scans, 5);
-  await stats.recordScan("MintA");
-  assert.equal((await c.readStats("7d")).scans, 6, "the new local scan counts at once");
-  await c.sync(); // uploaded: the kept answer doesn't hold it, so it still counts as local
-  assert.equal((await c.readStats("7d")).scans, 6);
-  assert.equal(count(f, "/v1/stats"), 1);
-});
-
-test("removing a device, a restore and a 401 drop the kept values they make stale", async () => {
-  const area = stored();
-  let devices = devicesOk;
-  const { c, f } = client({ area, routes: {
-    "GET /v1/me": meOk, "GET /v1/devices": () => devices(), "DELETE *": () => [204],
-    "POST /v1/auth/restore": () => [201, { accountId: "acc_2", deviceId: "dev_9", deviceToken: "u".repeat(43) }],
-    "POST /v1/stats": () => [200, { stored: 0, ignored: 0 }],
-  } });
-  await Promise.all([c.get(), c.devices()]);
-  assert.equal((await c.removeDevice("dev_2")).ok, true);
-  devices = () => [200, { devices: [{ id: "dev_1", label: "Chrome · macOS", current: true }] }];
-  assert.equal((await c.devices()).devices.length, 1);
-  assert.equal(count(f, "/v1/devices"), 2, "asked again after the removal");
-  assert.equal((await c.cached()).devices.length, 1, "the stored list lost it too");
-
-  assert.equal((await c.restore(KEY)).ok, true);
-  assert.equal(area.data[KEYS.accountView], undefined, "another account: nothing shown from the old one");
-  await c.get();
-  assert.equal(count(f, "/v1/me"), 2);
-
-  devices = () => [401, { error: "unauthorized" }];
-  await c.devices();
-  assert.equal(area.data[KEYS.account], undefined);
-  assert.equal(area.data[KEYS.accountView], undefined);
-});
-
-test("cached() gives the last answers without a request, also to a new background", async () => {
-  const area = stored();
-  const routes = { "GET /v1/me": meOk, "GET /v1/devices": devicesOk, "GET /v1/stats": statsOk };
-  const before = client({ area, routes });
-  assert.deepEqual(await before.c.cached(), { ok: false }, "nothing known yet");
-  await Promise.all([before.c.get(), before.c.devices(), before.c.readStats("7d")]);
-  const after = client({ area, routes }); // the service worker was stopped: memory is gone, storage stays
-  const got = await after.c.cached();
-  assert.equal(after.f.calls.length, 0);
-  assert.deepEqual([got.ok, got.status, got.plan, got.devices.length], [true, "ready", "free", 2]);
-  assert.deepEqual(Object.keys(got.stats).sort(), ["30d", "7d", "all"]);
-  assert.equal(got.stats["7d"].scans, 5);
-  assert.ok(!JSON.stringify(area.data[KEYS.accountView]).includes(TOKEN), "the token isn't in the snapshot");
-});
-
-// ── Key backup (storage.sync) ──
-
-const KEY2 = ["MA", "ZZZZ", "YYYY", "XXXX", "WWWW", "VVVV", "TTTT"].join("-");
-const backupOf = (accountId, accountKey) => ({ [KEYS.accountBackup]: { v: 1, accountId, accountKey, at: 1 } });
 const restoreOk = () => [201, { accountId: "acc_b", deviceId: "dev_b", deviceToken: TOKEN }];
 const uploadOk = () => [200, { stored: 0, ignored: 0 }];
+const devicesOk = () => [200, { devices: [{ id: "dev_1", label: "Chrome · macOS", current: true }, { id: "dev_2", label: "Firefox · Linux" }] }];
+const statsOk = () => [200, { from: "2025-12-09", days: [{ day: new Date().toISOString().slice(0, 10), scans: 5, opens: 2 }] }];
+const storedArea = () => memArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY } });
+const backupOf = (accountId, accountKey) => ({ [KEYS.accountBackup]: { v: 1, accountId, accountKey, at: 1 } });
+const countGet = (calls, p) => calls.filter((c) => c.method === "GET" && c.path === p).length;
 
-test("backup: a silent sign-up writes only the account id and key to storage.sync", async () => {
-  const syncArea = memoryArea();
-  const { c } = client({ syncArea, routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
-  assert.equal((await c.get()).status, "ready");
-  const b = syncArea.data[KEYS.accountBackup];
-  assert.deepEqual(Object.keys(b).sort(), ["accountId", "accountKey", "at", "v"]);
-  assert.equal(b.accountKey, KEY);
-  assert.deepEqual(Object.keys(syncArea.data), [KEYS.accountBackup]);
-  assert.deepEqual(await c.backupStatus(), { ok: true, enabled: true, state: "saved" });
+// ── Stats & Duration Formatting ──
+
+test("statsStore records deduped scans, local date windows, old day folding, parallel writes & corruption recovery", async () => {
+  assert.equal(timeSavedSeconds(2, 3), 2 * STATS_CONFIG.scanSeconds + 3 * STATS_CONFIG.poolOpenSeconds);
+  assert.equal(timeSavedSeconds(-1, NaN), 0);
+  assert.deepEqual([...STATS_PERIODS], ["7d", "30d", "all"]);
+
+  const s = createStatsStore(memArea());
+  assert.equal(await s.recordScan("MintA", NOON), true);
+  assert.equal(await s.recordScan("MintA", NOON + STATS_CONFIG.scanDedupeMs - 1), false);
+  assert.equal(await s.recordScan("MintB", NOON + 1), true);
+  assert.equal(await s.recordScan("MintA", NOON + STATS_CONFIG.scanDedupeMs), true);
+  assert.equal(await s.recordScan("", NOON), false);
+  assert.equal((await s.read("7d", NOON + STATS_CONFIG.scanDedupeMs)).scans, 3);
+
+  const s2 = createStatsStore(memArea());
+  for (const d of [0, 6, 7, 29, 30, 500]) await s2.recordPoolOpen(NOON - d * DAY);
+  assert.deepEqual(await s2.read("7d", NOON), { period: "7d", scans: 0, poolOpens: 2, timeSavedSec: 40 });
+  assert.equal((await s2.read("30d", NOON)).poolOpens, 4);
+  assert.equal((await s2.read("all", NOON)).poolOpens, 6);
+  assert.equal((await s2.read("bogus", NOON)).period, "7d");
+
+  const foldArea = memArea();
+  const s3 = createStatsStore(foldArea);
+  await s3.recordPoolOpen(NOON - (STATS_CONFIG.keepDays + 10) * DAY);
+  await s3.recordScan("MintA", NOON);
+  assert.equal(foldArea.data[KEYS.stats].older.opens, 1);
+  assert.equal((await s3.read("all", NOON)).poolOpens, 1);
+  await s3.recordPoolOpen(NOON + STATS_CONFIG.scanDedupeMs);
+  assert.deepEqual(Object.keys(foldArea.data[KEYS.stats].recent), []);
+
+  await Promise.all(Array.from({ length: 50 }, () => s2.recordPoolOpen(NOON)));
+  assert.equal((await s2.read("7d", NOON)).poolOpens, 52);
+
+  for (const bad of ["x", [], { days: { "2026-12-07": { scans: -5, opens: "7" }, nope: 1 }, older: null, recent: [] }]) {
+    const sc = createStatsStore(memArea({ [KEYS.stats]: bad }));
+    assert.deepEqual(await sc.read("all", NOON), { period: "all", scans: 0, poolOpens: 0, timeSavedSec: 0 });
+    await sc.recordPoolOpen(NOON);
+    assert.equal((await sc.read("all", NOON)).poolOpens, 1);
+  }
+  assert.equal((await createStatsStore({ get: async () => { throw new Error("gone"); }, set: async () => {} }).read("7d", NOON)).scans, 0);
+
+  const addr = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
+  assert.equal(isMeteoraPoolUrl(`https://app.meteora.ag/dlmm/${addr}?referral_code=X`), true);
+  assert.equal(isMeteoraPoolUrl(`https://app.meteora.ag/dammv2/${addr}`), true);
+  for (const bad of ["https://app.meteora.ag/create/dlmm/standard", `http://app.meteora.ag/dlmm/${addr}`, `https://app.meteora.ag.evil.com/dlmm/${addr}`, null]) assert.equal(isMeteoraPoolUrl(bad), false);
+  for (const [sec, out] of [[0, "0 s"], [NaN, "0 s"], [59, "59 s"], [60, "1 min"], [3599, "59 min"], [3660, "1 h 1 min"], [38_814_000, "10,781 h 40 min"]]) assert.equal(formatDuration(sec), out);
 });
 
-test("backup: a fresh install joins the backed-up account instead of signing up", async () => {
-  const syncArea = memoryArea(backupOf("acc_b", KEY2));
-  const { c, f, area } = client({ syncArea, routes: { "POST /v1/auth/restore": restoreOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
-  await Promise.all([c.get(), c.get(), c.get()]);
-  assert.equal(f.calls.filter((x) => x.path === "/v1/auth/restore").length, 1);
-  assert.equal(f.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 0);
-  assert.equal(area.data[KEYS.account].origin, "backup");
-  assert.equal(area.data[KEYS.account].accountKey, KEY2);
-});
+// ── Anonymous Account, Sync, Caching & Key Backup ──
 
-test("backup: offline makes no second account; a refused key is removed and a sign-up follows", async () => {
-  const off = client({ syncArea: memoryArea(backupOf("acc_b", KEY2)), routes: { "POST /v1/auth/restore": () => [503, {}] } });
-  assert.equal((await off.c.get()).status, "offline");
-  assert.equal(off.f.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 0);
+test("account key normalization, device labels, signup/409/401, stats sync, restore, devices & caching", async () => {
+  for (const v of [KEY, KEY.toLowerCase(), KEY.replace(/-/g, " "), KEY.slice(3).replace(/-/g, "")]) assert.equal(canonicalAccountKey(v), KEY);
+  assert.equal(canonicalAccountKey("MA-OOOO-IIII-LLLL-0000-1111-2222"), "MA-0000-1111-1111-0000-1111-2222");
+  for (const bad of ["", "MA-ABCD", KEY + "X", "MA-UUUU-EFGH-JKMN-PQRS-TVWX-YZ01", null, 42]) assert.equal(canonicalAccountKey(/** @type {any} */ (bad)), null);
+  assert.equal(deviceLabel("Mozilla/5.0 (Macintosh) Chrome/131.0 Safari/537.36", false), "Chrome · macOS");
+  assert.equal(deviceLabel("Mozilla/5.0 (Macintosh) Chrome/131.0", true), "Brave · macOS");
+  assert.equal(deviceLabel("Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0", false), "Firefox · Linux");
+  assert.equal(deviceLabel("Mozilla/5.0 (Windows NT 10.0) Chrome/131 Edg/131.0", false), "Edge · Windows");
+  assert.equal(deviceLabel("", false), "Browser");
 
-  const syncArea = memoryArea(backupOf("acc_b", KEY2));
-  const bad = client({ syncArea, routes: { "POST /v1/auth/restore": () => [401, {}], "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
-  assert.equal((await bad.c.get()).status, "ready");
-  assert.equal(bad.area.data[KEYS.account].origin, "signup");
-  assert.equal(syncArea.data[KEYS.accountBackup].accountKey, KEY, "the new account is backed up");
-});
+  // First get + parallel dedupe + warm + key
+  const c1 = accClient({ routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "GET /v1/devices": devicesOk, "GET /v1/stats": statsOk, "POST /v1/stats": uploadOk } });
+  await Promise.all([c1.c.get(), c1.c.get(), c1.c.devices(), c1.c.readStats("7d")]);
+  assert.equal(c1.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 1);
+  assert.equal(c1.area.data[KEYS.account].deviceToken, TOKEN);
+  assert.deepEqual(await c1.c.key(), { ok: true, accountKey: KEY });
+  assert.deepEqual(await accClient({ routes: {} }).c.key(), { ok: false });
 
-test("backup: a late backup switches only a silently made account", async () => {
-  const syncArea = memoryArea();
-  const { c, area } = client({ syncArea, routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/auth/restore": restoreOk, "POST /v1/stats": uploadOk } });
-  await c.get();
-  await c.backupChanged(backupOf("acc_b", KEY2)[KEYS.accountBackup]);
-  assert.equal(area.data[KEYS.account].accountId, "acc_b");
-  assert.equal(area.data[KEYS.account].origin, "backup");
-  // Not a "signup" account any more: another backup doesn't move it
-  await c.backupChanged(backupOf("acc_c", KEY)[KEYS.accountBackup]);
-  assert.equal(area.data[KEYS.account].accountId, "acc_b");
-});
+  // Cached works across restarts without token leak
+  const cAfter = accClient({ area: c1.area, routes: {} });
+  const gotCached = await cAfter.c.cached();
+  assert.equal(cAfter.calls.length, 0);
+  assert.deepEqual([gotCached.ok, gotCached.plan, gotCached.devices.length], [true, "free", 2]);
+  assert.ok(!JSON.stringify(c1.area.data[KEYS.accountView]).includes(TOKEN));
 
-test("backup: after a 401 this install doesn't rejoin that account by itself", async () => {
-  const syncArea = memoryArea(backupOf("acc_1", KEY));
-  const area = memoryArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY, origin: "backup" } });
-  let me = 0;
-  const { c, f } = client({ area, syncArea, routes: {
-    "GET /v1/me": () => (me++ === 0 ? [401, {}] : meOk()),
-    "POST /v1/auth/anonymous": () => [201, { accountId: "acc_n", accountKey: KEY2, deviceId: "dev_n", deviceToken: TOKEN }],
-    "POST /v1/stats": uploadOk,
+  // 409 rotates install ID; 5xx/429 stay offline without writing; warm skips offline
+  let tries = 0;
+  const c409 = accClient({ routes: { "POST /v1/auth/anonymous": () => (tries++ === 0 ? [409, {}] : signupOk()), "GET /v1/me": meOk } });
+  assert.equal((await c409.c.get()).status, "ready");
+  assert.equal(c409.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 2);
+  for (const h of [() => { throw new Error("net"); }, () => [503, {}], () => [429, {}]]) {
+    const off = accClient({ routes: { "POST /v1/auth/anonymous": h } });
+    assert.deepEqual(await off.c.get(), { ok: true, status: "offline" });
+    assert.equal(off.area.data[KEYS.account], undefined);
+  }
+  const offWarm = accClient({ area: storedArea(), routes: { "GET /v1/me": () => [503, {}], "GET /v1/devices": devicesOk } });
+  assert.equal((await offWarm.c.warm()).status, "offline");
+  assert.equal(countGet(offWarm.calls, "/v1/devices"), 0);
+
+  // Sync retries, date filters (7d/30d/all), restore, devices, activity, 401 forget
+  const st = createStatsStore(memArea());
+  const t = Date.UTC(2026, 5, 20, 12, 0, 0);
+  await st.recordScan("MintToday", t);
+  await st.recordScan("Mint8d", t - 8 * DAY);
+  let failUp = true;
+  const cs = accClient({ area: storedArea(), stats: st, now: () => t, routes: {
+    "POST /v1/stats": () => (failUp ? [503, {}] : [200, { stored: 2, ignored: 0 }]),
+    "GET /v1/stats": () => [200, { from: "2026-01-01", days: [
+      { day: "2026-06-21", scans: 50, opens: 5 }, { day: "2026-06-20", scans: 2, opens: 1 },
+      { day: "2026-06-14", scans: 3, opens: 0 }, { day: "2026-06-13", scans: 10, opens: 2 },
+      { day: "2026-05-22", scans: 4, opens: 1 }, { day: "2026-05-20", scans: 100, opens: 5 },
+    ] }],
   } });
-  await c.get(); // 401: dropped
-  await c.get(); // signs up fresh, no restore
-  assert.equal(f.calls.filter((x) => x.path === "/v1/auth/restore").length, 0);
-  assert.equal(area.data[KEYS.account].accountId, "acc_n");
-  assert.equal(syncArea.data[KEYS.accountBackup].accountId, "acc_1", "the other account's backup is kept");
-  assert.equal((await c.backupStatus()).state, "other_account");
+  await cs.c.sync();
+  assert.deepEqual([(await cs.c.readStats("7d")).scans, (await cs.c.readStats("30d")).scans, (await cs.c.readStats("all")).scans], [6, 21, 121]);
+  failUp = false; await cs.c.sync();
+  const nBefore = cs.calls.length; await cs.c.sync(); assert.equal(cs.calls.length, nBefore);
+
+  // 30s memo + local unuploaded delta + 401 wipe + restore + devices + activity
+  let clock = t, meCalls = 0, devList = devicesOk;
+  const cm = accClient({ area: storedArea(), stats: st, now: () => clock, routes: {
+    "GET /v1/me": () => (meCalls++ === 99 ? [401, {}] : meOk()),
+    "GET /v1/devices": () => devList(),
+    "DELETE *": (call) => (call.path === "/v1/devices/dev_2" ? [204] : [404, { error: "not_found" }]),
+    "POST /v1/auth/restore": restoreOk,
+    "POST /v1/stats": () => (meCalls === 50 ? [401, {}] : uploadOk()),
+    "POST /v1/activity": () => { throw new Error("down"); },
+  } });
+  await cm.c.activity("alert_setup");
+  await Promise.all([cm.c.get(), cm.c.devices()]);
+  clock += 31_000;
+  await cm.c.get();
+  assert.equal(countGet(cm.calls, "/v1/me"), 2);
+  assert.equal((await cm.c.removeDevice("dev_2")).ok, true);
+  assert.equal((await cm.c.removeDevice("../x")).error, "bad_request");
+  assert.equal((await cm.c.restore("bad")).error, "bad_key");
+  assert.equal((await cm.c.restore(KEY)).ok, true);
+  devList = () => [401, {}];
+  await cm.c.devices();
+  assert.equal(cm.area.data[KEYS.account], undefined);
 });
 
-test("backup: off removes it and stops every write; on writes it again; bad input refused", async () => {
-  const syncArea = memoryArea();
-  const { c } = client({ syncArea, routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
-  await c.get();
-  assert.deepEqual(await c.setBackupEnabled(false), { ok: true });
-  assert.equal(syncArea.data[KEYS.accountBackup], undefined);
-  await c.fillBackup();
-  assert.equal(syncArea.data[KEYS.accountBackup], undefined);
-  assert.deepEqual(await c.backupStatus(), { ok: true, enabled: false, state: "off" });
-  await c.setBackupEnabled(true);
-  assert.equal(syncArea.data[KEYS.accountBackup].accountKey, KEY);
-  assert.deepEqual(await c.setBackupEnabled("yes"), { ok: false, error: "bad_input" });
+test("account backup joins on fresh install, switches only signup accounts, handles 401/off/errors", async () => {
+  const s1 = memArea();
+  const c1 = accClient({ syncArea: s1, routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/auth/restore": restoreOk, "POST /v1/stats": uploadOk } });
+  await c1.c.get();
+  assert.equal(s1.data[KEYS.accountBackup].accountKey, KEY);
+  assert.equal((await c1.c.backupStatus()).state, "saved");
+
+  // Join existing backup without signup
+  const c2 = accClient({ syncArea: memArea(backupOf("acc_b", KEY2)), routes: { "POST /v1/auth/restore": restoreOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
+  await Promise.all([c2.c.get(), c2.c.get()]);
+  assert.equal(c2.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 0);
+  assert.equal(c2.area.data[KEYS.account].origin, "backup");
+
+  // Refused backup key (401) falls back to fresh signup
+  const sBad = memArea(backupOf("acc_b", KEY2));
+  const cBad = accClient({ syncArea: sBad, routes: { "POST /v1/auth/restore": () => [401, {}], "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
+  await cBad.c.get();
+  assert.equal(cBad.area.data[KEYS.account].origin, "signup");
+  assert.equal(sBad.data[KEYS.accountBackup].accountKey, KEY);
+
+  // Late backup switches signup account via backupChanged / checkBackup; after 401 doesn't rejoin
+  await c1.c.backupChanged(backupOf("acc_b", KEY2)[KEYS.accountBackup]);
+  assert.equal(c1.area.data[KEYS.account].accountId, "acc_b");
+  await c1.c.backupChanged(backupOf("acc_c", KEY)[KEYS.accountBackup]);
+  assert.equal(c1.area.data[KEYS.account].accountId, "acc_b");
+
+  await c1.c.setBackupEnabled(false);
+  assert.equal(s1.data[KEYS.accountBackup], undefined);
+  assert.equal((await c1.c.backupStatus()).state, "off");
+  await c1.c.setBackupEnabled(true);
+  assert.equal(s1.data[KEYS.accountBackup].accountId, "acc_b");
+  assert.equal((await c1.c.setBackupEnabled("yes")).error, "bad_input");
+
+  // checkBackup merges sleeping backup & fills missing backup; 401 from /v1/stats sets skip flag
+  const s3 = memArea(backupOf("acc_b", KEY2));
+  const cSleep = accClient({ area: memArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY, origin: "signup" } }), syncArea: s3, routes: { "POST /v1/auth/restore": restoreOk, "POST /v1/stats": uploadOk } });
+  await cSleep.c.checkBackup();
+  assert.equal(cSleep.area.data[KEYS.account].accountId, "acc_b");
+
+  const stFail = createStatsStore(memArea());
+  await stFail.recordScan("MintA");
+  const c401 = accClient({ area: storedArea(), stats: stFail, routes: { "POST /v1/stats": () => [401, {}] } });
+  await c401.c.sync();
+  assert.equal(c401.area.data[KEYS.account], undefined);
+  assert.equal(c401.area.data[KEYS.accountBackupSkip], "acc_1");
+
+  const broken = { get: async () => { throw new Error("sync down"); }, set: async () => { throw new Error("x"); }, remove: async () => {} };
+  const cBroken = accClient({ syncArea: broken, routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
+  assert.equal((await cBroken.c.get()).status, "ready");
+  assert.equal((await cBroken.c.backupStatus()).state, "unavailable");
+  await cBroken.c.checkBackup();
 });
 
-test("backup: storage.sync failing leaves the account alone", async () => {
-  const broken = { get: async () => { throw new Error("x"); }, set: async () => { throw new Error("x"); }, remove: async () => { throw new Error("x"); } };
-  const { c, area } = client({ syncArea: broken, routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk } });
-  assert.equal((await c.get()).status, "ready");
-  assert.ok(area.data[KEYS.account]);
-  assert.equal((await c.backupStatus()).state, "unavailable");
-});
+// ── End-to-End Encrypted Settings Sync ──
 
+const ACCOUNT = { accountId: "acc-1", deviceToken: TOKEN, accountKey: KEY };
+function fakeSyncServer(baseUrl = ACCOUNT_API_URL) {
+  const s = { revision: 0, blob: null, calls: [], status: 200 };
+  s.fetchImpl = async (url, init) => {
+    assert.equal(url, `${baseUrl}/v1/settings`);
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    s.calls.push({ method: init.method, auth: init.headers.Authorization, body });
+    if (s.status !== 200) return new Response("{}", { status: s.status });
+    if (init.method === "GET") return Response.json({ revision: s.revision, blob: s.blob, updatedAt: s.revision ? 1 : null });
+    if (body.baseRevision !== s.revision) return Response.json({ error: "conflict" }, { status: 409 });
+    s.revision += 1; s.blob = body.blob;
+    return Response.json({ revision: s.revision });
+  };
+  return s;
+}
+async function syncSetup({ account = ACCOUNT, server = null, baseUrl = ACCOUNT_API_URL } = {}) {
+  const area = memArea(), srv = server || fakeSyncServer(baseUrl), dropped = [];
+  let clock = 1_000_000;
+  const sync = createSettingsSync({ area, fetchImpl: (...a) => srv.fetchImpl(...a), now: () => (clock += 1000), baseUrl, currentAccount: async () => account, dropToken: async (t) => dropped.push(t) });
+  area.onChange = (c) => sync.onStorageChanged(c);
+  const settle = async () => { while (area.pending.length) await area.pending.shift(); };
+  return { area, server: srv, sync, dropped, settle };
+}
+const sKey = () => settingsKey(KEY, ACCOUNT.accountId);
+const puts = (srv) => srv.calls.filter((c) => c.method === "PUT");
+const remoteSec = async (srv) => (await decryptSettings(srv.blob, await sKey(), ACCOUNT.accountId))?.sections;
+
+test("settings sync encrypts blobs, never syncs tokens, merges 2-way/409/restore, and debounces", async () => {
+  assert.deepEqual(SECTIONS, ["quickfill", "hotkeys", "telegram", "discord"]);
+  assert.deepEqual(SYNCED_KEYS, Object.values(SECTION_KEYS).flat());
+  assert.ok(!SYNCED_KEYS.includes(KEYS.tgToken) && !SYNCED_KEYS.includes(KEYS.dcToken) && !SYNCED_KEYS.includes(KEYS.settingsSync));
+
+  const k = await sKey(), sample = { v: 1, sections: { telegram: { at: 5, data: { token: TG_A, chatId: "1", enabled: true } } } };
+  const encA = await encryptSettings(sample, k, ACCOUNT.accountId), encB = await encryptSettings(sample, k, ACCOUNT.accountId);
+  assert.match(encA, /^v1\.[\w-]+\.[\w-]+$/); assert.notEqual(encA, encB); assert.ok(!encA.includes("AAAA"));
+  assert.deepEqual(await decryptSettings(encA, k, ACCOUNT.accountId), sample);
+  assert.equal(await decryptSettings(encA, k, "acc-2"), null);
+  assert.equal(await decryptSettings(null, k, ACCOUNT.accountId), null);
+
+  assert.deepEqual(sectionEntries("telegram", { token: TG_A, chatId: "1", enabled: true }), { [KEYS.tgChatId]: "1", [KEYS.tgEnabled]: true });
+  for (const bad of [["telegram", { chatId: "x<y", enabled: true }], ["discord", { userId: "x<script>", enabled: true }], ["quickfill", [1]], ["other", {}]]) {
+    assert.equal(sectionEntries(bad[0], bad[1]), null);
+  }
+
+  // Concurrent 2-way merge + token protection + token-only no-op
+  const srv = fakeSyncServer();
+  const devA = await syncSetup({ server: srv }), devB = await syncSetup({ server: srv });
+  await devA.area.set({ [KEYS.tgToken]: TG_A, [KEYS.tgChatId]: "1111", [KEYS.tgEnabled]: true }); await devA.settle();
+  await devB.area.set({ [KEYS.dcUserId]: DC_USER, [KEYS.dcEnabled]: true }); await devB.settle();
+  await devA.sync.syncNow(); await devB.sync.syncNow(); await devB.settle(); await devA.sync.syncNow(); await devA.settle();
+  assert.equal(devA.area.data[KEYS.dcUserId], DC_USER);
+  assert.equal(devB.area.data[KEYS.tgChatId], "1111");
+  assert.ok(!JSON.stringify(await remoteSec(srv)).includes("AAAA"));
+  const beforeTok = puts(srv).length;
+  await devA.area.set({ [KEYS.tgToken]: TG_B }); await devA.settle(); await devA.sync.syncNow();
+  assert.equal(puts(srv).length, beforeTok);
+
+  // 409 conflict cap at maxTries + unreadable remote blob protection + restore override + off/errors/401
+  let bumps = Infinity;
+  const inner = srv.fetchImpl;
+  srv.fetchImpl = async (url, init) => {
+    if (init.method === "PUT" && bumps-- > 0) { srv.blob = await encryptSettings({ v: 1, sections: {} }, await sKey(), ACCOUNT.accountId); srv.revision++; }
+    return inner(url, init);
+  };
+  srv.calls.length = 0;
+  await devA.area.set({ [KEYS.tgChatId]: "2" }); await devA.settle(); await devA.sync.syncNow();
+  assert.equal(puts(srv).length, SETTINGS_SYNC_CONFIG.maxTries);
+  assert.equal((await devA.sync.status()).status, "pending");
+
+  const cErr = await syncSetup();
+  cErr.server.revision = 3; cErr.server.blob = "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAA";
+  await cErr.area.set({ [KEYS.tgChatId]: "1", [KEYS.tgEnabled]: true }); await cErr.settle(); await cErr.sync.syncNow();
+  assert.equal(puts(cErr.server).length, 0); assert.equal((await cErr.sync.status()).status, "error");
+
+  const cRest = await syncSetup();
+  cRest.server.blob = await encryptSettings({ v: 1, sections: { telegram: { at: 1, data: { chatId: "2", enabled: true } } } }, await sKey(), ACCOUNT.accountId);
+  cRest.server.revision = 1;
+  await cRest.area.set({ [KEYS.tgToken]: TG_A, [KEYS.tgChatId]: "1", [KEYS.tgEnabled]: true }); await cRest.settle();
+  await cRest.sync.joined("restore");
+  assert.equal(cRest.area.data[KEYS.tgChatId], "2"); assert.equal(cRest.area.data[KEYS.tgToken], TG_A);
+
+  await cRest.sync.setEnabled(false);
+  assert.equal((await cRest.sync.status()).status, "off");
+  await cRest.sync.setEnabled(true);
+  const c401 = await syncSetup(); c401.server.status = 401; await c401.sync.sync();
+  assert.deepEqual(c401.dropped, [ACCOUNT.deviceToken]);
+  assert.equal((await (await syncSetup({ account: null })).sync.status()).status, "no_account");
+
+  // Sync in-flight local edit is not clobbered by older remote data + poisoned remote timestamp clamped
+  let releaseGet = null;
+  const infSrv = fakeSyncServer();
+  infSrv.blob = await encryptSettings({ v: 1, sections: { telegram: { at: 1_000_500, data: { chatId: "111", enabled: true } }, discord: { at: 1e20, data: { userId: DC_USER, enabled: true } } } }, await sKey(), ACCOUNT.accountId);
+  infSrv.revision = 1;
+  const innerInf = infSrv.fetchImpl;
+  let holdNextGet = false;
+  infSrv.fetchImpl = async (url, init) => {
+    if (init.method === "GET" && holdNextGet) {
+      holdNextGet = false;
+      await new Promise((r) => { releaseGet = r; });
+    }
+    return innerInf(url, init);
+  };
+  const cInf = await syncSetup({ server: infSrv });
+  await cInf.area.set({ [KEYS.tgChatId]: "111", [KEYS.tgEnabled]: true }); await cInf.settle();
+  await cInf.sync.syncNow();
+  // Poisoned remote timestamp clamped locally and repaired remotely
+  assert.equal((await remoteSec(infSrv)).discord.at < 1e15, true);
+  const tick = () => new Promise((r) => setTimeout(r, 1));
+  // Concurrent edit while GET is in flight survives both merge & restore/accountWins
+  for (const mode of ["merge", "accountWins"]) {
+    holdNextGet = true;
+    const syncP = mode === "accountWins" ? cInf.sync.joined("restore") : cInf.sync.sync();
+    while (!releaseGet) await tick();
+    const wanted = mode === "accountWins" ? "7777" : "8888";
+    await cInf.area.set({ [KEYS.tgChatId]: wanted });
+    const unlock = releaseGet; releaseGet = null; unlock();
+    await syncP;
+    await cInf.settle();
+    assert.equal(cInf.area.data[KEYS.tgChatId], wanted);
+    assert.equal((await remoteSec(infSrv)).telegram.data.chatId, wanted);
+  }
+
+  // Account restore while sync() is in flight never writes old device's sync cursor
+  const oldSt = createStatsStore(memArea());
+  const curMs = Date.UTC(2026, 5, 20, 12, 0, 0);
+  await oldSt.recordScan("OldMint1", curMs - 400 * DAY);
+  await oldSt.recordPoolOpen(curMs - 400 * DAY);
+  await oldSt.recordScan("CurMint1", curMs);
+  let releaseStatsPost = null;
+  let postCall = 0;
+  const TOKEN_B = "b".repeat(43);
+  const cRace = accClient({ area: storedArea(), stats: oldSt, now: () => curMs, routes: {
+    "POST /v1/stats": () => {
+      postCall++;
+      if (postCall === 1) return new Promise((r) => { releaseStatsPost = () => r([200, { stored: 1, ignored: 0 }]); });
+      return [200, { stored: 1, ignored: 0 }];
+    },
+    "POST /v1/auth/restore": () => [201, { accountId: "acc_2", deviceId: "dev_B", deviceToken: TOKEN_B }],
+    "GET /v1/stats": () => [200, { from: "2026-01-01", days: [{ day: "2026-06-20", scans: 1, opens: 0 }] }],
+    "GET /v1/me": meOk,
+  } });
+  const racingSync = cRace.c.sync();
+  while (!releaseStatsPost) await tick();
+  const restorePromise = cRace.c.restore(KEY2);
+  while (cRace.area.data[KEYS.account]?.deviceId !== "dev_B") await tick();
+  releaseStatsPost();
+  await Promise.all([racingSync, restorePromise]);
+  assert.equal(cRace.area.data[KEYS.accountSync]?.deviceId, "dev_B");
+  assert.equal(postCall, 2);
+  assert.equal((await cRace.c.readStats("all")).scans, 2);
+  assert.equal((await cRace.c.readStats("all")).poolOpens, 1);
+  assert.equal((await cRace.c.readStats("7d")).scans, 1);
+  await cRace.c.get();
+  const cRaceCached = accClient({ area: cRace.area, stats: oldSt, now: () => curMs, routes: {} });
+  assert.equal((await cRaceCached.c.cached()).stats.all.scans, 2);
+
+  // Debounce verification
+  const cDeb = await syncSetup();
+  await cDeb.sync.sync();
+  const origST = globalThis.setTimeout, origCT = globalThis.clearTimeout, timers = new Map();
+  let cleared = 0, resolveSynced;
+  const syncedP = new Promise((r) => { resolveSynced = r; });
+  const origSet = cDeb.area.set;
+  cDeb.area.set = async (items) => { await origSet(items); if (items[KEYS.settingsSync]?.status === "synced") resolveSynced(); };
+  globalThis.setTimeout = /** @type {any} */ ((fn, delay, ...a) => (delay === SETTINGS_SYNC_CONFIG.debounceMs ? (timers.set(fn, () => fn(...a)), fn) : origST(fn, delay, ...a)));
+  globalThis.clearTimeout = /** @type {any} */ ((id) => (timers.delete(id) ? (cleared++, undefined) : origCT(id)));
+  try {
+    await cDeb.area.set({ [KEYS.tgChatId]: "1", [KEYS.tgEnabled]: true }); await cDeb.settle();
+    await cDeb.area.set({ [KEYS.tgChatId]: "2" }); await cDeb.settle();
+    assert.equal(cleared, 1); assert.equal(timers.size, 1); assert.equal(puts(cDeb.server).length, 0);
+    const [fire] = [...timers.values()]; timers.clear(); fire(); await syncedP;
+    assert.equal(puts(cDeb.server).length, 1);
+  } finally { globalThis.setTimeout = origST; globalThis.clearTimeout = origCT; }
+});

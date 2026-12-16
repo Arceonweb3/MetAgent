@@ -1,20 +1,16 @@
-// Loads the extension's ES modules into an isolated vm sandbox that mimics the browser
-// globals they use, and returns a namespace object matching the module exports.
 import esbuild from "esbuild";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const ROOT = path.resolve(__dirname, "..");
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROTOCOL = "src/shared/protocol.js";
 
-// The background's modules, without src/background.js (which registers browser listeners)
 const BACKGROUND = [
   "src/shared/protocol.js", "src/shared/pools.js", "src/shared/solana.js", "src/shared/rugcheck.js",
-  "src/bg/http.js", "src/bg/cache.js", "src/bg/tabs.js", "src/bg/parse.js", "src/bg/newpools.js", "src/bg/coingecko.js",
-  "src/bg/pools.js", "src/bg/discord.js", "src/bg/alerts.js", "src/bg/quickfill.js",
-  "src/bg/wallet.js", "src/bg/strategy.js", "src/bg/bins.js", "src/bg/holdings.js",
+  "src/bg/http.js", "src/bg/cache.js", "src/bg/tabs.js", "src/bg/misc.js", "src/bg/parse.js", "src/bg/newpools.js", "src/bg/coingecko.js",
+  "src/bg/pools.js", "src/bg/discord.js", "src/bg/alerts.js",
+  "src/bg/wallet.js", "src/bg/strategy.js", "src/bg/bins.js",
   "src/bg/stats.js", "src/bg/account.js",
 ];
 
@@ -26,8 +22,7 @@ function bundleModules(files, { includeRouter = false } = {}) {
   const cached = bundleCache.get(key);
   if (cached) return cached;
 
-  const lines = [];
-  if (includeRouter) lines.push(`import "./src/background.js";`);
+  const lines = includeRouter ? [`import "./src/background.js";`] : [];
   unique.forEach((file, i) => lines.push(`import * as m${i} from "./${file}";`));
   lines.push(`const M = globalThis.MetAgent || (globalThis.MetAgent = {});`);
   if (unique.some((f) => f.startsWith("src/bg/"))) lines.push(`M.bg = M.bg || {};`);
@@ -39,42 +34,30 @@ function bundleModules(files, { includeRouter = false } = {}) {
       lines.push(`for (const [k, v] of Object.entries(${mod})) { if (!(k in M.bg)) M.bg[k] = v; }`);
       if (file === "src/bg/http.js") {
         lines.push(`Object.defineProperty(M.bg, "rpc", { get: () => ${mod}.httpHooks.rpc, set: (v) => { ${mod}.httpHooks.rpc = v; }, configurable: true, enumerable: true });`);
-      }
-      if (file === "src/bg/discord.js") {
+      } else if (file === "src/bg/discord.js") {
         lines.push(`Object.defineProperty(M.bg, "discordGatewayLogin", { get: () => ${mod}.discordHooks.gatewayLogin, set: (v) => { ${mod}.discordHooks.gatewayLogin = v; }, configurable: true, enumerable: true });`);
-      }
-      if (file === "src/bg/wallet.js" && !includeRouter) {
-        lines.push(`for (const [pub, cfg] of [["WALLET_LP_SCAN_PAGES", "scanPages"], ["WALLET_LP_REQUESTS_PER_REPLY", "requestsPerReply"], ["WALLET_LP_SUMMARY_REQUESTS", "summaryRequests"], ["WALLET_LP_OPEN_CONCURRENCY", "openConcurrency"]]) {
-          Object.defineProperty(M.bg, pub, { get: () => ${mod}.walletConfig[cfg], set: (v) => { ${mod}.walletConfig[cfg] = v; }, configurable: true, enumerable: true });
-        }`);
+      } else if (file === "src/bg/wallet.js" && !includeRouter) {
+        lines.push(`for (const [pub, cfg] of [["WALLET_LP_SCAN_PAGES", "scanPages"], ["WALLET_LP_REQUESTS_PER_REPLY", "requestsPerReply"], ["WALLET_LP_SUMMARY_REQUESTS", "summaryRequests"], ["WALLET_LP_OPEN_CONCURRENCY", "openConcurrency"]]) Object.defineProperty(M.bg, pub, { get: () => ${mod}.walletConfig[cfg], set: (v) => { ${mod}.walletConfig[cfg] = v; }, configurable: true, enumerable: true });`);
       }
     } else if (file.startsWith("src/quickfill/")) {
       lines.push(`Object.assign(M.qf, ${mod});`);
-      if (file === "src/quickfill/store.js") lines.push(`M.qf.store = ${mod}.qfStore;`);
+      if (file === "src/quickfill/defaults.js") lines.push(`M.qf.store = ${mod}.qfStore;`);
     } else if (file === "src/scan/controller.js") {
       lines.push(`Object.assign(M, ${mod});`);
-      lines.push(`for (const hook of ["renderPoolsView", "renderNoPools", "setStatus", "startAutoPoll"]) {
-        Object.defineProperty(M, hook, { get: () => ${mod}.scanHooks[hook], set: (v) => { ${mod}.scanHooks[hook] = v; }, configurable: true, enumerable: true });
-      }`);
+      lines.push(`for (const h of ["renderPoolsView", "renderNoPools", "setStatus", "startAutoPoll"]) Object.defineProperty(M, h, { get: () => ${mod}.scanHooks[h], set: (v) => { ${mod}.scanHooks[h] = v; }, configurable: true, enumerable: true });`);
     } else {
       lines.push(`Object.assign(M, ${mod});`);
     }
   });
 
-  const built = esbuild.buildSync({
+  const code = esbuild.buildSync({
     stdin: { contents: lines.join("\n"), resolveDir: ROOT, loader: "js" },
-    bundle: true,
-    format: "iife",
-    platform: "browser",
-    target: ["chrome120", "firefox121"],
-    write: false,
-  });
-  const code = built.outputFiles[0].text;
+    bundle: true, format: "iife", platform: "browser", target: ["chrome120", "firefox121"], write: false,
+  }).outputFiles[0].text;
   bundleCache.set(key, code);
   return code;
 }
 
-// `globals` adds or replaces sandbox globals (e.g. a fake `document` or `setTimeout`)
 export function loadMetAgent(files, { url = "https://example.com/", extApi = null, globals = {} } = {}) {
   const noop = () => {};
   const sandbox = {
@@ -94,11 +77,6 @@ export function loadMetAgent(files, { url = "https://example.com/", extApi = nul
   return sandbox.MetAgent;
 }
 
-// Loads the background's scripts (src/shared + src/bg) like the service worker does: `self` is the
-// global, there is no window. `fetch` and `extApi` (the chrome.* API) are fakes from the test;
-// `now` replaces Date.now, so a test can move past cache lifetimes without waiting. `globals` adds
-// sandbox globals (e.g. a fake WebSocket).
-// `router` also runs src/background.js, which registers its listeners on extApi.
 export function loadBackground({ fetch = null, extApi = null, now = null, router = false, globals = {} } = {}) {
   const sandbox = {
     console, setTimeout, clearTimeout, setInterval, clearInterval,
@@ -116,8 +94,6 @@ export function loadBackground({ fetch = null, extApi = null, now = null, router
   return sandbox.MetAgent;
 }
 
-// Fake chrome.storage.local in promise form (answers after a random few ms) with storage.onChanged.
-// Passing a callback throws: the pages use the promise form only (extStorage).
 export function fakeStorage(initial = {}) {
   const data = { ...initial };
   const listeners = [];
@@ -154,6 +130,9 @@ export function fakeStorage(initial = {}) {
     },
   };
 }
+
+export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+export const plain = (v) => JSON.parse(JSON.stringify(v));
 
 export const CORE = [
   "src/shared/pools.js", "src/shared/solana.js", "src/shared/rugcheck.js",

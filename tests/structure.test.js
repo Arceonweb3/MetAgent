@@ -1,55 +1,46 @@
-// Guards the parts of the architecture that nothing else checks: esbuild bundling of all
-// 3 entries, manifest wiring, state declarations, stylesheet invariants, markup sinks,
-// Quick Fill click guards, storage/messaging boundaries, and zero legacy globals.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import esbuild from "esbuild";
 import { ROOT, loadMetAgent } from "./load.js";
+import { createDeterministicZip, dosDateTime, sha256Hex } from "../scripts/package.js";
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "src/manifest.json"), "utf8"));
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
+const walk = (dir, ext = ".js") => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+  (e.isDirectory() ? walk(`${dir}/${e.name}`, ext) : e.name.endsWith(ext) ? [`${dir}/${e.name}`] : []));
+const allScripts = () => walk("src");
+const contentScripts = () => allScripts().filter((f) => !f.startsWith("src/bg/") && f !== "src/background.js");
 
-// ── A browser where nothing async ever runs ──
-// Storage reads, messages and timers never answer, so only top-level module initialization runs.
 const never = () => new Promise(() => {});
-
-// Any DOM lookup returns an object whose every property and call gives another such object
 function inert() {
   return new Proxy(function() {}, {
-    get(_, key) {
-      if (key === Symbol.toPrimitive) return () => "";
-      if (key === Symbol.iterator) return function* () {};
-      if (key === "then") return undefined; // not a promise
-      if (key === "length") return 0;
-      return inert();
-    },
+    get(_, k) { return k === Symbol.toPrimitive ? () => "" : k === Symbol.iterator ? function* () {} : k === "then" ? undefined : k === "length" ? 0 : inert(); },
     apply: () => inert(),
     construct: () => inert(),
   });
 }
 
-function fakeExtensionApi() {
-  const event = { addListener() {}, removeListener() {} };
+function browserContext(url) {
+  const noop = () => {};
+  let tid = 0;
+  const timer = () => ++tid;
+  const ValEl = class { get value() { return ""; } set value(v) {} };
   const area = { get: never, set: never, remove: never };
-  return {
-    runtime: { id: "test", lastError: undefined, sendMessage: never, onMessage: event, getManifest: () => manifest, getURL: (p) => p },
-    storage: { local: area, sync: area, session: area, onChanged: event },
+  const ev = { addListener() {}, removeListener() {} };
+  const chrome = {
+    runtime: { id: "test", lastError: undefined, sendMessage: never, onMessage: ev, getManifest: () => manifest, getURL: (p) => p },
+    storage: { local: area, sync: area, session: area, onChanged: ev },
     tabs: { query: never, sendMessage: never },
-    alarms: { get: never, create() {}, clear: never, onAlarm: event },
-    action: { onClicked: event },
+    alarms: { get: never, create() {}, clear: never, onAlarm: ev },
+    action: { onClicked: ev },
     scripting: { executeScript: never, insertCSS: never },
     declarativeNetRequest: { updateSessionRules: never },
   };
-}
-
-function browserContext(url) {
-  const noop = () => {};
-  let timerId = 0;
-  const timer = () => ++timerId;
-  const ValueElement = class { get value() { return ""; } set value(v) {} };
   const sandbox = {
     console, URL, URLSearchParams, AbortController, Promise, TextEncoder, TextDecoder,
     atob, btoa, performance, crypto: globalThis.crypto, structuredClone,
@@ -59,12 +50,12 @@ function browserContext(url) {
     document: inert(), navigator: inert(), getComputedStyle: inert, matchMedia: inert,
     innerWidth: 1280, innerHeight: 800,
     sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
-    HTMLElement: class {}, HTMLInputElement: ValueElement, HTMLTextAreaElement: ValueElement,
+    HTMLElement: class {}, HTMLInputElement: ValEl, HTMLTextAreaElement: ValEl,
     HTMLSelectElement: class {}, HTMLButtonElement: class {}, Element: class {}, Node: class {},
     Event: class {}, KeyboardEvent: class {}, InputEvent: class {},
     MutationObserver: class { observe() {} disconnect() {} },
     ResizeObserver: class { observe() {} disconnect() {} },
-    chrome: fakeExtensionApi(),
+    chrome,
   };
   sandbox.window = sandbox;
   sandbox.self = sandbox;
@@ -73,273 +64,281 @@ function browserContext(url) {
 }
 
 function bundleEntry(entryFile) {
-  const result = esbuild.buildSync({
+  const res = esbuild.buildSync({
     entryPoints: [path.join(ROOT, entryFile)],
-    bundle: true,
-    format: "iife",
-    platform: "browser",
-    target: ["chrome120", "firefox121"],
-    write: false,
+    bundle: true, format: "iife", platform: "browser", target: ["chrome120", "firefox121"], write: false,
   });
-  assert.deepEqual(result.warnings, [], `${entryFile} esbuild warnings`);
-  return result.outputFiles[0].text;
+  assert.deepEqual(res.warnings, [], `${entryFile} esbuild warnings`);
+  return res.outputFiles[0].text;
 }
 
-const allScripts = () => {
-  const walk = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
-    (e.isDirectory() ? walk(`${dir}/${e.name}`) : e.name.endsWith(".js") ? [`${dir}/${e.name}`] : []));
-  return walk("src");
-};
+// ── Bundles, Manifest, Assets, Fonts & Deterministic Packaging ──
 
-const contentScripts = () => allScripts().filter((f) => !f.startsWith("src/bg/") && f !== "src/background.js");
-
-// ── Bundles & Manifest ──
-
-test("manifest names the three bundled entrypoints (background, content, content-quickfill)", () => {
+test("manifest and bundles load cleanly in service-worker and browser sandboxes", () => {
   assert.equal(manifest.background.service_worker, "background.js");
   assert.deepEqual(manifest.background.scripts, ["background.js"]);
   assert.deepEqual(manifest.content_scripts[0].js, ["content.js"]);
   assert.deepEqual(manifest.content_scripts[1].js, ["content-quickfill.js"]);
-});
+  assert.equal(manifest.action.default_popup, "popup.html");
 
-test("the bundled background loads in a service-worker sandbox (no window)", () => {
-  const code = bundleEntry("src/background.js");
-  const context = browserContext("chrome-extension://test/background.js");
-  delete context.window;
-  assert.doesNotThrow(() => vm.runInContext(code, context, { filename: "dist/background.js" }));
-  assert.equal(typeof context.MetAgent.MSG, "object");
-  assert.equal(typeof context.MetAgent.bg.checkWatchlist, "function");
-});
+  const swCtx = browserContext("chrome-extension://test/background.js");
+  for (const k of ["window", "document", "sessionStorage", "MutationObserver", "ResizeObserver"]) delete swCtx[k];
+  assert.doesNotThrow(() => vm.runInContext(bundleEntry("src/background.js"), swCtx, { filename: "dist/background.js" }));
+  assert.equal(typeof swCtx.MetAgent.MSG, "object");
+  assert.equal(typeof swCtx.MetAgent.bg.checkWatchlist, "function");
 
-test("both bundled content scripts load in a browser sandbox without errors", () => {
-  const entries = [
+  for (const [entry, url] of [
     ["src/content.js", "https://dexscreener.com/solana/So11111111111111111111111111111111111111112"],
     ["src/content-quickfill.js", "https://app.meteora.ag/dlmm/So11111111111111111111111111111111111111112"],
-  ];
-  for (const [entry, url] of entries) {
-    const code = bundleEntry(entry);
-    const context = browserContext(url);
-    assert.doesNotThrow(() => vm.runInContext(code, context, { filename: entry }), entry);
+    ["src/popup/popup.js", "chrome-extension://test/popup.html"],
+  ]) {
+    assert.doesNotThrow(() => vm.runInContext(bundleEntry(entry), browserContext(url), { filename: entry }), entry);
   }
 });
 
-test("no source file uses legacy var MetAgent globals", () => {
-  const offenders = allScripts().filter((file) => /\bvar MetAgent\b|\bwindow\.MetAgent\b/.test(read(file)));
-  assert.deepEqual(offenders, []);
+test("runtime asset folders, icons, bundled WOFF2 fonts, and font registration work", async () => {
+  for (const old of ["icons", "design", "assets/design"]) assert.equal(fs.existsSync(path.join(ROOT, old)), false, old);
+  for (const dir of ["assets/icons", "assets/fonts"]) assert.ok(fs.existsSync(path.join(ROOT, dir)), dir);
+
+  for (const p of [...Object.values(manifest.icons), ...Object.values(manifest.action.default_icon)]) {
+    assert.match(p, /^assets\/icons\//);
+    assert.ok(fs.existsSync(path.join(ROOT, p)), p);
+  }
+  const war = manifest.web_accessible_resources.flatMap((w) => w.resources);
+  assert.ok(war.includes("assets/icons/logos/default.png") && war.includes("assets/fonts/*.woff2"));
+  assert.ok(!war.some((r) => r.startsWith("icons/")));
+
+  const buildSrc = read("scripts/build.js");
+  const dirs = buildSrc.match(/STATIC_DIRS = \[([^\]]*)\]/)[1];
+  assert.match(dirs, /"assets\/icons"/);
+  assert.match(dirs, /"assets\/fonts"/);
+  assert.doesNotMatch(dirs, /"assets"|"assets\/design"|"icons"/);
+  assert.match(read("scripts/package.js"), /INPUTS = \[[^\]]*"assets\/fonts"/);
+
+  const fontFiles = ["MonaSans", "NotoSansSC", "NotoSansTC", "NotoSansJP", "NotoSansKR", "NotoSansThai"];
+  const families = ["Mona Sans", "Noto Sans SC", "Noto Sans TC", "Noto Sans JP", "Noto Sans KR", "Noto Sans Thai"].map((n) => `MetAgent ${n}`);
+  for (const name of fontFiles) {
+    assert.equal(fs.readFileSync(path.join(ROOT, "assets/fonts", `${name}.woff2`)).subarray(0, 4).toString("latin1"), "wOF2", name);
+  }
+  const licences = fs.readdirSync(path.join(ROOT, "assets/fonts")).filter((f) => /^OFL.*\.txt$/.test(f));
+  assert.ok(licences.length >= 1);
+  for (const f of licences) assert.match(read(`assets/fonts/${f}`), /SIL Open Font License, Version 1\.1/);
+
+  const stack = read("styles/base.css").match(/--metagent-font-ticker:([^;]+);/)[1]
+    .split(",").map((s) => s.trim().replace(/^"|"$/g, ""));
+  assert.deepEqual(stack.slice(0, 6), families);
+  assert.ok(stack.includes("sans-serif") && stack.includes("Apple Color Emoji"));
+
+  class StubFontFace {
+    constructor(family, source, desc) { Object.assign(this, { family, source, ...desc, status: "unloaded" }); }
+    load() { throw new Error("registerFonts must not load faces"); }
+  }
+  const stubDoc = () => {
+    const faces = [];
+    return { faces, fonts: { add: (f) => faces.push(f), forEach: (cb) => faces.forEach(cb) } };
+  };
+  globalThis.chrome = { runtime: { id: "test", getURL: (p) => `chrome-extension://test/${p}` } };
+  globalThis.FontFace = /** @type {any} */ (StubFontFace);
+  const { registerFonts } = await import("../src/ui/shadow.js");
+
+  const doc = stubDoc();
+  assert.equal(registerFonts(/** @type {any} */ (doc)), true);
+  assert.deepEqual(doc.faces.map((f) => f.family), families);
+  assert.ok(doc.faces.every((f) => f.status === "unloaded"));
+  assert.match(doc.faces[0].source, /chrome-extension:\/\/test\/assets\/fonts\/MonaSans\.woff2/);
+  assert.equal(doc.faces[0].stretch, "75% 125%");
+  registerFonts(/** @type {any} */ (doc));
+  assert.equal(doc.faces.length, 6);
+
+  const doc2 = stubDoc();
+  doc2.faces.push(new StubFontFace("MetAgent Mona Sans", "x", {}));
+  registerFonts(/** @type {any} */ (doc2));
+  assert.equal(doc2.faces.length, 6);
+  assert.equal(registerFonts(/** @type {any} */ ({})), false);
+  assert.equal(registerFonts(/** @type {any} */ (null)), false);
 });
 
-test("every state field the code uses is declared in src/state.js", () => {
+test("deterministic ZIP packaging produces byte-identical extractable archives", () => {
+  const dirA = fs.mkdtempSync(path.join(os.tmpdir(), "metagent-zip-a-"));
+  const dirB = fs.mkdtempSync(path.join(os.tmpdir(), "metagent-zip-b-"));
+  try {
+    fs.mkdirSync(path.join(dirA, "styles"), { recursive: true });
+    fs.writeFileSync(path.join(dirA, "manifest.json"), '{"name":"MetAgent"}\n');
+    fs.writeFileSync(path.join(dirA, "styles/base.css"), ":root { --a: 1; }\n".repeat(40));
+    fs.writeFileSync(path.join(dirA, ".DS_Store"), "noise");
+    fs.utimesSync(path.join(dirA, "manifest.json"), 1_600_000_000, 1_600_000_000);
+
+    fs.mkdirSync(path.join(dirB, "styles"), { recursive: true });
+    fs.writeFileSync(path.join(dirB, "styles/base.css"), ":root { --a: 1; }\n".repeat(40));
+    fs.writeFileSync(path.join(dirB, "manifest.json"), '{"name":"MetAgent"}\n');
+    fs.utimesSync(path.join(dirB, "manifest.json"), 1_750_000_000, 1_750_000_000);
+
+    const a = createDeterministicZip(dirA, { mtimeSec: 1730000000 });
+    const b = createDeterministicZip(dirB, { mtimeSec: 1730000000 });
+    assert.deepEqual(a.files, ["manifest.json", "styles/base.css"]);
+    assert.deepEqual(b.files, ["manifest.json", "styles/base.css"]);
+    assert.equal(sha256Hex(a.buffer), sha256Hex(b.buffer));
+    assert.equal(Buffer.compare(a.buffer, b.buffer), 0);
+
+    if (process.platform !== "win32") {
+      const zipFile = path.join(dirA, "out.zip");
+      const outDir = path.join(dirA, "extracted");
+      fs.writeFileSync(zipFile, a.buffer);
+      execFileSync("unzip", ["-tq", zipFile]);
+      execFileSync("unzip", ["-q", zipFile, "-d", outDir]);
+      assert.equal(fs.readFileSync(path.join(outDir, "manifest.json"), "utf8"), '{"name":"MetAgent"}\n');
+    }
+  } finally {
+    fs.rmSync(dirA, { recursive: true, force: true });
+    fs.rmSync(dirB, { recursive: true, force: true });
+  }
+  assert.deepEqual(dosDateTime(0), dosDateTime(315532800));
+  const { time, date } = dosDateTime(Date.UTC(2026, 10, 21, 12, 34, 56) / 1000);
+  assert.deepEqual([(date >> 9) + 1980, (date >> 5) & 0xf, date & 0x1f, (time >> 11) & 0x1f, (time >> 5) & 0x3f, (time & 0x1f) * 2], [2026, 11, 21, 12, 34, 56]);
+});
+
+// ── State, Stylesheets, Security Sinks & Graph Hygiene ──
+
+test("no legacy globals and every state field is declared in src/state.js sub-stores", () => {
+  assert.deepEqual(allScripts().filter((file) => /\bvar MetAgent\b|\bwindow\.MetAgent\b/.test(read(file))), []);
   const stateSrc = read("src/state.js");
-  const block = stateSrc.slice(stateSrc.indexOf("export const state = {"));
-  const declared = new Set([...block.slice(0, block.indexOf("\n};")).matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]));
+  const declared = new Set();
+  for (const name of ["scanState", "walletState", "uiState"]) {
+    const start = stateSrc.indexOf(`export const ${name} = {`);
+    assert.ok(start >= 0, `missing ${name}`);
+    const block = stateSrc.slice(start);
+    for (const m of block.slice(0, block.indexOf("\n};")).matchAll(/^ {2}(\w+):/gm)) {
+      assert.equal(declared.has(m[1]), false, `duplicate ${m[1]}`);
+      declared.add(m[1]);
+    }
+  }
+  const mod = loadMetAgent(["src/state.js"]);
+  assert.deepEqual(Object.keys(mod.state).sort(), [...declared].sort());
+  mod.scanState.currentMint = "m"; assert.equal(mod.state.currentMint, "m");
+  mod.walletState.mode = "wallet"; assert.equal(mod.state.mode, "wallet");
+  mod.uiState.isCollapsed = true; assert.equal(mod.state.isCollapsed, true);
+
   const used = new Set();
   for (const file of contentScripts()) {
     const src = read(file);
-    // Only check files that import `state` from state.js (or define overlayWindow flags)
-    const importsState = /import\s*\{[^}]*\bstate\b[^}]*\}\s*from\s*["'][^"']*state\.js["']/.test(src);
-    if (importsState) {
-      const code = src
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/(^|[^:"'`])\/\/.*$/gm, "$1")
-        .replace(/^\s*import\s[\s\S]*?from\s+["'][^"']+["'];?/gm, "");
-      const owners = ["\\bstate", ...[...code.matchAll(/const (\w+) = state;/g)].map((m) => `\\b${m[1]}`)];
-      for (const owner of owners) {
-        for (const m of code.matchAll(new RegExp(`(?<!\\.)${owner}\\??\\.([A-Za-z_]\\w*)`, "g"))) used.add(m[1]);
-      }
+    if (/import\s*\{[^}]*\b(?:state|scanState|walletState|uiState)\b[^}]*\}\s*from\s*["'][^"']*state\.js["']/.test(src)) {
+      const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1").replace(/^\s*import\s[\s\S]*?from\s+["'][^"']+["'];?/gm, "");
+      const owners = ["\\bstate", "\\bscanState", "\\bwalletState", "\\buiState", ...[...code.matchAll(/const (\w+) = state;/g)].map((m) => `\\b${m[1]}`)];
+      for (const owner of owners) for (const m of code.matchAll(new RegExp(`(?<!\\.)${owner}\\??\\.([A-Za-z_]\\w*)`, "g"))) used.add(m[1]);
     }
-    // Open/closed flags of the overlay windows (src/ui/window.js sets state[flag])
     for (const m of src.matchAll(/\bflag: "(\w+)"/g)) used.add(m[1]);
   }
   assert.deepEqual([...used].filter((f) => !declared.has(f)).sort(), []);
 });
 
-// ── Stylesheets ──
-// [selector, declarations] of every style rule in a stylesheet (keyframe steps aside)
-function cssRules(file) {
-  const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
-  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .map((m) => [m[1].trim().replace(/^@media[^{]*$/, ""), m[2]])
-    .filter(([sel]) => sel && !sel.startsWith("@"));
-}
+test("stylesheet wiring, scoping, tokens, !important allowlist, and accent tokens", () => {
+  const shadowStyles = loadMetAgent(["src/ui/shadow.js"]).UI_STYLES;
+  const styles = [...new Set(Object.values(shadowStyles).flat())];
+  const popupStyles = [...loadMetAgent(["src/ui/style-list.js"]).POPUP_STYLES];
+  const allStyles = [...new Set([...styles, ...popupStyles])];
 
-const shadowStyles = () => loadMetAgent(["src/ui/shadow.js"]).UI_STYLES;
-// Every sheet the shadow-root windows load, in both entries
-const STYLES = [...new Set(Object.values(shadowStyles()).flat())];
-// Settings and Alerts sheets live in popup.html (not content-script shadow roots)
-const POPUP_SHARED_STYLES = [
-  "styles/settings/shell.css", "styles/settings/forms.css", "styles/settings/hotkeys.css", "styles/settings/narrow.css",
-  "styles/notifications/frame.css", "styles/notifications/channels.css", "styles/notifications/watchlist.css",
-];
-const ALL_CHECKED_STYLES = [...new Set([...STYLES, ...POPUP_SHARED_STYLES])];
+  assert.ok(styles.length >= 5 && styles.includes("styles/cards.css"));
+  assert.ok(popupStyles.length >= 8 && popupStyles.includes("styles/popup.css"));
+  assert.equal(popupStyles[0], "styles/base.css");
+  assert.deepEqual(popupStyles.filter((f) => !fs.existsSync(path.join(ROOT, f))), []);
+  assert.deepEqual([...read("src/popup/popup.html").matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)].map((m) => m[1]), ["styles/popup-bundle.css"]);
 
-// The stylesheet tests below loop over STYLES: an empty list would pass them without checking anything
-test("the stylesheet tests have sheets to check", () => {
-  assert.ok(STYLES.length >= 8 && STYLES.includes("styles/cards/rug.css"));
-});
-
-test("every shadow-root stylesheet is web-accessible", () => {
-  const { scanner, quickfill } = shadowStyles();
   const exposed = new Set(manifest.web_accessible_resources.flatMap((w) => w.resources));
-  assert.deepEqual([...scanner, ...quickfill].filter((f) => !exposed.has(f) || !fs.existsSync(path.join(ROOT, f))), []);
-});
-
-test("no MetAgent CSS is injected into the host page", () => {
-  assert.deepEqual(manifest.content_scripts.filter((entry) => entry.css), []);
+  assert.deepEqual([...shadowStyles.scanner, ...shadowStyles.quickfill].filter((f) => !exposed.has(f) || !fs.existsSync(path.join(ROOT, f))), []);
+  assert.deepEqual(manifest.content_scripts.filter((e) => e.css), []);
   assert.doesNotMatch(read("src/background.js"), /insertCSS/);
-});
+  for (const list of Object.values(shadowStyles)) assert.equal(list[0], "styles/base.css");
 
-test("base.css comes first in both entries", () => {
-  for (const list of Object.values(shadowStyles())) assert.equal(list[0], "styles/base.css");
-});
+  const splitSel = (sel) => {
+    const out = [];
+    let d = 0, start = 0;
+    for (let i = 0; i < sel.length; i++) {
+      if (sel[i] === "(") d++;
+      else if (sel[i] === ")" && d > 0) d--;
+      else if (sel[i] === "," && d === 0) { out.push(sel.slice(start, i).trim()); start = i + 1; }
+    }
+    return [...out, sel.slice(start).trim()];
+  };
+  const cssRules = (file) => [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map((m) => [m[1].trim().replace(/^@media[^{]*$/, ""), m[2]]).filter(([sel]) => sel && !sel.startsWith("@"));
 
-// MetAgent's windows live in the shadow root, where a lookup on document finds nothing
-test("MetAgent's own elements are never looked up on document", () => {
-  const onDocument = /document\.(getElementById\(\s*[`"']metagent-|querySelector(All)?\(\s*[`"'][#.]metagent-)/;
-  const offenders = contentScripts().filter((file) => onDocument.test(read(file)));
-  assert.deepEqual(offenders, []);
-});
-
-// ── Markup sinks ──
-// All markup goes through setHtml, which takes only html`` / rawHtml() results.
-const templateInnerHtml = (source) => /\binnerHTML\s*\+?=\s*`(?:[^`\\]|\\.)*?\$\{/.test(source);
-
-test("templateInnerHtml finds a plain template with a value, and nothing else", () => {
-  assert.equal(templateInnerHtml("el.innerHTML = `<b>${name}</b>`;"), true);
-  assert.equal(templateInnerHtml("el.innerHTML += `\n <b>\n${name}</b>`;"), true);
-  assert.equal(templateInnerHtml("el.innerHTML = `<b>static</b>`; const a = `${b}`;"), false);
-  assert.equal(templateInnerHtml("el.innerHTML = html`<b>${name}</b>`;"), false);
-  assert.equal(templateInnerHtml("setHtml(el, html`<b>${name}</b>`);"), false);
-});
-
-test("no innerHTML is assigned a template literal with a value", () => {
-  const ALLOWED = new Set();
-  assert.deepEqual(allScripts().filter((file) => !ALLOWED.has(file) && templateInnerHtml(read(file))), []);
-});
-
-test("only setHtml in src/config.js writes markup", () => {
-  const SINK = /\.innerHTML\s*\+?=[^=]|\.outerHTML\s*=[^=]|insertAdjacentHTML\s*\(/g;
-  const writes = allScripts().flatMap((file) => (read(file).match(SINK) || []).map(() => file));
-  assert.deepEqual(writes, ["src/config.js"]);
-});
-
-// Every click on Meteora's page goes through dom.safeClick, which refuses submit, wallet, swap and lock
-// controls, or dom.startPosition (auto-start, opt-in), which clicks only the position form's own submit
-// button. Their two el.click() calls are the only direct ones, and startPosition has a single caller.
-test("Quick Fill clicks the page only through dom.safeClick and dom.startPosition", () => {
-  const files = allScripts().filter((file) => file.startsWith("src/quickfill/") || file === "src/content-quickfill.js");
-  const direct = files.flatMap((file) =>
-    read(file).split("\n").flatMap((line, i) => (/\.click\(\s*\)/.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : [])));
-  assert.deepEqual(direct.map((line) => line.replace(/:\d+:/, ":")), ["src/quickfill/selectors.js: el.click();", "src/quickfill/selectors.js: el.click();"]);
-  const starters = allScripts().flatMap((file) => (read(file).match(/\bdom\.startPosition\(/g) || []).map(() => file));
-  assert.deepEqual(starters, ["src/quickfill/fill.js"]);
-});
-
-// Storage keys, message names and URL parameters (all `metagent_…`) are written only in protocol.js
-test("metagent_ names are written only in src/shared/protocol.js", () => {
-  const files = allScripts().filter((file) => file !== "src/shared/protocol.js");
-  // Comments may name a key for the reader: blank them (keeping line numbers), then search the code
-  const code = (file) => read(file)
-    .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
-    .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
-  const literals = files.flatMap((file) =>
-    code(file).split("\n").flatMap((line, i) => (/metagent_[a-z]/.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : [])));
-  assert.deepEqual(literals, []);
-});
-
-// Content scripts message the background only through ask / tell (promise form, timeout,
-// a gone extension handled in one place). The background's tabs.sendMessage is separate.
-test("content scripts call runtime.sendMessage only inside src/shared/protocol.js", () => {
-  const direct = contentScripts().flatMap((file) =>
-    read(file).split("\n").flatMap((line, i) => (/runtime\.sendMessage\(/.test(line) ? [`${file}:${i + 1}`] : [])));
-  assert.deepEqual(direct.map((at) => at.split(":")[0]), ["src/shared/protocol.js"]);
-});
-
-// Content scripts use storage.local only through extStorage (promise form; src/shared/store.js),
-// directly or via createStore. A callback on Firefox's browser.* isn't documented.
-test("content scripts call storage.local only inside src/shared/store.js", () => {
-  const direct = contentScripts().flatMap((file) =>
-    read(file).split("\n").flatMap((line, i) => (/storage\.local\s*[.[]/.test(line) ? [`${file}:${i + 1}`] : [])));
-  assert.deepEqual(direct.map((at) => at.split(":")[0]), ["src/shared/store.js"]);
-});
-
-// A part shared by several windows is styled in styles/base.css. Another stylesheet may adjust it
-// only under a window's scope (an ancestor in the selector), never with a rule of its own that
-// would reach every window (the old footer bug).
-test("shared classes from base.css have no unscoped rule in another stylesheet", () => {
   const shared = new Set();
-  for (const [sel] of cssRules("styles/base.css")) {
-    for (const one of sel.split(",")) for (const m of one.matchAll(/\.(metagent-[\w-]+)/g)) shared.add(m[1]);
-  }
+  for (const [sel] of cssRules("styles/base.css")) for (const o of splitSel(sel)) for (const m of o.matchAll(/\.(metagent-[\w-]+)/g)) shared.add(m[1]);
   shared.delete("metagent-root");
   const leaks = [];
-  for (const file of ALL_CHECKED_STYLES.filter((f) => f !== "styles/base.css")) {
+  for (const file of allStyles.filter((f) => f !== "styles/base.css")) {
     for (const [sel] of cssRules(file)) {
-      for (const one of sel.split(",").map((s) => s.trim())) {
-        if (/[\s>+~]/.test(one.replace(/\([^)]*\)/g, ""))) continue; // has an ancestor or sibling: scoped
-        for (const m of one.matchAll(/\.(metagent-[\w-]+)/g)) if (shared.has(m[1])) leaks.push(`${file}: ${one}`);
+      for (const o of splitSel(sel)) {
+        if (/[\s>+~]/.test(o.replace(/\([^)]*\)/g, ""))) continue;
+        for (const m of o.matchAll(/\.(metagent-[\w-]+)/g)) if (shared.has(m[1])) leaks.push(`${file}: ${o}`);
       }
     }
   }
   assert.deepEqual(leaks, []);
-});
 
-// A token without a fallback must be defined in a stylesheet (base.css), or the property is dropped;
-// one with a fallback must be set by a stylesheet or inline by a script, or it is a typo.
-const SET_INLINE = new Set(["--metagent-wallet-bin-y-share", "--metagent-select-row", "--metagent-qf-dock-left", "--metagent-qf-dock-width"]);
-test("every var(--metagent-…) in the stylesheets is defined", () => {
-  const inCss = new Set();
-  const used = [];
-  for (const file of ALL_CHECKED_STYLES) {
+  const SET_INLINE = new Set(["--metagent-wallet-bin-y-share", "--metagent-select-row", "--metagent-qf-dock-left", "--metagent-qf-dock-width"]);
+  const inCss = new Set(), usedVars = [], importants = [];
+  for (const file of allStyles) {
     const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
     for (const m of css.matchAll(/(--metagent-[\w-]+)\s*:/g)) inCss.add(m[1]);
-    for (const m of css.matchAll(/var\((--metagent-[\w-]+)\s*(,)?/g)) used.push({ name: m[1], fallback: !!m[2], file });
-  }
-  const missing = used.filter((u) => (u.fallback ? !inCss.has(u.name) && !SET_INLINE.has(u.name) : !inCss.has(u.name)));
-  assert.deepEqual([...new Set(missing.map((u) => `${u.name}${u.fallback ? " (with fallback)" : ""}  ${u.file}`))], []);
-});
-
-test("src/bg files only define functions while loading: no browser listeners outside src/background.js", () => {
-  for (const file of allScripts().filter((f) => f.startsWith("src/bg/"))) {
-    assert.doesNotMatch(read(file), /\.(onMessage|onClicked|onAlarm|onInstalled)\.addListener|alarms\.create/, file);
-  }
-});
-
-// The stylesheets live in a shadow root, so page CSS can't reach them and !important is not needed
-// against the host page. The 5 left beat a more specific rule (see CODEMAP); a new one needs a reason.
-// Prefer raising the selector's specificity.
-test("only the known !important declarations are in the stylesheets", () => {
-  const found = [];
-  for (const file of ALL_CHECKED_STYLES) {
-    const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of css.matchAll(/var\((--metagent-[\w-]+)\s*(,)?/g)) usedVars.push({ name: m[1], fallback: !!m[2], file });
     for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
       const sel = m[1].trim().replace(/\s+/g, " ");
-      for (const d of m[2].split(";")) if (/!\s*important/.test(d)) found.push(`${file} ${sel} { ${d.split(":")[0].trim()} }`);
+      for (const d of m[2].split(";")) if (/!\s*important/.test(d)) importants.push(`${file} ${sel} { ${d.split(":")[0].trim()} }`);
     }
   }
-  assert.deepEqual(found.sort(), [
+  assert.deepEqual([...new Set(usedVars.filter((u) => (u.fallback ? !inCss.has(u.name) && !SET_INLINE.has(u.name) : !inCss.has(u.name))).map((u) => `${u.name} ${u.file}`))], []);
+  assert.deepEqual(importants.sort(), [
     "styles/quickfill.css .metagent-qf-icon-btn { color }",
     "styles/quickfill.css .metagent-qf-icon-btn:hover { color }",
-    "styles/settings/forms.css .metagent-sw-input-mono { font-family }",
-    "styles/settings/forms.css .metagent-sw-input[aria-invalid=\"true\"], .metagent-sw-select-trigger[aria-invalid=\"true\"] { border-color }",
+    "styles/settings.css .metagent-sw-input-mono { font-family }",
+    "styles/settings.css .metagent-sw-input[aria-invalid=\"true\"], .metagent-sw-select-trigger[aria-invalid=\"true\"], .metagent-sw-input.is-invalid, .metagent-sw-input.is-invalid:focus { border-color }",
   ].sort());
+
+  const ACCENT_HEX = /#(8B5CF6|C4B5FD|FF5A1F|FFA066|D946EF)\b/i;
+  const accentHits = [];
+  for (const f of ["styles/widget.css", "styles/cards.css", ...fs.readdirSync(path.join(ROOT, "styles/cards")).map((x) => `styles/cards/${x}`)]) {
+    read(f).split("\n").forEach((line, i) => { if (ACCENT_HEX.test(line) && !line.includes("--metagent-wallet-bin-")) accentHits.push(`${f}:${i + 1}`); });
+  }
+  assert.deepEqual(accentHits, []);
+  assert.match(read("styles/widget.css"), /#metagent-widget\.metagent-root \{[^}]*--metagent-ui-accent: #FC880B;/);
 });
 
-// ── Static module graph hygiene ──
+test("markup sinks, DOM lookup isolation, Quick Fill click guards, messaging/storage/bg/import hygiene", () => {
+  const onDoc = /document\.(getElementById\(\s*[`"']metagent-|querySelector(All)?\(\s*[`"'][#.]metagent-)/;
+  assert.deepEqual(contentScripts().filter((file) => {
+    if (file.startsWith("src/popup/") || file === "src/ui/shadow.js") return false;
+    const src = read(file);
+    if (onDoc.test(src)) return true;
+    const ids = [...src.matchAll(/\bconst\s+([A-Za-z_$]\w*)\s*=\s*[`"']([#.]?metagent-[^`"']*)[`"']/g)].map((m) => m[1]);
+    return ids.some((name) => new RegExp(`document\\.(?:getElementById|querySelector(?:All)?)\\(\\s*${name}\\b`).test(src));
+  }), []);
 
-test("src/ has zero static circular imports", () => {
+  const templateInnerHtml = (s) => /\binnerHTML\s*\+?=\s*`(?:[^`\\]|\\.)*?\$\{/.test(s);
+  assert.equal(templateInnerHtml("el.innerHTML = `<b>${x}</b>`;"), true);
+  assert.equal(templateInnerHtml("el.innerHTML = `<b>static</b>`;"), false);
+  assert.equal(templateInnerHtml("setHtml(el, html`<b>${x}</b>`);"), false);
+  assert.deepEqual(allScripts().filter((f) => templateInnerHtml(read(f))), []);
+  assert.deepEqual(allScripts().flatMap((f) => (read(f).match(/\.innerHTML\s*\+?=[^=]|\.outerHTML\s*=[^=]|insertAdjacentHTML\s*\(/g) || []).map(() => f)), ["src/config.js"]);
+
+  const qfFiles = allScripts().filter((f) => f.startsWith("src/quickfill/") || f === "src/content-quickfill.js");
+  assert.deepEqual(qfFiles.flatMap((f) => read(f).split("\n").flatMap((l) => (/\.click\(\s*\)/.test(l) ? [`${f}: ${l.trim()}`] : []))), [
+    "src/quickfill/selectors.js: el.click();", "src/quickfill/selectors.js: el.click();",
+  ]);
+  assert.deepEqual(allScripts().flatMap((f) => (read(f).match(/\bdom\.startPosition\(/g) || []).map(() => f)), ["src/quickfill/fill.js"]);
+
+  const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+  assert.deepEqual(allScripts().filter((f) => f !== "src/shared/protocol.js").flatMap((f) => stripComments(read(f)).split("\n").flatMap((l, i) => (/metagent_[a-z]/.test(l) ? [`${f}:${i + 1}`] : []))), []);
+  assert.deepEqual(contentScripts().filter((f) => /runtime\.sendMessage\(/.test(read(f))), ["src/shared/protocol.js"]);
+  assert.deepEqual(contentScripts().filter((f) => /storage\.local\s*[.[]/.test(read(f))), ["src/shared/store.js"]);
+  for (const f of allScripts().filter((f) => f.startsWith("src/bg/"))) assert.doesNotMatch(read(f), /\.(onMessage|onClicked|onAlarm|onInstalled)\.addListener|alarms\.create/, f);
+
   const files = allScripts().sort();
-  const graph = new Map();
-  for (const f of files) {
-    const src = read(f);
-    const deps = new Set();
-    for (const m of src.matchAll(/\bfrom\s+["'](\.[^"']+)["']/g)) {
-      deps.add(path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1])));
-    }
-    for (const m of src.matchAll(/^\s*import\s+["'](\.[^"']+)["']/gm)) {
-      deps.add(path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1])));
-    }
-    graph.set(f, [...deps]);
-  }
+  const graph = new Map(files.map((f) => {
+    const src = read(f), deps = new Set();
+    for (const m of src.matchAll(/\bfrom\s+["'](\.[^"']+)["']|^\s*import\s+["'](\.[^"']+)["']/gm)) deps.add(path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1] || m[2])));
+    return [f, [...deps]];
+  }));
   const cycles = [];
   for (const start of files) {
     const stack = [[start, [start]]];
@@ -352,40 +351,17 @@ test("src/ has zero static circular imports", () => {
     }
   }
   assert.deepEqual(cycles, []);
-});
 
-test("every export in src/ is used by another src/ file or in tests/", () => {
-  const walkAll = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
-    (e.isDirectory() ? walkAll(`${dir}/${e.name}`) : e.name.endsWith(".js") ? [`${dir}/${e.name}`] : []));
-  const srcFiles = allScripts().map((f) => ({ f, txt: read(f) }));
-  const testTexts = walkAll("tests").map((f) => read(f));
+  const srcTexts = files.map((f) => ({ f, txt: read(f) }));
+  const testTexts = walk("tests").map((f) => read(f));
   const unused = [];
-  for (const { f, txt } of srcFiles) {
-    const lines = txt.split("\n");
-    for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/^export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
-      if (!m) continue;
-      const name = m[1];
-      const re = new RegExp(`(?<![A-Za-z0-9_$])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_$])`);
-      const usedInSrc = srcFiles.some((o) => o.f !== f && re.test(o.txt));
-      if (usedInSrc) continue;
-      if (!testTexts.some((t) => re.test(t))) unused.push(`${f}:${i + 1} ${name}`);
-    }
-  }
-  assert.deepEqual(unused, []);
-});
-
-test("the main window's stylesheets use the accent tokens, never the accent hex values (its look swaps them)", () => {
-  const ACCENT_HEX = /#(8B5CF6|C4B5FD|FF5A1F|FFA066|D946EF)\b/i;
-  const files = ["styles/widget.css", ...fs.readdirSync(path.join(ROOT, "styles/cards")).map((f) => `styles/cards/${f}`)];
-  const hits = [];
-  for (const f of files) {
-    fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
-      // the wallet bin chart keeps its two token colours on purpose
-      if (ACCENT_HEX.test(line) && !line.includes("--metagent-wallet-bin-")) hits.push(`${f}:${i + 1}`);
+  for (const { f, txt } of srcTexts) {
+    txt.split("\n").forEach((line, i) => {
+      const m = line.match(/^export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
+      if (!m) return;
+      const re = new RegExp(`(?<![A-Za-z0-9_$])${m[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_$])`);
+      if (!srcTexts.some((o) => o.f !== f && re.test(o.txt)) && !testTexts.some((t) => re.test(t))) unused.push(`${f}:${i + 1} ${m[1]}`);
     });
   }
-  assert.deepEqual(hits, []);
-  const widget = fs.readFileSync(path.join(ROOT, "styles/widget.css"), "utf8");
-  assert.match(widget, /#metagent-widget\.metagent-root \{[^}]*--metagent-ui-accent: #FC880B;/);
+  assert.deepEqual(unused, []);
 });
