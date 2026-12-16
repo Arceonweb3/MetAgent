@@ -23,7 +23,10 @@ test("parseRoute and manifest hosts recognize Meteora pool/create pages", () => 
   for (const p of ["/create", "/", "/portfolio", "/dlmm/not-an-address"]) assert.equal(qf.parseRoute(p), null);
 
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "src/manifest.json"), "utf8"));
-  for (const h of ["https://app.meteora.ag/*", "https://www.meteora.ag/*", "https://meteora.ag/*"]) assert.ok(manifest.content_scripts[1].matches.includes(h));
+  for (const h of ["https://app.meteora.ag/*", "https://www.meteora.ag/*", "https://edge.meteora.ag/*", "https://meteora.ag/*"]) {
+    assert.ok(manifest.content_scripts[1].matches.includes(h));
+    assert.ok(manifest.web_accessible_resources[0].matches.includes(h));
+  }
 });
 
 test("amount, percent, wallet and strategy validators enforce Meteora rules", () => {

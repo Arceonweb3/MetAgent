@@ -83,6 +83,7 @@
         "https://*.dextools.io/*",
         "https://app.meteora.ag/*",
         "https://www.meteora.ag/*",
+        "https://edge.meteora.ag/*",
         "https://meteora.ag/*"
       ],
       "use_dynamic_url": true
@@ -126,7 +127,7 @@
       "run_at": "document_start"
     },
     {
-      "matches": ["https://app.meteora.ag/*", "https://www.meteora.ag/*", "https://meteora.ag/*"],
+      "matches": ["https://app.meteora.ag/*", "https://www.meteora.ag/*", "https://edge.meteora.ag/*", "https://meteora.ag/*"],
       "js": ["content-quickfill.js"],
       "run_at": "document_start"
     }

@@ -65,7 +65,7 @@ const meteoraCreateDlmmPage = ({ mint, price = "", market = true }) => `<!doctyp
 </script></body></html>`;
 
 async function stubMeteora(context, html) {
-  await context.route(/^https:\/\/(app\.|www\.)?meteora\.ag\//, (r) =>
+  await context.route(/^https:\/\/(app\.|www\.|edge\.)?meteora\.ag\//, (r) =>
     r.request().resourceType() !== "document" ? r.fulfill({ status: 204, body: "" }) : r.fulfill({ status: 200, contentType: "text/html", body: html }),
   );
 }
@@ -92,6 +92,13 @@ test.describe("Quick Fill", () => {
     await expect(inShadow(page, ".metagent-qf-pill-keys")).toHaveText("not supported");
     await page.evaluate(() => window.go("/portfolio"));
     await expect(inShadow(page, "#metagent-qf")).toBeHidden();
+
+    await page.goto(`https://edge.meteora.ag/dlmm/${POOL}`);
+    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
+    await expect(inShadow(page, ".metagent-qf-pill-keys")).not.toHaveText("not supported");
+    await page.evaluate(() => window.go("/create/dlmm/standard"));
+    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
+    await expect(inShadow(page, ".metagent-qf-pill-name")).toContainText("Create DLMM");
 
     await stubMeteora(context, meteoraDlmmPage);
     await page.goto(`https://app.meteora.ag/dlmm/${POOL}`);
