@@ -14,7 +14,7 @@ ALLOWED_ORIGINS = "chrome-extension://*,moz-extension://*"
 
 # CG_API_KEY is a secret: set it with `npx wrangler secret put CG_API_KEY`, never here.
 
-# Per install: 120 requests per minute. Per IP: 300 per minute (several installs can share one IP).
+# Per install: 120 requests per minute. Per IP: 120 per minute (matches per-install so rotating install IDs cannot amplify calls).
 [[ratelimits]]
 name = "RL_INSTALL"
 namespace_id = "1001"
@@ -28,5 +28,5 @@ name = "RL_IP"
 namespace_id = "1002"
 
   [ratelimits.simple]
-  limit = 300
+  limit = 120
   period = 60
