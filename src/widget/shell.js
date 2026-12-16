@@ -1,22 +1,13 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — The main window's frame
-   Builds the widget (header, status pill, filter / alerts /
-   Settings buttons, body with the loading skeleton and the content
-   area that src/cards/render.js fills), keeps the header tooltips in step
-   with the hotkeys, and paints the collapsed or expanded look.
-   What collapsing *does* (saving it, pausing the scan) is
-   setCollapsed in src/scan/controller.js.
-   ────────────────────────────────────────────────────────────── */
+/* Main floating widget frame */
 
 import { html, setHtml } from "../config.js";
 import { shadowHost, UI_STYLES, $ } from "../ui/shadow.js";
 import { BASE_CSS, SCANNER_CSS } from "../ui/style-bundles.js";
 import { iconHtml } from "../ui/icons.js";
-import { logoUrl } from "../ui/logo.js";
+import { logoUrl } from "../ui/helpers.js";
 import { defaultHotkeys, state } from "../state.js";
-import { getWidgetCorner, applyWidgetCorner } from "./position.js";
+import { getWidgetCorner, applyWidgetCorner, openPopup } from "./controls.js";
 import { toggleFilterModal } from "../filter/events.js";
-import { openPopup } from "./open-popup.js";
 
 const skeletonTiles = Array(8).fill(html`<span class="metagent-skel metagent-skel-tile"></span>`);
 
@@ -35,23 +26,18 @@ export function createWidget() {
       </div>
       <div class="metagent-header-actions">
         <span class="metagent-status" id="metagent-status"></span>
-        <!-- Separate Filter Menu Button with active dot -->
         <button class="metagent-btn-icon" id="metagent-btn-filter" aria-label="Filter &amp; Sort Pools">
           ${iconHtml("filter", { size: 12 })}
           <span class="metagent-filter-dot" id="metagent-filter-dot"></span>
         </button>
-        <!-- Notifications Button -->
         <button class="metagent-btn-icon" id="metagent-btn-notifications" aria-label="Alerts &amp; Watchlist">
           ${iconHtml("bell", { size: 12, strokeWidth: 1.3 })}
         </button>
-        <!-- Settings: strategies, wallet, hotkeys. Collapsing is by hotkey only. -->
         <button class="metagent-btn-icon" id="metagent-btn-settings" aria-label="Settings">
           ${iconHtml("gear", { size: 12 })}
         </button>
       </div>
     </div>
-
-    <!-- Main Widget Body -->
     <div class="metagent-body" id="metagent-body">
       <div class="metagent-loading" id="metagent-loading" role="status" aria-label="Scanning for pools">
         <div class="metagent-skel-bar"><span class="metagent-skel metagent-skel-symbol"></span><span class="metagent-skel metagent-skel-chips"></span></div>
@@ -69,41 +55,28 @@ export function createWidget() {
     </div>
   `);
 
-  // The wallet view is taller and wider (styles/cards/wallet.css)
   if (state.mode === "wallet") el.dataset.mode = "wallet";
-  // Corner before the first paint, so it never shows up in the wrong one
   applyWidgetCorner(getWidgetCorner(), el);
   root.appendChild(el);
   state.widgetEl = el;
-
-  // Re-created widgets keep the shared collapsed state
   if (state.isCollapsed) paintCollapsed(true);
 
-  // Attach header action listeners
-  // Alerts and Settings live in the toolbar popup
   $("metagent-btn-notifications")?.addEventListener("click", () => openPopup("alerts"));
   $("metagent-btn-filter")?.addEventListener("click", toggleFilterModal);
   $("metagent-btn-settings")?.addEventListener("click", () => openPopup("settings"));
-
-  // Refresh tooltips with active shortcut keys
   updateHeaderTooltips();
-
   return el;
 }
 
-// The header buttons' accessible names include their current hotkeys
 export function updateHeaderTooltips() {
   const hk = state.hotkeys || defaultHotkeys;
-  const name = (buttonId, text, hotkeyId, fallback) =>
+  const setTip = (buttonId, text, hotkeyId, fallback) =>
     $(buttonId)?.setAttribute("aria-label", `${text} (${hk[hotkeyId]?.label || fallback})`);
-  name("metagent-btn-filter", "Filter & Sort Pools", "toggleFilter", "Alt + F");
-  name("metagent-btn-settings", "Settings", "openSettings", "Alt + S");
-  name("metagent-btn-notifications", "Alerts & Watchlist", "toggleNotifications", "Alt + P");
+  setTip("metagent-btn-filter", "Filter & Sort Pools", "toggleFilter", "Alt + F");
+  setTip("metagent-btn-settings", "Settings", "openSettings", "Alt + S");
+  setTip("metagent-btn-notifications", "Alerts & Watchlist", "toggleNotifications", "Alt + P");
 }
 
-// The collapsed (header only) or expanded look. The stylesheet anchors the widget to its corner's
-// edge (data-corner, src/widget/position.js), so it folds toward that edge: up in a top corner,
-// down in a bottom corner. Nothing is measured, so this doesn't wait for the stylesheets.
 export function paintCollapsed(collapsed) {
   const widget = state.widgetEl || $("metagent-widget");
   const body = $("metagent-body");

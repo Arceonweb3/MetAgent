@@ -1,8 +1,3 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — Wallet view: frame, summary, position list & pager markup
-   Pure html`` template builders consumed by src/cards/wallet.js.
-   ────────────────────────────────────────────────────────────── */
-
 import { WALLET_LP_PER_PAGE } from "../../shared/protocol.js";
 import { html } from "../../config.js";
 import { truncateAddr, formatBaseFee } from "../../formatters.js";
@@ -23,24 +18,15 @@ function statusOf(p) {
 
 function factsText(p, unit) {
   const closed = p.status === "closed";
-  const size = closed
-    ? `In ${money(inUnit(p, "deposit", unit), unit)} → out ${money(inUnit(p, "withdraw", unit), unit)}`
-    : `In ${money(inUnit(p, "deposit", unit), unit)} → now ${money(inUnit(p, "value", unit), unit)}`;
-  const pool = p.type === "DLMM"
-    ? `bin ${p.binStep ?? "—"} · ${formatBaseFee(p.baseFeePct)}`
-    : "";
+  const size = `In ${money(inUnit(p, "deposit", unit), unit)} → ${closed ? `out ${money(inUnit(p, "withdraw", unit), unit)}` : `now ${money(inUnit(p, "value", unit), unit)}`}`;
+  const pool = p.type === "DLMM" ? `bin ${p.binStep ?? "—"} · ${formatBaseFee(p.baseFeePct)}` : "";
   return [size, `Fees ${money(inUnit(p, "fees", unit), unit)}`, pool].filter(Boolean).join(" · ");
 }
 
-function timeText(p) {
-  if (p.status === "closed") return `Closed ${ago(p.closedAt)} · held ${formatDuration(p.holdSec)}`;
-  return `Opened ${ago(p.createdAt)}`;
-}
+const timeText = (p) => (p.status === "closed" ? `Closed ${ago(p.closedAt)} · held ${formatDuration(p.holdSec)}` : `Opened ${ago(p.createdAt)}`);
 
 function rowHtml(p, strategy, unit, bins) {
-  const status = statusOf(p);
-  const pnl = inUnit(p, "pnl", unit);
-  const cls = pnlClass(pnl, unit);
+  const status = statusOf(p), pnl = inUnit(p, "pnl", unit), cls = pnlClass(pnl, unit);
   return html`
     <li class="metagent-wallet-row">
       <article class="metagent-wallet-card" aria-label="${`${p.name}, ${p.type}`}">
@@ -63,8 +49,7 @@ function rowHtml(p, strategy, unit, bins) {
           <a class="metagent-wallet-btn metagent-wallet-open" href="${p.meteoraUrl}" target="_blank" rel="noopener noreferrer" aria-label="Open ${p.name} on Meteora">Meteora ↗</a>
         </div>
       </article>
-    </li>
-  `;
+    </li>`;
 }
 
 const skeletonRows = () => Array.from({ length: WALLET_LP_PER_PAGE }, () => html`
@@ -72,71 +57,53 @@ const skeletonRows = () => Array.from({ length: WALLET_LP_PER_PAGE }, () => html
     <span class="metagent-skel metagent-wallet-skel-top"></span>
     <span class="metagent-skel metagent-wallet-skel-sub"></span>
     <span class="metagent-skel metagent-wallet-skel-sub"></span>
-  </li>
-`);
+  </li>`);
 
 const stat = (label, value, cls = "", sub = "") => html`
   <div class="metagent-wallet-stat">
     <span class="metagent-wallet-stat-label">${label}</span>
     <span class="metagent-wallet-stat-value ${cls}">${value}</span>
     <span class="metagent-wallet-stat-sub">${sub || " "}</span>
-  </div>
-`;
+  </div>`;
 
 export function summaryHtml(s, f, unit, stopped = false) {
   if (!s) return html`${[0, 1, 2].map(() => stat("…", "—"))}`;
   const count = (n) => (n == null ? "—" : n.toLocaleString("en-US"));
-  const pnl = inUnit(s, "pnl", unit);
-  const deposit = inUnit(s, "deposit", unit);
+  const pnl = inUnit(s, "pnl", unit), deposit = inUnit(s, "deposit", unit);
   const scope = f.range === "all" ? "all time" : rangeShort(f);
-  // Sums so far while the rest of the range is read (counting); the APIs' totals are exact at once
-  const counting = !s.complete;
-  const countSub = countingText(s, stopped);
-  // Fees and deposits of the last 365 days only (feesPartial) make no PnL % with an all-time PnL
+  const counting = !s.complete, countSub = countingText(s, stopped);
   const pct = !counting && !s.feesPartial && pnl != null && deposit > 0 ? signedPct((pnl / deposit) * 100) : "";
   const pnlSub = counting && !s.exact ? countSub : [pct, scope].filter(Boolean).join(" · ");
   const fees = inUnit(s, "fees", unit);
-  // A SOL sum is unknown when a position in it lacks SOL amounts (DAMM v2 rows without them)
   const noSol = (v) => unit === "sol" && v == null && s.count > 0;
   if (s.status === "open") {
     const value = inUnit(s, "value", unit);
     return html`
       ${stat("Unrealized", signed(pnl, unit), pnlClass(pnl, unit), pnlSub)}
       ${stat("Value now", money(value, unit), "", noSol(value) ? "no SOL data for DAMM v2" : `${count(s.count)} open · fees ${money(fees, unit)}`)}
-      ${stat("In range", s.rangeKnown ? `${s.inRange}/${s.rangeKnown}` : "—", s.rangeKnown && s.inRange < s.rangeKnown ? "metagent-wallet-warn" : "", s.count > s.rangeKnown ? `${s.count - s.rangeKnown} without range data` : "DLMM positions")}
-    `;
+      ${stat("In range", s.rangeKnown ? `${s.inRange}/${s.rangeKnown}` : "—", s.rangeKnown && s.inRange < s.rangeKnown ? "metagent-wallet-warn" : "", s.count > s.rangeKnown ? `${s.count - s.rangeKnown} without range data` : "DLMM positions")}`;
   }
   const wins = unit === "sol" ? s.winsSol : s.winsUsd;
-  // While counting: the fees read so far, growing
   const feesSub = counting ? countSub : noSol(fees) ? "no SOL data for DAMM v2" : s.feesPartial ? "last 12 months" : "trading fees";
-  // Wins need every position read; the unfiltered totals don't read them (wins: null)
   const winsSub = !s.count ? "" : wins == null ? scope : `${count(wins)} won in ${unit.toUpperCase()}`;
   return html`
     ${stat("Realized", signed(pnl, unit), pnlClass(pnl, unit), pnlSub)}
     ${stat("Fees earned", noSol(fees) && counting ? "…" : money(fees, unit), "", feesSub)}
-    ${stat("Positions", count(s.count), "", counting && !s.exact ? countSub : winsSub)}
-  `;
+    ${stat("Positions", count(s.count), "", counting && !s.exact ? countSub : winsSub)}`;
 }
 
-function emptyHtml(title, sub, button) {
-  return html`
-    <li class="metagent-wallet-empty">
-      ${title ? html`<p class="metagent-wallet-empty-title">${title}</p>` : ""}
-      ${sub ? html`<p class="metagent-wallet-empty-sub">${sub}</p>` : ""}
-      ${button || ""}
-    </li>
-  `;
-}
+const emptyHtml = (title, sub, button) => html`
+  <li class="metagent-wallet-empty">
+    ${title ? html`<p class="metagent-wallet-empty-title">${title}</p>` : ""}
+    ${sub ? html`<p class="metagent-wallet-empty-sub">${sub}</p>` : ""}
+    ${button || ""}
+  </li>`;
 
-// How many pages have positions: the last page once a reply knows it, else the most any reply has seen
 function pagesWithPositions(v) {
   const replies = Object.values(v.pages);
-  const last = replies.find((r) => r?.lastPage != null)?.lastPage;
-  return last ?? Math.max(v.page, ...replies.map((r) => r?.pagesKnown || 1));
+  return replies.find((r) => r?.lastPage != null)?.lastPage ?? Math.max(v.page, ...replies.map((r) => r?.pagesKnown || 1));
 }
 
-// The footer is always there: while nothing is known yet (first load, a new filter) or the history
-// has one page, it shows just the current page between the disabled steps
 export function pagerHtml(v) {
   const current = v.pages[v.page];
   const known = Object.keys(v.pages).length ? walletPageNumbers(v.page, pagesWithPositions(v)) : [];
@@ -147,33 +114,27 @@ export function pagerHtml(v) {
   return html`
     <button type="button" class="metagent-wallet-page metagent-wallet-page-step" data-page="${v.page - 1}" ${v.page <= 1 || v.loading ? html`disabled` : ""} aria-label="Newer positions">‹ Newer</button>
     <span class="metagent-wallet-pages">${numbers}</span>
-    <button type="button" class="metagent-wallet-page metagent-wallet-page-step" data-page="${v.page + 1}" ${canOlder ? "" : html`disabled`} aria-label="Older positions">Older ›</button>
-  `;
+    <button type="button" class="metagent-wallet-page metagent-wallet-page-step" data-page="${v.page + 1}" ${canOlder ? "" : html`disabled`} aria-label="Older positions">Older ›</button>`;
 }
 
 export function progressText(v) {
-  if (v.pages[v.page]) return "Reading older positions…"; // a page cut short, asked for again
-  if (!v.progress?.total) return "Loading positions…";
-  return `Reading open pools ${v.progress.done} / ${v.progress.total}…`;
+  if (v.pages[v.page]) return "Reading older positions…";
+  return v.progress?.total ? `Reading open pools ${v.progress.done} / ${v.progress.total}…` : "Loading positions…";
 }
 
-const keepSearchingButton = () => html`<button type="button" class="metagent-wallet-btn" id="metagent-wallet-more">Keep searching</button>`;
+const keepSearchingBtn = () => html`<button type="button" class="metagent-wallet-btn" id="metagent-wallet-more">Keep searching</button>`;
 
 export function listHtml(v) {
   const reply = v.pages[v.page];
-  const unit = v.unit;
-  if (v.error && !reply) {
-    return emptyHtml("Couldn't load the LP history", v.error, html`<button type="button" class="metagent-wallet-btn" id="metagent-wallet-retry">Retry</button>`);
-  }
+  if (v.error && !reply) return emptyHtml("Couldn't load the LP history", v.error, html`<button type="button" class="metagent-wallet-btn" id="metagent-wallet-retry">Retry</button>`);
   const progress = () => html`<li class="metagent-wallet-progress" id="metagent-wallet-progress" role="status">${progressText(v)}</li>`;
   if (!reply) return html`${progress()}${skeletonRows()}`;
-  const rows = () => reply.positions.map((p) => rowHtml(p, v.strategies[p.address], unit, v.bins[p.address]));
-  // Cut short (settled: false): the rows found so far may still change, and none found isn't "none"
+  const rows = () => reply.positions.map((p) => rowHtml(p, v.strategies[p.address], v.unit, v.bins[p.address]));
   if (!reply.settled) {
     if (v.loading) return reply.positions.length ? html`${rows()}${progress()}` : html`${progress()}${skeletonRows()}`;
-    if (!reply.positions.length) return emptyHtml("Still searching", "This wallet has a long history and this page isn't complete yet.", keepSearchingButton());
-    // Right under the rows: the notes below the list are out of sight when a page has few rows
-    return html`${rows()}${emptyHtml("", "Stopped reading older history: this page may be missing positions, or show some that belong on a later page.", keepSearchingButton())}`;
+    return reply.positions.length
+      ? html`${rows()}${emptyHtml("", "Stopped reading older history: this page may be missing positions, or show some that belong on a later page.", keepSearchingBtn())}`
+      : emptyHtml("Still searching", "This wallet has a long history and this page isn't complete yet.", keepSearchingBtn());
   }
   if (!reply.positions.length) {
     if (v.page > 1) return emptyHtml("No older positions", "");
@@ -188,8 +149,7 @@ export function listHtml(v) {
 }
 
 export function noteHtml(v) {
-  const reply = v.pages[v.page];
-  const notes = [];
+  const reply = v.pages[v.page], notes = [];
   if (v.error && reply) notes.push(v.error);
   if (reply?.failed?.length) notes.push(`${reply.failed.join(" and ")} data didn't load, so positions may be missing.`);
   if (reply?.scanCapped) notes.push("This wallet has more pools and positions than MetAgent's scan limit reads, so some may be missing.");
@@ -198,9 +158,10 @@ export function noteHtml(v) {
   return html`${notes.map((n) => html`<p class="metagent-wallet-note">${n}</p>`)}`;
 }
 
-const segHtml = (label, buttons) => html`<div class="metagent-wallet-seg" role="group" aria-label="${label}">${buttons}</div>`;
-const statusSeg = () => segHtml("Position status", STATUSES.map(([value, text]) => html`<button type="button" class="metagent-wallet-seg-btn" data-status="${value}" aria-pressed="false">${text}</button>`));
-const unitSeg = () => segHtml("Amounts in", UNITS.map(([value, text]) => html`<button type="button" class="metagent-wallet-seg-btn" data-unit="${value}" aria-pressed="false">${text}</button>`));
+const segHtml = (label, attr, items) => html`
+  <div class="metagent-wallet-seg" role="group" aria-label="${label}">
+    ${items.map(([v, text]) => html`<button type="button" class="metagent-wallet-seg-btn" ${attr === "status" ? html`data-status="${v}"` : html`data-unit="${v}"`} aria-pressed="false">${text}</button>`)}
+  </div>`;
 
 export function frameHtml(wallet) {
   return html`
@@ -221,8 +182,8 @@ export function frameHtml(wallet) {
           placeholder="Ticker, token or pool CA" aria-label="Search by ticker, token contract address or pool address"
           autocomplete="off" spellcheck="false">
         <div class="metagent-wallet-filter-row">
-          ${statusSeg()}
-          ${unitSeg()}
+          ${segHtml("Position status", "status", STATUSES)}
+          ${segHtml("Amounts in", "unit", UNITS)}
           <div class="metagent-wallet-hide-wrap">
             <button type="button" class="metagent-wallet-btn metagent-wallet-hide-btn" id="metagent-wallet-hide-btn"
               aria-expanded="false" aria-controls="metagent-wallet-hide-panel">
@@ -256,11 +217,8 @@ export function frameHtml(wallet) {
           <p class="metagent-wallet-custom-hint" id="metagent-wallet-custom-hint">${HINT}</p>
         </div>
       </div>
-      <!-- tabindex -1: the focus waits here while a reload replaces the card it was on -->
       <ol class="metagent-wallet-list" id="metagent-wallet-list" aria-label="LP positions, newest first" tabindex="-1"></ol>
       <div class="metagent-wallet-notes" id="metagent-wallet-notes" aria-live="polite"></div>
-      <!-- The footer: pinned to the bottom of the window (sticky), so it never moves with the rows -->
       <nav class="metagent-wallet-pager" id="metagent-wallet-pager" aria-label="LP history pages"></nav>
-    </section>
-  `;
+    </section>`;
 }

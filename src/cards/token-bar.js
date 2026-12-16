@@ -1,9 +1,4 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — Pool cards: token bar
-   Address + copy, rug pill and drawer, market cap, pool count,
-   and the rug banner under the bar
-   ────────────────────────────────────────────────────────────── */
-
+// Token header bar, rug-check badge/drawer & safety banner
 import { RUG_THRESHOLDS } from "../shared/rugcheck.js";
 import { html, setHtml } from "../config.js";
 import { truncateAddr, formatUSD } from "../formatters.js";
@@ -12,158 +7,80 @@ import { iconHtml } from "../ui/icons.js";
 import { copyText } from "../ui/helpers.js";
 import { state } from "../state.js";
 
-// Where CoinGecko credits link to (the pool list's "Powered by CoinGecko API" and the drawer's Beta label)
 export const COINGECKO_CREDIT_URL = "https://www.coingecko.com/en/api/";
 
 function formatPoolAge(hours) {
   if (hours == null || !Number.isFinite(hours) || hours < 0) return "—";
   if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`;
-  if (hours < 48) return `${hours.toFixed(1)}h`;
-  return `${Math.round(hours / 24)}d`;
+  return hours < 48 ? `${hours.toFixed(1)}h` : `${Math.round(hours / 24)}d`;
 }
 
 function renderRugPillHtml(rugCheck, isOpen) {
   if (!rugCheck) return "";
-  const expanded = isOpen ? "true" : "false";
-  if (rugCheck.status === "danger") {
-    return html`<button type="button" class="metagent-rug-pill metagent-rug-danger ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Risk (${rugCheck.hardFlags.length})</button>`;
-  }
-  if (rugCheck.status === "caution") {
-    return html`<button type="button" class="metagent-rug-pill metagent-rug-caution ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Warn (${rugCheck.cautionFlags.length})</button>`;
-  }
-  // On-chain checks couldn't run: never "Safe". The drawer says what is missing.
-  if (rugCheck.status === "unknown") {
-    return html`<button type="button" class="metagent-rug-pill metagent-rug-unknown ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Unchecked</button>`;
-  }
-  return html`<button type="button" class="metagent-rug-pill metagent-rug-safe ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${expanded}">Safe ✓</button>`;
+  const map = {
+    danger: ["danger", `Risk (${rugCheck.hardFlags.length})`],
+    caution: ["caution", `Warn (${rugCheck.cautionFlags.length})`],
+    unknown: ["unknown", "Unchecked"],
+  };
+  const [cls, text] = map[rugCheck.status] || ["safe", "Safe ✓"];
+  return html`<button type="button" class="metagent-rug-pill metagent-rug-${cls} ${isOpen ? "metagent-rug-open" : ""}" id="metagent-rug-pill" aria-expanded="${isOpen ? "true" : "false"}">${text}</button>`;
 }
+
+const rugTile = (lbl, val, cls = "") => html`
+  <div class="metagent-tile"><span class="metagent-tile-lbl">${lbl}</span><span class="metagent-tile-val ${cls}">${val}</span></div>
+`;
 
 export function renderRugDrawerHtml(rugCheck) {
   if (!rugCheck) return "";
-  const m = rugCheck.metrics || {};
-  const T = RUG_THRESHOLDS;
+  const m = rugCheck.metrics || {}, T = RUG_THRESHOLDS;
+  const freeze = m.freezeActive && !m.isWhitelistedFreeze ? ["Active ✕", "metagent-red"]
+    : m.freezeActive && m.isWhitelistedFreeze ? ["Issuer ✓", "metagent-green"]
+    : (m.rpcChecked || m.freezeKnown) ? ["Disabled ✓", "metagent-green"] : ["—", ""];
 
-  let freezeVal = "—";
-  let freezeCls = "";
-  if (m.freezeActive && !m.isWhitelistedFreeze) {
-    freezeVal = "Active ✕";
-    freezeCls = "metagent-red";
-  } else if (m.freezeActive && m.isWhitelistedFreeze) {
-    freezeVal = "Issuer ✓";
-    freezeCls = "metagent-green";
-  } else if (m.rpcChecked || m.freezeKnown) {
-    freezeVal = "Disabled ✓";
-    freezeCls = "metagent-green";
-  }
-
-  let taxVal = "—";
-  let taxCls = "";
+  let tax = ["—", ""];
   if (m.rpcChecked) {
-    const active = Number(m.transferFeePct) || 0;
-    const pending = m.pendingTransferFeePct != null ? Number(m.pendingTransferFeePct) : null;
+    const active = Number(m.transferFeePct) || 0, pending = m.pendingTransferFeePct != null ? Number(m.pendingTransferFeePct) : null;
     const peak = Math.max(active, pending ?? 0);
-    if (pending != null) {
-      taxVal = `${active.toFixed(1)}% → ${pending.toFixed(1)}%${peak > T.MAX_TRANSFER_FEE_PCT ? " ✕" : ""}`;
-      if (peak > T.MAX_TRANSFER_FEE_PCT) taxCls = "metagent-red";
-    } else if (active > T.MAX_TRANSFER_FEE_PCT) {
-      taxVal = `${active.toFixed(1)}% ✕`;
-      taxCls = "metagent-red";
-    } else if (active > 0) {
-      taxVal = `${active.toFixed(2)}%`;
-    } else {
-      taxVal = m.isToken2022 ? "0% (T-22) ✓" : "0% (SPL) ✓";
-      taxCls = "metagent-green";
-    }
+    if (pending != null) tax = [`${active.toFixed(1)}% → ${pending.toFixed(1)}%${peak > T.MAX_TRANSFER_FEE_PCT ? " ✕" : ""}`, peak > T.MAX_TRANSFER_FEE_PCT ? "metagent-red" : ""];
+    else if (active > T.MAX_TRANSFER_FEE_PCT) tax = [`${active.toFixed(1)}% ✕`, "metagent-red"];
+    else if (active > 0) tax = [`${active.toFixed(2)}%`, ""];
+    else tax = [m.isToken2022 ? "0% (T-22) ✓" : "0% (SPL) ✓", "metagent-green"];
   }
 
-  let holdersVal = "—";
-  let holdersCls = "";
-  if (m.holders != null) {
-    const enough = m.holders >= T.MIN_HOLDERS;
-    holdersVal = `${m.holders.toLocaleString("en-US")} ${enough ? "✓" : "!"}`;
-    holdersCls = enough ? "metagent-green" : "metagent-gap-mild-text";
-  }
+  const holders = m.holders == null ? ["—", ""]
+    : [`${m.holders.toLocaleString("en-US")} ${m.holders >= T.MIN_HOLDERS ? "✓" : "!"}`, m.holders >= T.MIN_HOLDERS ? "metagent-green" : "metagent-gap-mild-text"];
 
-  let ageVal = "—";
-  let ageCls = "";
+  let age = ["—", ""];
   if (m.poolAgeHours != null) {
-    const baseAge = formatPoolAge(m.poolAgeHours);
-    if (m.poolAgeHours < m.effectiveMinAgeHours) {
-      ageVal = `${baseAge} !`;
-      ageCls = "metagent-gap-mild-text";
-    } else if (m.isAccelerated && m.poolAgeHours < T.MIN_AGE_HOURS) {
-      ageVal = `${baseAge} Fast ✓`;
-      ageCls = "metagent-green";
-    } else {
-      ageVal = `${baseAge} ✓`;
-      ageCls = "metagent-green";
-    }
+    const b = formatPoolAge(m.poolAgeHours);
+    age = m.poolAgeHours < m.effectiveMinAgeHours ? [`${b} !`, "metagent-gap-mild-text"]
+      : m.isAccelerated && m.poolAgeHours < T.MIN_AGE_HOURS ? [`${b} Fast ✓`, "metagent-green"] : [`${b} ✓`, "metagent-green"];
   }
 
-  let mintAuthVal = "—";
-  let mintAuthCls = "";
-  if (m.rpcChecked) {
-    if (m.mintAuthority) {
-      mintAuthVal = "Active (Info)";
-    } else {
-      mintAuthVal = "Renounced ✓";
-      mintAuthCls = "metagent-green";
-    }
-  }
+  const mintAuth = !m.rpcChecked ? ["—", ""] : m.mintAuthority ? ["Active (Info)", ""] : ["Renounced ✓", "metagent-green"];
+  const extFlags = m.rpcChecked ? [
+    m.permanentDelegate && !m.isWhitelistedPermanentDelegate && "Delegate",
+    m.defaultAccountStateFrozen && "Frozen",
+    m.transferHookProgramId && "Hook",
+  ].filter(Boolean) : [];
+  const ext = !m.rpcChecked ? ["—", ""]
+    : extFlags.length ? [extFlags.length === 1 ? `${extFlags[0]} ✕` : `${extFlags.length} Flags ✕`, "metagent-red"]
+    : m.isWhitelistedPermanentDelegate ? ["Issuer ✓", "metagent-green"] : ["Clean ✓", "metagent-green"];
 
-  let extVal = "—";
-  let extCls = "";
-  if (m.rpcChecked) {
-    const extFlags = [];
-    if (m.permanentDelegate && !m.isWhitelistedPermanentDelegate) extFlags.push("Delegate");
-    if (m.defaultAccountStateFrozen) extFlags.push("Frozen");
-    if (m.transferHookProgramId) extFlags.push("Hook");
-    if (extFlags.length > 0) {
-      extVal = extFlags.length === 1 ? `${extFlags[0]} ✕` : `${extFlags.length} Flags ✕`;
-      extCls = "metagent-red";
-    } else if (m.isWhitelistedPermanentDelegate) {
-      extVal = "Issuer ✓";
-      extCls = "metagent-green";
-    } else {
-      extVal = "Clean ✓";
-      extCls = "metagent-green";
-    }
-  }
-
-  // CoinGecko holder signals (Beta): one more row, only when CoinGecko knew the token
   /** @type {any} */
   let cgRow = "";
   if (m.coingeckoChecked) {
-    let top10Val = "—";
-    let top10Cls = "";
-    if (m.top10Pct != null) {
-      const flagged = rugCheck.cautionFlags.some((f) => f.code === "top10_concentration");
-      top10Val = `${m.top10Pct.toFixed(1)}% ${flagged ? "!" : "✓"}`;
-      top10Cls = flagged ? "metagent-gap-mild-text" : "metagent-green";
-    }
-    // Shown for information only: the rug check doesn't flag it
-    const devVal = m.devHoldingPct != null ? `${m.devHoldingPct.toFixed(1)}%` : "—";
-    const gtVal = m.gtScore != null ? `${Math.round(m.gtScore)}/100` : "—";
+    const flagged = rugCheck.cautionFlags.some((f) => f.code === "top10_concentration");
+    const top10 = m.top10Pct == null ? ["—", ""]
+      : [`${m.top10Pct.toFixed(1)}% ${flagged ? "!" : "✓"}`, flagged ? "metagent-gap-mild-text" : "metagent-green"];
     cgRow = html`
-        <div class="metagent-tile">
-          <span class="metagent-tile-lbl">TOP 10</span>
-          <span class="metagent-tile-val ${top10Cls}">${top10Val}</span>
-        </div>
-        <div class="metagent-tile">
-          <span class="metagent-tile-lbl">DEV HOLDS</span>
-          <span class="metagent-tile-val">${devVal}</span>
-        </div>
-        <div class="metagent-tile">
-          <span class="metagent-tile-lbl">GT SCORE</span>
-          <span class="metagent-tile-val">${gtVal}</span>
-        </div>`;
+      ${rugTile("TOP 10", top10[0], top10[1])}
+      ${rugTile("DEV HOLDS", m.devHoldingPct != null ? `${m.devHoldingPct.toFixed(1)}%` : "—")}
+      ${rugTile("GT SCORE", m.gtScore != null ? `${Math.round(m.gtScore)}/100` : "—")}
+    `;
   }
-  const cgFields = [m.holdersSource === "coingecko" ? "Holders" : "", m.coingeckoChecked ? "top 10, dev & GT Score" : ""]
-    .filter(Boolean).join(", ");
-  const cgLabel = cgFields
-    ? html`<p class="metagent-rug-source">${cgFields}: Beta (<a href="${COINGECKO_CREDIT_URL}" target="_blank" rel="noopener noreferrer">CoinGecko</a>)</p>`
-    : "";
-
+  const cgFields = [m.holdersSource === "coingecko" ? "Holders" : "", m.coingeckoChecked ? "top 10, dev & GT Score" : ""].filter(Boolean).join(", ");
+  const cgLabel = cgFields ? html`<p class="metagent-rug-source">${cgFields}: Beta (<a href="${COINGECKO_CREDIT_URL}" target="_blank" rel="noopener noreferrer">CoinGecko</a>)</p>` : "";
   const notes = [
     ...rugCheck.hardFlags.map((f) => html`<div class="metagent-rug-note metagent-rug-note-danger">• ${f.detail}</div>`),
     ...rugCheck.cautionFlags.map((f) => html`<div class="metagent-rug-note metagent-rug-note-caution">• ${f.detail}</div>`),
@@ -173,30 +90,12 @@ export function renderRugDrawerHtml(rugCheck) {
   return html`
     <div class="metagent-rug-drawer" id="metagent-rug-drawer" data-patch-key="rug-drawer">
       <div class="metagent-rug-grid">
-        <div class="metagent-tile">
-          <span class="metagent-tile-lbl">FREEZE AUTH</span>
-          <span class="metagent-tile-val ${freezeCls}">${freezeVal}</span>
-        </div>
-        <div class="metagent-tile">
-          <span class="metagent-tile-lbl">TRANSFER TAX</span>
-          <span class="metagent-tile-val ${taxCls}">${taxVal}</span>
-        </div>
-        <div class="metagent-tile">
-          <span class="metagent-tile-lbl">T-22 EXT</span>
-          <span class="metagent-tile-val ${extCls}">${extVal}</span>
-        </div>
-        <div class="metagent-tile">
-          <span class="metagent-tile-lbl">HOLDERS</span>
-          <span class="metagent-tile-val ${holdersCls}">${holdersVal}</span>
-        </div>
-        <div class="metagent-tile">
-          <span class="metagent-tile-lbl">POOL AGE</span>
-          <span class="metagent-tile-val ${ageCls}">${ageVal}</span>
-        </div>
-        <div class="metagent-tile">
-          <span class="metagent-tile-lbl">MINT AUTH</span>
-          <span class="metagent-tile-val ${mintAuthCls}">${mintAuthVal}</span>
-        </div>
+        ${rugTile("FREEZE AUTH", freeze[0], freeze[1])}
+        ${rugTile("TRANSFER TAX", tax[0], tax[1])}
+        ${rugTile("T-22 EXT", ext[0], ext[1])}
+        ${rugTile("HOLDERS", holders[0], holders[1])}
+        ${rugTile("POOL AGE", age[0], age[1])}
+        ${rugTile("MINT AUTH", mintAuth[0], mintAuth[1])}
         ${cgRow}
       </div>
       ${cgLabel}
@@ -205,15 +104,12 @@ export function renderRugDrawerHtml(rugCheck) {
   `;
 }
 
-/**
- * @param {{ tokenMint: string, tokenSymbol: string, rugCheck: any, isRugDrawerOpen: boolean, marketCap: number | null, poolCount?: number | null }} opts
- */
+/** @param {{ tokenMint: string, tokenSymbol: string, rugCheck: any, isRugDrawerOpen: boolean, marketCap: number | null, poolCount?: number | null }} opts */
 export function renderTokenBarOnlyHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen, marketCap, poolCount = null }) {
-  const mintShort = truncateAddr(tokenMint);
   return html`
     <div class="metagent-token-bar" data-patch-key="token-bar">
       <button type="button" class="metagent-token-addr" id="metagent-copy-mint" aria-label="Copy token address">
-        <span class="metagent-token-addr-label">${tokenSymbol ? html`<strong>${tokenSymbol}</strong><span>·</span>` : ""}<span>${mintShort}</span></span>
+        <span class="metagent-token-addr-label">${tokenSymbol ? html`<strong>${tokenSymbol}</strong><span>·</span>` : ""}<span>${truncateAddr(tokenMint)}</span></span>
         ${iconHtml("copy", { size: 9, className: "metagent-token-copy-icon" })}
       </button>
       <div class="metagent-token-bar-right">
@@ -225,38 +121,21 @@ export function renderTokenBarOnlyHtml({ tokenMint, tokenSymbol, rugCheck, isRug
   `;
 }
 
-/**
- * @param {{ tokenMint: string, tokenSymbol: string, rugCheck: any, isRugDrawerOpen: boolean, marketCap: number | null, poolCount?: number | null }} opts
- */
-export function renderTokenBarHtml(opts) {
+/** @param {{ tokenMint: string, tokenSymbol: string, rugCheck: any, isRugDrawerOpen: boolean, marketCap: number | null, poolCount?: number | null }} opts */
+export const renderTokenBarHtml = (opts) => html`${renderTokenBarOnlyHtml(opts)}${opts.isRugDrawerOpen ? renderRugDrawerHtml(opts.rugCheck) : ""}`;
+
+export function renderTokenRugBannerHtml(rugCheck, { showRelock = false } = {}) {
+  if (rugCheck?.status !== "danger" && rugCheck?.status !== "caution") return "";
+  const danger = rugCheck.status === "danger";
   return html`
-    ${renderTokenBarOnlyHtml(opts)}
-    ${opts.isRugDrawerOpen ? renderRugDrawerHtml(opts.rugCheck) : ""}
+    <div class="metagent-warning-banner metagent-warning-${danger ? "severe" : "mild"} metagent-token-rug-banner" data-patch-key="rug-banner" role="status">
+      <span class="metagent-warning-level">${danger ? "High Risk" : "Caution"}</span>
+      <span class="metagent-rug-banner-text">${(danger ? rugCheck.hardFlags : rugCheck.cautionFlags).map((f) => f.short).join(" · ")}</span>
+      ${danger && showRelock ? html`<button type="button" class="metagent-rug-relock-btn" id="metagent-rug-relock">Hide</button>` : ""}
+    </div>
   `;
 }
 
-export function renderTokenRugBannerHtml(rugCheck, { showRelock = false } = {}) {
-  if (rugCheck?.status === "danger") {
-    return html`
-      <div class="metagent-warning-banner metagent-warning-severe metagent-token-rug-banner" data-patch-key="rug-banner" role="status">
-        <span class="metagent-warning-level">High Risk</span>
-        <span class="metagent-rug-banner-text">${rugCheck.hardFlags.map((f) => f.short).join(" · ")}</span>
-        ${showRelock ? html`<button type="button" class="metagent-rug-relock-btn" id="metagent-rug-relock">Hide</button>` : ""}
-      </div>
-    `;
-  }
-  if (rugCheck?.status === "caution") {
-    return html`
-      <div class="metagent-warning-banner metagent-warning-mild metagent-token-rug-banner" data-patch-key="rug-banner" role="status">
-        <span class="metagent-warning-level">Caution</span>
-        <span class="metagent-rug-banner-text">${rugCheck.cautionFlags.map((f) => f.short).join(" · ")}</span>
-      </div>
-    `;
-  }
-  return "";
-}
-
-// Adds a click handler once per element: elements kept across renders (see patchContent) are already wired
 export function onClickOnce(el, handler) {
   if (!el || el._metagentBound) return;
   el._metagentBound = true;
@@ -264,19 +143,9 @@ export function onClickOnce(el, handler) {
 }
 
 export function bindTokenBarEvents(tokenMint, onDrawerToggle) {
-  onClickOnce($("metagent-rug-pill"), (e) => {
-    e.stopPropagation();
-    state.isRugDrawerOpen = !state.isRugDrawerOpen;
-    onDrawerToggle();
-  });
-
+  onClickOnce($("metagent-rug-pill"), (e) => { e.stopPropagation(); state.isRugDrawerOpen = !state.isRugDrawerOpen; onDrawerToggle(); });
   onClickOnce($("metagent-copy-mint"), () => {
     const mint = state.currentTokenMint || state.cachedAllPools?.[0]?._tokenMint || state.currentMint || tokenMint;
-    if (!mint) return;
-    copyText(mint, {
-      el: $("metagent-copy-mint"),
-      show: (el) => { setHtml(el, html`<strong>Copied!</strong>`); },
-      ms: 1200,
-    });
+    if (mint) copyText(mint, { el: $("metagent-copy-mint"), show: (el) => { setHtml(el, html`<strong>Copied!</strong>`); }, ms: 1200 });
   });
 }

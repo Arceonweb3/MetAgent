@@ -1,13 +1,10 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — Shared UI helpers (content scripts)
-   ────────────────────────────────────────────────────────────── */
+/* Shared UI helpers: logo, feedback labels, clipboard, tablist keyboard nav */
 
-import { flashStatusError } from "../widget/status.js";
+import { extApi } from "../shared/protocol.js";
+import { flashStatusError } from "../widget/controls.js";
 
-// Shows a short feedback label on an element ("Copied!", "Delivered ✓"), then restores it.
-// `show` is the text to show, or a function that changes the element.
-// The original content, class and inline style are saved only once, so a second click
-// before the restore can't save the feedback label as the "original".
+export const logoUrl = () => extApi.runtime.getURL("assets/icons/logos/default.png");
+
 export function flashLabel(el, show, ms = 1400) {
   if (!el) return;
   if (el._metagentFlashTimer) clearTimeout(el._metagentFlashTimer);
@@ -29,12 +26,7 @@ export function flashLabel(el, show, ms = 1400) {
   }, ms);
 }
 
-/**
- * Copies text to the clipboard. On success, `el` (optional) shows `show` for `ms` (see flashLabel);
- * on failure the status pill flashes an error. Resolves to true when copied.
- * @param {string} text
- * @param {{ el?: any, show?: any, ms?: number }} [options]
- */
+/** @param {string} text @param {{ el?: any, show?: any, ms?: number }} [options] */
 export function copyText(text, { el, show, ms } = {}) {
   const fail = () => {
     flashStatusError("Could not copy to clipboard");
@@ -42,31 +34,21 @@ export function copyText(text, { el, show, ms } = {}) {
   };
   if (!navigator.clipboard?.writeText) return Promise.resolve(fail());
   return navigator.clipboard.writeText(text).then(
-    () => {
-      if (el) flashLabel(el, show, ms);
-      return true;
-    },
+    () => { if (el) flashLabel(el, show, ms); return true; },
     fail
   );
 }
 
-// Arrow / Home / End keyboard navigation for vertical or horizontal ARIA tablists
 export function bindTablistKeys(tablist, getIds, getCurrentId, onSelect, focusId) {
   tablist.addEventListener("keydown", (e) => {
-    const keys = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+    const dirs = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
     const ids = getIds();
     if (!ids.length) return;
     let next;
-    if (e.key in keys) {
-      const i = Math.max(0, ids.indexOf(getCurrentId()));
-      next = ids[(i + keys[e.key] + ids.length) % ids.length];
-    } else if (e.key === "Home") {
-      next = ids[0];
-    } else if (e.key === "End") {
-      next = ids[ids.length - 1];
-    } else {
-      return;
-    }
+    if (e.key in dirs) next = ids[(Math.max(0, ids.indexOf(getCurrentId())) + dirs[e.key] + ids.length) % ids.length];
+    else if (e.key === "Home") next = ids[0];
+    else if (e.key === "End") next = ids[ids.length - 1];
+    else return;
     e.preventDefault();
     onSelect(next);
     focusId?.(next);

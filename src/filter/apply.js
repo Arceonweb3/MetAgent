@@ -1,70 +1,39 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — Filter + sort engine
-   Applies state.filterState to the scanned pools. The filter
-   window (markup, events, sync) only edits filterState.
-   ────────────────────────────────────────────────────────────── */
-
 import { roundBaseFee } from "../shared/protocol.js";
 import { state } from "../state.js";
-import { poolsForFilterType } from "./chips.js";
 
-// The pools the window treats as existing: with "Verified quotes only" on (the default), pools paired
-// with an untrusted quote count as if they weren't there (pool count, missing types, the no-pools view).
+export function poolsForFilterType(pools, poolType) {
+  if (poolType === "damm") return (pools || []).filter((p) => p.type === "DAMM v2");
+  if (poolType === "dlmm") return (pools || []).filter((p) => p.type === "DLMM");
+  return pools || [];
+}
+
 export function visiblePools() {
   const { filterState, cachedAllPools } = state;
   return filterState.onlyTrustedQuotes ? cachedAllPools.filter((p) => p.isTrustedQuote) : [...cachedAllPools];
 }
 
-// The visible pools after the other filters, sorted: what the cards and the pool hotkeys show
-export function getFilteredAndSortedPools() {
-  const { filterState } = state;
-  let list = poolsForFilterType(visiblePools(), filterState.poolType);
+const SORTS = {
+  fees: (a, b) => (b.fee24h || 0) - (a.fee24h || 0),
+  ratio: (a, b) => (b.fee24hPct || 0) - (a.fee24hPct || 0) || (b.fee24h || 0) - (a.fee24h || 0),
+  tvl: (a, b) => (b.tvl || 0) - (a.tvl || 0),
+  volume: (a, b) => (b.volume24h || 0) - (a.volume24h || 0),
+};
 
-  // Filter by specific bin step(s) - DLMM only (DAMM v2 has no bin steps)
-  if (filterState.poolType !== "damm" && filterState.binSteps && filterState.binSteps.length > 0 && !filterState.binSteps.includes("all")) {
-    const allowedBins = new Set(filterState.binSteps.map(Number));
+export function getFilteredAndSortedPools() {
+  const f = state.filterState;
+  let list = poolsForFilterType(visiblePools(), f.poolType);
+
+  if (f.poolType !== "damm" && f.binSteps?.length && !f.binSteps.includes("all")) {
+    const allowedBins = new Set(f.binSteps.map(Number));
     list = list.filter((p) => p.binStep != null && allowedBins.has(Number(p.binStep)));
   }
-
-  // Filter by base fee tier(s) - multi-select
-  if (filterState.baseFees && filterState.baseFees.length > 0 && !filterState.baseFees.includes("all")) {
-    const allowedBaseFees = new Set(filterState.baseFees.map((v) => roundBaseFee(v)).filter((v) => v != null));
-    list = list.filter((p) => {
-      const fee = roundBaseFee(p.feeTierPct);
-      return fee != null && allowedBaseFees.has(fee);
-    });
+  if (f.baseFees?.length && !f.baseFees.includes("all")) {
+    const allowedFees = new Set(f.baseFees.map((v) => roundBaseFee(v)).filter((v) => v != null));
+    list = list.filter((p) => { const fee = roundBaseFee(p.feeTierPct); return fee != null && allowedFees.has(fee); });
   }
-
-  // Filter by minimum volume
-  if (filterState.minVolume > 0) {
-    list = list.filter((p) => (p.volume24h || 0) >= filterState.minVolume);
-  }
-
-  // Filter by minimum 24h fees / TVL yield percentage
-  if (filterState.minFeeTvlRatio > 0) {
-    list = list.filter((p) => (p.fee24hPct || 0) >= filterState.minFeeTvlRatio);
-  }
-
-  // Filter by TVL: Require meaningful active liquidity (>= $1.00 USD), discarding dead micro-dust pools
-  if (filterState.onlyWithTvl) {
-    list = list.filter((p) => (p.tvl || 0) >= 1.0);
-  }
-
-  // Filter out gapped pools if enabled
-  if (filterState.hideGapped) {
-    list = list.filter((p) => p.priceWarning === "none");
-  }
-
-  // Sort
-  if (filterState.sortBy === "fees") {
-    list.sort((a, b) => (b.fee24h || 0) - (a.fee24h || 0));
-  } else if (filterState.sortBy === "ratio") {
-    list.sort((a, b) => (b.fee24hPct || 0) - (a.fee24hPct || 0) || (b.fee24h || 0) - (a.fee24h || 0));
-  } else if (filterState.sortBy === "tvl") {
-    list.sort((a, b) => (b.tvl || 0) - (a.tvl || 0));
-  } else {
-    list.sort((a, b) => (b.volume24h || 0) - (a.volume24h || 0));
-  }
-
-  return list;
+  if (f.minVolume > 0) list = list.filter((p) => (p.volume24h || 0) >= f.minVolume);
+  if (f.minFeeTvlRatio > 0) list = list.filter((p) => (p.fee24hPct || 0) >= f.minFeeTvlRatio);
+  if (f.onlyWithTvl) list = list.filter((p) => (p.tvl || 0) >= 1.0);
+  if (f.hideGapped) list = list.filter((p) => p.priceWarning === "none");
+  return list.sort(SORTS[f.sortBy] || SORTS.volume);
 }

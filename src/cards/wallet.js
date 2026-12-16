@@ -1,11 +1,3 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — The wallet view (LP history)
-   DOM lifecycle, event binding, and focus-preserving repaints for
-   the wallet view. Pure formatting, bin charts, and HTML markup
-   live in src/cards/wallet/{format,bins,render}.js. Loading pages
-   is src/scan/wallet.js: it passes its actions in as handlers.
-   ────────────────────────────────────────────────────────────── */
-
 import { WALLET_LP_MAX_HIDDEN } from "../shared/protocol.js";
 import { isPublicKey } from "../shared/solana.js";
 import { html, setHtml } from "../config.js";
@@ -14,7 +6,7 @@ import { $, $$, activeElement, eventTarget } from "../ui/shadow.js";
 import { iconHtml } from "../ui/icons.js";
 import { copyText } from "../ui/helpers.js";
 import { state, newWalletView } from "../state.js";
-import { showLoading } from "../widget/status.js";
+import { showLoading } from "../widget/controls.js";
 import {
   HINT, formatDuration, isoDay, parseWalletDay, walletDayText,
   shortDay, tokenInput, walletPageNumbers,
@@ -24,8 +16,6 @@ import { frameHtml, summaryHtml, listHtml, noteHtml, pagerHtml, progressText } f
 
 export { formatDuration, parseWalletDay, walletDayText, walletBinBars, walletPageNumbers };
 
-// After a row's hide button: the position of that row, so the focus can go to the row that takes its
-// place once the list has reloaded (instead of jumping to the top)
 /** @type {number | null} */
 let rowFocusAfterHide = null;
 /** @type {ReturnType<typeof setTimeout> | null} */
@@ -37,7 +27,8 @@ export function clearWalletFrameTimers() {
   activeDebounce = null;
 }
 
-// Paints the controls (pressed buttons, custom panel, hidden list) from the view; the inputs keep their text
+const setHidden = (id, hidden) => { const el = $(id); if (el) el.hidden = hidden; };
+
 function paintControls(v) {
   const f = v.filter;
   for (const btn of $$(".metagent-wallet-seg-btn[data-status]")) btn.setAttribute("aria-pressed", String(btn.dataset.status === f.status));
@@ -53,17 +44,12 @@ function paintControls(v) {
   const count = $("metagent-wallet-hide-count");
   if (count) count.textContent = `Hidden · ${hideList.length}`;
   $("metagent-wallet-hide-btn")?.classList.toggle("is-active", hideList.length > 0);
-  const empty = $("metagent-wallet-hidden-empty");
-  if (empty) empty.hidden = hideList.length > 0;
-  const all = $("metagent-wallet-unhide-all");
-  if (all) all.hidden = hideList.length === 0;
+  setHidden("metagent-wallet-hidden-empty", hideList.length > 0);
+  setHidden("metagent-wallet-unhide-all", hideList.length === 0);
   const hidden = $("metagent-wallet-hidden");
-  // Repainted only when the list changed, so a chip button keeps its focus otherwise
   if (hidden && hidden.dataset.hide !== JSON.stringify(hideList)) {
     hidden.dataset.hide = JSON.stringify(hideList);
-    // A chip's × button with focus is replaced: keep the focus in the list (or on the input when it's empty)
-    const active = activeElement();
-    const hadFocus = !!active?.closest?.("#metagent-wallet-hidden");
+    const hadFocus = !!activeElement()?.closest?.("#metagent-wallet-hidden");
     setHtml(hidden, html`${hideList.map((h) => html`
       <li class="metagent-wallet-hidden-chip">
         <span class="metagent-wallet-hidden-label">${h.label}</span>
@@ -78,8 +64,6 @@ function paintControls(v) {
   const emptyHidden = !f.showEmpty && f.status === "open" ? v.summary?.emptyHidden || 0 : 0;
   if (emptyCount) emptyCount.textContent = emptyHidden ? `(${emptyHidden})` : "";
 }
-
-/* ── Event wiring ────────────────────────────────────────────── */
 
 function bindHideDropdown(section, { current, apply }) {
   const hideBtn = $("metagent-wallet-hide-btn");
@@ -98,10 +82,8 @@ function bindHideDropdown(section, { current, apply }) {
     showHidePanel(false);
     hideBtn?.focus();
   });
-  // A click anywhere else in the window closes it
   section.addEventListener("pointerdown", (e) => {
-    const target = eventTarget(e);
-    if (hidePanel && !hidePanel.hidden && !target?.closest?.(".metagent-wallet-hide-wrap")) showHidePanel(false, { focus: false });
+    if (hidePanel && !hidePanel.hidden && !eventTarget(e)?.closest?.(".metagent-wallet-hide-wrap")) showHidePanel(false, { focus: false });
   });
 
   const hideToken = (term, label) => {
@@ -127,37 +109,29 @@ function bindHideDropdown(section, { current, apply }) {
     }
     hideInput.value = "";
   });
-  $("metagent-wallet-unhide-all")?.addEventListener("click", () => {
-    apply({ hide: [] });
-    hideInput?.focus();
-  });
+  $("metagent-wallet-unhide-all")?.addEventListener("click", () => { apply({ hide: [] }); hideInput?.focus(); });
   $("metagent-wallet-hide-empty")?.addEventListener("change", (e) => apply({ showEmpty: !e.target.checked }));
   return { hideInput, showHidePanel, hideToken, unhideToken };
 }
 
 function bindDateControls({ current, apply }) {
-  const customPanel = $("metagent-wallet-custom");
-  const customBtn = $("metagent-wallet-custom-btn");
-  const hint = $("metagent-wallet-custom-hint");
-  const fromEl = $("metagent-wallet-from");
-  const toEl = $("metagent-wallet-to");
+  const customPanel = $("metagent-wallet-custom"), customBtn = $("metagent-wallet-custom-btn");
+  const hint = $("metagent-wallet-custom-hint"), fromEl = $("metagent-wallet-from"), toEl = $("metagent-wallet-to");
   const showCustom = (open) => {
     if (customPanel) customPanel.hidden = !open;
     customBtn?.setAttribute("aria-expanded", String(open));
   };
-
   for (const btn of $$(".metagent-wallet-chip")) {
     btn.addEventListener("click", () => {
       if (btn.dataset.range === "custom") {
         const open = customPanel?.hidden !== false;
         showCustom(open);
         if (open) {
-          // A starting point: the last 7 days, or the range already applied
           const f = current();
           if (fromEl && !fromEl.value) fromEl.value = walletDayText(f.range === "custom" ? f.from : isoDay(new Date(Date.now() - 7 * 86400e3)));
           if (toEl && !toEl.value) toEl.value = walletDayText(f.range === "custom" ? f.to : isoDay(new Date()));
           fromEl?.focus();
-          fromEl?.select(); // typing replaces the whole date
+          fromEl?.select();
         }
         return;
       }
@@ -165,7 +139,6 @@ function bindDateControls({ current, apply }) {
       apply({ range: btn.dataset.range, from: "", to: "" });
     });
   }
-
   const fail = (text, el) => {
     if (hint) hint.textContent = text;
     hint?.classList.add("is-error");
@@ -173,9 +146,7 @@ function bindDateControls({ current, apply }) {
     el?.focus();
   };
   const applyCustom = () => {
-    const from = parseWalletDay(fromEl?.value);
-    const to = parseWalletDay(toEl?.value);
-    const today = isoDay(new Date());
+    const from = parseWalletDay(fromEl?.value), to = parseWalletDay(toEl?.value), today = isoDay(new Date());
     hint?.classList.remove("is-error");
     fromEl?.removeAttribute("aria-invalid");
     toEl?.removeAttribute("aria-invalid");
@@ -194,11 +165,7 @@ function bindDateControls({ current, apply }) {
   $("metagent-wallet-apply")?.addEventListener("click", applyCustom);
   for (const el of [fromEl, toEl]) {
     el?.addEventListener("keydown", (e) => { if (e.key === "Enter") applyCustom(); });
-    // Leaving a field writes the day it was read as ("1.11" → "01.11.2026"), so a typo shows before Apply
-    el?.addEventListener("blur", () => {
-      const day = parseWalletDay(el.value);
-      if (day) el.value = walletDayText(day);
-    });
+    el?.addEventListener("blur", () => { const day = parseWalletDay(el.value); if (day) el.value = walletDayText(day); });
   }
   return { fromEl, toEl, showCustom };
 }
@@ -212,55 +179,33 @@ function bindFrame(section, wallet, handlers) {
     paintControls({ ...view(), filter: f });
     handlers.onFilter(f);
   };
-
-  // Typing in MetAgent's inputs must not trigger the page's own shortcuts ("/" search, etc.),
-  // while filter buttons still let MetAgent's own global hotkeys bubble to window.
   const filters = $("metagent-wallet-filters");
   for (const type of ["keydown", "keyup", "keypress"]) {
     filters?.addEventListener(type, (e) => {
-      const tag = e.target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") e.stopPropagation();
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName)) e.stopPropagation();
     });
   }
-
   const token = $("metagent-wallet-token");
   const applyToken = () => {
     clearWalletFrameTimers();
     if (!section.isConnected || state.wallet !== wallet) return;
     const value = tokenInput(token?.value || "");
-    if (value === null) {
-      token?.setAttribute("aria-invalid", "true");
-      return;
-    }
+    if (value === null) { token?.setAttribute("aria-invalid", "true"); return; }
     token?.removeAttribute("aria-invalid");
     apply({ token: value });
   };
-  token?.addEventListener("input", () => {
-    clearWalletFrameTimers();
-    activeDebounce = setTimeout(applyToken, TOKEN_DEBOUNCE_MS);
-  });
+  token?.addEventListener("input", () => { clearWalletFrameTimers(); activeDebounce = setTimeout(applyToken, TOKEN_DEBOUNCE_MS); });
   token?.addEventListener("keydown", (e) => { if (e.key === "Enter") applyToken(); });
 
   const { hideInput, showHidePanel, hideToken, unhideToken } = bindHideDropdown(section, { current, apply });
   const { fromEl, toEl, showCustom } = bindDateControls({ current, apply });
+  for (const btn of $$(".metagent-wallet-seg-btn[data-status]")) btn.addEventListener("click", () => apply({ status: btn.dataset.status }));
+  for (const btn of $$(".metagent-wallet-seg-btn[data-unit]")) btn.addEventListener("click", () => handlers.onUnit(btn.dataset.unit));
 
-  for (const btn of $$(".metagent-wallet-seg-btn[data-status]")) {
-    btn.addEventListener("click", () => apply({ status: btn.dataset.status }));
-  }
-  for (const btn of $$(".metagent-wallet-seg-btn[data-unit]")) {
-    btn.addEventListener("click", () => handlers.onUnit(btn.dataset.unit));
-  }
-
-  // Clear (the empty result's button): the filters beyond the tab (the tab, the unit and "hide empty" stay)
   const clear = () => {
     clearWalletFrameTimers();
     const f = { ...newWalletView().filter, status: current().status, showEmpty: current().showEmpty };
-    if (token) token.value = "";
-    token?.removeAttribute("aria-invalid");
-    if (hideInput) hideInput.value = "";
-    hideInput?.removeAttribute("aria-invalid");
-    if (fromEl) fromEl.value = "";
-    if (toEl) toEl.value = "";
+    for (const el of [token, hideInput, fromEl, toEl]) { if (el) el.value = ""; el?.removeAttribute("aria-invalid"); }
     showCustom(false);
     showHidePanel(false, { focus: false });
     paintControls({ ...view(), filter: f });
@@ -271,7 +216,6 @@ function bindFrame(section, wallet, handlers) {
   copy?.addEventListener("click", () => copyText(wallet, { el: copy.querySelector(".metagent-wallet-addr-text"), show: "Copied" }));
   $("metagent-wallet-refresh")?.addEventListener("click", handlers.onRefresh);
 
-  // List and pager are repainted, so their buttons are handled here once
   section.addEventListener("click", (e) => {
     const target = eventTarget(e);
     const pageBtn = target?.closest?.(".metagent-wallet-page");
@@ -283,31 +227,18 @@ function bindFrame(section, wallet, handlers) {
     const rowHide = target?.closest?.(".metagent-wallet-row-hide");
     if (rowHide) {
       if (!isPublicKey(rowHide.dataset.hide)) return;
-      const rows = [...section.querySelectorAll(".metagent-wallet-row-hide")];
-      rowFocusAfterHide = Math.max(0, rows.indexOf(rowHide));
-      if (!hideToken(rowHide.dataset.hide, rowHide.dataset.label || truncateAddr(rowHide.dataset.hide))) {
-        rowFocusAfterHide = null;
-      }
+      rowFocusAfterHide = Math.max(0, [...section.querySelectorAll(".metagent-wallet-row-hide")].indexOf(rowHide));
+      if (!hideToken(rowHide.dataset.hide, rowHide.dataset.label || truncateAddr(rowHide.dataset.hide))) rowFocusAfterHide = null;
       return;
     }
     const unhide = target?.closest?.(".metagent-wallet-unhide");
-    if (unhide) {
-      unhideToken(unhide.dataset.term);
-      return;
-    }
+    if (unhide) { unhideToken(unhide.dataset.term); return; }
     if (target?.closest?.("#metagent-wallet-retry")) handlers.onRetry();
     else if (target?.closest?.("#metagent-wallet-more")) handlers.onMore();
     else if (target?.closest?.("#metagent-wallet-clear-empty")) clear();
   });
 }
 
-/* ── Entry points ────────────────────────────────────────────── */
-
-/**
- * Shows the wallet view for `wallet` in the widget's content area, building its frame when another
- * view (or another wallet) is there.
- * handlers: { onFilter(filter), onUnit(unit), onPage(n), onRefresh(), onRetry(), onMore() }.
- */
 export function renderWalletView(wallet, handlers) {
   const content = $("metagent-content");
   if (!content) return;
@@ -315,7 +246,6 @@ export function renderWalletView(wallet, handlers) {
   if (!section || section.dataset.wallet !== wallet) {
     clearWalletFrameTimers();
     setHtml(content, frameHtml(wallet));
-    // The token views compare their markup with this to skip a repaint: it isn't theirs now
     content._metagentHtml = null;
     const built = content.querySelector(".metagent-wallet");
     built.dataset.wallet = wallet;
@@ -332,44 +262,34 @@ export function renderWalletView(wallet, handlers) {
   paintWalletView();
 }
 
-// Just the summary strip and notes while counting (avoids rebuilding cards and bin charts every tick)
 export function paintWalletSummary() {
   const v = state.walletView;
   if (!v) return;
-  const summary = $("metagent-wallet-summary");
+  const summary = $("metagent-wallet-summary"), notes = $("metagent-wallet-notes");
   if (summary) setHtml(summary, summaryHtml(v.summary, v.filter, v.unit, v.summaryStopped));
-  const notes = $("metagent-wallet-notes");
   if (notes) setHtml(notes, noteHtml(v));
 }
 
-// Just the progress line of a page that is loading (no repaint of the list)
 export function paintWalletProgress() {
-  const v = state.walletView;
-  const el = $("metagent-wallet-progress");
+  const v = state.walletView, el = $("metagent-wallet-progress");
   if (v && el) el.textContent = progressText(v);
 }
 
-// Repaints summary, list, notes and pager from state.walletView
 export function paintWalletView() {
-  const v = state.walletView;
-  const list = $("metagent-wallet-list");
+  const v = state.walletView, list = $("metagent-wallet-list");
   if (!v || !list) return;
-  // A pager button with focus is replaced below: give focus back to the same button afterwards
   const active = activeElement();
   const pagerFocus = active?.closest?.("#metagent-wallet-pager") ? active.getAttribute("aria-label") : null;
-  // The list is rebuilt below (a reload, the strategies arriving, the unit): the focus goes back to
-  // the same control of the card at the same position, so it never jumps to the top
   const listFocus = !!active?.closest?.("#metagent-wallet-list");
   const cards = () => [...list.querySelectorAll(".metagent-wallet-card")];
   const focusedCard = listFocus ? cards().indexOf(active.closest?.(".metagent-wallet-card")) : -1;
   const focusedKind = active?.classList?.contains("metagent-wallet-row-hide") ? ".metagent-wallet-row-hide" : ".metagent-wallet-open";
   const reply = v.pages[v.page];
+
   setHtml($("metagent-wallet-summary"), summaryHtml(v.summary, v.filter, v.unit, v.summaryStopped));
   list.setAttribute("aria-busy", v.loading ? "true" : "false");
-  // Open cards are taller (the bin chart): the list keeps room for 5 of the tab's height
   list.dataset.status = v.filter.status === "open" ? "open" : "closed";
   setHtml(list, html`${listHtml(v)}`);
-  // Another page: when the list's top is scrolled out of view, bring the new page's first row up
   if (list.dataset.page !== String(v.page)) {
     const seen = list.dataset.page != null;
     list.dataset.page = String(v.page);
@@ -380,22 +300,18 @@ export function paintWalletView() {
   setHtml($("metagent-wallet-notes"), noteHtml(v));
   const pager = $("metagent-wallet-pager");
   setHtml(pager, pagerHtml(v));
+
   if (pagerFocus) {
-    const buttons = [...pager.querySelectorAll("button")];
-    const same = buttons.find((b) => b.getAttribute("aria-label") === pagerFocus && !b.disabled);
+    const same = [...pager.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === pagerFocus && !b.disabled);
     (same || pager.querySelector("[aria-current='page']") || list.querySelector("a"))?.focus();
   } else if (listFocus && !list.contains(activeElement())) {
     const now = cards();
     const card = focusedCard >= 0 && now.length ? now[Math.min(focusedCard, now.length - 1)] : null;
     (card?.querySelector(focusedKind) || card?.querySelector("a") || list.querySelector("a, button") || list)?.focus();
   }
-  // A row was hidden: once the list has reloaded, the card now in its place (or the last one) gets the
-  // focus, unless the user has moved on from where the reload left it
   if (rowFocusAfterHide != null && !v.loading && reply) {
-    const now = cards();
-    const at = activeElement();
-    const parked = !at || at === document.body || list.contains(at);
-    if (parked && now.length) {
+    const now = cards(), at = activeElement();
+    if ((!at || at === document.body || list.contains(at)) && now.length) {
       const card = now[Math.min(rowFocusAfterHide, now.length - 1)];
       (card.querySelector(".metagent-wallet-row-hide") || card.querySelector("a"))?.focus();
     }
