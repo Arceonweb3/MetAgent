@@ -1,47 +1,26 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — Background: network requests
-   Every request the background makes goes through request():
-   one timeout style (it covers reading the answer too), and a host
-   that answers HTTP 429 (rate limited) is paused for its
-   Retry-After, else until its X-RateLimit-Reset, else 30s. The
-   X-RateLimit headers of every answer are kept (rateRoom), so
-   bulk work can slow down before a host says 429. Content scripts
-   never fetch: they ask the background (see src/background.js).
-   Like every src/bg/ file, it registers no browser listeners.
-   ────────────────────────────────────────────────────────────── */
-
+// Background network requests, per-host 429 cooldowns & hedged Solana RPCs (never logs URLs/headers: tokens!)
 import { extApi } from "../shared/protocol.js";
 
-// Request timeouts in ms. The slowest scan they add up to must stay under the widget's
-// SCAN_REPLY_TIMEOUT_MS (src/shared/protocol.js; checked in tests/background.test.js).
 export const TIMEOUTS = Object.freeze({
-  coingecko: 2500,       // one CoinGecko lookup through the proxy, retry included (src/bg/coingecko.js)
-  dexscreener: 6000,     // token and pair lookups (the fallback when CoinGecko fails)
-  pairRecheck: 5000,     // the pair lookup for a "mint" that turned out to have no pools
-  meteoraSearch: 3000,   // Meteora pools?query=<mint>
-  poolDetail: 1500,      // one pool's details during a scan: a slow pool keeps its estimate
-  alertPoolDetail: 2800, // a pool's bin step / base fee for a Telegram alert
-  quickFillPool: 4000,   // a pool's tokens for Quick Fill
-  walletLp: 8000,        // one wallet-history request (src/bg/wallet.js)
-  rpc: 3200,             // one Solana RPC endpoint
+  coingecko: 2500,
+  dexscreener: 6000,
+  pairRecheck: 5000,
+  meteoraSearch: 3000,
+  poolDetail: 1500,
+  alertPoolDetail: 2800,
+  quickFillPool: 4000,
+  walletLp: 8000,
+  rpc: 3200,
   telegram: 10000,
-  discoveryList: 5000,   // Discovery: each of Meteora's two pool lists (DLMM, DAMM v2; asked in parallel)
-  tokenLogos: 5000,      // one /v1/token-logos call (Jupiter logos through the proxy, src/bg/logos.js)
-  discord: 10000,        // each Discord REST call; the one-time Gateway login has its own (src/bg/discord.js)
+  discoveryList: 5000,
+  tokenLogos: 5000,
+  discord: 10000,
 });
 
-// Public Solana RPCs: PublicNode allows extension origins directly but keeps only a few days of
-// transactions; mainnet-beta keeps the full history and is the fallback
 const MAINNET_BETA_RPC = "https://api.mainnet-beta.solana.com";
-const SOLANA_RPC_URLS = [
-  "https://solana-rpc.publicnode.com",
-  MAINNET_BETA_RPC,
-];
+const SOLANA_RPC_URLS = ["https://solana-rpc.publicnode.com", MAINNET_BETA_RPC];
 
-// mainnet-beta answers 403 to any request whose Origin header names an extension
-// (chrome-extension://, moz-extension://). This session rule removes that header from the
-// extension's own requests to it (tabIds -1: not made by a page, so websites' requests keep theirs).
-// Without it, add transactions older than PublicNode's history can't be read (src/bg/strategy.js).
+// Strip extension Origin on mainnet-beta requests so cold starts don't 403 on older tx lookups
 const RPC_ORIGIN_RULE_ID = 1;
 /** @type {Promise<boolean>} */
 let rpcOriginReady = Promise.resolve(false);
@@ -70,21 +49,16 @@ export function dropRpcOrigin() {
   return rpcOriginReady;
 }
 
-// PublicNode usually answers in ~60ms; mainnet-beta is only asked too if it hasn't after this long
 const RPC_HEDGE_MS = 350;
-
-// Host -> time (ms) before which it isn't asked again, after an HTTP 429 (or RPC 403)
 const pausedUntil = new Map();
 const hostOf = (url) => new URL(url).host;
 const isPaused = (url) => (pausedUntil.get(hostOf(url)) || 0) > Date.now();
-// Host -> { remaining, resetAt } from the last answer's X-RateLimit-* headers (Meteora's data APIs:
-// 300 requests per 10s window per host, the reset as unix seconds; checked live 20 Nov 2026)
 const rateLimits = new Map();
 
-// X-RateLimit-Reset as a time in ms: unix seconds, or seconds from now when it's small; null if absent
 function resetAtOf(headers) {
   const reset = parseInt(headers?.get?.("X-RateLimit-Reset"), 10);
   if (!Number.isFinite(reset) || reset < 0) return null;
+  if (reset > 1e12) return reset;
   return reset > 1e9 ? reset * 1000 : Date.now() + reset * 1000;
 }
 
@@ -94,31 +68,20 @@ function noteRateLimit(url, headers) {
   if (Number.isFinite(remaining) && resetAt != null) rateLimits.set(hostOf(url), { remaining, resetAt });
 }
 
-// ms before the host may be asked again after a 429 (0: not paused)
 export const pausedMs = (url) => Math.max(0, (pausedUntil.get(hostOf(url)) || 0) - Date.now());
 
-// { remaining, resetMs }: requests the host still allows in its current window, and ms until the
-// window resets. null when the host sent no X-RateLimit headers or that window is over.
 export function rateRoom(url) {
   const r = rateLimits.get(hostOf(url));
-  if (!r || r.resetAt <= Date.now()) return null;
-  return { remaining: r.remaining, resetMs: r.resetAt - Date.now() };
+  return !r || r.resetAt <= Date.now() ? null : { remaining: r.remaining, resetMs: r.resetAt - Date.now() };
 }
 
-// Runs `fn(item)` over `items` with at most `limit` in flight at once
 export async function mapLimit(items, limit, fn) {
   const queue = [...items];
-  const worker = async () => {
-    while (queue.length) await fn(queue.shift());
-  };
+  const worker = async () => { while (queue.length) await fn(queue.shift()); };
   await Promise.all(Array.from({ length: Math.min(limit, queue.length) }, worker));
 }
 
 /**
- * fetch() with a timeout; `signal` (optional) aborts it from outside. Resolves
- * { ok, status, json, paused? } (json is undefined when the answer wasn't JSON). Rejects on
- * timeout or network error. Never logs the URL or the headers: a Telegram URL and a
- * Discord Authorization header hold a bot token.
  * @param {string} url
  * @param {{ method?: string, body?: string | null, headers?: Record<string, string> | null, timeout: number, signal?: AbortSignal | null, pauseOn429?: boolean }} options
  */
@@ -144,18 +107,16 @@ export async function request(url, { method = "GET", body = null, headers = null
     if (res.status === 429 && pauseOn429) {
       const retryAfter = parseInt(res.headers?.get?.("Retry-After") || "", 10);
       const resetAt = resetAtOf(res.headers);
-      // Retry-After (capped at 120s), else the window's reset (1–60s from now), else 30s
       const ms = retryAfter > 0 ? Math.min(120_000, retryAfter * 1000)
         : resetAt != null ? Math.min(60000, Math.max(1000, resetAt - Date.now())) : 30000;
       pausedUntil.set(hostOf(url), Date.now() + ms);
       console.warn(`[MetAgent Background] Rate limited by ${hostOf(url)}, pausing requests`);
     }
     let json;
-    try {
-      json = await res.json();
-    } catch (err) {
+    try { json = await res.json(); }
+    catch (err) {
       if (controller.signal.aborted) throw err;
-      json = undefined; // not JSON
+      json = undefined;
     }
     return { ok: res.ok, status: res.status, json };
   } finally {
@@ -164,63 +125,29 @@ export async function request(url, { method = "GET", body = null, headers = null
   }
 }
 
-/**
- * GETs a JSON API. Resolves the parsed answer, or null when there is none.
- * `meta.failed` (optional) is set when the request failed for a reason other than "not found"
- * (timeout, network error, paused host, any non-404 error status, unreadable answer), so a
- * caller can tell "this doesn't exist" from "we don't know". An explicit caller abort (`signal`)
- * resolves null without flagging `meta.failed`.
- * @param {string} url
- * @param {{ timeout?: number, meta?: { failed?: boolean } | null, signal?: AbortSignal | null }} [options]
- */
+/** @param {string} url @param {{ timeout?: number, meta?: { failed?: boolean } | null, signal?: AbortSignal | null }} [options] */
 export async function fetchJson(url, { timeout = 8000, meta = null, signal = null } = {}) {
   /** @type {{ ok: boolean, status: number, json: any, paused?: boolean } | null} */
   let res = null;
-  try {
-    res = await request(url, { timeout, signal });
-  } catch {
-    // timeout, network error, or caller abort
-  }
+  try { res = await request(url, { timeout, signal }); } catch {}
   if (signal?.aborted) return null;
   if (res?.ok && res.json !== undefined) return res.json;
   if (meta && (!res || res.paused || res.ok || res.status !== 404)) meta.failed = true;
   return null;
 }
 
-/**
- * POSTs JSON and resolves the JSON answer, also for an error status (Telegram explains errors
- * in it), or null when it wasn't JSON. Rejects on timeout or network error. Doesn't pause the
- * host on 429: the caller reads the answer's own retry time.
- * @param {string} url
- * @param {any} payload
- * @param {{ timeout?: number, headers?: Record<string, string> | null }} [options]
- */
-export async function postJson(url, payload, { timeout = 8000, headers = null } = {}) {
-  const res = await request(url, { method: "POST", body: JSON.stringify(payload), headers, timeout, pauseOn429: false });
-  return res.json ?? null;
-}
-
-/**
- * Like postJson, but resolves { ok, status, json } (Discord answers some errors without a flag in the JSON)
- * @param {string} url
- * @param {any} payload
- * @param {{ timeout?: number, headers?: Record<string, string> | null }} [options]
- */
+/** @param {string} url @param {any} payload @param {{ timeout?: number, headers?: Record<string, string> | null }} [options] */
 export function postJsonResponse(url, payload, { timeout = 8000, headers = null } = {}) {
   return request(url, { method: "POST", body: JSON.stringify(payload), headers, timeout, pauseOn429: false });
 }
 
-/**
- * Hedged request: runs `starters[0]`, and starts the next one if no result arrived within
- * `hedgeMs` (or right away when the current one fails). Resolves with the first non-null
- * result, or null when all fail. Each starter gets an AbortSignal; the losers are aborted.
- */
+/** @param {string} url @param {any} payload @param {{ timeout?: number, headers?: Record<string, string> | null }} [opts] */
+export const postJson = (url, payload, opts) => postJsonResponse(url, payload, opts).then((r) => r.json ?? null);
+
 export function hedgedFirst(starters, hedgeMs) {
   return new Promise((resolve) => {
     const controllers = [];
-    let next = 0;
-    let running = 0;
-    let done = false;
+    let next = 0, running = 0, done = false;
     /** @type {ReturnType<typeof setTimeout> | null} */
     let hedgeTimer = null;
 
@@ -242,81 +169,52 @@ export function hedgedFirst(starters, hedgeMs) {
       const controller = new AbortController();
       controllers.push(controller);
       running++;
-      Promise.resolve()
-        .then(() => starter(controller.signal))
-        .catch(() => null)
-        .then((value) => {
-          running--;
-          if (value != null) finish(value);
-          else startNext();
-        });
+      Promise.resolve().then(() => starter(controller.signal)).catch(() => null).then((value) => {
+        running--;
+        if (value != null) finish(value);
+        else startNext();
+      });
       if (next < starters.length) hedgeTimer = setTimeout(startNext, hedgeMs);
     };
-
     startNext();
   });
 }
 
-// JSON-RPC errors about the request itself (invalid request, invalid params, unsupported transaction
-// version): every node gives the same answer, so the backup RPC isn't asked. Other errors (rate limit,
-// a slot or history this node doesn't have) may differ per node and go to the backup.
 const RPC_REQUEST_ERRORS = new Set([-32600, -32602, -32015]);
-const REFUSED = Object.freeze({}); // "final, no result" for hedgedFirst, which moves on after null
-// A public RPC that answers 403 (some refuse extension origins) is left alone for this long
+const REFUSED = Object.freeze({});
 const RPC_403_PAUSE_MS = 60_000;
 
 function rpcCall(method, params, pick, { preferMainnet = false, mainnetOnly = false } = {}) {
   const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
-  const ordered = mainnetOnly
-    ? [MAINNET_BETA_RPC]
-    : preferMainnet ? [MAINNET_BETA_RPC, SOLANA_RPC_URLS[0]] : SOLANA_RPC_URLS;
-  const starters = ordered
-    .filter((url) => !isPaused(url))
-    .map((url) => async (signal) => {
-      // Wait for the Origin-stripping session rule before calling mainnet-beta so cold starts don't hit 403
-      if (url === MAINNET_BETA_RPC) await rpcOriginReady;
-      if (signal?.aborted) return null;
-      const res = await request(url, { method: "POST", body, timeout: TIMEOUTS.rpc, signal });
-      if (res.status === 403) pausedUntil.set(hostOf(url), Date.now() + RPC_403_PAUSE_MS);
-      if (!res.ok) return null;
+  const ordered = mainnetOnly ? [MAINNET_BETA_RPC] : preferMainnet ? [MAINNET_BETA_RPC, SOLANA_RPC_URLS[0]] : SOLANA_RPC_URLS;
+  const starters = ordered.filter((url) => !isPaused(url)).map((url) => async (signal) => {
+    if (url === MAINNET_BETA_RPC) await rpcOriginReady;
+    if (signal?.aborted) return null;
+    const res = await request(url, { method: "POST", body, timeout: TIMEOUTS.rpc, signal });
+    if (res.status === 403 && !RPC_REQUEST_ERRORS.has(res.json?.error?.code)) pausedUntil.set(hostOf(url), Date.now() + RPC_403_PAUSE_MS);
+    if (!res.ok) {
       if (RPC_REQUEST_ERRORS.has(res.json?.error?.code)) {
         console.warn(`[MetAgent Background] RPC refused ${method}: ${res.json.error.code}`);
         return REFUSED;
       }
-      return pick(res.json?.result);
-    });
-  // For older transactions routed to mainnet-beta first, don't hedge to PublicNode at 350ms
-  // (PublicNode lacks >3d history); only fall back if mainnet-beta actually fails or returns null.
+      return null;
+    }
+    if (RPC_REQUEST_ERRORS.has(res.json?.error?.code)) {
+      console.warn(`[MetAgent Background] RPC refused ${method}: ${res.json.error.code}`);
+      return REFUSED;
+    }
+    return pick(res.json?.result);
+  });
   const hedgeMs = preferMainnet || mainnetOnly ? TIMEOUTS.rpc : RPC_HEDGE_MS;
   return hedgedFirst(starters, hedgeMs).then((value) => (value === REFUSED ? null : value));
 }
 
-function rpcImpl(method, params) {
-  return rpcCall(method, params, (result) =>
-    (result && typeof result === "object" && "value" in result ? { value: result.value } : null));
-}
+export const httpHooks = {
+  rpc: (method, params) => rpcCall(method, params, (r) => (r && typeof r === "object" && "value" in r ? { value: r.value } : null)),
+};
 
-// Replaceable in tests (tests/bins.test.js)
-export const httpHooks = { rpc: rpcImpl };
+export const rpc = (method, params) => httpHooks.rpc(method, params);
 
-/**
- * Calls a Solana JSON-RPC method on the public RPCs. Resolves { value } (value null = no such
- * account, which is still an answer), or null when every endpoint failed. The second endpoint
- * only starts if the first is slow or fails, so a fast RPC costs one request.
- */
-export function rpc(method, params) {
-  return httpHooks.rpc(method, params);
-}
-
-/**
- * Like rpc for methods whose result isn't { value } (getTransaction): resolves the result
- * object, or null when every endpoint failed or the node doesn't have it.
- * `preferMainnet` tries mainnet-beta first (for older transactions past PublicNode's retention);
- * `mainnetOnly` skips PublicNode completely (for >5d old transactions PublicNode never retains).
- * @param {string} method
- * @param {any[]} params
- * @param {{ preferMainnet?: boolean, mainnetOnly?: boolean }} [opts]
- */
-export function rpcResult(method, params, opts = undefined) {
-  return rpcCall(method, params, (result) => (result && typeof result === "object" ? result : null), opts);
-}
+/** @param {string} method @param {any[]} params @param {{ preferMainnet?: boolean, mainnetOnly?: boolean }} [opts] */
+export const rpcResult = (method, params, opts = undefined) =>
+  rpcCall(method, params, (r) => (r && typeof r === "object" ? r : null), opts);

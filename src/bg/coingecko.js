@@ -1,33 +1,11 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — Background: CoinGecko data (through our proxy)
-   The extension never holds a CoinGecko key: every request goes to
-   MetAgent's proxy (proxy/ in this repo), which adds the key, caches
-   and rate-limits. This module:
-   - sends each request with this install's random ID (the proxy
-     refuses requests without one, so abuse can be traced);
-   - gives each request one timeout (TIMEOUTS.coingecko) and retries
-     once inside it after a quick network or 5xx failure;
-   - keeps answers 10s in memory (live polls ask every 1.5s);
-   - stops asking for 60s after an error answer or 3 timeouts in a
-     row (circuit breaker), so a dead proxy or an expired key doesn't
-     cost a wait on every scan, while one slow answer skips only itself;
-   - turns CoinGecko pools into the DexScreener pair shape the rest
-     of the code already reads (see copyPair in src/bg/pools.js).
-   A rejected promise means "failed, use the fallback"; null means
-   "CoinGecko doesn't know this".
-   Like every src/bg/ file, it registers no browser listeners.
-   ────────────────────────────────────────────────────────────── */
-
+// CoinGecko proxy client (circuit breaker, TTL cache, installs, DexScreener pair adapter)
 import { KEYS, PROXY_URL, extApi, toFiniteNumber } from "../shared/protocol.js";
 import { request, TIMEOUTS } from "./http.js";
 import { createCache } from "./cache.js";
+import { stripSolanaNetwork } from "./parse.js";
 import { parseNewPools } from "./newpools.js";
 
-// How long an answer is reused, and how long a "not found" is remembered
-const ANSWER_TTL_MS = 10_000;
-const MISSING_TTL_MS = 30_000;
-// After a failure, CoinGecko is skipped for this long and callers go straight to their fallback
-const BREAKER_MS = 60_000;
+const ANSWER_TTL_MS = 10_000, MISSING_TTL_MS = 30_000, BREAKER_MS = 60_000;
 // A timeout alone is often a passing slow moment: CoinGecko is only skipped after this many in a row.
 // An error answer (5xx, 401/403 from an expired key, 429) skips it at once.
 const TIMEOUTS_TO_TRIP = 3;
@@ -156,11 +134,9 @@ const DEX_MAP = Object.freeze({
   "pump-fun": { dexId: "pumpfun", labels: [] },
 });
 
-const stripNetwork = (id) => (typeof id === "string" ? id.replace(/^solana_/, "") : "");
 const num = (v) => toFiniteNumber(v);
 const priceText = (v) => (num(v) != null ? String(v) : undefined);
 
-// Tokens from a JSON:API `included` list, by their CoinGecko id ("solana_<mint>")
 function tokensById(included) {
   const map = new Map();
   for (const item of Array.isArray(included) ? included : []) {
@@ -169,19 +145,14 @@ function tokensById(included) {
   return map;
 }
 
-/**
- * One CoinGecko pool as a DexScreener-style pair (only the fields MetAgent reads).
- * @param {any} pool a `data` item of /pools or /tokens/{mint}/pools
- * @param {Map<string, any>} tokens from tokensById
- */
+/** @param {any} pool @param {Map<string, any>} tokens */
 export function poolToPair(pool, tokens) {
   const a = pool?.attributes;
   if (!a?.address) return null;
   const rel = pool.relationships || {};
   const side = (ref) => {
-    const id = ref?.data?.id;
-    const t = tokens.get(id) || {};
-    return { address: t.address || stripNetwork(id), name: t.name, symbol: t.symbol };
+    const id = ref?.data?.id, t = tokens.get(id) || {};
+    return { address: t.address || stripSolanaNetwork(id), name: t.name, symbol: t.symbol };
   };
   const dex = rel.dex?.data?.id || "";
   const mapped = DEX_MAP[dex] || { dexId: dex, labels: [] };

@@ -1,57 +1,33 @@
-/* ──────────────────────────────────────────────────────────────
-   MetAgent — Background: an open DLMM position's liquidity per bin
-   (the bin chart on the wallet view's open cards)
-   One getMultipleAccounts call per request reads, for every position:
-   the position account (its liquidity shares per bin), its pool (the
-   active bin) and the bin arrays its range touches (each bin's
-   amounts and share supply). The position's part of a bin is
-   shares / supply of the bin's X and Y. Bin-array addresses are
-   derived locally from the range the data API gave, so nothing has
-   to be read first. Layouts: Meteora's DLMM IDL, @meteora-ag/dlmm
-   1.9.14 (checked against 272 live positions, 19 Nov 2026):
-     PositionV2  8 disc · lb_pair @8 · liquidity_shares u128[70] @72
-                 · lower_bin_id i32 @7912 · upper_bin_id @7916;
-                 bins past 70 at @8120, 112 bytes each (share first)
-     BinArray    8 disc · index i64 @8 · lb_pair @24 · bins @56,
-                 70 × 144 bytes (amount_x u64 @0, amount_y u64 @8,
-                 liquidity_supply u128 @32)
-     LbPair      active_id i32 @76 · bin_step u16 @80
-   A position whose account doesn't match (wrong type, pool or size)
-   gets null: the card then shows the plain range bar, never a guess.
-   ────────────────────────────────────────────────────────────── */
-
+// Open DLMM position liquidity per bin via batched getMultipleAccounts
 import { DLMM_PROGRAM, LP_BINS_MAX_WIDTH } from "../shared/protocol.js";
 import { base58Decode, findProgramAddress } from "../shared/solana.js";
-import { rpc } from "./http.js";
+import { mapLimit, rpc } from "./http.js";
 import { createCache } from "./cache.js";
 
-const BINS_PER_ARRAY = 70;
+// PublicNode caps getMultipleAccounts at 10 accounts per request.
+const BINS_PER_ARRAY = 70, MAX_ACCOUNTS = 10, CHUNK_CONCURRENCY = 4;
 const POSITION = { disc: [117, 176, 212, 199, 245, 180, 133, 182], pair: 8, shares: 72, lower: 7912, upper: 7916, extended: 8120, extStride: 112, baseSize: 8120 };
 const BIN_ARRAY = { disc: [92, 142, 92, 220, 5, 148, 70, 181], index: 8, pair: 24, bins: 56, binSize: 144, size: 56 + 70 * 144 };
 const LB_PAIR = { disc: [33, 11, 49, 98, 181, 101, 177, 13], activeId: 76, binStep: 80, minSize: 84 };
-const MAX_ACCOUNTS = 100;                   // getMultipleAccounts' limit per call
-const cache = createCache({ ttl: 60_000, max: 200 }); // open positions change: one minute
+const cache = createCache({ ttl: 60_000, max: 200 });
 
-// ── Bytes ──
 export function base64Bytes(text) {
   if (typeof text !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) return null;
   try {
-    const bin = atob(text);
-    const out = new Uint8Array(bin.length);
+    const bin = atob(text), out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
-const view = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-const hasDisc = (bytes, disc) => bytes.length >= 8 && disc.every((b, i) => bytes[i] === b);
-const sameKey = (bytes, at, key) => key.length === 32 && key.every((b, i) => bytes[at + i] === b);
+const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+const validAcct = (b, spec, pairAt, poolKey) =>
+  b && b.length >= 8 && spec.disc.every((v, i) => b[i] === v) &&
+  (!poolKey || (poolKey.length === 32 && poolKey.every((v, i) => b[pairAt + i] === v)));
 const u64 = (dv, at) => dv.getBigUint64(at, true);
 const u128 = (dv, at) => dv.getBigUint64(at, true) | (dv.getBigUint64(at + 8, true) << 64n);
+const readBin = (dv, at) => ({ x: u64(dv, at), y: u64(dv, at + 8), supply: u128(dv, at + 32) });
 
-// floor(binId / 70), rounding toward −∞ like the program (bin −1 is in array −1)
 export const binArrayIndex = (binId) => Math.floor(binId / BINS_PER_ARRAY);
 
 function i64Le(n) {
@@ -60,9 +36,8 @@ function i64Le(n) {
   return out;
 }
 
-const SEED = new TextEncoder().encode("bin_array");
-const PROGRAM_BYTES = base58Decode(DLMM_PROGRAM);
-const arrayAddresses = createCache({ max: 2000 }); // derived addresses never change
+const SEED = new TextEncoder().encode("bin_array"), PROGRAM_BYTES = base58Decode(DLMM_PROGRAM);
+const arrayAddresses = createCache({ max: 2000 });
 
 async function binArrayAddress(pool, index) {
   const key = `${pool}:${index}`;
@@ -74,99 +49,57 @@ async function binArrayAddress(pool, index) {
   return address;
 }
 
-// ── Decoders (pure; null when the bytes aren't that account) ──
-
-// { lower, upper, shares: BigInt[] } of a PositionV2 account
 export function decodePosition(bytes, poolKey) {
-  if (!bytes || bytes.length < POSITION.baseSize || !hasDisc(bytes, POSITION.disc)) return null;
-  if (poolKey && !sameKey(bytes, POSITION.pair, poolKey)) return null;
-  const dv = view(bytes);
-  const lower = dv.getInt32(POSITION.lower, true);
-  const upper = dv.getInt32(POSITION.upper, true);
-  const width = upper - lower + 1;
-  if (width < 1 || width > LP_BINS_MAX_WIDTH) return null;
-  const extra = Math.max(0, width - BINS_PER_ARRAY);
-  if (bytes.length < POSITION.baseSize + extra * POSITION.extStride) return null;
-  const shares = [];
-  for (let i = 0; i < width; i++) {
-    shares.push(i < BINS_PER_ARRAY
-      ? u128(dv, POSITION.shares + i * 16)
-      : u128(dv, POSITION.extended + (i - BINS_PER_ARRAY) * POSITION.extStride));
-  }
+  if (!bytes || bytes.length < POSITION.baseSize || !validAcct(bytes, POSITION, POSITION.pair, poolKey)) return null;
+  const dv = view(bytes), lower = dv.getInt32(POSITION.lower, true), upper = dv.getInt32(POSITION.upper, true), width = upper - lower + 1;
+  if (width < 1 || width > LP_BINS_MAX_WIDTH || bytes.length < POSITION.baseSize + Math.max(0, width - BINS_PER_ARRAY) * POSITION.extStride) return null;
+  const shares = Array.from({ length: width }, (_, i) => u128(dv,
+    i < BINS_PER_ARRAY ? POSITION.shares + i * 16 : POSITION.extended + (i - BINS_PER_ARRAY) * POSITION.extStride));
   return { lower, upper, shares };
 }
 
-// { index, bins: [{ x, y, supply }] × 70 } of a BinArray account
 export function decodeBinArray(bytes, poolKey) {
-  if (!bytes || bytes.length < BIN_ARRAY.size || !hasDisc(bytes, BIN_ARRAY.disc)) return null;
-  if (poolKey && !sameKey(bytes, BIN_ARRAY.pair, poolKey)) return null;
+  if (!bytes || bytes.length < BIN_ARRAY.size || !validAcct(bytes, BIN_ARRAY, BIN_ARRAY.pair, poolKey)) return null;
   const dv = view(bytes);
-  const bins = [];
-  for (let i = 0; i < BINS_PER_ARRAY; i++) {
-    const at = BIN_ARRAY.bins + i * BIN_ARRAY.binSize;
-    bins.push({ x: u64(dv, at), y: u64(dv, at + 8), supply: u128(dv, at + 32) });
-  }
-  return { index: Number(dv.getBigInt64(BIN_ARRAY.index, true)), bins };
+  return {
+    index: Number(dv.getBigInt64(BIN_ARRAY.index, true)),
+    bins: Array.from({ length: BINS_PER_ARRAY }, (_, i) => readBin(dv, BIN_ARRAY.bins + i * BIN_ARRAY.binSize)),
+  };
 }
 
-// Decodes only the bins of a BinArray that `position` actually holds non-zero shares in
 function decodeBinArrayForPosition(bytes, poolKey, expectedIndex, position) {
-  if (!bytes || bytes.length < BIN_ARRAY.size || !hasDisc(bytes, BIN_ARRAY.disc)) return null;
-  if (poolKey && !sameKey(bytes, BIN_ARRAY.pair, poolKey)) return null;
-  const dv = view(bytes);
-  const index = Number(dv.getBigInt64(BIN_ARRAY.index, true));
+  if (!bytes || bytes.length < BIN_ARRAY.size || !validAcct(bytes, BIN_ARRAY, BIN_ARRAY.pair, poolKey)) return null;
+  const dv = view(bytes), index = Number(dv.getBigInt64(BIN_ARRAY.index, true));
   if (index !== expectedIndex) return null;
-  const bins = new Array(BINS_PER_ARRAY);
-  const arrayStart = index * BINS_PER_ARRAY;
-  const startBin = Math.max(position.lower, arrayStart);
-  const endBin = Math.min(position.upper, arrayStart + BINS_PER_ARRAY - 1);
+  const bins = new Array(BINS_PER_ARRAY), arrayStart = index * BINS_PER_ARRAY;
+  const startBin = Math.max(position.lower, arrayStart), endBin = Math.min(position.upper, arrayStart + BINS_PER_ARRAY - 1);
   for (let id = startBin; id <= endBin; id++) {
     if (position.shares[id - position.lower] === 0n) continue;
     const offset = id - arrayStart;
-    const at = BIN_ARRAY.bins + offset * BIN_ARRAY.binSize;
-    bins[offset] = { x: u64(dv, at), y: u64(dv, at + 8), supply: u128(dv, at + 32) };
+    bins[offset] = readBin(dv, BIN_ARRAY.bins + offset * BIN_ARRAY.binSize);
   }
   return { index, bins };
 }
 
-// { activeId, binStep } of an LbPair account
 function decodeLbPair(bytes) {
-  if (!bytes || bytes.length < LB_PAIR.minSize || !hasDisc(bytes, LB_PAIR.disc)) return null;
-  const dv = view(bytes);
-  const binStep = dv.getUint16(LB_PAIR.binStep, true);
+  if (!bytes || bytes.length < LB_PAIR.minSize || !validAcct(bytes, LB_PAIR, 0, null)) return null;
+  const dv = view(bytes), binStep = dv.getUint16(LB_PAIR.binStep, true);
   return binStep > 0 ? { activeId: dv.getInt32(LB_PAIR.activeId, true), binStep } : null;
 }
 
-/**
- * @typedef {{ lowerBinId: number, upperBinId: number, activeBinId: number, bins: Array<[number, number]> }} LpBins
- */
+/** @typedef {{ lowerBinId: number, upperBinId: number, activeBinId: number, bins: Array<[number, number]> }} LpBins */
 
-/**
- * The position's part of every bin in its range, valued in the pool's Y token: per bin [x, y]
- * where x is its X amount at the bin's own price (raw units, so Y lamports per X lamport) and y its
- * Y amount. Only the proportions matter (bar heights), so token decimals aren't needed.
- * `arrays`: bin-array index -> decoded BinArray. null when a bin array is missing or overflows.
- * @returns {LpBins | null}
- */
+/** @returns {LpBins | null} */
 export function positionBins(position, pair, arrays) {
-  const step = 1 + pair.binStep / 10000;
-  const bins = [];
+  const step = 1 + pair.binStep / 10000, bins = [];
   for (let i = 0; i < position.shares.length; i++) {
     const share = position.shares[i];
-    if (share === 0n) {
-      bins.push([0, 0]);
-      continue;
-    }
-    const id = position.lower + i;
-    const index = binArrayIndex(id);
+    if (share === 0n) { bins.push([0, 0]); continue; }
+    const id = position.lower + i, index = binArrayIndex(id);
     const bin = arrays.get(index)?.bins[id - index * BINS_PER_ARRAY];
     if (!bin) return null;
-    if (bin.supply === 0n) {
-      bins.push([0, 0]);
-      continue;
-    }
-    const x = Number((share * bin.x) / bin.supply);
-    const y = Number((share * bin.y) / bin.supply);
+    if (bin.supply === 0n) { bins.push([0, 0]); continue; }
+    const x = Number((share * bin.x) / bin.supply), y = Number((share * bin.y) / bin.supply);
     const xVal = x > 0 ? x * Math.pow(step, id) : 0;
     if ((x > 0 && !(xVal > 0)) || !Number.isFinite(xVal) || !Number.isFinite(y)) return null;
     bins.push([xVal, y]);
@@ -174,98 +107,96 @@ export function positionBins(position, pair, arrays) {
   return { lowerBinId: position.lower, upperBinId: position.upper, activeBinId: pair.activeId, bins };
 }
 
-// ── Reading ──
-
 async function readAccounts(addresses) {
   const chunks = [];
-  for (let i = 0; i < addresses.length; i += MAX_ACCOUNTS) {
-    chunks.push(addresses.slice(i, i + MAX_ACCOUNTS));
-  }
-  const answers = await Promise.all(chunks.map((chunk) =>
-    rpc("getMultipleAccounts", [chunk, { encoding: "base64", commitment: "confirmed" }])
-  ));
+  for (let i = 0; i < addresses.length; i += MAX_ACCOUNTS) chunks.push(addresses.slice(i, i + MAX_ACCOUNTS));
+  const answers = new Array(chunks.length);
+  await mapLimit(chunks.map((chunk, c) => [chunk, c]), CHUNK_CONCURRENCY, async ([chunk, c]) => {
+    answers[c] = await rpc("getMultipleAccounts", [chunk, { encoding: "base64", commitment: "confirmed" }]).catch(() => null);
+  });
   const out = new Map();
-  for (let c = 0; c < chunks.length; c++) {
+  let validChunks = 0;
+  chunks.forEach((chunk, c) => {
     const answer = answers[c];
-    if (!Array.isArray(answer?.value)) return null;
-    const chunk = chunks[c];
-    chunk.forEach((address, k) => {
+    if (!Array.isArray(answer?.value) || answer.value.length !== chunk.length) return;
+    validChunks++;
+    chunk.forEach((addr, k) => {
       const data = answer.value[k]?.data;
-      out.set(address, Array.isArray(data) && data[1] === "base64" ? base64Bytes(data[0]) : null);
+      out.set(addr, Array.isArray(data) && data[1] === "base64" ? base64Bytes(data[0]) : null);
     });
-  }
-  return out;
+  });
+  return validChunks > 0 || !chunks.length ? out : null;
 }
 
 async function arraysFor(pool, lower, upper) {
-  const start = binArrayIndex(lower);
-  const end = binArrayIndex(upper);
-  const indices = Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i);
-  return Promise.all(indices.map(async (index) => ({ index, address: await binArrayAddress(pool, index) })));
+  const start = binArrayIndex(lower), count = Math.max(0, binArrayIndex(upper) - start + 1);
+  return Promise.all(Array.from({ length: count }, async (_, i) => ({ index: start + i, address: await binArrayAddress(pool, start + i) })));
 }
 
-/**
- * Bins of open DLMM positions. `positions`: [{ address, pool, lowerBinId, upperBinId }] (the range
- * the data API gave; a range moved since by a rebalance is read in a second call). Resolves
- * { [address]: LpBins | null }; null = couldn't be read (RPC failed, an account didn't match).
- */
-export async function lpBins(positions) {
-  const result = {};
-  const wanted = [];
-  for (const p of positions) {
-    const hit = cache.get(`${p.address}:${p.pool}`);
-    if (hit !== undefined) result[p.address] = hit;
-    else wanted.push(p);
-  }
-  if (!wanted.length) return result;
+/** @type {Map<string, Promise<LpBins | null>>} */
+const inFlight = new Map();
 
-  // The first call: positions, their pools, and the bin arrays of the range the API named
+/** @param {Array<{ address: string, pool: string, lowerBinId: number, upperBinId: number }>} wanted @returns {Promise<Map<string, LpBins | null>>} */
+async function fetchLpBinsBatch(wanted) {
+  /** @type {Map<string, LpBins | null>} */
+  const batchOut = new Map();
   const plan = await Promise.all(wanted.map(async (p) => ({ ...p, arrays: await arraysFor(p.pool, p.lowerBinId, p.upperBinId) })));
-  const first = [...new Set(plan.flatMap((p) => [p.address, p.pool, ...p.arrays.map((a) => a.address)]))];
-  const accounts = await readAccounts(first);
-  if (!accounts) {
-    for (const p of wanted) result[p.address] = null; // RPC down: not cached, asked again later
-    return result;
-  }
+  const accounts = await readAccounts([...new Set(plan.flatMap((p) => [p.address, p.pool, ...p.arrays.map((a) => a.address)]))]);
+  if (!accounts) { for (const p of wanted) batchOut.set(`${p.address}:${p.pool}`, null); return batchOut; }
 
-  // Ranges that moved: their missing bin arrays, in one more call
   const decoded = plan.map((p) => {
     const poolKey = base58Decode(p.pool);
-    return {
-      p,
-      poolKey,
-      position: decodePosition(accounts.get(p.address), poolKey),
-      pair: decodeLbPair(accounts.get(p.pool)),
-      /** @type {Array<{ index: number, address: string }>} */
-      arrays: [],
-    };
+    return { p, poolKey, position: decodePosition(accounts.get(p.address), poolKey), pair: decodeLbPair(accounts.get(p.pool)), arrays: /** @type {Array<{ index: number, address: string }>} */ ([]) };
   });
   const more = [];
   await Promise.all(decoded.map(async (d) => {
     if (!d.position) return;
-    d.arrays = await arraysFor(d.p.pool, d.position.lower, d.position.upper);
+    d.arrays = d.position.lower === d.p.lowerBinId && d.position.upper === d.p.upperBinId
+      ? d.p.arrays : await arraysFor(d.p.pool, d.position.lower, d.position.upper);
     for (const a of d.arrays) if (!accounts.has(a.address)) more.push(a.address);
   }));
-  if (more.length) {
-    const extra = await readAccounts([...new Set(more)]);
-    if (extra) for (const [k, v] of extra) accounts.set(k, v);
-  }
+  if (more.length) { const extra = await readAccounts([...new Set(more)]); if (extra) for (const [k, v] of extra) accounts.set(k, v); }
 
   for (const d of decoded) {
+    const key = `${d.p.address}:${d.p.pool}`;
     /** @type {LpBins | null} */
     let bins = null;
     if (d.position && d.pair && d.arrays.every((a) => accounts.has(a.address))) {
       const arrays = new Map();
       for (const a of d.arrays) {
-        const array = decodeBinArrayForPosition(accounts.get(a.address), d.poolKey, a.index, d.position);
-        if (array) arrays.set(a.index, array);
+        const arr = decodeBinArrayForPosition(accounts.get(a.address), d.poolKey, a.index, d.position);
+        if (arr) arrays.set(a.index, arr);
       }
       bins = positionBins(d.position, d.pair, arrays);
     }
-    result[d.p.address] = bins;
-    // An account that isn't this pool's position stays null for the minute: asking again won't change it.
-    // Anything else that failed (a call, a missing bin array) isn't kept, so the next ask reads it again.
-    if (bins || (accounts.get(d.p.address) && !d.position)) cache.set(`${d.p.address}:${d.p.pool}`, bins);
+    batchOut.set(key, bins);
+    if (bins || (accounts.get(d.p.address) && !d.position)) cache.set(key, bins);
   }
+  return batchOut;
+}
+
+export async function lpBins(positions) {
+  /** @type {Record<string, LpBins | null>} */
+  const result = {};
+  const wanted = [], wantedKeys = new Set();
+  /** @type {Array<{ address: string, promise: Promise<LpBins | null> }>} */
+  const joined = [];
+  for (const p of positions) {
+    const key = `${p.address}:${p.pool}`, hit = cache.get(key);
+    if (hit !== undefined) result[p.address] = hit;
+    else if (inFlight.has(key)) joined.push({ address: p.address, promise: /** @type {Promise<LpBins | null>} */ (inFlight.get(key)) });
+    else if (!wantedKeys.has(key)) { wantedKeys.add(key); wanted.push(p); }
+  }
+  if (wanted.length) {
+    const batchP = fetchLpBinsBatch(wanted).catch(() => new Map(wanted.map((p) => [`${p.address}:${p.pool}`, null])));
+    for (const p of wanted) {
+      const key = `${p.address}:${p.pool}`, posP = batchP.then((m) => m.get(key) ?? null);
+      inFlight.set(key, posP);
+      posP.finally(() => { if (inFlight.get(key) === posP) inFlight.delete(key); });
+    }
+    const batchOut = await batchP;
+    for (const p of wanted) result[p.address] = batchOut.get(`${p.address}:${p.pool}`) ?? null;
+  }
+  await Promise.all(joined.map(async ({ address, promise }) => { result[address] = await promise; }));
   return result;
 }
