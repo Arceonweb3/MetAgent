@@ -37,10 +37,16 @@ const INSTITUTIONAL_FREEZE_AUTHORITIES = new Set([
   "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a",
   "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs",
   "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
+  // Backed Finance xStocks (tokenized equities: TSLAx, SPYx, METAx, …): shared compliance freeze authority
+  "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+  // OnRe ONyc (tokenized reinsurance): Squads 3-of-6 multisig, per docs.onre.finance token reference
+  "45YnzauhsBM8CpUz96Djf8UG5vqq2Dua62wuW9H3jaJ5",
 ]);
 
 const INSTITUTIONAL_PERMANENT_DELEGATES = new Set([
   "5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq",
+  // Backed Finance xStocks: shared compliance permanent delegate
+  "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
 ]);
 
 export const NO_MINT_ACCOUNT = Object.freeze({

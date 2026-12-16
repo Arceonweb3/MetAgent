@@ -49,6 +49,7 @@ test("evaluateTokenRugRisk checks authorities, regulated whitelists, fees, matur
     ["Fake111111111111111111111111111111111111111", "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk", true, "safe", "freeze_whitelisted"],
     ["XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX", "JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs", true, "safe", "freeze_whitelisted"],
     ["Pren1FvFX6J3E4kXhJuCiAD5aDmGEb7qJRncwA8Lkhw", "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc", true, "safe", "freeze_whitelisted"],
+    ["5Y8NV33Vv7WbnLfq3zBcKSdYPrk7g2KoiQoe7M2tcxp5", "45YnzauhsBM8CpUz96Djf8UG5vqq2Dua62wuW9H3jaJ5", false, "safe", "freeze_whitelisted"],
   ]) {
     const r = M.evaluateTokenRugRisk({ ...market, mint, mintMeta: { ...cleanMeta, freezeAuthority: freeze, isToken2022: isT22 } });
     assert.equal(r.status, status, mint);
@@ -120,6 +121,20 @@ test("Token-2022 epoch transfer fees, permanentDelegate, defaultAccountState, tr
     mintMeta: M.parseMintAccountRpc(mkT22([{ extension: "permanentDelegate", state: { delegate: "EvilDe1egate1111111111111111111111111111111" } }], "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk")),
   });
   assert.deepEqual([spoof.status, ...codes(spoof.hardFlags)], ["danger", "permanent_delegate"]);
+
+  // xStocks (METAx): Backed Finance freeze authority + permanent delegate are whitelisted by authority
+  const metax = M.evaluateTokenRugRisk({
+    mint: "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu", holders: 10000, fdvUsd: 1e8, poolAgeHours: 1000,
+    mintMeta: M.parseMintAccountRpc(mkT22([
+      { extension: "permanentDelegate", state: { delegate: "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC" } },
+      { extension: "defaultAccountState", state: { accountState: "initialized" } },
+      { extension: "transferHook", state: { authority: "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC", programId: null } },
+    ], "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c")),
+  });
+  assert.equal(metax.status, "safe");
+  assert.deepEqual(codes(metax.hardFlags), []);
+  assert.ok(codes(metax.infoFlags).includes("freeze_whitelisted"));
+  assert.ok(codes(metax.infoFlags).includes("permanent_delegate_whitelisted"));
 
   M.state.currentTokenMint = "DangerMintA11111111111111111111111111111111";
   M.state.cachedRugCheck = { status: "danger", hardFlags: [{ code: "freeze_authority" }] };
