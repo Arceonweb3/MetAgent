@@ -16,6 +16,7 @@
     "https://metagent-api.metagent.workers.dev/*",
     "https://api.dexscreener.com/*",
     "https://dlmm.datapi.meteora.ag/*",
+    "https://dlmm-pro.datapi.meteora.ag/*",
     "https://damm-v2.datapi.meteora.ag/*",
     "https://solana-rpc.publicnode.com/*",
     "https://api.mainnet-beta.solana.com/*",

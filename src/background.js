@@ -1,7 +1,7 @@
 // Background service worker / page: message router, alarms, DNR header strip & account sync
 import {
   extApi, KEYS, MSG, LP_BINS_MAX_WIDTH, LP_BINS_MAX_ID, isTelegramBotToken, isTelegramChatId,
-  isDiscordBotToken, isDiscordSnowflake, TELEGRAM_KEYS, DISCORD_KEYS, DLMM_API, DAMM_API,
+  isDiscordBotToken, isDiscordSnowflake, TELEGRAM_KEYS, DISCORD_KEYS, DLMM_API, DLMM_PRO_API, DAMM_API,
 } from "./shared/protocol.js";
 import { isAddressLike } from "./shared/pools.js";
 import { isPublicKey } from "./shared/solana.js";
@@ -11,6 +11,7 @@ import { servePools, fetchTokenMeta } from "./bg/pools.js";
 import { sendDiscordTest } from "./bg/discord.js";
 import { checkWatchlist, sendTestAlert, dropSyncedTelegramSettings, mutateWatchlist } from "./bg/alerts.js";
 import { walletBalance, quickFillPoolInfo, walletHoldings } from "./bg/misc.js";
+import { walletLimitOrders } from "./bg/limit-orders.js";
 import { parseWalletLpRequest, walletLpHistory, walletConfig } from "./bg/wallet.js";
 import { lpStrategies } from "./bg/strategy.js";
 import { lpBins } from "./bg/bins.js";
@@ -19,7 +20,7 @@ import { account, ACCOUNT_CONFIG, settingsSync } from "./bg/account.js";
 import { createDiscoveryLoader, LP_POOLS_QUERY } from "./bg/discovery.js";
 import { tokenLogos, fillMissingLogos } from "./bg/logos.js";
 
-const LP_LIST_API = { "DLMM": DLMM_API, "DAMM v2": DAMM_API };
+const LP_LIST_API = { "DLMM": DLMM_API, "DLMM Pro": DLMM_PRO_API, "DAMM v2": DAMM_API };
 const loadDiscovery = createDiscoveryLoader({
   listPools: async (type) => {
     const answer = await fetchJson(`${LP_LIST_API[type]}/${LP_POOLS_QUERY}`, { timeout: TIMEOUTS.discoveryList });
@@ -140,6 +141,11 @@ const handlers = new Map([
     if (!isPublicKey(msg.wallet)) return { success: false, error: "Invalid address" };
     const unavailable = { success: false, error: "RPC unavailable" };
     return walletHoldings(msg.wallet).then((h) => (h ? { success: true, sol: h.sol, usdc: h.usdc } : unavailable), () => unavailable);
+  }, deniedSuccess)],
+  [MSG.FETCH_WALLET_LIMIT_ORDERS, pageOnly((msg) => {
+    if (!isPublicKey(msg?.wallet)) return { success: false, error: "Invalid address" };
+    return walletLimitOrders(msg.wallet, { fresh: msg.fresh === true })
+      .catch(() => ({ success: false, error: "Limit orders unavailable" }));
   }, deniedSuccess)],
   [MSG.TEST_TELEGRAM, pageOnly((msg) => {
     const token = trimStr(msg.tgToken), chatId = trimStr(msg.tgChat);

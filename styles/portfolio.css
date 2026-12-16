@@ -18,7 +18,7 @@
 #metagent-popup-panel-portfolio[data-mood="down"] { background-image: url("../assets/icons/mascot/metagent-fall-bg-with-grid.webp"); background-position: 50% 20px; }
 #metagent-popup-panel-portfolio .metagent-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Hero */
-.metagent-portfolio-hero { flex: none; padding: 12px 14px 0; background: linear-gradient(180deg, rgba(16, 10, 31, 0.72) 0%, rgba(16, 10, 31, 0.35) 70%, rgba(16, 10, 31, 0) 100%); }
+.metagent-portfolio-hero { flex: none; padding: 12px 10px 0; background: linear-gradient(180deg, rgba(16, 10, 31, 0.72) 0%, rgba(16, 10, 31, 0.35) 70%, rgba(16, 10, 31, 0) 100%); }
 .metagent-portfolio-toolbar { display: flex; align-items: center; gap: 6px; min-height: 32px; }
 .metagent-portfolio-toolbar-gap { flex: 1 1 auto; }
 .metagent-portfolio-profile {
@@ -73,7 +73,7 @@
   line-height: 1.15; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--pf-text-strong); text-shadow: var(--pf-text-halo);
 }
 /* Body & Groups */
-.metagent-portfolio-body { display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 16px; }
+.metagent-portfolio-body { display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 16px; }
 .metagent-portfolio-card, .metagent-portfolio-empty {
   position: relative; overflow: hidden; color: var(--pf-text-strong); border: 1px solid var(--pf-card-rim); border-radius: 18px;
   background: var(--pf-card-tint); -webkit-backdrop-filter: var(--pf-card-blur); backdrop-filter: var(--pf-card-blur);
@@ -192,6 +192,21 @@ a.metagent-portfolio-summary:hover { transform: translateY(-1px); }
 .metagent-portfolio-fig { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .metagent-portfolio-fig-label { font-size: 10px; font-weight: 650; color: var(--pf-text-soft); }
 .metagent-portfolio-fig-value { font-size: 13px; font-weight: 750; }
+/* Opened limit orders */
+.metagent-portfolio-lo { gap: 5px; }
+.metagent-portfolio-lo-side {
+  flex: none; padding: 1px 6px; border-radius: 5px; font-size: 9.5px; font-weight: 750; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.metagent-portfolio-lo-side.is-buy { background: rgba(74, 222, 128, 0.16); color: #4ADE80; }
+.metagent-portfolio-lo-side.is-sell { background: rgba(251, 113, 133, 0.16); color: #FDA4AF; }
+.metagent-portfolio-lo-status { margin-left: auto; font-size: 10.5px; font-weight: 700; color: var(--pf-text-soft); white-space: nowrap; }
+.metagent-portfolio-lo-status.is-partial { color: #7DD3FC; }
+.metagent-portfolio-lo-status.is-filled { color: var(--metagent-ui-ok); }
+.metagent-portfolio-lo-progress { height: 4px; width: 100%; border-radius: 999px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.metagent-portfolio-lo-fill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--pf-bin-y), var(--pf-bin-x)); }
+.metagent-portfolio-lo-fill.is-filled { background: var(--metagent-ui-ok); }
+.metagent-portfolio-lo-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.metagent-portfolio-lo-fee { font-size: 11px; font-weight: 600; color: var(--pf-text-soft); white-space: nowrap; }
 /* Units & Refresh */
 .metagent-portfolio-units { display: inline-flex; flex: none; padding: 2px; border: 1px solid var(--pf-glass-rim); border-radius: 999px; background: var(--pf-glass-milk); }
 .metagent-portfolio-unit {

@@ -105,7 +105,7 @@ export function filterWindowCard() {
           h("div", { class: "metagent-modal-subtitle", text: "Configure pool view and liquidity guards" }))),
       h("button", { class: "metagent-btn-icon metagent-modal-close-btn", id: "metagent-close-modal", "aria-label": "Close Filter Dialog" }, icon("close", { size: 8 }))),
     h("div", { class: "metagent-modal-body metagent-facc-list metagent-stagger" },
-      section("poolType", "Pool type", "metagent-pooltype-txt", segmented("poolType", "Pool type", [["all", "All"], ["dlmm", "DLMM"], ["damm", "DAMM v2"]])),
+      section("poolType", "Pool type", "metagent-pooltype-txt", segmented("poolType", "Pool type", [["all", "All"], ["dlmm", "DLMM"], ["dlmmPro", "DLMM Pro"], ["damm", "DAMM v2"]])),
       section("topN", "Pools shown", "metagent-topn-txt", segmented("topN", "Pools shown", [["3", "Top 3"], ["5", "Top 5"], ["10", "Top 10"], ["all", "All"]])),
       section("sortBy", "Sort by", "metagent-sort-txt", segmented("sortBy", "Sort by", [["volume", "Volume"], ["fees", "24h Fees"], ["ratio", "Fees/TVL"], ["tvl", "TVL"]])),
       section("binStep", "Bin step", "metagent-binstep-active-txt", chipCard("metagent-binstep-card", "Multi-select", "metagent-binstep-note", "metagent-binstep-grid", "metagent-chips-binstep")),

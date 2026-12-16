@@ -4,6 +4,7 @@ import { state } from "../state.js";
 export function poolsForFilterType(pools, poolType) {
   if (poolType === "damm") return (pools || []).filter((p) => p.type === "DAMM v2");
   if (poolType === "dlmm") return (pools || []).filter((p) => p.type === "DLMM");
+  if (poolType === "dlmmPro") return (pools || []).filter((p) => p.type === "DLMM Pro");
   return pools || [];
 }
 

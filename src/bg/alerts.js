@@ -151,7 +151,7 @@ const wantsType = (notif, type) => {
 
 export function findAlertPool(notif, pairs) {
   if (!notif?.mint) return null;
-  let best = /** @type {any} */ (null), bestTvl = -1, bestVol = -1, bestType = /** @type {"DLMM" | "DAMM v2" | null} */ (null);
+  let best = /** @type {any} */ (null), bestTvl = -1, bestVol = -1, bestType = /** @type {"DLMM" | "DLMM Pro" | "DAMM v2" | null} */ (null);
   for (const p of pairs || []) {
     if (!isShownPool(p) || !isTrustedQuotePool(p, notif.mint) || p._meteoraData?.isBlacklisted === true) continue;
     const type = classifyPoolType(p);
@@ -161,7 +161,7 @@ export function findAlertPool(notif, pairs) {
   }
   return best && bestType ? {
     address: best.pairAddress, name: poolDisplayName(best, "Token", "SOL"), type: bestType,
-    binStep: bestType === "DLMM" ? num(best._meteoraData?.binStep) : null,
+    binStep: bestType === "DLMM" || bestType === "DLMM Pro" ? num(best._meteoraData?.binStep) : null,
     baseFeePct: num(best._meteoraData?.baseFeePct), url: meteoraPoolUrl(bestType, best.pairAddress),
   } : null;
 }
@@ -170,17 +170,18 @@ export function formatAlertPoolParams(pool) {
   if (!pool) return "";
   const parts = [], binStep = num(pool.binStep), baseFee = roundBaseFee(pool.baseFeePct);
   if (pool.type === "DLMM" && binStep != null) parts.push(`Bin Step: ${Math.round(binStep)}`);
+  else if (pool.type === "DLMM Pro" && binStep != null) parts.push(`Tick Spacing: ${Math.round(binStep)}`);
   if (baseFee != null) parts.push(`Base Fee: ${baseFee}%`);
   return parts.join(" · ");
 }
 
 async function fillPoolParams(pool) {
-  const isDlmm = pool.type === "DLMM";
-  if ((pool.baseFeePct != null && (!isDlmm || pool.binStep != null)) || !isPublicKey(pool.address)) return;
+  const hasStep = pool.type === "DLMM" || pool.type === "DLMM Pro";
+  if ((pool.baseFeePct != null && (!hasStep || pool.binStep != null)) || !isPublicKey(pool.address)) return;
   const info = await datapiPool(pool.type, pool.address, { timeout: TIMEOUTS.alertPoolDetail }).catch(() => null);
   if (!info) return;
   const details = meteoraData(info, pool.type);
-  if (isDlmm && pool.binStep == null) pool.binStep = details.binStep;
+  if (hasStep && pool.binStep == null) pool.binStep = details.binStep;
   if (pool.baseFeePct == null) pool.baseFeePct = details.baseFeePct;
 }
 

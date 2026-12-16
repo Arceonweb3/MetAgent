@@ -1,5 +1,5 @@
 /* Account tab, midnight grid look (popup only) */
-#metagent-popup #metagent-popup-panel-account { gap: 0; padding: 16px 14px 18px; }
+#metagent-popup #metagent-popup-panel-account { gap: 0; padding: 16px 10px 18px; }
 #metagent-popup #metagent-popup-panel-account .metagent-account-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
 #metagent-popup #metagent-popup-panel-account .metagent-popup-title { margin: 0; color: var(--mn-text); font-size: 20px; font-weight: 700; font-stretch: 120%; letter-spacing: -0.01em; }
 #metagent-popup #metagent-popup-panel-account .metagent-popup-status { gap: 6px; color: var(--mn-muted); font-size: 12px; font-weight: 400; }

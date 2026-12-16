@@ -378,4 +378,59 @@ test.describe("wallet view", () => {
     const panel = await inShadow(page, "#metagent-wallet-hide-panel").boundingBox();
     expect(panel && panel.x >= 0 && panel.x + panel.width <= 375).toBe(true);
   });
+
+  test("DLMM Pro open & closed positions render badge, bars without RPC, strategy, tick facts & totals", async ({ context, page }) => {
+    const proMint = address("wpro:mint"), proPool = address("wpro:pool"), proOpenPos = address("wpro:open"), proClosedPos = address("wpro:closed");
+    const now = Math.floor(Date.now() / 1000);
+    const PRO_W = wallet({
+      seed: "pro-wallet", closed: 0,
+      proInfo: {
+        [proPool]: {
+          address: proPool,
+          token_x: { address: proMint, symbol: "PROS" },
+          token_y: { address: "So11111111111111111111111111111111111111112", symbol: "SOL" },
+          pool_config: { tick_spacing: 10, base_fee_pct: 0.25 },
+          current_price: 1.05, tick_current_id: 0,
+        },
+      },
+      proOpen: [{
+        meta: { pool_address: proPool, token_x: proMint, token_y: "So11111111111111111111111111111111111111112", pool: { tick_spacing: 10, base_fee_pct: 0.25, pool_price: 1.05, tick_current_id: 0 } },
+        rows: [{
+          position_address: proOpenPos, is_closed: false, out_of_range: false, created_at: now - 600,
+          pnl_usd: "6.0", pnl_pct_change: "2.0", pnl_sol: "0.04", pnl_sol_pct_change: "2.0", fee_per_tvl_24h: "0.5",
+          all_time_deposits: { total: { usd: "300", sol: "2" } }, all_time_withdrawals: { total: { usd: "0", sol: "0" } }, all_time_fees: { total: { usd: "3", sol: "0.02" } },
+          unrealized_pnl: { balances: 306, balances_sol: 2.04, balance_token_x: { amount: 150, usd: 150, amount_sol: 1 }, balance_token_y: { amount: 1, usd: 156, amount_sol: 1.04 }, unclaimed_fee_token_x: { amount: 0.5, usd: 0.5, amount_sol: 0.003 } },
+          current_ranges: [{ lower_tick_id: -50, upper_tick_id: 50, min_price: "1", max_price: "1.1", liquidity: "1000" }],
+        }],
+      }],
+      proClosed: [{
+        meta: { pool_address: proPool, last_activity_at: now - 1800, token_x: proMint, token_y: "So11111111111111111111111111111111111111112", positions_closed: 1, pnl_usd: "4.0", pnl_sol: "0.03", all_time_deposits: { total: { usd: "200", sol: "1.3" } }, all_time_fees: { total: { usd: "2", sol: "0.013" } }, pool: { tick_spacing: 10, base_fee_pct: 0.25 } },
+        rows: [{
+          position_address: proClosedPos, is_closed: true, out_of_range: false, created_at: now - 3600, closed_at: now - 1800,
+          pnl_usd: "4.0", pnl_pct_change: "2.0", pnl_sol: "0.03", pnl_sol_pct_change: "2.0",
+          all_time_deposits: { total: { usd: "200", sol: "1.3" } }, all_time_withdrawals: { total: { usd: "202", sol: "1.31" } }, all_time_fees: { total: { usd: "2", sol: "0.013" } },
+          opening_ranges: [{ lower_tick_id: -40, upper_tick_id: 40, min_price: "1", max_price: "1.08" }],
+        }],
+      }],
+    });
+    await mockApis(context, [], { wallets: [PRO_W], fail: { rpc: true } });
+    await openWallet(page, PRO_W);
+    const proCard = cards(page).filter({ hasText: "PROS / SOL" });
+    await expect(proCard).toHaveCount(1);
+    await expect(proCard.locator(".metagent-badge-dlmm-pro")).toHaveText("DLMM Pro");
+    await expect(proCard.locator(".metagent-wallet-bin").first()).toBeVisible();
+    await expect(proCard.locator(".metagent-wallet-strategy")).toHaveText("Spot");
+    await expect(proCard.locator(".metagent-wallet-facts")).toContainText("tick 10 · 0.25%");
+    await expect(proCard.locator(".metagent-wallet-open")).toHaveAttribute("href", `https://app.meteora.ag/dlmm-pro/${proPool}`);
+
+    await inShadow(page, ".metagent-wallet-seg-btn[data-status='closed']").click();
+    await expect(inShadow(page, ".metagent-wallet-seg-btn[data-status='closed']")).toHaveAttribute("aria-pressed", "true");
+    const closedPro = cards(page).filter({ hasText: "PROS / SOL" });
+    await expect(closedPro).toHaveCount(1);
+    await expect(closedPro.locator(".metagent-badge-dlmm-pro")).toHaveText("DLMM Pro");
+    await expect(closedPro.locator(".metagent-wallet-open")).toHaveAttribute("href", `https://app.meteora.ag/dlmm-pro/${proPool}`);
+    await expect(statValues(page).first()).toHaveText("+$40.50");
+    await expect(statValues(page).nth(2)).toHaveText("4");
+    expect(page.metagentErrors).toEqual([]);
+  });
 });

@@ -1,19 +1,20 @@
 // Wallet LP API streams, caches, retry/rate-limit budgeting & merge frontier
-import { DLMM_API, DAMM_API, toFiniteNumber as num } from "../../shared/protocol.js";
+import { DLMM_API, DLMM_PRO_API, DAMM_API, toFiniteNumber as num } from "../../shared/protocol.js";
 import { baseTokenOf } from "../../shared/pools.js";
 import { isPublicKey } from "../../shared/solana.js";
 import { TIMEOUTS, fetchJson, pausedMs, rateRoom, mapLimit } from "../http.js";
 import { createCache } from "../cache.js";
 import {
-  POOL_LIST_SIZE, POOL_ROWS_SIZE, DAMM_PAGE_SIZE, OPEN_POOL_PAGES,
+  POOL_LIST_SIZE, POOL_ROWS_SIZE, PRO_LIST_SIZE, DAMM_PAGE_SIZE, OPEN_POOL_PAGES,
   CONCURRENCY, FIRST_BATCH_MAX, COUNT_CONCURRENCY, COUNT_LIST_PAGES, FEE_LIST_SIZE, MAX_TRIES, DAY, MAX_DAYS,
-  walletConfig, nowSec, tokenOf, isEmptyLp, poolMatches, lpMatchesFilter,
+  walletConfig, nowSec, int, tokenOf, isEmptyLp, poolMatches, lpMatchesFilter,
 } from "./request.js";
-import { dlmmPoolMeta, dlmmLpPosition, dammLpPosition } from "./mappers.js";
+import { dlmmPoolMeta, dlmmLpPosition, dlmmProPoolMeta, dlmmProLpPosition, dammLpPosition } from "./mappers.js";
 import { recallOpenPools, rememberOpenPools } from "./open-pools.js";
 
 const answers = createCache({ ttl: 60000, max: 300 });
 const closedPools = createCache({ ttl: 30 * 60 * 1000, max: 5000 });
+const proPools = createCache({ ttl: (v) => (v ? 30 * 60 * 1000 : 0), max: 2000 });
 
 export const fetchAnswer = async (url) => {
   const json = await fetchJson(url, { timeout: TIMEOUTS.walletLp });
@@ -22,11 +23,16 @@ export const fetchAnswer = async (url) => {
 };
 export const get = (q, url) => answers.load(`${q.gen}|${url}`, () => fetchAnswer(url));
 
+const fetchProPoolInfo = (pool) =>
+  proPools.load(pool, () => fetchAnswer(`${DLMM_PRO_API}/pools/${encodeURIComponent(pool)}`).catch(() => null));
+
 const closedPoolKey = (meta, url) => (meta.lastClosedAt == null ? null : `${meta.lastClosedAt}|${url}`);
 const dlmmPoolUrl = (q, meta, status, page) =>
   `${DLMM_API}/positions/${encodeURIComponent(meta.pool)}/pnl?user=${q.wallet}&status=${status}&page=${page}&page_size=${POOL_ROWS_SIZE}`;
-const closedPoolKept = (q, meta) => {
-  const key = closedPoolKey(meta, dlmmPoolUrl(q, meta, "closed", 1));
+const proPoolUrl = (q, meta, status, page) =>
+  `${DLMM_PRO_API}/wallets/${q.wallet}/positions/pools/${encodeURIComponent(meta.pool)}?status=${status}&page=${page}&page_size=${POOL_ROWS_SIZE}`;
+const closedPoolKept = (q, meta, urlFor = dlmmPoolUrl) => {
+  const key = closedPoolKey(meta, urlFor(q, meta, "closed", 1));
   return key != null && closedPools.has(key);
 };
 
@@ -60,6 +66,9 @@ export function uncap(q) {
   if (q.dlmmListCapped || !q.dlmmListDone) {
     Object.assign(q, { dlmmListCapped: false, dlmmListDone: false, dlmmListPage: 0, dlmmListSize: FEE_LIST_SIZE, dlmmListBound: Infinity });
   }
+  if (q.proListCapped || !q.proListDone) {
+    Object.assign(q, { proListCapped: false, proListDone: false, proListPage: 0, proListBound: Infinity });
+  }
   if (q.dammCapped) Object.assign(q, { dammCapped: false, dammDone: false });
 }
 
@@ -82,6 +91,98 @@ async function fetchDlmmPool(q, meta, status, page = 1) {
     q.dlmmMore.set(key, { meta, status, page: page + 1, bound: status === "open" ? Infinity : closedBound(list, prevBound) });
   } else q.dlmmMore.delete(key);
   return list.length;
+}
+
+async function fetchDlmmProPool(q, meta, status, page = 1) {
+  const url = proPoolUrl(q, meta, status, page), kept = status === "closed" ? closedPoolKey(meta, url) : null;
+  const data = await (kept ? closedPools.load(kept, () => fetchAnswer(url)) : get(q, url));
+  const list = (Array.isArray(data.data) ? data.data : []).map((row) => dlmmProLpPosition(row, meta));
+  list.forEach((p) => add(q, p));
+  const key = `${status}|${meta.pool}`;
+  const curPage = num(data.current_page) ?? page, totalPages = num(data.pages) ?? 1;
+  if (curPage < totalPages && list.length) {
+    const prevBound = q.proMore.get(key)?.bound ?? meta.lastClosedAt ?? Infinity;
+    q.proMore.set(key, { meta, status, page: page + 1, bound: status === "open" ? Infinity : closedBound(list, prevBound) });
+  } else q.proMore.delete(key);
+  return list.length;
+}
+
+async function hydrateProMetas(items, concurrency = CONCURRENCY) {
+  const infos = new Array(items.length);
+  await mapLimit(items.map((item, idx) => ({ item, idx })), concurrency, async ({ item, idx }) => {
+    const pool = item?.pool_address;
+    infos[idx] = isPublicKey(pool) ? await fetchProPoolInfo(pool) : null;
+  });
+  return items.map((item, idx) => dlmmProPoolMeta(item, infos[idx])).filter((m) => isPublicKey(m.pool));
+}
+
+function maybeProPoolMatch(item, f) {
+  if (!isPublicKey(item?.pool_address)) return false;
+  if (!f.tokenIsAddress) return true;
+  if (item.pool_address === f.token) return true;
+  const tx = item.token_x || "", ty = item.token_y || "";
+  if (!tx || !ty) return true;
+  return tx === f.token || ty === f.token;
+}
+
+async function takeProPoolList(q, items) {
+  const cutoff = Math.max(q.filter.from ?? 0, q.startedAt - MAX_DAYS * DAY);
+  const candidates = [];
+  for (const item of items) {
+    const lastAt = int(item?.last_activity_at);
+    if (lastAt != null) q.proListBound = Math.min(q.proListBound, lastAt);
+    const pool = item?.pool_address;
+    if (!isPublicKey(pool) || q.proClosedFetched.has(pool) || q.proQueued.has(pool)) continue;
+    if (lastAt != null && lastAt < cutoff) continue;
+    if (!maybeProPoolMatch(item, q.filter)) continue;
+    candidates.push(item);
+  }
+  if (!candidates.length) return;
+  const metas = await hydrateProMetas(candidates, q.uncapped ? COUNT_CONCURRENCY : CONCURRENCY);
+  let added = false;
+  for (const meta of metas) {
+    if (q.proClosedFetched.has(meta.pool) || q.proQueued.has(meta.pool)) continue;
+    if (!poolMatches(baseTokenOf(meta.x, meta.y), meta.pool, q.filter)) continue;
+    q.proQueued.add(meta.pool);
+    q.proQueue.push(meta);
+    added = true;
+  }
+  if (added) q.proQueue.sort(compareQueueDesc);
+}
+
+async function fetchDlmmProPoolList(q) {
+  if (q.proListPage >= listPages(q)) { q.proListDone = true; q.proListCapped = true; return 1; }
+  const pageSize = q.uncapped ? PRO_LIST_SIZE : POOL_LIST_SIZE;
+  const url = (page) => `${DLMM_PRO_API}/wallets/${q.wallet}/positions/pools?status=closed&page=${page}&page_size=${pageSize}`;
+  const first = ++q.proListPage;
+  let data;
+  try { data = await get(q, url(first)); }
+  catch (err) {
+    q.proListPage--;
+    if (again(q, `prolist|${pageSize}|${first}`, DLMM_PRO_API)) return 1;
+    throw err;
+  }
+  if (first === 1) q.proListTotal = num(data.total);
+  const items = Array.isArray(data.data) ? data.data : [];
+  await takeProPoolList(q, items);
+  const curPage = num(data.current_page) ?? first, totalPages = num(data.pages) ?? 1;
+  const cutoff = Math.max(q.filter.from ?? 0, q.startedAt - MAX_DAYS * DAY);
+  if (curPage >= totalPages || !items.length || q.proListBound < cutoff) { q.proListDone = true; return 1; }
+  if (!q.filter.token || first !== 1) return 1;
+  const last = Math.min(totalPages, listPages(q)), rest = Array.from({ length: last - 1 }, (_, i) => i + 2);
+  const results = new Array(rest.length);
+  await mapLimit(rest.map((page, idx) => ({ page, idx })), q.uncapped ? COUNT_CONCURRENCY : CONCURRENCY, async ({ page, idx }) => {
+    try { results[idx] = { ok: true, value: await get(q, url(page)) }; }
+    catch { results[idx] = { ok: false, value: null }; }
+  });
+  for (const a of results) {
+    if (a.ok) await takeProPoolList(q, Array.isArray(a.value?.data) ? a.value.data : []);
+    else q.failed.add("DLMM Pro");
+  }
+  q.proListPage = last;
+  q.proListDone = true;
+  if (totalPages > last) q.proListCapped = true;
+  return 1 + rest.length;
 }
 
 function takePoolList(q, items) {
@@ -143,62 +244,76 @@ const compareQueueDesc = (a, b) => {
   return kb === ka ? 0 : kb > ka ? 1 : -1;
 };
 
-async function runClosedPool(q, meta, retry) {
-  try { await fetchDlmmPool(q, meta, "closed"); }
-  catch {
-    if (again(q, `closed|${meta.pool}`, DLMM_API)) { q.closedFetched.delete(meta.pool); retry.push(meta); }
-    else q.failed.add("DLMM");
-  }
-}
-
-function requeuePools(q, retry) {
-  if (!retry.length) return;
-  retry.sort(compareQueueDesc);
-  q.dlmmQueue.unshift(...retry);
-  q.dlmmQueue.sort(compareQueueDesc);
-}
-
-async function fetchQueuedPools(q, budget = Infinity, { reserve = 0, until = Infinity, need = 0 } = {}) {
+async function fetchQueuedPoolBatch(q, { queue, fetched, host, urlFor, runPool, label, retryKey, budget = Infinity, reserve = 0, until = Infinity, need = 0, perPoolEst = 0 }) {
   const retry = [];
   if (q.uncapped) {
     let requests = 0;
     const takeNext = () => {
-      while (q.dlmmQueue.length) {
-        const meta = q.dlmmQueue[0];
-        if (q.closedFetched.has(meta.pool)) { q.dlmmQueue.shift(); continue; }
-        if (!closedPoolKept(q, meta)) {
+      while (queue.length) {
+        const meta = queue[0];
+        if (fetched.has(meta.pool)) { queue.shift(); continue; }
+        if (!closedPoolKept(q, meta, urlFor)) {
           if (requests >= budget || Date.now() > until) return null;
-          const wait = hostWait(DLMM_API, reserve);
+          const wait = hostWait(host, reserve);
           if (wait > 0) { q.waitMs = Math.max(q.waitMs, wait); return null; }
           requests++;
         }
-        q.dlmmQueue.shift();
-        q.closedFetched.add(meta.pool);
+        queue.shift();
+        fetched.add(meta.pool);
         return meta;
       }
       return null;
     };
-    const workers = Math.min(COUNT_CONCURRENCY, Math.max(1, q.dlmmQueue.length));
+    const workers = Math.min(COUNT_CONCURRENCY, Math.max(1, queue.length));
     await Promise.all(Array.from({ length: workers }, async () => {
-      for (let meta = takeNext(); meta; meta = takeNext()) await runClosedPool(q, meta, retry);
+      for (let meta = takeNext(); meta; meta = takeNext()) await runQueuedPool(q, meta, retry, { fetched, host, runPool, label, retryKey });
     }));
-    requeuePools(q, retry);
+    requeuePools(queue, retry);
     return requests;
   }
 
-  const size = Math.max(1, Math.min(batchSize(q, need), budget)), batch = [];
+  const size = Math.max(1, Math.min(!need || !(perPoolEst > 0) ? CONCURRENCY : Math.min(FIRST_BATCH_MAX, Math.max(CONCURRENCY, Math.ceil((1.5 * need) / perPoolEst))), budget)), batch = [];
   let requests = 0;
-  while (q.dlmmQueue.length && requests < size) {
-    const meta = q.dlmmQueue.shift();
-    if (q.closedFetched.has(meta.pool)) continue;
+  while (queue.length && requests < size) {
+    const meta = queue.shift();
+    if (fetched.has(meta.pool)) continue;
     batch.push(meta);
-    if (!closedPoolKept(q, meta)) requests++;
+    if (!closedPoolKept(q, meta, urlFor)) requests++;
   }
-  batch.forEach((meta) => q.closedFetched.add(meta.pool));
-  await Promise.all(batch.map((meta) => runClosedPool(q, meta, retry)));
-  requeuePools(q, retry);
+  batch.forEach((meta) => fetched.add(meta.pool));
+  await Promise.all(batch.map((meta) => runQueuedPool(q, meta, retry, { fetched, host, runPool, label, retryKey })));
+  requeuePools(queue, retry);
   return requests;
 }
+
+async function runQueuedPool(q, meta, retry, { fetched, host, runPool, label, retryKey }) {
+  try { await runPool(q, meta); }
+  catch {
+    if (again(q, `${retryKey}|${meta.pool}`, host)) { fetched.delete(meta.pool); retry.push(meta); }
+    else q.failed.add(label);
+  }
+}
+
+function requeuePools(queue, retry) {
+  if (!retry.length) return;
+  retry.sort(compareQueueDesc);
+  queue.unshift(...retry);
+  queue.sort(compareQueueDesc);
+}
+
+const fetchQueuedPools = (q, budget = Infinity, { reserve = 0, until = Infinity, need = 0 } = {}) =>
+  fetchQueuedPoolBatch(q, {
+    queue: q.dlmmQueue, fetched: q.closedFetched, host: DLMM_API, urlFor: dlmmPoolUrl,
+    runPool: (qq, meta) => fetchDlmmPool(qq, meta, "closed"), label: "DLMM", retryKey: "closed",
+    budget, reserve, until, need, perPoolEst: q.dlmmListPositions && q.dlmmListTotal ? q.dlmmListPositions / q.dlmmListTotal : 0,
+  });
+
+const fetchProQueuedPools = (q, budget = Infinity, { reserve = 0, until = Infinity, need = 0 } = {}) =>
+  fetchQueuedPoolBatch(q, {
+    queue: q.proQueue, fetched: q.proClosedFetched, host: DLMM_PRO_API, urlFor: proPoolUrl,
+    runPool: (qq, meta) => fetchDlmmProPool(qq, meta, "closed"), label: "DLMM Pro", retryKey: "proclosed",
+    budget, reserve, until, need,
+  });
 
 async function fetchDammOpen(q, pool = null) {
   let cursor = null;
@@ -280,18 +395,41 @@ async function prefetchOpenPools(q) {
   return { asked: new Set(pools), pending };
 }
 
+async function fetchDlmmProOpenPools(q) {
+  const url = (page) => `${DLMM_PRO_API}/wallets/${q.wallet}/positions/pools?status=open&page=${page}&page_size=${POOL_LIST_SIZE}`;
+  const first = await get(q, url(1));
+  const lists = [first];
+  const totalPages = num(first.pages) ?? 1, pages = Math.min(OPEN_POOL_PAGES, totalPages);
+  if (totalPages > OPEN_POOL_PAGES) q.scanCapped = true;
+  if (pages > 1) {
+    const rest = await Promise.allSettled(Array.from({ length: pages - 1 }, (_, i) => get(q, url(i + 2))));
+    for (const a of rest) {
+      if (a.status === "fulfilled") lists.push(a.value);
+      else q.failed.add("DLMM Pro");
+    }
+  }
+  const items = lists.flatMap((d) => (Array.isArray(d.data) ? d.data : [])).filter((it) => maybeProPoolMatch(it, q.filter));
+  if (!items.length) return;
+  const metas = (await hydrateProMetas(items, CONCURRENCY)).filter((m) => poolMatches(baseTokenOf(m.x, m.y), m.pool, q.filter));
+  if (!metas.length) return;
+  await mapLimit(metas, walletConfig.openConcurrency, async (meta) => {
+    await attempt(q, "DLMM Pro", () => fetchDlmmProPool(q, meta, "open"));
+  });
+}
+
 async function checkPoolAddress(q) {
   const pool = q.filter.token;
   /** @type {{ pool: string, x: any, y: any, binStep: number | null, baseFeePct: number | null, lastClosedAt: number | null }} */
   const meta = { pool, x: tokenOf("", "?"), y: tokenOf("", "?"), binStep: null, baseFeePct: null, lastClosedAt: null };
-  const [dlmm, dammOpen, dammClosed] = await Promise.all([
+  const [dlmm, pro, dammOpen, dammClosed] = await Promise.all([
     get(q, `${DLMM_API}/positions/${pool}/pnl?user=${q.wallet}&status=all&page_size=1`).catch(() => null),
+    get(q, `${DLMM_PRO_API}/wallets/${q.wallet}/positions/pools/${pool}?page=1&page_size=1`).catch(() => null),
     get(q, `${DAMM_API}/wallets/${q.wallet}/open_positions?limit=1&pool=${pool}`).catch(() => null),
     get(q, `${DAMM_API}/wallets/${q.wallet}/closed_positions?limit=1&start_time=${dammClosedStart(q)}&pool=${pool}`).catch(() => null),
   ]);
   const rowsOf = (a, k) => (Array.isArray(a?.[k]) ? a[k].length : 0);
-  const dlmmRows = rowsOf(dlmm, "positions"), dammRows = rowsOf(dammOpen, "data") + rowsOf(dammClosed, "data");
-  if (!dlmmRows && !dammRows) return false;
+  const dlmmRows = rowsOf(dlmm, "positions"), proRows = rowsOf(pro, "data"), dammRows = rowsOf(dammOpen, "data") + rowsOf(dammClosed, "data");
+  if (!dlmmRows && !proRows && !dammRows) return false;
   q.poolOnly = true;
   if (dlmmRows) {
     const info = await get(q, `${DLMM_API}/pools/${pool}`).catch(() => null);
@@ -305,6 +443,13 @@ async function checkPoolAddress(q) {
     await Promise.all(statuses.map((status) => attempt(q, "DLMM", () => fetchDlmmPool(q, meta, status))));
   }
   q.dlmmListDone = true;
+  if (proRows) {
+    const info = await fetchProPoolInfo(pool);
+    const proMeta = dlmmProPoolMeta({ pool_address: pool }, info);
+    const statuses = q.filter.status === "all" ? ["open", "closed"] : [q.filter.status];
+    await Promise.all(statuses.map((status) => attempt(q, "DLMM Pro", () => fetchDlmmProPool(q, proMeta, status))));
+  }
+  q.proListDone = true;
   if (dammRows) {
     if (wants(q, "open")) await attempt(q, "DAMM v2", () => fetchDammOpen(q, pool));
     if (wants(q, "closed")) await fetchDammClosed(q);
@@ -316,9 +461,20 @@ async function checkPoolAddress(q) {
 export async function firstRound(q) {
   if (q.filter.tokenIsAddress && await checkPoolAddress(q)) return;
   const jobs = [];
-  if (wants(q, "open")) jobs.push(attempt(q, "DLMM", () => fetchDlmmOpenPools(q)), attempt(q, "DAMM v2", () => fetchDammOpen(q)));
-  if (wants(q, "closed")) jobs.push(fetchDammClosed(q), attempt(q, "DLMM", () => fetchDlmmPoolList(q), () => { q.dlmmListDone = true; }));
-  else { q.dammDone = true; q.dlmmListDone = true; }
+  if (wants(q, "open")) {
+    jobs.push(
+      attempt(q, "DLMM", () => fetchDlmmOpenPools(q)),
+      attempt(q, "DLMM Pro", () => fetchDlmmProOpenPools(q)),
+      attempt(q, "DAMM v2", () => fetchDammOpen(q)),
+    );
+  }
+  if (wants(q, "closed")) {
+    jobs.push(
+      fetchDammClosed(q),
+      attempt(q, "DLMM", () => fetchDlmmPoolList(q), () => { q.dlmmListDone = true; }),
+      attempt(q, "DLMM Pro", () => fetchDlmmProPoolList(q), () => { q.proListDone = true; }),
+    );
+  } else { q.dammDone = true; q.dlmmListDone = true; q.proListDone = true; }
   await Promise.all(jobs);
 }
 
@@ -339,8 +495,25 @@ export function pending(q) {
       },
     });
   }
+  for (const [key, more] of q.proMore) {
+    list.push({
+      bound: more.bound, host: DLMM_PRO_API,
+      run: async () => {
+        q.proMore.delete(key);
+        try { await fetchDlmmProPool(q, more.meta, more.status, more.page); }
+        catch {
+          if (again(q, `promore|${key}|${more.page}`, DLMM_PRO_API)) q.proMore.set(key, more);
+          else q.failed.add("DLMM Pro");
+        }
+        return 1;
+      },
+    });
+  }
   if (q.dlmmQueue.length) {
     list.push({ bound: q.dlmmQueue[0].lastClosedAt ?? Infinity, host: DLMM_API, run: (opts) => fetchQueuedPools(q, opts?.budget, opts) });
+  }
+  if (q.proQueue.length) {
+    list.push({ bound: q.proQueue[0].lastClosedAt ?? Infinity, host: DLMM_PRO_API, run: (opts) => fetchProQueuedPools(q, opts?.budget, opts) });
   }
   if (!q.dlmmListDone) {
     list.push({
@@ -348,6 +521,16 @@ export function pending(q) {
       run: async () => {
         let n = 1;
         await attempt(q, "DLMM", async () => { n = await fetchDlmmPoolList(q); }, () => { q.dlmmListDone = true; });
+        return n;
+      },
+    });
+  }
+  if (!q.proListDone) {
+    list.push({
+      bound: q.proListBound, host: DLMM_PRO_API,
+      run: async () => {
+        let n = 1;
+        await attempt(q, "DLMM Pro", async () => { n = await fetchDlmmProPoolList(q); }, () => { q.proListDone = true; });
         return n;
       },
     });

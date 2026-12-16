@@ -19,7 +19,7 @@ export const RUG_THRESHOLDS = {
 /**
  * @typedef {{ holders: number | null, top10Pct: number | null, devHoldingPct: number | null,
  *   honeypot: boolean | null, gtScore: number | null, mintAuthority: boolean | null,
- *   freezeAuthority: boolean | null }} CoingeckoTokenInfo
+ *   freezeAuthority: boolean | null, migratedPool?: string | null }} CoingeckoTokenInfo
  */
 
 const INSTITUTIONAL_FREEZE_MINTS = new Set([

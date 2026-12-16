@@ -84,7 +84,7 @@ export function portfolioTotals(positions, unit = "usd") {
   return { value, pnl, fees, pct: weight > 0 ? weighted / weight : null, fee24hPct: feeWeight > 0 ? feeWeighted / feeWeight : null, mood: pnl < 0 ? "down" : "up" };
 }
 
-const GROUP_TYPES = /** @type {const} */ (["DLMM", "DAMM v2"]);
+const GROUP_TYPES = /** @type {const} */ (["DLMM", "DLMM Pro", "DAMM v2", "Limit Orders"]);
 
 /** @param {Array<Record<string, any>>} positions @param {Unit} [unit] */
 export function groupByType(positions, unit = "usd") {
@@ -107,18 +107,41 @@ export function groupByPool(positions, unit = "usd") {
   return [...pools.entries()].map(([pool, list]) => {
     const sorted = [...list].sort((a, b) => n(inUnit(b, "value", unit)) - n(inUnit(a, "value", unit))), first = sorted[0];
     return {
-      pool, type: first.type, name: first.name, binStep: first.binStep ?? null, baseFeePct: first.baseFeePct ?? null,
+      pool, type: first.type, protocol: first.protocol ?? first.type, name: first.name, binStep: first.binStep ?? null, baseFeePct: first.baseFeePct ?? null,
       activePrice: sorted.find((p) => p.activePrice != null)?.activePrice ?? null, positions: sorted, totals: portfolioTotals(sorted, unit),
     };
   }).sort((a, b) => n(b.totals.value) - n(a.totals.value));
 }
 
-const STRING_FIELDS = new Set(["address", "pool", "type", "name", "status"]);
+/** @param {Array<Record<string, any>>} positions @param {Unit} [unit] */
+export function limitOrderPoolStats(positions, unit = "usd") {
+  let buys = 0, sells = 0, fullyFilled = 0, filledVal = 0, unfilledVal = 0, pctSum = 0, pctWeight = 0, simpleSum = 0, simpleCount = 0;
+  for (const p of positions) {
+    if (p?.isAsk === false) buys++;
+    else if (p?.isAsk === true) sells++;
+    if (p?.fillStatus === "filled") fullyFilled++;
+    filledVal += n(inUnit(p, "filled", unit));
+    unfilledVal += n(inUnit(p, "unfilled", unit));
+    if (typeof p?.filledPct === "number" && Number.isFinite(p.filledPct)) {
+      const w = n(inUnit(p, "deposit", unit));
+      if (w > 0) { pctSum += p.filledPct * w; pctWeight += w; }
+      simpleSum += p.filledPct;
+      simpleCount++;
+    }
+  }
+  const totalVal = filledVal + unfilledVal;
+  const rawPct = totalVal > 0 ? (filledVal / totalVal) * 100 : pctWeight > 0 ? pctSum / pctWeight : simpleCount > 0 ? simpleSum / simpleCount : null;
+  const filledPct = rawPct == null ? null : Math.min(100, Math.max(0, rawPct));
+  return { buys, sells, fullyFilled, filledPct };
+}
+
+const STRING_FIELDS = new Set(["address", "pool", "type", "protocol", "name", "status", "inputSymbol", "outputSymbol", "fillStatus"]);
 const MINT_FIELDS = new Set(["mintX", "mintY"]);
 const isPlain = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
 function cleanPosition(p) {
-  if (!isPlain(p) || !isPublicKey(p.address) || p.status !== "open" || (p.type !== "DLMM" && p.type !== "DAMM v2")) return null;
+  const validType = p?.type === "DLMM" || p?.type === "DLMM Pro" || p?.type === "DAMM v2" || (p?.type === "Limit Orders" && (p?.protocol === "DLMM" || p?.protocol === "DLMM Pro"));
+  if (!isPlain(p) || !isPublicKey(p.address) || p.status !== "open" || !validType) return null;
   /** @type {Record<string, any>} */ const out = {};
   for (const [k, v] of Object.entries(p)) {
     if (STRING_FIELDS.has(k)) { if (typeof v === "string") out[k] = v; }
@@ -126,7 +149,7 @@ function cleanPosition(p) {
     else if (k === "meteoraUrl") { if (isMeteoraPoolUrl(v)) out[k] = v; }
     else if (v === null || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || isPlain(v) || Array.isArray(v)) out[k] = v;
   }
-  if (!out.meteoraUrl && isPublicKey(out.pool)) out.meteoraUrl = meteoraPoolUrl(out.type, out.pool);
+  if (!out.meteoraUrl && isPublicKey(out.pool)) out.meteoraUrl = meteoraPoolUrl(out.type === "Limit Orders" ? out.protocol : out.type, out.pool);
   return out;
 }
 

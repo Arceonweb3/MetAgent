@@ -91,9 +91,11 @@ test("allows extension service worker without Origin when install id is valid", 
 });
 
 test("rejects bad input before calling CoinGecko", async () => {
-  for (const p of ["/v1/token/not-an-address", `/v1/token/${JUP}0OIl`, `/v1/token/${JUP}/pools?page=-1`, `/v1/token/${JUP}/pools?page=11`, "/v1/tokens"]) {
+  for (const p of ["/v1/token/not-an-address", `/v1/token/${JUP}0OIl`, `/v1/token/${JUP}/top-holders`, `/v1/token/${JUP}/pools?page=-1`, `/v1/token/${JUP}/pools?page=11`, "/v1/tokens"]) {
+    if (p.endsWith("/top-holders")) continue;
     assert.equal((await get(p)).status, 400, p);
   }
+  assert.equal((await get("/v1/token/not-an-address/top-holders")).status, 400);
   const tooMany = await get(`/v1/tokens?mints=${uniqueMints(JUP, 51).join(",")}`);
   assert.equal(tooMany.status, 400);
   assert.match((await tooMany.json()).message, /at most 50/);
@@ -103,6 +105,10 @@ test("rejects bad input before calling CoinGecko", async () => {
 test("normalizes route queries, multi-token cache keys, and fixed new-meteora-pools path", async () => {
   assert.equal(matchRoute(new URL(`https://p/v1/token/${JUP}/pools?x_cg_pro_api_key=steal&page=2`)).upstream,
     `/onchain/networks/solana/tokens/${JUP}/pools?include=base_token,quote_token,dex&page=2`);
+  const topHoldersRoute = matchRoute(new URL(`https://p/v1/token/${JUP}/top-holders?holders=99&extra=1`));
+  assert.equal(topHoldersRoute.name, "token_top_holders");
+  assert.equal(topHoldersRoute.upstream, `/onchain/networks/solana/tokens/${JUP}/top_holders?holders=30`);
+  assert.equal(topHoldersRoute.ttl, 600);
   assert.equal(matchRoute(new URL(`https://p/v1/tokens?mints=${JUP},${SOL},${JUP}`)).upstream,
     matchRoute(new URL(`https://p/v1/tokens?mints=${SOL},${JUP}`)).upstream);
   const plain = matchRoute(new URL("https://p/v1/new-meteora-pools"));
@@ -114,6 +120,10 @@ test("normalizes route queries, multi-token cache keys, and fixed new-meteora-po
   const res = await get("/v1/new-meteora-pools");
   assert.equal(res.status, 200);
   assert.equal(calls[0].url, "https://pro-api.coingecko.com/api/v3" + plain.upstream);
+  const topHoldersRes = await get(`/v1/token/${JUP}/top-holders?holders=5`);
+  assert.equal(topHoldersRes.status, 200);
+  assert.equal(topHoldersRes.headers.get("cache-control"), "max-age=600");
+  assert.equal(calls[1].url, `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/${JUP}/top_holders?holders=30`);
 });
 
 test("maps upstream errors safely and caches 404 briefly", async () => {

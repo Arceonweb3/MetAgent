@@ -46,6 +46,9 @@ export function matchRoute(url) {
       return { name: "token_pools", upstream: `${NETWORK}/tokens/${mint}/pools?include=base_token,quote_token,dex&page=${page}`, ttl: TTL.live };
     }
     if (parts.length === 4 && sub === "info") return { name: "token_info", upstream: `${NETWORK}/tokens/${mint}/info`, ttl: TTL.info };
+    if (parts.length === 4 && sub === "top-holders") {
+      return { name: "token_top_holders", upstream: `${NETWORK}/tokens/${mint}/top_holders?holders=30`, ttl: TTL.info };
+    }
   }
   if (kind === "pool" && id && parts.length === 3) {
     return { name: "pool", upstream: `${NETWORK}/pools/${address(id, "pool address")}?include=base_token,quote_token,dex`, ttl: TTL.live };

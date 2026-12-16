@@ -38,7 +38,7 @@ function token({ seed, symbol = "TEST", name = "Test Token", pools = [], freezeA
       return {
         ...p, address: address(`pool:${seed}:${i}`), quoteMint, quoteSymbol, quoteUsd, onDex: p.onDex !== false,
         tvl: p.tvl ?? 50_000 / (i + 1), volume: p.volume ?? 200_000 / (i + 1), fee24h: p.fee24h === undefined ? 500 / (i + 1) : p.fee24h,
-        baseFee: p.baseFee === undefined ? 0.25 : p.baseFee, binStep: p.type === "DLMM" ? ("binStep" in p ? p.binStep : 80) : null, price: p.price ?? price,
+        baseFee: p.baseFee === undefined ? 0.25 : p.baseFee, binStep: p.type === "DLMM" || p.type === "DLMM Pro" ? ("binStep" in p ? p.binStep : (p.type === "DLMM Pro" ? 10 : 80)) : null, price: p.price ?? price,
       };
     }),
   };
@@ -51,21 +51,21 @@ function datapiPool(t, p) {
     token_x: { address: t.mint, symbol: t.symbol, name: t.name, decimals: 6, price: p.price, holders: t.holders, market_cap: t.marketCap, freeze_authority_disabled: !t.freezeAuthority, is_verified: true },
     token_y: { address: p.quoteMint, symbol: p.quoteSymbol, name: p.quoteSymbol, decimals: p.quoteMint === USDC ? 6 : 9, price: p.quoteUsd, is_verified: true },
     created_at: Math.floor(Date.now() / 1000 - t.createdHoursAgo * 3600),
-    pool_config: p.type === "DLMM" ? { bin_step: p.binStep, base_fee_pct: p.baseFee } : { base_fee_pct: p.baseFee },
+    pool_config: p.type === "DLMM" ? { bin_step: p.binStep, base_fee_pct: p.baseFee } : p.type === "DLMM Pro" ? { tick_spacing: p.binStep, base_fee_pct: p.baseFee } : { base_fee_pct: p.baseFee },
     tvl: p.tvl, current_price: p.price / p.quoteUsd, apr: ratio, fee_tvl_ratio: { "24h": ratio }, fees: { "24h": p.fee24h }, volume: { "24h": p.volume }, is_blacklisted: p.isBlacklisted === true,
   };
 }
 
 function dexPair(t, p) {
   return {
-    chainId: "solana", dexId: "meteora", labels: p.type === "DLMM" ? ["DLMM"] : p.type === "DAMM v1" ? ["DYN"] : ["DYN2"],
+    chainId: "solana", dexId: "meteora", labels: p.type === "DLMM" ? ["DLMM"] : p.type === "DLMM Pro" ? ["DLMM Pro"] : p.type === "DAMM v1" ? ["DYN"] : ["DYN2"],
     pairAddress: p.address, baseToken: { address: t.mint, name: t.name, symbol: t.symbol }, quoteToken: { address: p.quoteMint, name: p.quoteSymbol, symbol: p.quoteSymbol },
     priceNative: String(p.price / p.quoteUsd), priceUsd: String(p.price), volume: { h24: p.volume }, priceChange: { h24: p.change ?? 4.2 },
     liquidity: { usd: p.tvl }, marketCap: t.marketCap, fdv: t.marketCap, pairCreatedAt: Date.now() - t.createdHoursAgo * 3600e3,
   };
 }
 
-function wallet({ seed, closed = 24, symbols = ["TEST"], empty = 0, extraOpen = 0 }) {
+function wallet({ seed, closed = 24, symbols = ["TEST"], empty = 0, extraOpen = 0, proOpen = [], proClosed = [], proInfo = {}, dlmmLimitOrders = [], proLimitOrders = [] }) {
   const now = Math.floor(Date.now() / 1000), addr = address(`wallet:${seed}`);
   const row = (id, { createdAt, closedAt = null, pnl = 1.5, pnlSol = pnl / 100, value = 120 }) => ({
     positionAddress: address(`position:${seed}:${id}`), isClosed: closedAt != null, createdAt, closedAt, isOutOfRange: false,
@@ -93,6 +93,7 @@ function wallet({ seed, closed = 24, symbols = ["TEST"], empty = 0, extraOpen = 
     dlmmOpen: { meta: meta(address(`wallet-pool:${seed}:open`), "TEST", address("wallet-mint:TEST")), rows: [row("open", { createdAt: now - 600, pnlSol: -0.012 }), ...Array.from({ length: extraOpen }, (_, k) => row(`open:${k}`, { createdAt: now - 86400 * (k + 1), value: 40 + k })), ...Array.from({ length: empty }, (_, k) => row(`empty:${k}`, { createdAt: now - 60 * (k + 1), value: 0 }))] },
     dlmmClosed: closedPools, dammOpen: [damm("open", { createdAt: now - 900 })],
     dammClosed: [0, 1, 2].map((k) => damm(k, { createdAt: now - 7000 * (k + 1) - 900, closedAt: now - 7000 * (k + 1) })),
+    proOpen, proClosed, proInfo, dlmmLimitOrders, proLimitOrders,
   };
 }
 
@@ -143,11 +144,29 @@ async function binAccounts(wallets) {
   return out;
 }
 
+function limitOrderAnswer(groups, p, url) {
+  const page = Number(url.searchParams.get("page") || 1), size = Number(url.searchParams.get("page_size") || 100);
+  if (p.endsWith("/limit_orders/open/pools")) {
+    const data = groups.slice((page - 1) * size, page * size).map((c) => ({ pool: c.pool, total_orders: c.rows.length }));
+    return { total: groups.length, pages: Math.ceil(groups.length / size), current_page: page, page_size: size, data };
+  }
+  const poolAddr = p.match(/\/limit_orders\/open\/pools\/([^/]+)$/)?.[1];
+  if (!poolAddr) return null;
+  const hit = groups.find((c) => c.pool?.pool_address === poolAddr);
+  const rows = hit ? hit.rows : [];
+  return {
+    pool: hit?.pool || null, current_pool_price: hit?.current_pool_price ?? null,
+    total: rows.length, pages: Math.ceil(rows.length / size), current_page: page, page_size: size,
+    data: rows.slice((page - 1) * size, page * size),
+  };
+}
+
 function walletAnswer(wallets, type, url) {
   const p = url.pathname, ev = type === "DLMM" && p.match(/^\/positions\/([^/]+)\/historical$/)?.[1];
   if (ev) return strategyAnswers(wallets).events(ev) || { events: [] };
   const user = url.searchParams.get("user") || p.match(/^\/wallets\/([^/]+)\//)?.[1], w = wallets.find((x) => x.address === user);
   if (type === "DLMM") {
+    if (p.includes("/limit_orders/")) return limitOrderAnswer(w?.dlmmLimitOrders || [], p, url);
     if (p === "/portfolio/open") return { pools: w ? [w.dlmmOpen.meta] : [], total: { totalPositions: w ? 1 : 0, pnl: "1.5", balances: "120" }, hasNext: false };
     if (p === "/portfolio") {
       const page = Number(url.searchParams.get("page") || 1), size = Number(url.searchParams.get("page_size") || 20), all = w ? w.dlmmClosed : [];
@@ -162,6 +181,29 @@ function walletAnswer(wallets, type, url) {
     if (pool && w) {
       const hit = pool === w.dlmmOpen.meta.poolAddress ? w.dlmmOpen : w.dlmmClosed.find((c) => c.meta.poolAddress === pool), st = url.searchParams.get("status") || "all";
       return { positions: (hit ? hit.rows : []).filter((r) => st === "all" || (st === "closed") === r.isClosed), hasNext: false };
+    }
+    return null;
+  }
+  if (type === "DLMM Pro") {
+    if (p.includes("/limit_orders/")) return limitOrderAnswer(w?.proLimitOrders || [], p, url);
+    if (p === `/wallets/${user}/positions/pools`) {
+      const status = url.searchParams.get("status") || "open", page = Number(url.searchParams.get("page") || 1), size = Number(url.searchParams.get("page_size") || 100);
+      const all = w ? (status === "closed" ? w.proClosed : w.proOpen) || [] : [];
+      const data = all.slice((page - 1) * size, page * size).map((c) => c.meta);
+      return { total: all.length, pages: Math.ceil(all.length / size), current_page: page, page_size: size, data };
+    }
+    const proPool = p.match(/^\/wallets\/[^/]+\/positions\/pools\/([^/]+)$/)?.[1];
+    if (proPool && w) {
+      const matched = [...(w.proOpen || []), ...(w.proClosed || [])].filter((c) => c.meta?.pool_address === proPool);
+      const st = url.searchParams.get("status") || "all", page = Number(url.searchParams.get("page") || 1), size = Number(url.searchParams.get("page_size") || 100);
+      const rows = matched.flatMap((c) => c.rows).filter((r) => st === "all" || (st === "closed") === (r.is_closed === true));
+      const data = rows.slice((page - 1) * size, page * size);
+      return { total: rows.length, pages: Math.ceil(rows.length / size), current_page: page, page_size: size, data };
+    }
+    const infoAddr = p.match(/^\/pools\/([^/]+)$/)?.[1];
+    if (infoAddr) {
+      const info = wallets.map((x) => x.proInfo?.[infoAddr]).find(Boolean);
+      if (info) return info;
     }
     return null;
   }
@@ -192,7 +234,7 @@ async function mockApis(context, tokens, opts = {}) {
     if (pm) { const h = byPool.get(pm[1]); return json(route, { pairs: h ? [dexPair(h.t, h.p)] : null, pair: h ? dexPair(h.t, h.p) : null }); }
     return json(route, { pairs: null });
   });
-  for (const [host, type] of [["dlmm.datapi.meteora.ag", "DLMM"], ["damm-v2.datapi.meteora.ag", "DAMM v2"]]) {
+  for (const [host, type] of [["dlmm.datapi.meteora.ag", "DLMM"], ["dlmm-pro.datapi.meteora.ag", "DLMM Pro"], ["damm-v2.datapi.meteora.ag", "DAMM v2"]]) {
     await context.route(`https://${host}/**`, async (route) => {
       const url = new URL(route.request().url()); calls.push({ api: type, path: url.pathname + url.search, at: Date.now() }); await delay();
       if (opts.fail?.meteora) return json(route, { error: "fail" }, opts.fail.meteora);

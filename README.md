@@ -91,6 +91,7 @@ CoinGecko data drives the pool list, the rug check and the alerts. All calls go 
 | Price, market cap, FDV | `/onchain/networks/solana/tokens/{mint}` |
 | Token names, many at once | `/onchain/networks/solana/tokens/multi/{mints}` |
 | Rug check: holders, top 10, honeypot, GT Score | `/onchain/networks/solana/tokens/{mint}/info` |
+| Rug check: exclude pools & lockers from top 10 | `/onchain/networks/solana/tokens/{mint}/top_holders` |
 | New-pool feed for alerts | `/onchain/pools/megafilter` (Meteora DLMM + DAMM v2, newest first) |
 
 Wherever CoinGecko data is shown, the widget credits it with **Powered by CoinGecko API**, following CoinGecko's [attribution guide](https://brand.coingecko.com/resources/attribution-guide).

@@ -105,6 +105,7 @@ test("statsStore records deduped scans, local date windows, old day folding, par
 
   const addr = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
   assert.equal(isMeteoraPoolUrl(`https://app.meteora.ag/dlmm/${addr}?referral_code=X`), true);
+  assert.equal(isMeteoraPoolUrl(`https://app.meteora.ag/dlmm-pro/${addr}`), true);
   assert.equal(isMeteoraPoolUrl(`https://app.meteora.ag/dammv2/${addr}`), true);
   for (const bad of ["https://app.meteora.ag/create/dlmm/standard", `http://app.meteora.ag/dlmm/${addr}`, `https://app.meteora.ag.evil.com/dlmm/${addr}`, null]) assert.equal(isMeteoraPoolUrl(bad), false);
   for (const [sec, out] of [[0, "0 s"], [NaN, "0 s"], [59, "59 s"], [60, "1 min"], [3599, "59 min"], [3660, "1 h 1 min"], [38_814_000, "10,781 h 40 min"]]) assert.equal(formatDuration(sec), out);

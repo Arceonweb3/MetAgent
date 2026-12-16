@@ -7,10 +7,11 @@ export const isAddressLike = (addr) => typeof addr === "string" && /^[A-Za-z0-9]
 
 export function isMeteoraDex(dexId) {
   const id = (dexId || "").toLowerCase();
-  return id === "meteora" || id === "dlmm" || id === "meteora_dlmm";
+  return id === "meteora" || id === "dlmm" || id === "meteora_dlmm" ||
+    id === "dlmm-pro" || id === "meteora-dlmm-pro" || id === "meteora_dlmm_pro";
 }
 
-// Excludes legacy DAMM v1 ("DYN"/"DAMM" without v2 markers) and DLMM Pro (unsupported datapi host)
+// Excludes legacy DAMM v1 ("DYN"/"DAMM" without v2 markers)
 export function isDammV1(pair) {
   const L = pair?.labels || [];
   if (L.includes("Dynamic AMM") || L.includes("DAMM v1") || L.includes("DYN1")) return true;
@@ -20,7 +21,10 @@ export function isDammV1(pair) {
 
 export function isDlmmPro(pair) {
   const L = pair?.labels || [];
-  return L.includes("DLMM Pro") || L.includes("DLMM-Pro");
+  const dex = (pair?.dexId || "").toLowerCase();
+  return L.includes("DLMM Pro") || L.includes("DLMM-Pro") || L.includes("DLMMPRO") ||
+    dex === "dlmm-pro" || dex === "meteora-dlmm-pro" || dex === "meteora_dlmm_pro" ||
+    pair?._meteoraData?.verifiedType === "DLMM Pro" || !!pair?._meteoraData?.isDlmmPro;
 }
 
 export const MINTS = Object.freeze({
@@ -64,10 +68,11 @@ export function baseTokenOf(x, y) {
 }
 
 export const isSupportedMeteoraPair = (p) =>
-  !!p && p.chainId === "solana" && isMeteoraDex(p.dexId) && !isDammV1(p) && !isDlmmPro(p);
+  !!p && p.chainId === "solana" && isMeteoraDex(p.dexId) && !isDammV1(p);
 
 export function classifyPoolType(pair) {
-  if (!pair || isDammV1(pair) || isDlmmPro(pair)) return null;
+  if (!pair || isDammV1(pair)) return null;
+  if (isDlmmPro(pair)) return "DLMM Pro";
   const L = pair.labels || [];
   const dex = (pair.dexId || "").toLowerCase();
   if (L.includes("DLMM") || dex === "dlmm" || dex === "meteora_dlmm" || L.includes("concentrated") ||
@@ -97,12 +102,12 @@ export function poolDisplayName(p, fallbackBase = "?", fallbackQuote = "?") {
 
 export function meteoraPoolUrl(type, poolAddr) {
   const addr = encodeURIComponent(poolAddr || "");
-  return type === "DLMM"
-    ? `https://app.meteora.ag/dlmm/${addr}?referral_code=9AY32DUVFD`
-    : `https://app.meteora.ag/dammv2/${addr}`;
+  if (type === "DLMM") return `https://app.meteora.ag/dlmm/${addr}?referral_code=9AY32DUVFD`;
+  if (type === "DLMM Pro") return `https://app.meteora.ag/dlmm-pro/${addr}`;
+  return `https://app.meteora.ag/dammv2/${addr}`;
 }
 
-const METEORA_POOL_URL_RE = /^https:\/\/app\.meteora\.ag\/(dlmm|dammv2)\/[1-9A-HJ-NP-Za-km-z]{32,44}\/?(?:[?#].*)?$/;
+const METEORA_POOL_URL_RE = /^https:\/\/app\.meteora\.ag\/(dlmm|dlmm-pro|dammv2)\/[1-9A-HJ-NP-Za-km-z]{32,44}\/?(?:[?#].*)?$/;
 export const isMeteoraPoolUrl = (url) => typeof url === "string" && METEORA_POOL_URL_RE.test(url);
 
 export function meteoraCreatePoolUrl(type, mint) {

@@ -1,7 +1,7 @@
 // Wallet LP summary & unfiltered all-time totals
-import { DLMM_API, DAMM_API, toFiniteNumber as num, sleep } from "../../shared/protocol.js";
+import { DLMM_API, DLMM_PRO_API, DAMM_API, toFiniteNumber as num, sleep } from "../../shared/protocol.js";
 import { mapLimit } from "../http.js";
-import { FEE_LIST_SIZE, FEE_LIST_PAGES, DAMM_FEE_DAYS, DAY, MAX_DAYS, walletConfig, int, str, usdOf, solOf, unfiltered } from "./request.js";
+import { FEE_LIST_SIZE, FEE_LIST_PAGES, PRO_LIST_SIZE, DAMM_FEE_DAYS, DAY, MAX_DAYS, walletConfig, int, str, usdOf, solOf, unfiltered } from "./request.js";
 import { fetchAnswer, get, frontier } from "./streams.js";
 
 const FEE_LIST_CONCURRENCY = 4;
@@ -12,19 +12,42 @@ const addUp = (rows, value) => {
   return values.every((v) => v != null) ? values.reduce((a, b) => a + b, 0) : null;
 };
 
+const allThree = (a, b, c) => (a == null || b == null || c == null ? null : a + b + c);
+
+async function dlmmProClosedTotals(q) {
+  return (q.proTotals ??= (async () => {
+    const url = (page) => `${DLMM_PRO_API}/wallets/${q.wallet}/positions/pools?status=closed&page=${page}&page_size=${PRO_LIST_SIZE}`;
+    const first = await fetchAnswer(url(1));
+    const pages = num(first.pages) ?? 0;
+    if (pages > FEE_LIST_PAGES) throw new Error("Too many pools to add up");
+    const rest = new Array(Math.max(0, pages - 1));
+    await mapLimit(Array.from({ length: rest.length }, (_, i) => i), FEE_LIST_CONCURRENCY, async (i) => { rest[i] = await fetchAnswer(url(i + 2)); });
+    const pools = new Map();
+    for (const data of [first, ...rest]) for (const item of Array.isArray(data.data) ? data.data : []) pools.set(str(item?.pool_address), item);
+    const rows = [...pools.values()];
+    return {
+      count: rows.reduce((n, r) => n + (int(r.positions_closed) || 0), 0),
+      pnlUsd: addUp(rows, (r) => num(r.pnl_usd)),
+      pnlSol: addUp(rows, (r) => num(r.pnl_sol)),
+      depositUsd: addUp(rows, (r) => num(r.all_time_deposits?.total?.usd)),
+      depositSol: addUp(rows, (r) => num(r.all_time_deposits?.total?.sol)),
+      feesUsd: addUp(rows, (r) => num(r.all_time_fees?.total?.usd)),
+      feesSol: addUp(rows, (r) => num(r.all_time_fees?.total?.sol)),
+    };
+  })());
+}
+
 export function allTimeClosed(q) {
   const w = q.wallet;
   return Promise.all([
     get(q, `${DLMM_API}/portfolio/total?user=${w}`).catch(() => null),
+    dlmmProClosedTotals(q).catch(() => null),
     get(q, `${DAMM_API}/wallets/${w}/total`).catch(() => null),
-  ]).then(([dlmm, damm]) => {
-    const both = (a, b) => (a == null || b == null ? null : a + b);
-    return {
-      count: both(int(dlmm?.totalClosedPositions), int(damm?.total_closed_positions)),
-      pnlUsd: both(num(dlmm?.totalPnlUsd), num(damm?.total_pnl_usd)),
-      pnlSol: both(num(dlmm?.totalPnlSol), num(damm?.total_pnl_sol)),
-    };
-  });
+  ]).then(([dlmm, pro, damm]) => ({
+    count: allThree(int(dlmm?.totalClosedPositions), pro?.count, int(damm?.total_closed_positions)),
+    pnlUsd: allThree(num(dlmm?.totalPnlUsd), pro?.pnlUsd, num(damm?.total_pnl_usd)),
+    pnlSol: allThree(num(dlmm?.totalPnlSol), pro?.pnlSol, num(damm?.total_pnl_sol)),
+  }));
 }
 
 async function dlmmClosedTotals(q) {
@@ -74,11 +97,11 @@ async function dammClosedTotals(q) {
 export function closedFeeTotals(q) {
   if (q.feeTotalsFailed) return Promise.resolve(null);
   if (q.feeTotalsSettled) return Promise.resolve(q.feeTotalsValue);
-  q.feeTotals ??= Promise.all([dlmmClosedTotals(q), dammClosedTotals(q)]).then(([dlmm, damm]) => {
-    const both = (key) => (dlmm[key] == null || damm[key] == null ? null : dlmm[key] + damm[key]);
-    const res = both("feesUsd") == null ? null : {
-      count: dlmm.count == null ? null : dlmm.count + damm.count,
-      depositUsd: both("depositUsd"), depositSol: both("depositSol"), feesUsd: both("feesUsd"), feesSol: both("feesSol"),
+  q.feeTotals ??= Promise.all([dlmmClosedTotals(q), dlmmProClosedTotals(q), dammClosedTotals(q)]).then(([dlmm, pro, damm]) => {
+    const sum3 = (key) => allThree(dlmm[key], pro[key], damm[key]);
+    const res = sum3("feesUsd") == null ? null : {
+      count: sum3("count"),
+      depositUsd: sum3("depositUsd"), depositSol: sum3("depositSol"), feesUsd: sum3("feesUsd"), feesSol: sum3("feesSol"),
     };
     q.feeTotalsSettled = true;
     q.feeTotalsValue = res;
@@ -93,8 +116,9 @@ export function closedFeeTotals(q) {
 
 function countProgress(q) {
   const f = q.filter;
-  if (f.status === "open" || f.token || f.exclude?.length || !q.dlmmListTotal) return null;
-  return { done: Math.min(q.closedFetched.size, q.dlmmListTotal), total: q.dlmmListTotal };
+  const total = (q.dlmmListTotal || 0) + (q.proListTotal || 0);
+  if (f.status === "open" || f.token || f.exclude?.length || !total) return null;
+  return { done: Math.min(q.closedFetched.size + q.proClosedFetched.size, total), total };
 }
 
 export async function summaryOf(q, { waitForFees = false } = {}) {

@@ -151,7 +151,12 @@ function paintNow() {
       body.append(h("p", { class: "metagent-portfolio-note", role: "status", text: `Couldn't load ${walletLabel(w)}: ${entry.error}${age}` }));
     } else if (entry?.failed?.length || entry?.scanCapped) {
       const parts = [];
-      if (entry.failed?.length) parts.push(`Couldn't load ${entry.failed.join(" or ")} positions.`);
+      if (entry.failed?.length) {
+        const lpFailed = entry.failed.filter((s) => !/limit orders/i.test(s));
+        const loFailed = entry.failed.filter((s) => /limit orders/i.test(s));
+        if (lpFailed.length) parts.push(`Couldn't load ${lpFailed.join(" or ")} positions.`);
+        if (loFailed.length) parts.push(`Couldn't load ${loFailed.join(" or ").toLowerCase()}.`);
+      }
       if (entry.scanCapped) parts.push("Showing the newest positions only.");
       body.append(h("p", { class: "metagent-portfolio-note", role: "status", text: parts.join(" ") }));
     }
@@ -160,7 +165,7 @@ function paintNow() {
     if (!loading && !positions.length && !entry?.error && !entry?.failed?.length) {
       body.append(h("div", { class: "metagent-portfolio-empty" },
         h("p", { class: "metagent-portfolio-empty-title", text: "No open positions" }),
-        h("p", { class: "metagent-portfolio-empty-text", text: "This wallet has no open DLMM or DAMM v2 position." })));
+        h("p", { class: "metagent-portfolio-empty-text", text: "This wallet has no open DLMM, DLMM Pro, DAMM v2 positions, or limit orders." })));
     }
     body.append(h("p", { class: "metagent-sr-only", role: "status", text: loading ? "Loading positions" : "" }));
   }

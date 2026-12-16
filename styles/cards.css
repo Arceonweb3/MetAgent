@@ -68,10 +68,13 @@
   color: var(--metagent-ui-soft); background: color-mix(in srgb, var(--metagent-ui-accent) 18%, transparent);
   border: 1px solid color-mix(in srgb, var(--metagent-ui-accent) 32%, transparent);
 }
+#metagent-widget .metagent-badge-dlmm-pro {
+  color: #6EE7B7; background: color-mix(in srgb, #10B981 16%, transparent); border: 1px solid color-mix(in srgb, #10B981 30%, transparent);
+}
 #metagent-widget .metagent-badge-damm-v2 {
   color: #7DD3FC; background: color-mix(in srgb, #38BDF8 16%, transparent); border: 1px solid color-mix(in srgb, #38BDF8 28%, transparent);
 }
-#metagent-widget .metagent-pool-card :is(.metagent-badge-dlmm, .metagent-badge-damm-v2, .metagent-top-badge) {
+#metagent-widget .metagent-pool-card :is(.metagent-badge-dlmm, .metagent-badge-dlmm-pro, .metagent-badge-damm-v2, .metagent-top-badge) {
   color: var(--metagent-ui-chip-text); background: var(--metagent-ui-chip-bg); border: 1px solid var(--metagent-ui-chip-border);
 }
 #metagent-widget :is(.metagent-top-badge, .metagent-blacklisted-badge) {

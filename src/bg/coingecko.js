@@ -1,5 +1,6 @@
 // CoinGecko proxy client (circuit breaker, TTL cache, installs, DexScreener pair adapter)
 import { KEYS, PROXY_URL, extApi, toFiniteNumber } from "../shared/protocol.js";
+import { PROGRAMS, isOnCurveAddress } from "../shared/solana.js";
 import { request, TIMEOUTS } from "./http.js";
 import { createCache } from "./cache.js";
 import { stripSolanaNetwork } from "./parse.js";
@@ -234,6 +235,8 @@ const percent = (v) => {
 export function parseTokenInfo(a) {
   if (!a || typeof a !== "object") return null;
   const count = num(a.holders?.count);
+  const migrated = typeof a.launchpad_details?.migrated_destination_pool_address === "string"
+    ? a.launchpad_details.migrated_destination_pool_address.trim() : "";
   return {
     holders: count != null && count >= 0 ? Math.round(count) : null,
     top10Pct: percent(a.holders?.distribution_percentage?.top_10),
@@ -242,6 +245,7 @@ export function parseTokenInfo(a) {
     gtScore: percent(a.gt_score),
     mintAuthority: yesNo(a.mint_authority),
     freezeAuthority: yesNo(a.freeze_authority),
+    migratedPool: migrated || null,
   };
 }
 
@@ -255,6 +259,60 @@ export function tokenInfo(mint) {
     const answer = await cgGet(`/v1/token/${encodeURIComponent(mint)}/info`, { trips: false }).catch(() => null);
     return parseTokenInfo(answer?.data?.attributes);
   });
+}
+
+const topHoldersCache = createCache({ ttl: (v) => (v ? INFO_TTL_MS : MISSING_TTL_MS), max: 100 });
+
+const BURN_ADDRESSES = new Set([
+  PROGRAMS.SYSTEM,
+  "1nc1nerator11111111111111111111111111111111",
+  "deaddeaddeaddeaddeaddeaddeaddeaddeaddeaddea",
+]);
+
+const NON_SELLABLE_LABEL_RE = /\b(amm|lp|liquidity|pool|bonding\s*curve|lock(?:ed|er)?|vest(?:ing|ed)?|escrow|burn(?:ed|er)?|incinerator|dead\s*address|streamflow|raydium|meteora|orca|whirlpool|pumpswap|pump\.?fun|openbook|phoenix|lifinity|dlmm|damm)\b/i;
+
+/**
+ * Parses `/tokens/{mint}/top_holders` attributes into sorted `{ address, pct, label }[]`, or null.
+ * @param {any} a
+ * @returns {{ address: string, pct: number, label: string | null }[] | null}
+ */
+export function parseTopHolders(a) {
+  if (!a || !Array.isArray(a.holders)) return null;
+  const list = [];
+  for (const h of a.holders) {
+    const address = typeof h?.address === "string" ? h.address.trim() : "";
+    const pct = percent(h?.percentage);
+    const label = typeof h?.label === "string" && h.label.trim() ? h.label.trim() : null;
+    if (address && pct != null) list.push({ address, pct, label });
+  }
+  if (!list.length) return null;
+  list.sort((x, y) => y.pct - x.pct);
+  return list;
+}
+
+/**
+ * Fetches top token holders for `mint` via `/v1/token/:mint/top-holders`, or null on failure/miss.
+ * Never trips the CoinGecko circuit breaker.
+ * @param {string} mint
+ */
+export function tokenTopHolders(mint) {
+  return topHoldersCache.load(mint, async () => {
+    const answer = await cgGet(`/v1/token/${encodeURIComponent(mint)}/top-holders`, { trips: false }).catch(() => null);
+    return parseTopHolders(answer?.data?.attributes);
+  });
+}
+
+/**
+ * True when a top holder is known non-sellable (burn, excluded pool, AMM/locker label, or off-curve PDA).
+ * @param {{ address?: string, label?: string | null } | null | undefined} holder
+ * @param {Set<string> | null} [excludedAddrs]
+ */
+export function isNonSellableHolder(holder, excludedAddrs = null) {
+  const addr = holder?.address;
+  if (!addr) return true;
+  if (BURN_ADDRESSES.has(addr) || excludedAddrs?.has(addr)) return true;
+  if (holder.label && NON_SELLABLE_LABEL_RE.test(holder.label)) return true;
+  return !isOnCurveAddress(addr);
 }
 
 /**

@@ -23,7 +23,7 @@ async function finishScan({ tokenMint, allPairs, searches, dataSource, mintCheck
   rejectUnverifiedCoingeckoPools(allPairs, dataSource);
   repairQuotePrices(allPairs, tokenMint);
   const names = tokenNames(allPairs, tokenMint);
-  const signals = rugSignals(tokenMint, searches[0]?.data, searches[1]?.data, allPairs);
+  const signals = rugSignals(tokenMint, searches[0]?.data, searches[2]?.data, allPairs, searches[1]?.data);
   let mintMeta = null;
   const needsEnrich = needsEnrichment(allPairs);
   const [, , marketData, info] = await Promise.all([
@@ -39,7 +39,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
   await cachesReady;
   const meta = { failed: false };
   let tokenMint = addr, allPairs = [], dataSource = /** @type {string | null} */ (null);
-  let searches = /** @type {any[]} */ ([null, null]);
+  let searches = /** @type {any[]} */ (POOL_TYPES.map(() => null));
   let market = /** @type {any} */ (null);
   let mintCheck = /** @type {{ mint: string, promise: Promise<any> } | null} */ (null);
   let infoCheck = /** @type {{ mint: string, promise: Promise<any> } | null} */ (null);

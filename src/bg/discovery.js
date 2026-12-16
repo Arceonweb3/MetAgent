@@ -1,4 +1,4 @@
-// Discovery list: top 20 DLMM & DAMM v2 pools by 24h Fee/TVL with TVL & vol floors + rug check
+// Discovery list: top 20 DLMM, DLMM Pro & DAMM v2 pools by 24h Fee/TVL with TVL & vol floors + rug check
 import { toFiniteNumber } from "../shared/protocol.js";
 import { meteoraPoolUrl, baseTokenOf, TRUSTED_QUOTE_MINTS_LOWER } from "../shared/pools.js";
 import { evaluateTokenRugRisk } from "../shared/rugcheck.js";
@@ -10,7 +10,7 @@ export const LP_POOLS_QUERY = `pools?page=1&page_size=${MAX_DISCOVERY_POOLS}&sor
 
 /**
  * @typedef {{
- *   address: string, type: "DLMM" | "DAMM v2",
+ *   address: string, type: "DLMM" | "DLMM Pro" | "DAMM v2",
  *   baseSymbol: string, quoteSymbol: string, baseMint: string, quoteMint: string,
  *   baseLogo: string | null, quoteLogo: string | null,
  *   volume24h: number, tvl: number | null, volTvl: number | null,
@@ -80,12 +80,12 @@ function lpPoolOf(info, type, now) {
   return pool;
 }
 
-/** @param {{ dlmm?: any, damm?: any }} [answers] @param {{ now?: number }} [options] @returns {DiscoveryPool[]} */
-export function rankLpPools({ dlmm = null, damm = null } = {}, { now = Date.now() } = {}) {
+/** @param {{ dlmm?: any, dlmmPro?: any, damm?: any }} [answers] @param {{ now?: number }} [options] @returns {DiscoveryPool[]} */
+export function rankLpPools({ dlmm = null, dlmmPro = null, damm = null } = {}, { now = Date.now() } = {}) {
   const seen = new Set();
   /** @type {DiscoveryPool[]} */
   const pools = [];
-  for (const [answer, type] of /** @type {const} */ ([[dlmm, "DLMM"], [damm, "DAMM v2"]])) {
+  for (const [answer, type] of /** @type {const} */ ([[dlmm, "DLMM"], [dlmmPro, "DLMM Pro"], [damm, "DAMM v2"]])) {
     for (const info of Array.isArray(answer?.data) ? answer.data : []) {
       /** @type {DiscoveryPool | null} */
       let pool = null;
@@ -103,7 +103,7 @@ export function rankLpPools({ dlmm = null, damm = null } = {}, { now = Date.now(
 }
 
 /**
- * @param {{ listPools: (type: "DLMM" | "DAMM v2") => Promise<any>, fillLogos: (pools: DiscoveryPool[]) => Promise<DiscoveryPool[]>, reuseMs?: number, now?: () => number }} deps
+ * @param {{ listPools: (type: "DLMM" | "DLMM Pro" | "DAMM v2") => Promise<any>, fillLogos: (pools: DiscoveryPool[]) => Promise<DiscoveryPool[]>, reuseMs?: number, now?: () => number }} deps
  * @returns {() => Promise<{ success: true, pools: DiscoveryPool[], hiddenEmpty: number, fetchedAt: number } | { success: false, error: string }>}
  */
 export function createDiscoveryLoader({ listPools, fillLogos, reuseMs = 15_000, now = Date.now }) {
@@ -115,9 +115,9 @@ export function createDiscoveryLoader({ listPools, fillLogos, reuseMs = 15_000, 
   const ask = (type) => Promise.resolve().then(() => listPools(type)).then((a) => ({ ok: true, a }), () => ({ ok: false, a: null }));
   /** @returns {Promise<{ answer: Loaded, complete: boolean }>} */
   const loadOnce = async () => {
-    const [dlmm, damm] = await Promise.all([ask("DLMM"), ask("DAMM v2")]);
-    if (!dlmm.ok && !damm.ok) throw new Error("Couldn't load pools");
-    const ranked = rankLpPools({ dlmm: dlmm.a, damm: damm.a }, { now: now() });
+    const [dlmm, dlmmPro, damm] = await Promise.all([ask("DLMM"), ask("DLMM Pro"), ask("DAMM v2")]);
+    if (!dlmm.ok && !dlmmPro.ok && !damm.ok) throw new Error("Couldn't load pools");
+    const ranked = rankLpPools({ dlmm: dlmm.a, dlmmPro: dlmmPro.a, damm: damm.a }, { now: now() });
     let pools = ranked;
     try {
       const filled = await fillLogos(ranked);
@@ -127,7 +127,7 @@ export function createDiscoveryLoader({ listPools, fillLogos, reuseMs = 15_000, 
         return { ...p, baseLogo: f?.baseLogo || null, quoteLogo: f?.quoteLogo || null };
       });
     } catch {}
-    return { answer: { success: /** @type {const} */ (true), pools, hiddenEmpty: 0, fetchedAt: now() }, complete: dlmm.ok && damm.ok };
+    return { answer: { success: /** @type {const} */ (true), pools, hiddenEmpty: 0, fetchedAt: now() }, complete: dlmm.ok && dlmmPro.ok && damm.ok };
   };
   return function load() {
     if (last && now() - last.fetchedAt < reuseMs) return Promise.resolve(last);

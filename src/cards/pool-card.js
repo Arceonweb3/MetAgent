@@ -68,7 +68,7 @@ export function poolCardHtml(pool, isTop) {
         ${tile("VOLUME", formatUSD(pool.volume24h))}
         ${tile("TVL", formatUSD(pool.tvl))}
         ${tile("BASE FEE", formatBaseFee(pool.feeTierPct))}
-        ${tile("BIN STEP", pool.binStep ?? "—", { tileCls: "metagent-tile-binstep", valCls: "metagent-bin-color" })}
+        ${tile(pool.type === "DLMM Pro" ? "TICK SPACING" : "BIN STEP", pool.binStep ?? "—", { tileCls: "metagent-tile-binstep", valCls: "metagent-bin-color" })}
         ${tile("24H CHANGE", changeStr ? rawHtml(changeStr) : orSkeleton("—", waitingForDex))}
         ${tile("PRICE DIFF", orSkeleton(gapStr, waitingForDex), { tileCls: diffTileCls, valCls: diffValCls, warn })}
       </div>

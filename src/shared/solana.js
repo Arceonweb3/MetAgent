@@ -5,6 +5,7 @@ for (let i = 0; i < ALPHABET.length; i++) BASE58_MAP[ALPHABET.charCodeAt(i)] = i
 const PDA_SUFFIX = new TextEncoder().encode("ProgramDerivedAddress");
 
 export const PROGRAMS = Object.freeze({
+  SYSTEM: "11111111111111111111111111111111",
   TOKEN: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   TOKEN_2022: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
   ATA: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
@@ -86,7 +87,7 @@ function isOnCurve(bytes) {
   for (let i = 31; i >= 0; i--) {
     y = (y << 8n) | BigInt(i === 31 ? bytes[i] & 0x7f : bytes[i]);
   }
-  y %= P;
+  if (y >= P) return false;
   const y2 = (y * y) % P;
   const u = (y2 - 1n + P) % P;
   if (u === 0n) return true;
@@ -94,6 +95,12 @@ function isOnCurve(bytes) {
   // In ed25519 v is never 0 mod P, and v^(P-1) ≡ 1, so (u/v)^((P-1)/2) ≡ (u*v)^((P-1)/2) mod P:
   // skips a full 255-bit modular inversion on every bump check.
   return modPow((u * v) % P, HALF_P_MINUS_1) === 1n;
+}
+
+export function isOnCurveAddress(str) {
+  if (!isPublicKey(str)) return false;
+  const bytes = base58Decode(str);
+  return !!bytes && bytes.length === 32 && isOnCurve(bytes);
 }
 
 export async function findProgramAddress(seeds, programId) {
@@ -162,6 +169,7 @@ export const solana = Object.freeze({
   base58Decode,
   base58Encode,
   isPublicKey,
+  isOnCurveAddress,
   findProgramAddress,
   deriveTokenAccounts,
   parseTokenAccounts,

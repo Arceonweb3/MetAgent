@@ -36,13 +36,14 @@ export function meteoraData(info, type, tokenMint = null) {
     feeTvlRatio24h: num(info.fee_tvl_ratio?.["24h"]),
     tvl: num(info.tvl),
     baseFeePct: num(info.pool_config?.base_fee_pct),
-    binStep: num(info.pool_config?.bin_step ?? info.bin_step),
+    binStep: num(info.pool_config?.bin_step ?? info.bin_step ?? info.pool_config?.tick_spacing ?? info.tick_spacing),
     poolUsdPrice,
     tokenOracleUsd,
     quoteMint,
     quoteUsd,
     verifiedType: type,
     isDlmm: type === "DLMM",
+    isDlmmPro: type === "DLMM Pro",
     isDammV2: type === "DAMM v2",
     isExact: true,
     isBlacklisted: info.is_blacklisted === true,
@@ -52,7 +53,7 @@ export function meteoraData(info, type, tokenMint = null) {
 }
 
 export function estimateMeteoraData(p, type) {
-  const isDlmm = type === "DLMM", baseFeePct = p._meteoraData?.baseFeePct ?? null;
+  const isDlmm = type === "DLMM", isDlmmPro = type === "DLMM Pro", baseFeePct = p._meteoraData?.baseFeePct ?? null;
   const tvl = Math.max(0, num(p._meteoraData?.tvl ?? p.liquidity?.usd) ?? 0);
   const fee24h = baseFeePct != null ? ((p.volume?.h24 || 0) * baseFeePct) / 100 : null;
   return {
@@ -63,7 +64,8 @@ export function estimateMeteoraData(p, type) {
     binStep: p._meteoraData?.binStep ?? null,
     verifiedType: type,
     isDlmm,
-    isDammV2: !isDlmm,
+    isDlmmPro,
+    isDammV2: type === "DAMM v2",
     isExact: false,
     isBlacklisted: p._meteoraData?.isBlacklisted === true,
   };
@@ -71,7 +73,9 @@ export function estimateMeteoraData(p, type) {
 
 export function searchPairs(answer, type, mint) {
   if (!Array.isArray(answer?.data)) return [];
-  const isDlmm = type === "DLMM", out = [];
+  const out = [];
+  const dexId = type === "DLMM" ? "dlmm" : type === "DLMM Pro" ? "dlmm-pro" : "meteora";
+  const labels = type === "DLMM" ? ["DLMM"] : type === "DLMM Pro" ? ["DLMM Pro"] : ["DAMM v2", "DYN2"];
   const token = (t) => ({ address: t?.address, name: t?.name, symbol: t?.symbol });
   for (const mPool of answer.data) {
     const side = mintSide(mPool, mint);
@@ -82,9 +86,9 @@ export function searchPairs(answer, type, mint) {
       exact,
       pair: {
         chainId: "solana",
-        dexId: isDlmm ? "dlmm" : "meteora",
+        dexId,
         pairAddress: mPool.address,
-        labels: isDlmm ? ["DLMM"] : ["DAMM v2", "DYN2"],
+        labels,
         baseToken: token(side.token),
         quoteToken: token(side.other),
         priceUsd: price != null ? String(price) : null,
@@ -100,11 +104,11 @@ export function searchPairs(answer, type, mint) {
   return out;
 }
 
-export function rugSignals(mint, dlmmList, dammList, pairs) {
+export function rugSignals(mint, dlmmList, dammList, pairs, dlmmProList = null) {
   let holders = /** @type {number | null} */ (null), fdvUsd = /** @type {number | null} */ (null);
   let freezeAuthorityDisabledHint = /** @type {boolean | null} */ (null), createdAtMs = /** @type {number | null} */ (null);
   const noteCreated = (ms) => { if (ms != null && (createdAtMs == null || ms < createdAtMs)) createdAtMs = ms; };
-  for (const list of [dlmmList, dammList]) {
+  for (const list of [dlmmList, dammList, dlmmProList]) {
     for (const p of Array.isArray(list) ? list : []) {
       const tok = mintSide(p, mint)?.token;
       if (tok) {

@@ -8,6 +8,8 @@ html, body { margin: 0; padding: 0; background: #07060d; }
   -webkit-font-smoothing: antialiased; user-select: none;
 }
 #metagent-popup *, #metagent-popup *::before, #metagent-popup *::after { box-sizing: border-box; }
+html, body, #metagent-popup, #metagent-popup * { scrollbar-width: none; }
+html::-webkit-scrollbar, body::-webkit-scrollbar, #metagent-popup::-webkit-scrollbar, #metagent-popup *::-webkit-scrollbar { display: none; }
 .metagent-popup-in-tab body { display: flex; min-height: 100vh; align-items: center; justify-content: center; }
 .metagent-popup-in-tab #metagent-popup {
   --metagent-popup-w: min(420px, 100vw); --metagent-popup-h: min(640px, 100vh);
@@ -26,12 +28,12 @@ html, body { margin: 0; padding: 0; background: #07060d; }
 #metagent-popup .metagent-popup-panel[data-view="section"] > .metagent-popup-menu,
 .metagent-popup-row-value:empty, #metagent-popup .metagent-popup-panel .metagent-modal-card::before { display: none; }
 .metagent-popup-panel:focus { outline: none; }
-#metagent-popup-panel-account { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+#metagent-popup-panel-account { display: flex; flex-direction: column; gap: 12px; padding: 14px 10px; }
 #metagent-popup #metagent-settings-overlay, #metagent-popup #metagent-notifications-overlay { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 #metagent-popup #metagent-settings-overlay .metagent-settings-card, #metagent-popup #metagent-notifications-overlay .metagent-notifications-card {
   width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border: none; border-radius: 0; box-shadow: none; background: transparent; animation: none;
 }
-.metagent-popup-menu { display: flex; flex: 1 1 auto; flex-direction: column; gap: 14px; min-height: 0; padding: 14px; overflow-y: auto; overscroll-behavior: contain; }
+.metagent-popup-menu { display: flex; flex: 1 1 auto; flex-direction: column; gap: 14px; min-height: 0; padding: 14px 10px; overflow-y: auto; overscroll-behavior: contain; }
 .metagent-popup-group { display: flex; flex-direction: column; gap: 6px; }
 .metagent-popup-group > .metagent-popup-eyebrow { padding: 0 4px; }
 .metagent-popup-menu .metagent-popup-rows { gap: 0; padding: 4px; }

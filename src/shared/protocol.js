@@ -52,6 +52,7 @@ export const MSG = Object.freeze({
   FETCH_LP_STRATEGIES: "METAGENT_FETCH_LP_STRATEGIES", // { positions } → { success, strategies }
   FETCH_LP_BINS: "METAGENT_FETCH_LP_BINS",         // { positions } → { success, bins }
   FETCH_WALLET_HOLDINGS: "METAGENT_FETCH_WALLET_HOLDINGS", // { wallet } → { success, sol, usdc }: free native SOL and USDC
+  FETCH_WALLET_LIMIT_ORDERS: "METAGENT_FETCH_WALLET_LIMIT_ORDERS", // popup: { wallet, fresh? } → { success, orders, failed, scanCapped }
   STATS_POOL_OPEN: "metagent_stats_pool_open",     // {} → { ok: true }: the user opened a Meteora pool from MetAgent
   GET_STATS: "metagent_get_stats",                 // popup: { period: "7d" | "30d" | "all" } → { success, stats } (stats.scope: "account" | "local")
   ACCOUNT_GET: "metagent_account_get",             // popup: { warm? } → { ok, status: "ready", plan, deviceId } | { ok, status: "offline" }; signs up silently; warm: also loads devices and stats ahead
@@ -124,14 +125,15 @@ export const URL_PARAMS = Object.freeze({
 
 // Shared API endpoints, pool types & time constants
 export const DLMM_API = "https://dlmm.datapi.meteora.ag";
+export const DLMM_PRO_API = "https://dlmm-pro.datapi.meteora.ag";
 export const DAMM_API = "https://damm-v2.datapi.meteora.ag";
 // MetAgent's CoinGecko proxy (proxy/ in this repo). It holds the API key; the extension never does.
 export const PROXY_URL = "https://metagent-proxy.metagent.workers.dev";
 // MetAgent's account API (private server repo): silent accounts, devices, stats sync. The server decides the plan.
 export const ACCOUNT_API_URL = "https://metagent-api.metagent.workers.dev";
 export const DLMM_PROGRAM = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
-export const POOL_TYPES = Object.freeze(["DLMM", "DAMM v2"]);
-export const POOL_TYPE_BY_KEY = Object.freeze({ dlmm: "DLMM", damm: "DAMM v2" });
+export const POOL_TYPES = Object.freeze(["DLMM", "DLMM Pro", "DAMM v2"]);
+export const POOL_TYPE_BY_KEY = Object.freeze({ dlmm: "DLMM", dlmmPro: "DLMM Pro", damm: "DAMM v2" });
 export const DAY_SEC = 86400;
 
 // Reply timeouts (ms): must outlast the background's slowest path (checked in tests/background.test.js)

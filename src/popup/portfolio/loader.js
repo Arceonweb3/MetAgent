@@ -6,7 +6,7 @@ const MAX_PAGES = 10, UNSETTLED_TRIES = 3, BINS_PER_ASK = 20;
 const OPEN_FILTER = Object.freeze({ token: "", exclude: [], status: "open", from: null, to: null, showEmpty: false });
 const JUPITER_LOGO = /^https:\/\/static\.datapi\.jup\.ag\//i;
 
-async function readWallet(address, fresh) {
+async function readLpPositions(address, fresh) {
   const positions = [], seen = new Set(), failed = new Set();
   let scanCapped = false;
   for (let page = 1; page <= MAX_PAGES; page++) {
@@ -29,6 +29,35 @@ async function readWallet(address, fresh) {
     if (page === MAX_PAGES) scanCapped = true;
   }
   return { positions, failed: [...failed], scanCapped };
+}
+
+async function readLimitOrders(address, fresh) {
+  try {
+    const reply = await ask({ type: MSG.FETCH_WALLET_LIMIT_ORDERS, wallet: address, fresh }, { timeoutMs: WALLET_LP_REPLY_TIMEOUT_MS });
+    if (!reply?.success) return { orders: [], failed: ["Limit Orders"], scanCapped: false };
+    const orders = (reply.orders || []).filter((o) => o?.status === "open");
+    return { orders, failed: reply.failed || [], scanCapped: !!reply.scanCapped };
+  } catch {
+    return { orders: [], failed: ["Limit Orders"], scanCapped: false };
+  }
+}
+
+async function readWallet(address, fresh) {
+  const [lpRes, loRes] = await Promise.allSettled([readLpPositions(address, fresh), readLimitOrders(address, fresh)]);
+  const lo = loRes.status === "fulfilled" ? loRes.value : { orders: [], failed: ["Limit Orders"], scanCapped: false };
+  if (lpRes.status === "fulfilled") {
+    const lp = lpRes.value, seen = new Set(lp.positions.map((p) => p.address).filter(Boolean));
+    const orders = lo.orders.filter((o) => !o.address || !seen.has(o.address));
+    return {
+      positions: [...lp.positions, ...orders],
+      failed: [...new Set([...lp.failed, ...lo.failed])],
+      scanCapped: lp.scanCapped || lo.scanCapped,
+    };
+  }
+  if (lo.orders.length) {
+    return { positions: lo.orders, failed: [...new Set(["LP", ...lo.failed])], scanCapped: lo.scanCapped };
+  }
+  throw lpRes.reason;
 }
 
 /** @param {any} view @param {{ onPaint: () => void, onDrawerPaint: () => void }} callbacks */

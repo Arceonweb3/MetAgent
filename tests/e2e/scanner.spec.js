@@ -22,7 +22,14 @@ const BLACKLISTED_POOL = token({
     { type: "DAMM v2", quote: "SOL", tvl: 0, volume: 0, baseFee: 1, isBlacklisted: true },
   ],
 });
-const ALL = [BASIC, OTHER, NO_POOLS, UNKNOWN_FEE, DANGER, BLACKLISTED_POOL];
+const PRO_MIX = token({
+  seed: "pro-mix", symbol: "PROMIX",
+  pools: [
+    { type: "DLMM Pro", quote: "SOL", tvl: 120_000, volume: 600_000, binStep: 10, baseFee: 0.25 },
+    { type: "DLMM", quote: "SOL", tvl: 40_000, volume: 100_000, binStep: 80, baseFee: 0.8 },
+  ],
+});
+const ALL = [BASIC, OTHER, NO_POOLS, UNKNOWN_FEE, DANGER, BLACKLISTED_POOL, PRO_MIX];
 
 async function checkAxeAndShots(page, testInfo, tag, width) {
   const axe = await new AxeBuilder({ page }).include("metagent-host").withTags(["wcag2a", "wcag2aa"]).analyze();
@@ -178,6 +185,30 @@ test.describe("scanner widget", () => {
     await expect(inShadow(page, ".metagent-rug-gate")).toHaveCount(0);
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(2);
     await expect(inShadow(page, ".metagent-blacklisted-badge")).toHaveText("BLACKLISTED");
+    expect(page.metagentErrors).toEqual([]);
+  });
+
+  test("DLMM Pro pool card badge, TICK SPACING tile, dlmm-pro URL & poolType filter", async ({ context, page }) => {
+    await mockApis(context, ALL);
+    await page.goto(`https://dexscreener.com/solana/${PRO_MIX.mint}`);
+    await waitForWidget(page);
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(2);
+    const proCard = inShadow(page, ".metagent-pool-card").filter({ hasText: "DLMM Pro" });
+    await expect(proCard).toHaveCount(1);
+    await expect(proCard.locator(".metagent-badge-dlmm-pro")).toHaveText("DLMM Pro");
+    await expect(proCard.locator("a.metagent-quick-trade")).toHaveAttribute("href", `https://app.meteora.ag/dlmm-pro/${PRO_MIX.pools[0].address}`);
+    const tiles = await proCard.locator(".metagent-tile").evaluateAll((els) =>
+      Object.fromEntries(els.map((e) => [e.querySelector(".metagent-tile-lbl").textContent.trim(), e.querySelector(".metagent-tile-val").textContent.trim()])));
+    expect(tiles["TICK SPACING"]).toBe("10");
+    expect(tiles["BASE FEE"]).toBe("0.25%");
+
+    await page.keyboard.press("Alt+F");
+    await expect(inShadow(page, "#metagent-modal-overlay [role='dialog']")).toBeVisible();
+    await inShadow(page, "#metagent-facc-head-poolType").click();
+    await inShadow(page, "[data-group='poolType'] [data-val='dlmmPro']").first().click();
+    await inShadow(page, "#metagent-btn-fapply").first().click();
+    await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(1);
+    await expect(inShadow(page, ".metagent-type-badge")).toHaveText("DLMM Pro");
     expect(page.metagentErrors).toEqual([]);
   });
 

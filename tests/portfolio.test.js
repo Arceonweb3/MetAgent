@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   MAX_WALLETS, NAME_MAX, shortAddress, walletLabel, sanitizeWallets, addWallet, removeWallet, selectedIn,
-  portfolioTotals, walletMonogram, renameWallet, groupByType, groupByPool, sanitizeSnapshots, SNAPSHOT_MAX_AGE_MS,
+  portfolioTotals, walletMonogram, renameWallet, groupByType, groupByPool, limitOrderPoolStats, sanitizeSnapshots, SNAPSHOT_MAX_AGE_MS,
 } from "../src/popup/portfolio-store.js";
 import { binStrip, binBars, nowLabelSide, priceShare } from "../src/popup/portfolio-bins.js";
 import { sanitizeOpenPools, MAX_WALLETS as OPEN_POOLS_MAX_WALLETS } from "../src/bg/wallet/open-pools.js";
@@ -79,14 +79,25 @@ test("portfolioTotals, groupByType, groupByPool and position mappers compute USD
   assert.ok(Math.abs((tSol.fee24hPct ?? 0) - (10 * 0.5 + 30 * 0.1) / 40) < 1e-9);
 
   const pos = (address, type, valueUsd, extra = {}) => ({ address, pool: "P1", type, name: "SOL / HYPE", valueUsd, pnlUsd: 1, unclaimedUsd: 0.5, ...extra });
-  const gType = groupByType([pos("d1", "DAMM v2", 500), pos("a1", "DLMM", 10), pos("b1", "DLMM", 100), pos("a2", "DLMM", 50)]);
-  assert.deepEqual(gType.map((g) => g.type), ["DLMM", "DAMM v2"]);
+  const gType = groupByType([
+    pos("d1", "DAMM v2", 500), pos("p1", "DLMM Pro", 200),
+    pos("lo1", "Limit Orders", 50, { protocol: "DLMM" }), pos("lo2", "Limit Orders", 150, { protocol: "DLMM Pro" }),
+    pos("a1", "DLMM", 10), pos("b1", "DLMM", 100), pos("a2", "DLMM", 50),
+  ]);
+  assert.deepEqual(gType.map((g) => g.type), ["DLMM", "DLMM Pro", "DAMM v2", "Limit Orders"]);
   assert.deepEqual(gType[0].positions.map((p) => p.address), ["b1", "a2", "a1"]);
+  assert.deepEqual(gType[3].positions.map((p) => p.address), ["lo2", "lo1"]);
   assert.deepEqual(groupByType([pos("x", "DLMM", 100, { valueSol: 1 }), pos("y", "DLMM", 1, { valueSol: 5 })], "sol")[0].positions.map((p) => p.address), ["y", "x"]);
 
   const gPool = groupByPool([pos("a1", "DLMM", 10, { pool: "P1", activePrice: 0.98, binStep: 4 }), pos("b1", "DLMM", 100, { pool: "P2" }), pos("a2", "DLMM", 50, { pool: "P1" })]);
   assert.deepEqual(gPool.map((g) => g.pool), ["P2", "P1"]);
   assert.equal(gPool[1].totals.value, 60); assert.equal(gPool[1].activePrice, 0.98);
+
+  const loStats = limitOrderPoolStats([
+    { isAsk: false, fillStatus: "filled", filledPct: 100, filledUsd: 100, unfilledUsd: 0, depositUsd: 100 },
+    { isAsk: true, fillStatus: "open", filledPct: 0, filledUsd: 0, unfilledUsd: 300, depositUsd: 300 },
+  ]);
+  assert.deepEqual(loStats, { buys: 1, sells: 1, fullyFilled: 1, filledPct: 25 });
 
   const meta = { pool: "P", x: { mint: "mx", symbol: "SOL" }, y: { mint: "my", symbol: "HYPE" }, binStep: 4, baseFeePct: 0.04, lastClosedAt: null };
   const dlmm = dlmmLpPosition({ positionAddress: "pos", isClosed: false, createdAt: 1, feePerTvl24h: "0.48", unrealizedPnl: { balances: 100, balancesSol: "1", balanceTokenX: { amount: "3.5", usd: "50", amountSol: "0.5" }, balanceTokenY: { amount: "6", usd: "50", amountSol: "0.5" }, unclaimedFeeTokenX: { amount: "0.01", usd: "1", amountSol: "0.01" }, unclaimedFeeTokenY: { amount: "0.02", usd: "2", amountSol: "0.02" } } }, meta);
@@ -108,11 +119,22 @@ test("snapshots & openPools sanitize wallets, timestamps, caps, meteoraUrls, and
   for (const bad of [null, "x", [], { [A]: null }, { [A]: { at: "1", positions: [] } }]) assert.equal(sanitizeSnapshots(bad, wallets, now).size, 0);
 
   const validDlmm = `https://app.meteora.ag/dlmm/${B}?referral_code=9AY32DUVFD`;
-  const sanUrls = sanitizeSnapshots({ [A]: { at: now, positions: [openPos(B, { meteoraUrl: validDlmm, valueUsd: "12" }), openPos(B, { type: "DLMM", pool: A, meteoraUrl: "javascript:alert(1)" }), openPos(B, { pool: "bad", meteoraUrl: `https://evil.example/dammv2/${B}` })] } }, wallets, now).get(A)?.positions || [];
+  const validPro = `https://app.meteora.ag/dlmm-pro/${B}`;
+  const sanUrls = sanitizeSnapshots({ [A]: { at: now, positions: [
+    openPos(B, { meteoraUrl: validDlmm, valueUsd: "12" }),
+    openPos(B, { type: "DLMM", pool: A, meteoraUrl: "javascript:alert(1)" }),
+    openPos(B, { pool: "bad", meteoraUrl: `https://evil.example/dammv2/${B}` }),
+    openPos(B, { type: "DLMM Pro", meteoraUrl: validPro, proBins: { lowerBinId: 0, upperBinId: 1, activeBinId: 0, bins: [[1, 1], [1, 0]] } }),
+    openPos(B, { type: "Limit Orders", protocol: "DLMM Pro", pool: A, inputSymbol: "CASH", outputSymbol: "USDC", fillStatus: "partial" }),
+    openPos(B, { type: "Limit Orders", protocol: "DAMM v2", pool: A }),
+  ] } }, wallets, now).get(A)?.positions || [];
   assert.equal(sanUrls[0].meteoraUrl, validDlmm);
   assert.equal(sanUrls[0].valueUsd, undefined);
   assert.equal(sanUrls[1].meteoraUrl, meteoraPoolUrl("DLMM", A));
   assert.equal(sanUrls[2].meteoraUrl, undefined);
+  assert.deepEqual([sanUrls[3].type, sanUrls[3].meteoraUrl, sanUrls[3].proBins.bins.length], ["DLMM Pro", validPro, 2]);
+  assert.deepEqual([sanUrls[4].type, sanUrls[4].protocol, sanUrls[4].meteoraUrl], ["Limit Orders", "DLMM Pro", meteoraPoolUrl("DLMM Pro", A)]);
+  assert.equal(sanUrls.length, 5);
   assert.equal(sanitizeSnapshots({ [A]: { at: now, positions: Array.from({ length: 60 }, () => openPos(B)) } }, wallets, now).get(A)?.positions.length, 50);
 
   assert.deepEqual(sanitizeOpenPools(null), []);

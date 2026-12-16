@@ -35,7 +35,7 @@ test.describe("live APIs @live", () => {
     await page.goto(`https://dexscreener.com/solana/${JUP}`);
     await waitForWidget(page);
     await expect(inShadow(page, ".metagent-pool-card").first()).toBeVisible({ timeout: 20000 });
-    for (const t of await inShadow(page, ".metagent-type-badge").allTextContents()) expect(["DLMM", "DAMM v2"]).toContain(t);
+    for (const t of await inShadow(page, ".metagent-type-badge").allTextContents()) expect(["DLMM", "DLMM Pro", "DAMM v2"]).toContain(t);
     expect(page.metagentErrors).toEqual([]);
   });
 

@@ -4,6 +4,7 @@ import { validBinRange } from "../shared/pools.js";
 import { state, newWalletView } from "../state.js";
 import { setStatus } from "../widget/controls.js";
 import { renderWalletView, paintWalletProgress, paintWalletSummary, paintWalletView, clearWalletFrameTimers } from "../cards/wallet.js";
+import { joinList } from "../cards/wallet/format.js";
 
 const WALLET_RANGE_SECONDS = Object.freeze({ "24h": DAY_SEC, "7d": 7 * DAY_SEC, "30d": 30 * DAY_SEC, "90d": 90 * DAY_SEC });
 const DEFAULT_OPEN_REQUEST = Object.freeze({ token: "", exclude: [], status: "open", from: null, to: null, showEmpty: false });
@@ -208,7 +209,7 @@ async function countSummary(seq) {
   }
 }
 
-const statusFor = (reply) => setStatus(reply.failed?.length ? `${reply.failed.join(" and ")} data unavailable` : "Active", reply.failed?.length ? "error" : "success");
+const statusFor = (reply) => setStatus(reply.failed?.length ? `${joinList(reply.failed)} data unavailable` : "Active", reply.failed?.length ? "error" : "success");
 
 async function loadPage(page, { fresh = false, round = 0, readOn = round > 0 } = {}) {
   const s = state, v = s.walletView, wallet = s.wallet;

@@ -9,20 +9,20 @@ const scopedPoolsForDraft = (f, all) => poolsForFilterType(f.onlyTrustedQuotes ?
 
 export function pruneDraftFilterState() {
   const { draftFilterState: f, cachedAllPools: all } = state;
-  const isDammV2 = f.poolType === "damm", isDlmm = f.poolType === "dlmm";
+  const isDammV2 = f.poolType === "damm", isDlmm = f.poolType === "dlmm", isDlmmPro = f.poolType === "dlmmPro";
   const scoped = scopedPoolsForDraft(f, all);
   if (isDammV2) f.binSteps = ["all"];
-  else if (isDlmm) {
+  else if (isDlmm || isDlmmPro) {
     const binSet = new Set(scoped.filter((p) => p.binStep != null && !isNaN(p.binStep)).map((p) => Number(p.binStep)));
     f.binSteps = pruneMultiSelect(f.binSteps, (v) => binSet.has(Number(v)));
   }
-  if (isDammV2 || isDlmm) {
+  if (isDammV2 || isDlmm || isDlmmPro) {
     const feeSet = new Set(scoped.map((p) => roundBaseFee(p.feeTierPct)).filter((v) => v != null));
     f.baseFees = pruneMultiSelect(f.baseFees, (v) => feeSet.has(Number(v)));
   }
 }
 
-function syncRatioSection(f, scopedPools, isDammV2) {
+function syncRatioSection(f, scopedPools, typeLabel) {
   const ratioVal = f.minFeeTvlRatio || 0;
   setText("metagent-ratio-active-txt", ratioVal > 0 ? `≥ ${ratioVal.toFixed(2)}%` : "Any");
   setText("metagent-ratio-apr-txt", ratioVal > 0 ? `≈ ${(ratioVal * 365).toFixed(0)}% APR` : "");
@@ -38,7 +38,7 @@ function syncRatioSection(f, scopedPools, isDammV2) {
       badge.textContent = ratioVal === 0 ? `All ${scopedPools.length} pools match` : n > 0 ? `${n} of ${scopedPools.length} qualify` : "0 qualify (too high)";
       badge.className = `metagent-ratio-match-badge ${ratioVal === 0 ? "metagent-badge-neutral" : n > 0 ? "metagent-badge-match" : "metagent-badge-zero"}`;
     } else {
-      badge.textContent = f.poolType !== "all" ? `0 ${isDammV2 ? "DAMM v2" : "DLMM"} pools` : "No pools";
+      badge.textContent = f.poolType !== "all" ? `0 ${typeLabel} pools` : "No pools";
       badge.className = "metagent-ratio-match-badge metagent-badge-neutral";
     }
   }
@@ -60,10 +60,12 @@ function syncMinVolumeSection(f) {
   });
 }
 
+const poolTypeLabel = (poolType) => (poolType === "damm" ? "DAMM v2" : poolType === "dlmmPro" ? "DLMM Pro" : "DLMM");
+
 export function updateRatioUI() {
   if (!$("metagent-modal-overlay")) return;
   const { draftFilterState: f, cachedAllPools } = state;
-  syncRatioSection(f, scopedPoolsForDraft(f, cachedAllPools), f.poolType === "damm");
+  syncRatioSection(f, scopedPoolsForDraft(f, cachedAllPools), poolTypeLabel(f.poolType));
 }
 
 export function updateMinVolumeUI() {
@@ -74,39 +76,40 @@ export function updateFilterModalUI() {
   const overlay = $("metagent-modal-overlay");
   if (!overlay) return;
   const { draftFilterState: f, cachedAllPools } = state;
-  const isDammV2 = f.poolType === "damm", isDlmm = f.poolType === "dlmm";
+  const isDammV2 = f.poolType === "damm", isDlmm = f.poolType === "dlmm", isDlmmPro = f.poolType === "dlmmPro";
+  const typeLabel = poolTypeLabel(f.poolType), isStepScoped = isDlmm || isDlmmPro, isTypeScoped = isDammV2 || isStepScoped;
   const scoped = scopedPoolsForDraft(f, cachedAllPools);
 
   $("metagent-binstep-card")?.classList.toggle("is-disabled", isDammV2);
   const binHint = $$("#metagent-binstep-card .metagent-flabel-hint")[0];
-  if (binHint) binHint.textContent = isDammV2 ? "DLMM Only" : isDlmm ? "Active DLMM" : "Multi-select";
+  if (binHint) binHint.textContent = isDammV2 ? "DLMM Only" : isStepScoped ? `Active ${typeLabel}` : "Multi-select";
   const binContainer = $("metagent-chips-binstep");
   if (binContainer) {
     renderChipGrid(binContainer, {
       kind: "binstep", attr: "data-binstep", standard: [10, 20, 25, 50, 80, 100, 125, 200, 400],
       poolValues: (isDammV2 ? [] : scoped).filter((p) => p.binStep != null && !isNaN(p.binStep)).map((p) => Number(p.binStep)),
-      selected: f.binSteps, restrict: isDlmm,
+      selected: f.binSteps, restrict: isStepScoped,
     });
   }
   const curBins = f.binSteps || ["all"];
   setText("metagent-binstep-active-txt", isDammV2 ? "N/A · DLMM only" : curBins.includes("all") || !curBins.length ? "All" : [...curBins].map(Number).sort((a, b) => a - b).join(", "));
-  setText("metagent-binstep-note", isDammV2 ? "DAMM v2 pools have no bin step" : isDlmm && !scoped.length ? "0 DLMM pools" : "");
+  setText("metagent-binstep-note", isDammV2 ? "DAMM v2 pools have no bin step" : isStepScoped && !scoped.length ? `0 ${typeLabel} pools` : "");
 
   const feeContainer = $("metagent-chips-basefee");
   if (feeContainer) {
     renderChipGrid(feeContainer, {
       kind: "fee", attr: "data-basefee", standard: [0.01, 0.02, 0.03, 0.04, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.8, 1, 1.5, 2, 3, 5],
       poolValues: scoped.map((p) => roundBaseFee(p.feeTierPct)).filter((v) => v != null),
-      selected: f.baseFees, restrict: isDammV2 || isDlmm, suffix: "%",
+      selected: f.baseFees, restrict: isTypeScoped, suffix: "%",
     });
   }
   const feeHint = $$("#metagent-basefee-card .metagent-flabel-hint")[0];
-  if (feeHint) feeHint.textContent = isDammV2 ? "Active DAMM v2" : isDlmm ? "Active DLMM" : "Multi-select";
+  if (feeHint) feeHint.textContent = isTypeScoped ? `Active ${typeLabel}` : "Multi-select";
   const curFees = f.baseFees || ["all"];
   setText("metagent-basefee-active-txt", curFees.includes("all") || !curFees.length ? "All" : [...curFees].map(Number).sort((a, b) => a - b).map((v) => `${v}%`).join(", "));
-  setText("metagent-basefee-note", (isDammV2 || isDlmm) && !scoped.length ? `0 ${isDammV2 ? "DAMM v2" : "DLMM"} pools` : "");
+  setText("metagent-basefee-note", isTypeScoped && !scoped.length ? `0 ${typeLabel} pools` : "");
 
-  syncRatioSection(f, scoped, isDammV2);
+  syncRatioSection(f, scoped, typeLabel);
   syncMinVolumeSection(f);
 
   overlay.querySelectorAll(".metagent-fgroup").forEach((group) => {

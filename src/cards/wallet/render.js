@@ -5,7 +5,7 @@ import { iconHtml } from "../../ui/icons.js";
 import {
   RANGES, STATUSES, UNITS, HINT,
   money, signed, signedPct, pnlClass, inUnit, pctInUnit,
-  formatDuration, ago, isFiltered, rangeShort, countingText, walletPageNumbers,
+  formatDuration, ago, isFiltered, rangeShort, joinList, countingText, walletPageNumbers,
 } from "./format.js";
 import { strategyHtml, rangeHtml, chartHtml } from "./bins.js";
 
@@ -19,7 +19,8 @@ function statusOf(p) {
 function factsText(p, unit) {
   const closed = p.status === "closed";
   const size = `In ${money(inUnit(p, "deposit", unit), unit)} → ${closed ? `out ${money(inUnit(p, "withdraw", unit), unit)}` : `now ${money(inUnit(p, "value", unit), unit)}`}`;
-  const pool = p.type === "DLMM" ? `bin ${p.binStep ?? "—"} · ${formatBaseFee(p.baseFeePct)}` : "";
+  const pool = p.type === "DLMM" ? `bin ${p.binStep ?? "—"} · ${formatBaseFee(p.baseFeePct)}`
+    : p.type === "DLMM Pro" ? `tick ${p.binStep ?? "—"} · ${formatBaseFee(p.baseFeePct)}` : "";
   return [size, `Fees ${money(inUnit(p, "fees", unit), unit)}`, pool].filter(Boolean).join(" · ");
 }
 
@@ -27,12 +28,13 @@ const timeText = (p) => (p.status === "closed" ? `Closed ${ago(p.closedAt)} · h
 
 function rowHtml(p, strategy, unit, bins) {
   const status = statusOf(p), pnl = inUnit(p, "pnl", unit), cls = pnlClass(pnl, unit);
+  const badgeSlug = p.type.toLowerCase().replace(/\s+/g, "-");
   return html`
     <li class="metagent-wallet-row">
       <article class="metagent-wallet-card" aria-label="${`${p.name}, ${p.type}`}">
         <div class="metagent-wallet-line metagent-wallet-line-top">
           <span class="metagent-wallet-pair">${p.name}</span>
-          <span class="metagent-type-badge ${p.type === "DLMM" ? "metagent-badge-dlmm" : "metagent-badge-damm-v2"}">${p.type}</span>
+          <span class="metagent-type-badge metagent-badge-${badgeSlug}">${p.type}</span>
           <span class="metagent-wallet-pnl ${cls}"><span class="metagent-sr-only">PnL </span>${signed(pnl, unit)}</span>
         </div>
         <div class="metagent-wallet-line">
@@ -143,7 +145,7 @@ export function listHtml(v) {
       return emptyHtml(`No ${which} positions match these filters`, `A ticker or token CA matches the base token only, never the quote (SOL, USDC…). A pool address matches that pool.${v.filter.hide?.length ? " Hidden tokens are left out." : ""}`,
         html`<button type="button" class="metagent-wallet-btn" id="metagent-wallet-clear-empty">Clear filters</button>`);
     }
-    return emptyHtml(`No ${which} Meteora LP positions`, which === "open" ? "This wallet has no open DLMM or DAMM v2 positions." : "No closed DLMM or DAMM v2 positions in the last 12 months.");
+    return emptyHtml(`No ${which} Meteora LP positions`, which === "open" ? "This wallet has no open DLMM, DLMM Pro, or DAMM v2 positions." : "No closed DLMM, DLMM Pro, or DAMM v2 positions in the last 12 months.");
   }
   return rows();
 }
@@ -151,7 +153,7 @@ export function listHtml(v) {
 export function noteHtml(v) {
   const reply = v.pages[v.page], notes = [];
   if (v.error && reply) notes.push(v.error);
-  if (reply?.failed?.length) notes.push(`${reply.failed.join(" and ")} data didn't load, so positions may be missing.`);
+  if (reply?.failed?.length) notes.push(`${joinList(reply.failed)} data didn't load, so positions may be missing.`);
   if (reply?.scanCapped) notes.push("This wallet has more pools and positions than MetAgent's scan limit reads, so some may be missing.");
   if (v.unit === "sol" && reply?.positions?.some((p) => p.type === "DAMM v2" && p.depositSol == null)) notes.push("Some DAMM v2 positions come without SOL amounts: those show “—”.");
   if (v.summaryStopped) notes.push("The summary stopped counting before the end of this range (Meteora's data API limits how fast it can be read): its numbers are those read so far. Refresh to count again.");

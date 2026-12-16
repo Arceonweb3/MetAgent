@@ -12,6 +12,7 @@ export const recentResults = createCache({ ttl: 60e3, max: 25 });
 export const justSettled = createCache({ ttl: 1200, max: 50 });
 export const datapiPools = createCache({ ttl: (info) => (info ? 4e3 : 15e3), max: 200 });
 export const searchAnswers = createCache({ ttl: (answer) => (answer ? SEARCH_REUSE_MS : 0), max: 50 });
+export const refinedTop10 = createCache({ ttl: (v) => (v != null ? 5 * 60e3 : 30e3), max: 100 });
 
 let lastSeqMirrorAt = -Infinity, lastSeq = 0;
 const seqCache = createCache({
@@ -62,7 +63,7 @@ export function notePoolTokens(type, address, info) {
   if (!address || !info?.token_x?.address || !info?.token_y?.address) return;
   if (info.token_x.decimals == null || info.token_y.decimals == null) return;
   const side = (t) => ({ mint: t.address, symbol: t.symbol, decimals: t.decimals, verified: !!t.is_verified });
-  const binStep = Number(info.pool_config?.bin_step ?? info.bin_step);
+  const binStep = Number(info.pool_config?.bin_step ?? info.bin_step ?? info.pool_config?.tick_spacing ?? info.tick_spacing);
   immutablePoolTokens.set(`${type}:${address}`, { tokenX: side(info.token_x), tokenY: side(info.token_y), binStep: binStep > 0 ? binStep : null });
 }
 

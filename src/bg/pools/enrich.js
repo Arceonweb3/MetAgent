@@ -1,17 +1,17 @@
 // Pool upstream fetches (CoinGecko/DexScreener/Meteora/RPC), Phase-2 enrichment & payload assembly
-import { DLMM_API, DAMM_API, POOL_TYPES } from "../../shared/protocol.js";
-import { isMeteoraDex, isDammV1, isDlmmPro, isSupportedMeteoraPair, classifyPoolType, isShownPool } from "../../shared/pools.js";
-import { isPublicKey } from "../../shared/solana.js";
-import { parseMintAccountRpc, needsTransferFeeEpoch, NO_MINT_ACCOUNT } from "../../shared/rugcheck.js";
+import { DLMM_API, DLMM_PRO_API, DAMM_API, POOL_TYPES } from "../../shared/protocol.js";
+import { isMeteoraDex, isDammV1, isSupportedMeteoraPair, classifyPoolType, isShownPool } from "../../shared/pools.js";
+import { isPublicKey, PROGRAMS } from "../../shared/solana.js";
+import { RUG_THRESHOLDS, parseMintAccountRpc, needsTransferFeeEpoch, NO_MINT_ACCOUNT } from "../../shared/rugcheck.js";
 import { TIMEOUTS, fetchJson, rpc, rpcResult } from "../http.js";
-import { tokenPools, poolByAddress, tokenMarket, tokenInfo } from "../coingecko.js";
+import { tokenPools, poolByAddress, tokenMarket, tokenInfo, tokenTopHolders, isNonSellableHolder } from "../coingecko.js";
 import { num, meteoraData, estimateMeteoraData, searchPairs, repairQuotePrices, benchmark } from "../parse.js";
-import { mintSecurity, datapiPools, searchAnswers, clusterEpoch, notePoolTokens, nextSeq } from "./cache.js";
+import { mintSecurity, datapiPools, searchAnswers, refinedTop10, clusterEpoch, notePoolTokens, nextSeq } from "./cache.js";
 
 export const DEXSCREENER = "https://api.dexscreener.com/latest/dex";
 const DATA_SOURCES = Object.freeze({ coingecko: "coingecko", dexscreener: "dexscreener" });
-const DATAPI = { "DLMM": DLMM_API, "DAMM v2": DAMM_API };
-const SEARCH_PAGE_SIZE = 100, DETAILED_POOLS = 6, UNLABELLED_POOL_LIMIT = 6, FALLBACK_MIN_MS = 2500;
+const DATAPI = { "DLMM": DLMM_API, "DLMM Pro": DLMM_PRO_API, "DAMM v2": DAMM_API };
+const SEARCH_PAGE_SIZE = 100, DETAILED_POOLS = 6, UNLABELLED_POOL_LIMIT = 6, FALLBACK_MIN_MS = 2500, RPC_ACCOUNTS_BATCH = 10;
 const FETCH_FAILED = new Error();
 const fallbackTimeout = (budget, started) => Math.max(FALLBACK_MIN_MS, budget - (Date.now() - started));
 
@@ -65,7 +65,7 @@ export async function enrichMeteoraPools(pairs, mint, { meta }) {
     const labelled = classifyPoolType(p);
     if (!isPublicKey(p.pairAddress)) return estimate(p, labelled);
     let failed = false;
-    const answers = await Promise.all((labelled ? [labelled] : ["DAMM v2", "DLMM"]).map((type) =>
+    const answers = await Promise.all((labelled ? [labelled] : ["DAMM v2", "DLMM", "DLMM Pro"]).map((type) =>
       datapiPool(type, p.pairAddress).then((info) => (info ? { info, type } : null), () => { failed = true; return null; })
     ));
     const found = answers.find(Boolean);
@@ -133,8 +133,43 @@ export function rejectUnverifiedCoingeckoPools(pairs, source) {
   for (const p of pairs) if (isSupportedMeteoraPair(p) && !p._meteoraData && classifyPoolType(p) === null) p._meteoraData = { isRejected: true };
 }
 
+/**
+ * Refines `info.top10Pct` by excluding non-sellable holders (AMM pools, lockers, burns) via
+ * CoinGecko `/top-holders` and batched RPC `getMultipleAccounts` owner checks when `top10Pct` exceeds
+ * the concentration threshold. Falls back to `info` untouched on any miss or failure.
+ * @param {string} mint
+ * @param {import("../../shared/rugcheck.js").CoingeckoTokenInfo | null} info
+ */
+async function refineTop10Pct(mint, info) {
+  if (!info || info.top10Pct == null || info.top10Pct <= RUG_THRESHOLDS.MAX_TOP10_PCT) return info;
+  const refined = await refinedTop10.load(mint, async () => {
+    const holders = await tokenTopHolders(mint);
+    if (!holders?.length) return null;
+    const excluded = new Set();
+    if (info.migratedPool) excluded.add(info.migratedPool);
+    const candidates = holders.filter((h) => !isNonSellableHolder(h, excluded));
+    /** @type {{ address: string, pct: number }[]} */
+    const wallets = [];
+    for (let i = 0; i < candidates.length && wallets.length < 10; i += RPC_ACCOUNTS_BATCH) {
+      const batch = candidates.slice(i, i + RPC_ACCOUNTS_BATCH);
+      const addrs = batch.map((h) => h.address);
+      const answer = await rpc("getMultipleAccounts", [addrs, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }]).catch(() => null);
+      const accounts = Array.isArray(answer?.value) && answer.value.length === batch.length ? answer.value : null;
+      for (let j = 0; j < batch.length && wallets.length < 10; j++) {
+        const acc = accounts ? accounts[j] : null;
+        if (acc && acc.owner && acc.owner !== PROGRAMS.SYSTEM) continue;
+        wallets.push(batch[j]);
+      }
+    }
+    if (wallets.length === 0 && (holders.length >= 10 || (info.holders != null && info.holders >= 10))) return null;
+    const sum = wallets.reduce((total, h) => total + h.pct, 0);
+    return Math.min(100, Math.round(sum * 10000) / 10000);
+  });
+  return refined != null ? { ...info, top10Pct: refined } : info;
+}
+
 export const fetchTokenMarket = (mint) => (isPublicKey(mint) ? tokenMarket(mint).catch(() => null) : Promise.resolve(null));
-export const fetchTokenInfo = (mint) => (isPublicKey(mint) ? tokenInfo(mint) : Promise.resolve(null));
+export const fetchTokenInfo = (mint) => (isPublicKey(mint) ? tokenInfo(mint).then((info) => refineTop10Pct(mint, info)) : Promise.resolve(null));
 
 /** @param {any[]} allPairs @param {any[]} searches @param {string} mint @param {readonly string[]} [types] */
 export function mergeSearchPairs(allPairs, searches, mint, types = POOL_TYPES) {
@@ -159,7 +194,7 @@ export const needsEnrichment = (pairs) =>
   pairs.some((p) => isSupportedMeteoraPair(p) && !p._meteoraData?.isExact && !p._meteoraData?.isRejected);
 
 const countedPairs = (pairs) =>
-  pairs.filter((p) => !(p.chainId === "solana" && isMeteoraDex(p.dexId) && (isDammV1(p) || isDlmmPro(p) || p._meteoraData?.isRejected)));
+  pairs.filter((p) => !(p.chainId === "solana" && isMeteoraDex(p.dexId) && (isDammV1(p) || p._meteoraData?.isRejected)));
 
 function copyPair(p) {
   const tok = (t) => (t ? { address: t.address, name: t.name, symbol: t.symbol } : undefined);

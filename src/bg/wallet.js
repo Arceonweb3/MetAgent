@@ -1,4 +1,4 @@
-// Wallet LP history entry point & query pager orchestrating DLMM + DAMM v2 streams
+// Wallet LP history entry point & query pager orchestrating DLMM, DLMM Pro & DAMM v2 streams
 import { WALLET_LP_PER_PAGE, walletPagerReach } from "../shared/protocol.js";
 import { createCache } from "./cache.js";
 import { PER_PAGE, RATE_RESERVE, ROUND_MS, walletConfig, nowSec, parseWalletLpRequest, isEmptyLp, lpSortKey, unfiltered } from "./wallet/request.js";
@@ -19,6 +19,9 @@ function newQuery(wallet, filter, gen) {
     closedFetched: new Set(), dlmmQueued: new Set(), dlmmQueue: [],
     dlmmListPage: 0, dlmmListSize: 0, dlmmListDone: false, dlmmListCapped: false,
     dlmmListTotal: null, dlmmListPositions: null, dlmmListBound: Infinity, dlmmMore: new Map(),
+    proTotals: null, proClosedFetched: new Set(), proQueued: new Set(), proQueue: [],
+    proListPage: 0, proListDone: false, proListCapped: false,
+    proListTotal: null, proListBound: Infinity, proMore: new Map(),
     dammCursor: null, dammPages: 0, dammDone: false, dammCapped: false, dammBound: Infinity,
     chain: Promise.resolve(),
   };
@@ -72,7 +75,7 @@ function pageOf(q, page) {
     lastPage: top === -Infinity ? Math.max(1, Math.ceil(q.positions.length / PER_PAGE)) : null,
     pagesKnown: Math.max(1, Math.ceil(q.positions.length / PER_PAGE)),
     failed: [...q.failed].sort(),
-    scanCapped: q.scanCapped || q.dlmmListCapped || q.dammCapped,
+    scanCapped: q.scanCapped || q.dlmmListCapped || q.proListCapped || q.dammCapped,
     waitMs: q.waitMs,
   };
 }
@@ -107,7 +110,7 @@ export async function walletLpHistory({ wallet, page, filter, fresh, readOn = fa
   });
   q.chain = run.catch(() => {});
   const reply = await run;
-  if (reply.failed.length === 2 && !reply.positions.length) {
+  if (reply.failed.length === 3 && !reply.positions.length) {
     queries.delete(key);
     return { success: false, error: "Meteora's data API didn't answer. Try again shortly." };
   }

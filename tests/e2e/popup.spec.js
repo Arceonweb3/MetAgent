@@ -135,6 +135,8 @@ test.describe("popup", () => {
       test.info().annotations.push({ type: `axe ${tab}`, description: bad[tab].join(" | ") || "clean" });
       const overflow = await pop.evaluate(() => ({ x: document.documentElement.scrollWidth > window.innerWidth, w: document.getElementById("metagent-popup").offsetWidth, h: document.getElementById("metagent-popup").offsetHeight }));
       expect.soft(overflow, tab).toEqual({ x: false, w: 420, h: 600 });
+      const sb = await pop.evaluate(() => [document.documentElement, document.body, document.getElementById("metagent-popup"), ...document.querySelectorAll(".metagent-popup-panel, .metagent-popup-menu")].map((el) => getComputedStyle(el).scrollbarWidth));
+      expect(sb.every((v) => v === "none"), tab).toBe(true);
       await pop.screenshot({ path: testInfo.outputPath(`popup-${tab}.png`) });
     }
     expect.soft(Object.values(bad).reduce((n, r) => n + r.length, 0), "serious/critical axe violations").toBe(0);
@@ -639,6 +641,160 @@ test.describe("popup portfolio", () => {
     await expect(img).toHaveAttribute("aria-label", /Price now below the range\./);
     await pOor.close();
 
+    // DLMM Pro group, Tick spacing, /dlmm-pro/ link & bars without RPC
+    const proMint = address("pro:mint"), proPool = address("pro:pool"), proPos = address("pro:pos");
+    const proW = wallet({
+      seed: "pf-pro", closed: 0,
+      proInfo: {
+        [proPool]: {
+          address: proPool,
+          token_x: { address: proMint, symbol: "PROX" },
+          token_y: { address: "So11111111111111111111111111111111111111112", symbol: "SOL" },
+          pool_config: { tick_spacing: 10, base_fee_pct: 0.25 },
+          current_price: 1.05, tick_current_id: 0,
+        },
+      },
+      proOpen: [{
+        meta: { pool_address: proPool, token_x: proMint, token_y: "So11111111111111111111111111111111111111112", pool: { tick_spacing: 10, base_fee_pct: 0.25, pool_price: 1.05, tick_current_id: 0 } },
+        rows: [{
+          position_address: proPos, is_closed: false, out_of_range: false,
+          created_at: Math.floor(Date.now() / 1000) - 600, pnl_usd: "4.5", pnl_pct_change: "1.5", pnl_sol: "0.03", pnl_sol_pct_change: "1.5", fee_per_tvl_24h: "0.5",
+          all_time_deposits: { total: { usd: "300", sol: "2" } }, all_time_withdrawals: { total: { usd: "0", sol: "0" } }, all_time_fees: { total: { usd: "2", sol: "0.01" } },
+          unrealized_pnl: { balances: 304.5, balances_sol: 2.03, balance_token_x: { amount: 150, usd: 150, amount_sol: 1 }, balance_token_y: { amount: 1, usd: 154.5, amount_sol: 1.03 }, unclaimed_fee_token_x: { amount: 1, usd: 1, amount_sol: 0.006 } },
+          current_ranges: [{ lower_tick_id: -50, upper_tick_id: 50, min_price: "1", max_price: "1.1", liquidity: "1000" }],
+        }],
+      }],
+    });
+    await mockApis(context, [], { wallets: [proW], fail: { rpc: true } });
+    await storageSet(serviceWorker, { metagent_portfolio_wallets: [{ address: proW.address, name: "Pro Wallet" }], metagent_portfolio_selected: proW.address, metagent_portfolio_unit: "usd" });
+    const pPro = await openPopup(context, extensionId);
+    const proHead = pPro.locator("#metagent-portfolio-group-dlmm-pro").locator("xpath=ancestor::li").locator(".metagent-portfolio-group-head");
+    await expect(proHead).toContainText("DLMM Pro");
+    const proCard = pPro.locator("article.metagent-portfolio-pool", { hasText: "PROX / SOL" });
+    await expect(proCard).toContainText("Tick spacing 10 · Fee 0.25%");
+    await proCard.locator(".metagent-portfolio-pair").click({ force: true });
+    const proRow = proCard.locator("li.metagent-portfolio-pos").first();
+    await expect(proRow.getByRole("link", { name: /Meteora/ })).toHaveAttribute("href", `https://app.meteora.ag/dlmm-pro/${proPool}`);
+    await expect(proRow.locator("canvas.metagent-portfolio-bins")).toHaveAttribute("data-bars", /\d+/);
+    await pPro.close();
+
+    // Limit Orders: DLMM + DLMM Pro merged into one group, USD/SOL switch, same-pool LP isolation, flip & Axe
+    const cashMint = address("lo:cash"), usdcMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+    const samePool = address("lo:same-pool"), proLoPool = address("lo:pro-pool");
+    const nowSec = Math.floor(Date.now() / 1000);
+    const loW = wallet({
+      seed: "pf-lo", closed: 0,
+      proInfo: {
+        [samePool]: {
+          address: samePool, token_x: { address: proMint, symbol: "SAME" }, token_y: { address: "So11111111111111111111111111111111111111112", symbol: "SOL" },
+          pool_config: { tick_spacing: 1, base_fee_pct: 0.01 }, current_price: 2.0, tick_current_id: 0,
+        },
+      },
+      proOpen: [{
+        meta: { pool_address: samePool, token_x: proMint, token_y: "So11111111111111111111111111111111111111112", pool: { tick_spacing: 1, base_fee_pct: 0.01, pool_price: 2.0, tick_current_id: 0 } },
+        rows: [{
+          position_address: address("lo:lp-pos"), is_closed: false, out_of_range: false, created_at: nowSec - 900,
+          pnl_usd: "10", pnl_pct_change: "5", pnl_sol: "0.1", pnl_sol_pct_change: "5", fee_per_tvl_24h: "0.2",
+          all_time_deposits: { total: { usd: "200", sol: "2" } }, all_time_withdrawals: { total: { usd: "0", sol: "0" } }, all_time_fees: { total: { usd: "1", sol: "0.01" } },
+          unrealized_pnl: { balances: 210, balances_sol: 2.1, balance_token_x: { amount: 50, usd: 100, amount_sol: 1 }, balance_token_y: { amount: 1.1, usd: 110, amount_sol: 1.1 }, unclaimed_fee_token_x: { amount: 0.5, usd: 1, amount_sol: 0.01 } },
+          current_ranges: [{ lower_tick_id: -5, upper_tick_id: 5, min_price: "1.8", max_price: "2.2", liquidity: "1000" }],
+        }],
+      }],
+      dlmmLimitOrders: [{
+        pool: { pool_address: samePool, token_x: "SAME", token_x_mint: proMint, token_y: "SOL", token_y_mint: "So11111111111111111111111111111111111111112", bin_step: 20, base_fee: "0.2" },
+        current_pool_price: "2.0",
+        rows: [
+          {
+            limit_order_address: address("lo:dlmm-1"), is_ask_side: true, input_token: "SAME", output_token: "SOL",
+            input_amount: "100", output_amount_expected: "250", input_amount_usd: "200", input_amount_sol: "2",
+            total_unfilled_amount: "100", total_unfilled_amount_usd: "100", total_unfilled_amount_sol: "1",
+            total_filled_amount: "125", total_filled_amount_usd: "100", total_filled_amount_sol: "1",
+            total_bonus_usd: "4", total_bonus_sol: "0.04", unrealized_pnl_usd: "4", unrealized_pnl_pct_usd: "2",
+            unrealized_pnl_sol: "0.04", unrealized_pnl_pct_sol: "2", filled_pct: "50",
+            lower_pool_price: 2.4, upper_pool_price: 2.6, opened_at: nowSec - 1200,
+            bin_distribution: [{ bin_id: 1, fill_status: "partial_filled" }],
+          },
+          {
+            limit_order_address: address("lo:dlmm-2"), is_ask_side: false, input_token: "SOL", output_token: "SAME",
+            input_amount: "2", output_amount_expected: "100", input_amount_usd: "200", input_amount_sol: "2",
+            total_unfilled_amount: "0", total_unfilled_amount_usd: "0", total_unfilled_amount_sol: "0",
+            total_filled_amount: "100", total_filled_amount_usd: "200", total_filled_amount_sol: "2",
+            total_bonus_usd: "2", total_bonus_sol: "0.02", unrealized_pnl_usd: "2", unrealized_pnl_pct_usd: "1",
+            unrealized_pnl_sol: "0.02", unrealized_pnl_pct_sol: "1", filled_pct: "100",
+            lower_pool_price: 1.8, upper_pool_price: 1.9, opened_at: nowSec - 1800,
+            bin_distribution: [{ bin_id: -2, fill_status: "fulfilled" }],
+          },
+        ],
+      }],
+      proLimitOrders: [{
+        pool: { pool_address: proLoPool, token_x: "CASH", token_x_mint: cashMint, token_y: "USDC", token_y_mint: usdcMint, tick_spacing: 1, base_fee: "0.01" },
+        current_pool_price: "0.9997",
+        rows: [{
+          limit_order_address: address("lo:pro-1"), is_ask_side: false, input_token: "USDC", output_token: "CASH",
+          input_amount: "100", output_amount_expected: "105", input_amount_usd: "100", input_amount_sol: "1",
+          total_unfilled_amount: "100", total_unfilled_amount_usd: "100", total_unfilled_amount_sol: "1",
+          total_filled_amount: "0", total_filled_amount_usd: "0", total_filled_amount_sol: "0",
+          total_fee_usd: "0", total_fee_sol: "0", unrealized_pnl_usd: "0", unrealized_pnl_pct_usd: "0",
+          unrealized_pnl_sol: "0", unrealized_pnl_pct_sol: "0", filled_pct: "0",
+          lower_pool_price: "0.95", upper_pool_price: "0.95", opened_at: nowSec - 300,
+          tick_distribution: [{ tick_id: -50, fill_status: "not_filled" }],
+        }],
+      }],
+    });
+    await mockApis(context, [], { wallets: [loW], fail: { rpc: true } });
+    await storageSet(serviceWorker, { metagent_portfolio_wallets: [{ address: loW.address, name: "LO Wallet" }], metagent_portfolio_selected: loW.address, metagent_portfolio_unit: "usd" });
+    const pLo = await openPopup(context, extensionId);
+    const loHead = pLo.locator("#metagent-portfolio-group-limit-orders").locator("xpath=ancestor::li").locator(".metagent-portfolio-group-head");
+    await expect(loHead).toContainText("Limit Orders");
+    await expect(loHead).toContainText("3");
+    await expect(loHead).toContainText("Fees $6.00");
+    await expect(loHead).toContainText("+$6.00");
+    // Hero includes LP + DAMM + LO (120 + 100 + 210 + 506 = $936.00, +$18.00)
+    await expect(pLo.locator("#metagent-portfolio-total")).toHaveText("$936.00");
+    await expect(pLo.locator("#metagent-portfolio-pnl")).toContainText("+$18.00");
+
+    const loGroup = pLo.locator("#metagent-portfolio-group-limit-orders");
+    const dlmmLoCard = loGroup.locator("article.metagent-portfolio-pool", { hasText: "SAME / SOL" });
+    const proLoCard = loGroup.locator("article.metagent-portfolio-pool", { hasText: "CASH / USDC" });
+    await expect(dlmmLoCard).toContainText("DLMM · Bin 20 · 0.2%");
+    await expect(dlmmLoCard).toContainText("Order value");
+    await expect(dlmmLoCard).toContainText("$406.00");
+    await expect(dlmmLoCard).toContainText("1/2 filled");
+    await expect(dlmmLoCard).toContainText("Maker fees");
+    await expect(dlmmLoCard).toContainText("1 buy · 1 sell");
+    await expect(proLoCard).toContainText("DLMM Pro · Tick 1 · 0.01%");
+    await expect(proLoCard).toContainText("$100.00");
+
+    // Expand both Limit Order pool cards and flip price only on SAME / SOL Limit Orders (not LP card)
+    await dlmmLoCard.locator(".metagent-portfolio-pair").click({ force: true });
+    await proLoCard.locator(".metagent-portfolio-pair").click({ force: true });
+    const dlmmLoRows = dlmmLoCard.locator("li.metagent-portfolio-lo");
+    await expect(dlmmLoRows).toHaveCount(2);
+    await expect(dlmmLoRows.first().locator(".metagent-portfolio-lo-side")).toHaveText("Sell");
+    await expect(dlmmLoRows.first()).toContainText("2.4 - 2.6");
+    await expect(dlmmLoRows.first().locator(".metagent-portfolio-lo-status")).toHaveText("50% filled");
+    await expect(dlmmLoRows.first()).toContainText("Remaining · $100.00");
+    await expect(dlmmLoRows.first()).toContainText("100 SAME");
+    await expect(dlmmLoRows.first()).toContainText("Filled · $100.00");
+    await expect(dlmmLoRows.first()).toContainText("125 SOL");
+    await expect(dlmmLoRows.first().getByRole("link", { name: /Meteora/ })).toHaveAttribute("href", new RegExp(`^https://app\\.meteora\\.ag/dlmm/${samePool}`));
+    await expect(dlmmLoRows.nth(1).locator(".metagent-portfolio-lo-side")).toHaveText("Buy");
+    await expect(dlmmLoRows.nth(1).locator(".metagent-portfolio-lo-status")).toHaveText("Filled");
+
+    const proLoRow = proLoCard.locator("li.metagent-portfolio-lo").first();
+    await expect(proLoRow).toContainText("@ 0.95");
+    await expect(proLoRow.getByRole("link", { name: /Meteora/ })).toHaveAttribute("href", `https://app.meteora.ag/dlmm-pro/${proLoPool}`);
+
+    await dlmmLoCard.getByRole("button", { name: "Flip price" }).click();
+    await expect(dlmmLoCard).toContainText("0.5 SAME/SOL");
+    await expect(pLo.locator("#metagent-portfolio-group-dlmm-pro article.metagent-portfolio-pool", { hasText: "SAME / SOL" })).toContainText("2 SOL/SAME");
+
+    await pLo.getByRole("button", { name: "SOL", exact: true }).click();
+    await expect(loHead).toContainText("Fees 0.060 SOL");
+    expect((await new AxeBuilder({ page: pLo }).include("#metagent-popup-panel-portfolio").withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+    expect(pLo.metagentErrors).toEqual([]);
+    await pLo.close();
+
     // Drawer full width, hover tools, copy, rename & delete
     await mockApis(context, []);
     const main = address("pf:main"), whale = address("pf:whale");
@@ -682,7 +838,7 @@ async function drawerRename(dw, pw, nextName, remainingAddr) {
 }
 
 test.describe("popup discovery", () => {
-  const LISTS = /https:\/\/(dlmm|damm-v2)\.datapi\.meteora\.ag\/pools\?.*sort_by=fee_tvl_ratio_24h/;
+  const LISTS = /https:\/\/(dlmm|dlmm-pro|damm-v2)\.datapi\.meteora\.ag\/pools\?.*sort_by=fee_tvl_ratio_24h/;
   const LOGOS = "https://metagent-proxy.metagent.workers.dev/v1/token-logos**";
   const SOL = "So11111111111111111111111111111111111111112";
   const addr = (c) => c.repeat(43).slice(0, 43);
@@ -694,7 +850,7 @@ test.describe("popup discovery", () => {
   });
   const DLMM = [lp("A", "BIG", { tvl: 2_000_000, vol: 9_000_000, fees: 40_000, ratio: 2 }), lp("B", "BUSY", { tvl: 100_000, vol: 4_000_000, fees: 31_800, ratio: 31.8 })];
   const DAMM = [lp("C", "NEW", { tvl: 50_000, vol: 1_540_000, fees: 71_000, ratio: 142, holders: 12, ageDays: 1 }), lp("D", "TINY", { tvl: 500, vol: 3_000_000, fees: 9_000, ratio: 1800 })];
-  const answer = (url) => { const data = url.includes("://dlmm.") ? DLMM : DAMM; return { total: data.length, pages: 1, current_page: 1, page_size: 20, data }; };
+  const answer = (url) => { const data = url.includes("://dlmm.") ? DLMM : url.includes("://dlmm-pro.") ? [] : DAMM; return { total: data.length, pages: data.length ? 1 : 0, current_page: 1, page_size: 20, data }; };
   const fulfil = (r, status, json) => r.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(json) });
   const rowsOf = (pop) => pop.locator("#metagent-popup-panel-discovery a.metagent-discovery-row");
   const saved = (sym, url = `https://app.meteora.ag/dlmm/${addr("Z")}`, extra = {}) => ({
@@ -724,7 +880,7 @@ test.describe("popup discovery", () => {
     expect(pop.metagentErrors).toEqual([]);
   });
 
-  test("Jupiter logos & hover prefetch share 2 requests", async ({ context, extensionId }) => {
+  test("Jupiter logos & hover prefetch share 3 requests", async ({ context, extensionId }) => {
     const ICON = (m) => `https://static.datapi.jup.ag/token-icons/${m}.webp`;
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
     let hoverCalls = 0;
@@ -734,10 +890,10 @@ test.describe("popup discovery", () => {
     await context.route(ICON(addr("b")), (r) => r.fulfill({ status: 404, body: "" }));
     const p2 = await openPopup(context, extensionId);
     await p2.locator("#metagent-popup-tab-discovery").hover();
-    await expect.poll(() => hoverCalls).toBe(2);
+    await expect.poll(() => hoverCalls).toBe(3);
     await p2.locator("#metagent-popup-tab-discovery").click();
     await expect(rowsOf(p2)).toHaveCount(3);
-    expect(hoverCalls).toBe(2);
+    expect(hoverCalls).toBe(3);
     expect(await p2.locator("img.metagent-discovery-logo[loading]").count()).toBe(0);
     await expect(rowsOf(p2).first().locator(".metagent-discovery-pair > *").first()).toHaveAttribute("src", ICON(addr("c")));
     await expect(rowsOf(p2).first().locator(".metagent-discovery-pair > *").nth(1)).toHaveText("SO");
@@ -785,6 +941,18 @@ test.describe("popup discovery", () => {
       await expect(rowsOf(p3)).toHaveCount(0);
       await p3.close();
     }
+  });
+
+  test("renders DLMM Pro pools with dlmm-pro badge and URL", async ({ context, extensionId }) => {
+    const PRO = [{ ...lp("P", "PROY", { tvl: 150_000, vol: 2_000_000, fees: 45_000, ratio: 30 }), pool_config: { tick_spacing: 10, base_fee_pct: 0.25 } }];
+    await context.route(LISTS, (r) => fulfil(r, 200, { total: r.request().url().includes("://dlmm-pro.") ? PRO.length : 0, pages: 1, current_page: 1, page_size: 20, data: r.request().url().includes("://dlmm-pro.") ? PRO : [] }));
+    const pop = await openPopup(context, extensionId);
+    await pop.locator("#metagent-popup-tab-discovery").click();
+    const rows = rowsOf(pop);
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first().locator(".metagent-discovery-type")).toHaveText("DLMM Pro");
+    await expect(rows.first()).toHaveAttribute("href", `https://app.meteora.ag/dlmm-pro/${addr("P")}`);
+    expect(pop.metagentErrors).toEqual([]);
   });
 });
 

@@ -225,15 +225,34 @@ const expectedOrder = (rows = ALL) => [...rows].sort((a, b) => b[1] - a[1] || (a
 const addrs = (r) => Array.from(r.positions, (p) => p.address);
 const PER = 5;
 
-function walletFetch({ failDamm = false, failAll = false, extraDammClosed = [], extraDammOpen = [], manyOpenPools = false, poolListPageSize = 4, failPoolListPage = null, failOnce = [], rateHeaders = null, dlmmTotalCount = 19, failTotal = false } = {}) {
+function walletFetch({ failDamm = false, failPro = false, failAll = false, extraDammClosed = [], extraDammOpen = [], proOpen = [], proClosed = [], proInfo = {}, manyOpenPools = false, poolListPageSize = 4, failPoolListPage = null, failOnce = [], rateHeaders = null, dlmmTotalCount = 19, failTotal = false } = {}) {
   const calls = [], failed = new Set();
   const reply = (json, h = () => null) => ({ ok: true, status: 200, headers: { get: h }, json: async () => structuredClone(json) });
   const fetch = async (url) => {
     calls.push(url); const u = new URL(url), rate = rateHeaders?.(url) || {}, h = (n) => rate[n.toLowerCase()] ?? null;
     const once = failOnce.find((part) => url.includes(part) && !failed.has(part));
     if (once) { failed.add(once); return { ok: false, status: 503, headers: { get: h }, json: async () => ({}) }; }
-    if (failAll || (failDamm && u.host.startsWith("damm"))) return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) };
+    if (failAll || (failDamm && u.host.startsWith("damm")) || (failPro && u.host.startsWith("dlmm-pro"))) return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}) };
     const p = u.pathname;
+    if (u.host === "dlmm-pro.datapi.meteora.ag") {
+      if (p.endsWith("/positions/pools")) {
+        const st = u.searchParams.get("status"), pg = Number(u.searchParams.get("page") || 1), size = Number(u.searchParams.get("page_size") || 20);
+        const list = st === "open" ? proOpen : proClosed;
+        const pages = list.length ? Math.ceil(list.length / size) : 0;
+        return reply({ total: list.length, pages, current_page: pg, page_size: size, data: list.slice((pg - 1) * size, pg * size).map((x) => x.poolMeta) }, h);
+      }
+      const pm = p.match(/^\/wallets\/[^/]+\/positions\/pools\/([^/]+)$/);
+      if (pm) {
+        const st = u.searchParams.get("status"), pg = Number(u.searchParams.get("page") || 1), size = Number(u.searchParams.get("page_size") || 20);
+        const hit = [...proOpen, ...proClosed].find((x) => x.poolMeta.pool_address === pm[1]);
+        const rows = (hit ? hit.rows : []).filter((r) => !st || (st === "closed") === r.is_closed);
+        return reply({ total: rows.length, pages: rows.length ? Math.ceil(rows.length / size) : 0, current_page: pg, page_size: size, data: rows.slice((pg - 1) * size, pg * size) }, h);
+      }
+      if (p.startsWith("/pools/")) {
+        const pool = p.slice(7);
+        return reply(proInfo[pool] || { address: pool, token_x: { address: MINT, symbol: "TKN" }, token_y: { address: SOL, symbol: "SOL" }, current_price: 100, tick_current_id: 0, pool_config: { tick_spacing: 10, base_fee_pct: 0.25 } }, h);
+      }
+    }
     if (p === "/portfolio/open") {
       const mint = u.searchParams.get("token_mint"), pools = !mint || mint === MINT ? [{ poolAddress: OPEN_POOL, tokenX: "TKN", tokenXMint: MINT, tokenY: "SOL", tokenYMint: SOL, binStep: 80 }] : [];
       return reply(manyOpenPools ? { pools, total: { totalPositions: 1, pnl: "0.5", balances: "50" }, hasNext: true, totalCount: 500, pageSize: 50 } : { pools, total: { totalPositions: 1, pnl: "0.5", balances: "50" }, hasNext: false }, h);
@@ -404,6 +423,7 @@ test("re-queued DLMM pools keep newest-first frontier and budget cache stays fre
   nullRow.is_closed = true;
   const oooBg = loadBackground({ fetch: async (url) => {
     const u = String(url);
+    if (u.includes("dlmm-pro")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ total: 0, pages: 0, current_page: 1, page_size: 100, data: [] }) };
     if (u.includes("/closed_positions")) {
       const page2 = u.includes("next_cursor=p2");
       return { ok: true, status: 200, headers: { get: () => null }, json: async () => page2
@@ -486,4 +506,83 @@ test("DLMM strategy decoders, combineShapes, ALT shapesInTransaction, concurrenc
   failCandles = false;
   const retried = (await bgWave.lpStrategies([{ address: key(225), closed: true, price: { pool: LIVE_POOL, createdAt: oldTs, binStep: 80 } }]))[key(225)];
   assert.equal(retried.entryPrice, 2);
+});
+
+test("dlmmProPoolMeta, dlmmProLpPosition, proBins/proStrategy & walletLpHistory DLMM Pro integration work", async () => {
+  const PRO_POOL = key(150), PRO_CLOSED_POOL = key(151), PRO_TOK = key(152);
+  const { bg } = loadMetAgent(["src/bg/wallet/mappers.js"]);
+  const poolInfo = { address: PRO_POOL, token_x: { address: PRO_TOK, symbol: "PRO" }, token_y: { address: SOL, symbol: "SOL" }, current_price: 0.5, tick_current_id: 50, pool_config: { tick_spacing: 10, base_fee_pct: 0.3 } };
+  const meta = bg.dlmmProPoolMeta({ pool_address: PRO_POOL, token_x: "", token_y: "", last_activity_at: T - 10 }, poolInfo);
+  assert.deepEqual([meta.x.symbol, meta.y.symbol, meta.tickSpacing, meta.baseFeePct], ["PRO", "SOL", 10, 0.3]);
+
+  const spotPos = bg.dlmmProLpPosition({
+    position_address: key(153), pool_address: PRO_POOL, token_x: "", token_y: "", is_closed: false, created_at: T - 100, out_of_range: false,
+    current_ranges: [
+      { lower_tick_id: 30, upper_tick_id: 40, min_price: 0.4, max_price: 0.45, liquidity: 100 },
+      { lower_tick_id: 40, upper_tick_id: 50, min_price: 0.45, max_price: 0.5, liquidity: 100 },
+      { lower_tick_id: 50, upper_tick_id: 60, min_price: 0.5, max_price: 0.55, liquidity: 100 },
+      { lower_tick_id: 60, upper_tick_id: 70, min_price: 0.55, max_price: 0.6, liquidity: 100 },
+    ],
+    all_time_deposits: { total: { usd: 200, sol: 2 } }, all_time_fees: { total: { usd: 4, sol: 0.04 } },
+    pnl_usd: null, pnl_sol: null, unrealized_pnl: null,
+  }, meta);
+  assert.deepEqual([spotPos.type, spotPos.name, spotPos.valueUsd, spotPos.feesUsd, spotPos.binStep, spotPos.proStrategy?.label], ["DLMM Pro", "PRO / SOL", null, 4, 10, "Spot"]);
+  assert.equal(spotPos.proBins.bins.length, 4);
+  assert.equal(spotPos.proBins.activeBinId, 2);
+  assert.equal(spotPos.meteoraUrl, `https://app.meteora.ag/dlmm-pro/${PRO_POOL}`);
+
+  const curvePos = bg.dlmmProLpPosition({
+    position_address: key(154), pool_address: PRO_POOL, is_closed: false, created_at: T - 100, out_of_range: true,
+    current_ranges: [
+      { lower_tick_id: 10, upper_tick_id: 20, min_price: 0.1, max_price: 0.2, liquidity: 10 },
+      { lower_tick_id: 20, upper_tick_id: 30, min_price: 0.2, max_price: 0.3, liquidity: 40 },
+      { lower_tick_id: 30, upper_tick_id: 40, min_price: 0.3, max_price: 0.4, liquidity: 100 },
+    ],
+    unrealized_pnl: {
+      balances: 150, balances_sol: 1.5,
+      balance_token_x: { amount: 0, usd: 0, amount_sol: 0 }, balance_token_y: { amount: 1.5, usd: 150, amount_sol: 1.5 },
+      unclaimed_fee_token_x: { amount: 0.1, usd: 1, amount_sol: 0.01 }, unclaimed_fee_token_y: { amount: 0.02, usd: 2, amount_sol: 0.02 },
+    },
+    all_time_deposits: { total: { usd: 140, sol: 1.4 } }, all_time_fees: { total: { usd: 1, sol: 0.01 } },
+    pnl_usd: 14, pnl_sol: 0.14, pnl_pct_change: 10, pnl_sol_pct_change: 10,
+  }, meta);
+  assert.deepEqual([curvePos.proBins.activeBinId, curvePos.proStrategy?.label, curvePos.feesUsd, curvePos.valueUsd], [3, "Curve", 4, 150]);
+
+  const bidAskPos = bg.dlmmProLpPosition({
+    position_address: key(155), pool_address: PRO_POOL, is_closed: false, created_at: T - 100,
+    current_ranges: [
+      { lower_tick_id: 50, upper_tick_id: 60, min_price: 0.5, max_price: 0.55, liquidity: 20 },
+      { lower_tick_id: 60, upper_tick_id: 70, min_price: 0.55, max_price: 0.6, liquidity: 50 },
+      { lower_tick_id: 70, upper_tick_id: 80, min_price: 0.6, max_price: 0.65, liquidity: 120 },
+    ],
+  }, meta);
+  assert.equal(bidAskPos.proStrategy?.label, "Bid-Ask");
+
+  // Full walletLpHistory merge + pool address lookup + closed totals + partial failure
+  const proRow = (addr, { closed = false, createdAt = T - 30, closedAt = null } = {}) => ({
+    position_address: addr, pool_address: closed ? PRO_CLOSED_POOL : PRO_POOL, token_x: "", token_y: "", is_closed: closed,
+    created_at: createdAt, closed_at: closedAt, out_of_range: false,
+    opening_ranges: [{ lower_tick_id: 40, upper_tick_id: 60, min_price: 0.45, max_price: 0.55 }],
+    current_ranges: closed ? [] : [{ lower_tick_id: 40, upper_tick_id: 50, min_price: 0.45, max_price: 0.5, liquidity: 50 }, { lower_tick_id: 50, upper_tick_id: 60, min_price: 0.5, max_price: 0.55, liquidity: 50 }],
+    all_time_deposits: { total: { usd: 100, sol: 1 } }, all_time_withdrawals: { total: { usd: closed ? 105 : 0, sol: closed ? 1.05 : 0 } },
+    all_time_fees: { total: { usd: 2, sol: 0.02 } }, pnl_usd: closed ? 7 : 5, pnl_sol: closed ? 0.07 : 0.05, pnl_pct_change: 7, pnl_sol_pct_change: 7,
+    unrealized_pnl: closed ? null : { balances: 103, balances_sol: 1.03, balance_token_x: { amount: 1, usd: 50, amount_sol: 0.5 }, balance_token_y: { amount: 0.53, usd: 53, amount_sol: 0.53 }, unclaimed_fee_token_x: { amount: 0, usd: 0, amount_sol: 0 }, unclaimed_fee_token_y: { amount: 0.02, usd: 2, amount_sol: 0.02 } },
+  });
+  const wbPro = walletBg({
+    proInfo: { [PRO_POOL]: poolInfo, [PRO_CLOSED_POOL]: { ...poolInfo, address: PRO_CLOSED_POOL } },
+    proOpen: [{ poolMeta: { pool_address: PRO_POOL, token_x: "", token_y: "", positions_open: 1, positions_closed: 0, last_activity_at: T - 10, pool: { tick_spacing: 10, base_fee_pct: 0.3, pool_price: 0.5, tick_current_id: 50 } }, rows: [proRow("pro-open", { createdAt: T - 30 })] }],
+    proClosed: [{ poolMeta: { pool_address: PRO_CLOSED_POOL, token_x: PRO_TOK, token_y: SOL, positions_open: 0, positions_closed: 1, last_activity_at: T - 100, pnl_usd: 7, pnl_sol: 0.07, all_time_deposits: { total: { usd: 100, sol: 1 } }, all_time_fees: { total: { usd: 2, sol: 0.02 } } }, rows: [proRow("pro-closed-1", { createdAt: T - 200, closedAt: T - 100, closed: true })] }],
+  });
+  const openMerged = await wbPro.page(1, { status: "open" });
+  same(openMerged.positions.map((p) => [p.address, p.type]), [["pro-open", "DLMM Pro"], ["damm-open", "DAMM v2"], ["dlmm-open", "DLMM"]]);
+  assert.deepEqual([openMerged.summary.count, openMerged.summary.valueUsd, openMerged.summary.inRange, openMerged.summary.rangeKnown], [3, 253, 2, 2]);
+  const proPoolLookup = await walletBg({
+    proInfo: { [PRO_POOL]: poolInfo },
+    proOpen: [{ poolMeta: { pool_address: PRO_POOL, token_x: "", token_y: "", positions_open: 1, positions_closed: 0, last_activity_at: T - 10, pool: { tick_spacing: 10, base_fee_pct: 0.3, pool_price: 0.5, tick_current_id: 50 } }, rows: [proRow("pro-open", { createdAt: T - 30 })] }],
+  }).page(1, { status: "open", token: PRO_POOL });
+  same(proPoolLookup.positions.map((p) => [p.address, p.name]), [["pro-open", "PRO / SOL"]]);
+  const closedMerged = await wbPro.page(1, { status: "closed" });
+  assert.equal(closedMerged.positions[0].address, "pro-closed-1");
+  assert.deepEqual([closedMerged.summary.exact, closedMerged.summary.count, closedMerged.summary.pnlUsd, closedMerged.summary.feesUsd], [true, 32, 22, 64]);
+  assert.deepEqual([...(await walletBg({ failPro: true }).page(1)).failed], ["DLMM Pro"]);
 });

@@ -85,6 +85,10 @@ export function tokenInput(value) {
 
 export const isFiltered = (f) => !!f.token || !!f.hide?.length || f.range !== "all";
 export const rangeShort = (f) => (f.range === "custom" ? "range" : RANGES.find(([v]) => v === f.range)?.[1] || "All");
+export const joinList = (items) => {
+  const a = items || [];
+  return a.length <= 1 ? a[0] || "" : a.length === 2 ? `${a[0]} and ${a[1]}` : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`;
+};
 
 export function countingText(s, stopped) {
   if (stopped || (s.capped && s.countable === false)) return "partial";

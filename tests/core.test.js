@@ -75,6 +75,17 @@ test("Solana PDA derivation, base58 round-trip, public key check, and decimal fo
   for (const [k, ok] of [[WALLET, true], [SOL, true], ["1".repeat(32), true], ["1".repeat(33), false], ["z".repeat(44), false], ["abc", false], ["5".repeat(88), false], ["é".repeat(32), false], [null, false]]) {
     assert.equal(solana.isPublicKey(k), ok);
   }
+  for (const [k, onCurve] of [
+    ["4Be9CvxqHW6BYiRAxW9Q3xu1ycTMWaL5z8NX4HR3ha7t", true],
+    ["FVVPSei9zhTewfs4zWcq8mjoQBT1MrycFJd7L2hRZT2M", false],
+    ["GBZPFRrcP8te2zYLaUomQHgS2oTs9FHQMRe9Csbf8fLd", false],
+    ["5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1", false],
+    ["1nc1nerator11111111111111111111111111111111", false],
+    ["not-a-key", false],
+    [null, false],
+  ]) {
+    assert.equal(solana.isOnCurveAddress(k), onCurve, String(k));
+  }
 
   const acct = { data: { parsed: { info: { tokenAmount: { amount: "561397867", decimals: 6 } } } } };
   assert.equal(solana.parseTokenAccounts([acct, null]).raw, "561397867");
@@ -350,8 +361,11 @@ test("pool classification, quote sets, pricing, normalization, and filters work 
   assert.equal(M.classifyPoolType({ labels: ["DYN"] }), null);
   const pro = { chainId: "solana", dexId: "meteora", labels: ["DLMM Pro"] };
   assert.equal(M.isDlmmPro(pro), true);
-  assert.equal(M.isSupportedMeteoraPair(pro), false);
-  assert.equal(M.isShownPool(pro), false);
+  assert.equal(M.classifyPoolType(pro), "DLMM Pro");
+  assert.equal(M.isSupportedMeteoraPair(pro), true);
+  assert.equal(M.isShownPool(pro), true);
+  assert.equal(M.meteoraPoolUrl("DLMM Pro", MINT), `https://app.meteora.ag/dlmm-pro/${MINT}`);
+  assert.equal(M.isMeteoraPoolUrl(`https://app.meteora.ag/dlmm-pro/${MINT}`), true);
   assert.equal(M.isSupportedMeteoraPair({ chainId: "solana", dexId: "meteora", labels: [] }), true);
 
   const EURC = "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr";
@@ -413,6 +427,7 @@ test("pool classification, quote sets, pricing, normalization, and filters work 
   assert.deepEqual(Mx.getFilteredAndSortedPools().map((x) => x.feeTierPct), [0.25000001]);
   Mx.state.filterState = { ...Mx.defaultFilterState, onlyTrustedQuotes: false };
   assert.equal(Mx.visiblePools().length, 3);
+  assert.deepEqual(Mx.poolsForFilterType([{ type: "DLMM" }, { type: "DLMM Pro" }, { type: "DAMM v2" }], "dlmmPro").map((x) => x.type), ["DLMM Pro"]);
 });
 
 // ── Messaging (ask / tell) & hedgedFirst ──

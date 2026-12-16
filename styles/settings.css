@@ -19,7 +19,7 @@
   width: min(630px, calc(100vw - 32px)); max-width: min(630px, calc(100vw - 32px)); height: min(400px, calc(100vh - 32px)); min-height: 0; max-height: none;
 }
 .metagent-sw-layout { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-#metagent-popup #metagent-settings-overlay .metagent-popup-menu { padding: 16px 14px 18px; overflow-y: auto; }
+#metagent-popup #metagent-settings-overlay .metagent-popup-menu { padding: 16px 10px 18px; overflow-y: auto; }
 #metagent-popup #metagent-settings-overlay .metagent-popup-menu-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) :is(.metagent-popup-title, .metagent-modal-title) {
   margin: 0; color: var(--mn-text); font-size: 20px; font-weight: 700; font-stretch: 120%; letter-spacing: -0.01em;
@@ -52,7 +52,7 @@
 #metagent-popup #metagent-settings-overlay .metagent-popup-menu-row .metagent-popup-row-arrow { display: inline-flex; color: var(--mn-muted); }
 /* Header & panes */
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) .metagent-modal-header {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-height: 52px; padding: 14px 14px 4px; border: 0; background: none;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-height: 52px; padding: 14px 10px 4px; border: 0; background: none;
 }
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) .metagent-modal-title-wrap { padding: 0 4px; }
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) .metagent-popup-back {
@@ -62,7 +62,7 @@
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) .metagent-popup-back:hover { background: var(--mn-hover); }
 .metagent-sw-pane {
   display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; min-width: 0;
-  padding: 0 14px 16px; overflow-y: auto; font-size: 12px; scrollbar-width: none;
+  padding: 0 10px 16px; overflow-y: auto; font-size: 12px; scrollbar-width: none;
 }
 .metagent-sw-pane::-webkit-scrollbar { display: none; }
 .metagent-sw-intro { margin: 10px 4px 0; font-size: 12px; line-height: 1.4; color: var(--mn-muted); }
@@ -75,9 +75,9 @@
 .metagent-sw-card-title { margin: 0; font-size: 13px; font-weight: 600; color: #FFFFFF; }
 /* Footer */
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) .metagent-modal-footer {
-  display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--mn-line); background: var(--mn-bg);
+  display: flex; align-items: center; gap: 8px; padding: 10px; border-top: 1px solid var(--mn-line); background: var(--mn-bg);
 }
-#metagent-popup #metagent-settings-overlay .metagent-sw-footer { flex-wrap: wrap; height: auto; min-height: 52px; padding: 8px 12px; }
+#metagent-popup #metagent-settings-overlay .metagent-sw-footer { flex-wrap: wrap; height: auto; min-height: 52px; padding: 8px 10px; }
 #metagent-popup #metagent-settings-overlay .metagent-sw-footer:has(.metagent-sw-message:empty):has(.metagent-sw-actions:empty) { display: none; }
 #metagent-popup #metagent-settings-overlay .metagent-sw-message { flex: 1 1 100%; min-width: 0; margin: 0; color: var(--mn-muted); font-size: 12px; }
 #metagent-popup #metagent-settings-overlay .metagent-sw-message-ok { color: var(--mn-ok); }

@@ -3,7 +3,7 @@
 #metagent-popup #metagent-notifications-overlay .metagent-sw-pane { display: flex; flex-direction: column; gap: 10px; }
 #metagent-popup #metagent-notifications-overlay .metagent-notif-seg { flex: none; align-self: flex-start; margin-top: 8px; }
 .metagent-notif-view { display: flex; flex-direction: column; gap: 14px; }
-#metagent-popup #metagent-notifications-overlay .metagent-notif-footer { flex-wrap: wrap; gap: 12px; height: auto; min-height: 50px; padding: 8px 12px 8px 16px; }
+#metagent-popup #metagent-notifications-overlay .metagent-notif-footer { flex-wrap: wrap; gap: 12px; height: auto; min-height: 50px; padding: 8px 10px 8px 14px; }
 .metagent-autosave-tag { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; font-weight: 500; color: var(--mn-muted); }
 .metagent-autosave-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: #10B981; box-shadow: 0 0 6px #10B981; display: inline-block; }
 .metagent-autosave-tag.is-error { color: var(--metagent-ui-error); }

@@ -15,7 +15,9 @@ const { createDiscoveryLoader, rankLpPools, LP_POOLS_QUERY } = await import("../
 const { tokenLogos, fillMissingLogos, jupiterLogoUrl, logoMints, resetTokenLogos } = await import("../src/bg/logos.js");
 const { shownLogoUrl, savedLogos } = await import("../src/shared/logos.js");
 const { savedDiscovery } = await import("../src/popup/discovery-view.js");
+const { meteoraPoolUrl } = await import("../src/shared/pools.js");
 const { dlmmLpPosition, dlmmPoolMeta, dammLpPosition } = await import("../src/bg/wallet/mappers.js");
+const { limitOrderPosition } = await import("../src/bg/limit-orders.js");
 const { sanitizeSnapshots } = await import("../src/popup/portfolio-store.js");
 
 const MINT = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr";
@@ -61,6 +63,7 @@ function fakeFetch(overrides = {}) {
       { address: DLMM_LISTED, current_price: 0.00001, tvl: "21000", fees: { "24h": "50" }, fee_tvl_ratio: { "24h": "0.24" }, pool_config: { bin_step: 80, base_fee_pct: 1 }, volume: { "24h": 5000 }, token_x: { address: MINT, symbol: "TKN", price: 0.001, holders: 1200, market_cap: 1_000_000, decimals: 6, is_verified: true }, token_y: { address: SOL, symbol: "SOL", price: 100, decimals: 9, is_verified: true } },
       { address: DLMM_SEARCH_ONLY, current_price: 100000, tvl: "800", fees: { "24h": "2" }, pool_config: { bin_step: 100, base_fee_pct: 2 }, volume: { "24h": 300 }, token_x: { address: SOL, symbol: "SOL", price: 100 }, token_y: { address: MINT, symbol: "TKN", price: 0.001 } },
     ] } },
+    "dlmm-pro.datapi.meteora.ag/pools?query=": { json: { data: [] } },
     "damm-v2.datapi.meteora.ag/pools?query=": { json: { data: [] } },
     [`damm-v2.datapi.meteora.ag/pools/${DAMM_UNLABELLED}`]: { json: { address: DAMM_UNLABELLED, tvl: "1100", fees: { "24h": "3" }, pool_config: { base_fee_pct: 0.25 }, token_x: { address: MINT, symbol: "TKN" }, token_y: { address: SOL, symbol: "SOL" } } },
     "solana-rpc.publicnode.com": { json: { result: { value: { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", data: { parsed: { type: "mint", info: { freezeAuthority: null, mintAuthority: null, decimals: 6, supply: "1" } } } } } } },
@@ -132,7 +135,7 @@ test("scan sends shown pools, isolates DAMM v1, holds pending skeleton, manages 
   t1.net.holdDex = new Promise((r) => { releaseDex = r; });
   let reply = null;
   const served = t1.bg.servePools(MINT, { addressKind: "mint", fast: true, tabId: 7 }).then((r) => { reply = r; });
-  await until(() => t1.net.settledSearches === 2, "search settled");
+  await until(() => t1.net.settledSearches === 3, "search settled");
   await wait(20);
   assert.equal(reply, null);
   releaseDex(); await served;
@@ -151,7 +154,7 @@ test("scan sends shown pools, isolates DAMM v1, holds pending skeleton, manages 
 
   t1.tick(3800);
   await t1.bg.getPools(MINT, { addressKind: "mint" });
-  assert.equal(urls(t1.net, "pools?query="), 4);
+  assert.equal(urls(t1.net, "pools?query="), 6);
 
   await until(() => t1.browser.data.session.metagent_warm_cache && t1.browser.data.session.metagent_recent_results, "session saves");
   const t2 = setup({ session: t1.browser.data.session });
@@ -178,6 +181,17 @@ test("scan sends shown pools, isolates DAMM v1, holds pending skeleton, manages 
   const sixLabelled = Array.from({ length: 6 }, (_, i) => dexPair("meteora", ["DLMM"], `${i + 1}1111111111111111111111111111111111111111111`.slice(0, 44), { volume: { h24: 100_000 - i * 1000 } }));
   const t7 = setup({ routes: { "api.dexscreener.com/latest/dex/tokens/": { json: { pairs: [...sixLabelled, dexPair("meteora", [], DAMM_UNLABELLED, { volume: { h24: 10 }, liquidity: { usd: 500 } })] } }, "dlmm.datapi.meteora.ag/pools?query=": { json: { data: [] } } } });
   assert.ok(addresses(await t7.bg.getPools(MINT, { addressKind: "mint" })).includes(DAMM_UNLABELLED));
+  const tPro = setup({
+    routes: {
+      "api.dexscreener.com/latest/dex/tokens/": { json: { pairs: [] } },
+      "dlmm.datapi.meteora.ag/pools?query=": { json: { data: [] } },
+      "dlmm-pro.datapi.meteora.ag/pools?query=": { json: { data: [
+        { address: DLMM_SEARCH_ONLY, current_price: 0.00001, tvl: "15000", fees: { "24h": "45" }, fee_tvl_ratio: { "24h": "0.3" }, pool_config: { tick_spacing: 10, base_fee_pct: 0.2 }, volume: { "24h": 22500 }, token_x: { address: MINT, symbol: "TKN", price: 0.001, decimals: 6 }, token_y: { address: SOL, symbol: "SOL", price: 100, decimals: 9 } },
+      ] } },
+    },
+  });
+  const proData = await tPro.bg.getPools(MINT, { addressKind: "mint" });
+  assert.deepEqual(proData.allPairs.map((p) => [p.pairAddress, p._meteoraData.verifiedType, p._meteoraData.binStep]), [[DLMM_SEARCH_ONLY, "DLMM Pro", 10]]);
 });
 
 test("failures (503/403), 15s misses, pair lookup abort & justSettled sharing behave cleanly", async () => {
@@ -216,6 +230,7 @@ test("failures (503/403), 15s misses, pair lookup abort & justSettled sharing be
     if (url.includes(`/pairs/solana/${DLMM_LISTED}`)) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ pair: dexPair("meteora", ["DLMM"], DLMM_LISTED) }) };
     if (url.includes(`/tokens/${MINT}`)) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ pairs: [dexPair("meteora", ["DLMM"], DLMM_LISTED)] }) };
     if (url.includes(`dlmm.datapi.meteora.ag/pools?query=${MINT}`)) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: [] }) };
+    if (url.includes(`dlmm-pro.datapi.meteora.ag/pools?query=${MINT}`)) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: [] }) };
     if (url.includes(`damm-v2.datapi.meteora.ag/pools?query=${MINT}`)) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: [] }) };
     if (url.includes("publicnode.com")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ result: { value: { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", data: { parsed: { type: "mint", info: {} } } } } }) };
     return { ok: false, status: 404, headers: { get: () => null }, json: async () => ({}) };
@@ -261,7 +276,7 @@ test("router validates inputs, isolates privileged routes to extension pages, an
     for (const type of [M.MSG.ACCOUNT_GET, M.MSG.ACCOUNT_KEY, M.MSG.SETTINGS_SYNC_GET, M.MSG.TEST_TELEGRAM, M.MSG.TEST_DISCORD]) {
       assert.deepEqual(plain(await send({ type }, sender)), { keptOpen: false, reply: { ok: false, error: "denied" } });
     }
-    for (const type of [M.MSG.GET_STATS, M.MSG.FETCH_TOKEN_LOGOS, M.MSG.DISCOVERY_POOLS, M.MSG.FETCH_WALLET_HOLDINGS]) {
+    for (const type of [M.MSG.GET_STATS, M.MSG.FETCH_TOKEN_LOGOS, M.MSG.DISCOVERY_POOLS, M.MSG.FETCH_WALLET_HOLDINGS, M.MSG.FETCH_WALLET_LIMIT_ORDERS]) {
       assert.deepEqual(plain(await send({ type, wallet: MINT, mints: [MINT] }, sender)), { keptOpen: false, reply: { success: false, error: "denied" } });
     }
   }
@@ -473,6 +488,151 @@ test("alerts migrate sync settings, deliver multi-channel with retry/fallback, v
   await until(() => sw.browser.data.local[WATCHLIST].length === 0, "alert after setTarget");
 });
 
+test("top10 holder refinement excludes AMM pools, lockers, burns, and program-owned accounts", async () => {
+  const EOAS = [
+    "4Be9CvxqHW6BYiRAxW9Q3xu1ycTMWaL5z8NX4HR3ha7t",
+    "9cPGDA74ggHtazRzUKEtkk6Mf31nhcxZMemD6RrT5Vq5",
+    "jU2hfkkbAMYjuDUAXJPhEFEHLJkxA6LWKdma1dDAyZB",
+    "HQvWb1WyZMxa5TcVJmnA2jU7x6CXPEQW2qHLQpmSxTTZ",
+    "FZH752Co9Nh1sUBrJEuBiwFnhXCYP7LZPYvoGemiNBjv",
+    "F7Ppv16T6yRAh7cyxjfdPpRfKfCL6PtdPdB2sJMapKfa",
+    "CXReQEb2p5BTtLYzaLmQrVQMsuuvDgytR7JCR1WaepJb",
+    "6a6QGdukL1xpVp2r2Hde2x29xqKw3kq9wW1jDKMZQDms",
+    "4ZQzZZsHN2Nkqtjs7WxVxVgWeU29FzvzM2yr1NzPBvC3",
+    "81cyWDnEL5PoSEkdeHcbEwBvgCPTs3Lq4RXtrTC2FpS4",
+    "FQpu9hW7C5p7irsXYRDHjtBKFc6ooNWni2TX1S6VHxRz",
+    "DzCpGZ4Yey4Lr6rr2bdMmhugQsgTbR1J4Nh1QsxeGjk9",
+  ];
+  const POOL_PDA = "FVVPSei9zhTewfs4zWcq8mjoQBT1MrycFJd7L2hRZT2M";
+  const LOCKER_PDA = "GBZPFRrcP8te2zYLaUomQHgS2oTs9FHQMRe9Csbf8fLd";
+  const KEYPAIR_POOL = "2aH4dWmt6iiFB3AtFFLvSxeQTfNfvyx5LQ4eQsjWTK3u";
+  const INCINERATOR = "1nc1nerator11111111111111111111111111111111";
+  const SYSTEM = "11111111111111111111111111111111";
+  const ZEROFI = "ZERor4xhbUycZ6gb9ntrhqscUcZmAbQDjEAtCf4hbZY";
+
+  const { bg: b0 } = setup();
+  assert.equal(b0.parseTopHolders(null), null);
+  assert.equal(b0.parseTopHolders({ holders: [] }), null);
+  assert.deepEqual(
+    plain(b0.parseTopHolders({ holders: [{ address: EOAS[1], percentage: "2.5", label: "  " }, { address: EOAS[0], percentage: "10.0", label: "Wallet 1" }] })),
+    [{ address: EOAS[0], pct: 10, label: "Wallet 1" }, { address: EOAS[1], pct: 2.5, label: null }]
+  );
+  assert.equal(b0.isNonSellableHolder({ address: POOL_PDA, label: null }), true);
+  assert.equal(b0.isNonSellableHolder({ address: LOCKER_PDA, label: null }), true);
+  assert.equal(b0.isNonSellableHolder({ address: INCINERATOR, label: null }), true);
+  assert.equal(b0.isNonSellableHolder({ address: EOAS[0], label: "Raydium Liquidity Pool" }), true);
+  assert.equal(b0.isNonSellableHolder({ address: EOAS[0], label: "Streamflow Vesting" }), true);
+  assert.equal(b0.isNonSellableHolder({ address: EOAS[0], label: null }, new Set([EOAS[0]])), true);
+  assert.equal(b0.isNonSellableHolder({ address: EOAS[0], label: "Wallet 1" }), false);
+  assert.equal(b0.isNonSellableHolder({ address: EOAS[0], label: "Creator" }), false);
+  assert.equal(b0.isNonSellableHolder({ address: EOAS[0], label: "Binance Hot Wallet" }), false);
+
+  const cgPool = (addr, dex) => ({ id: `solana_${addr}`, type: "pool", attributes: { address: addr, base_token_price_usd: "0.001", base_token_price_quote_token: "0.00001", volume_usd: { h24: "5000" }, reserve_in_usd: "20000", market_cap_usd: "500000", pool_created_at: "2026-11-01T00:00:00Z" }, relationships: { base_token: { data: { id: `solana_${MINT}`, type: "token" } }, quote_token: { data: { id: `solana_${SOL}`, type: "token" } }, dex: { data: { id: dex, type: "dex" } } } });
+  const rpcMint = { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", data: { parsed: { type: "mint", info: { freezeAuthority: null, mintAuthority: null, decimals: 6, supply: "1" } } } };
+
+  // 2. End-to-end: raw top_10 = 59.52% includes PumpSwap PDA, Streamflow PDA & keypair AMM pool; 10 real EOAs total 22.05%
+  const eoaPcts = [3.07, 2.92, 2.38, 2.37, 2.08, 2.06, 2.01, 1.87, 1.78, 1.51, 1.48, 1.33];
+  const topHolderRows = [
+    { address: POOL_PDA, label: null, percentage: "38.06" },
+    { address: LOCKER_PDA, label: null, percentage: "10.38" },
+    { address: KEYPAIR_POOL, label: null, percentage: "4.00" },
+    ...EOAS.map((address, i) => ({ address, label: i === 5 ? "Creator" : null, percentage: String(eoaPcts[i]) })),
+  ];
+  const batchSizes = [];
+  const tRefined = setup({
+    routes: {
+      [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 279, distribution_percentage: { top_10: "59.5199" } }, mint_authority: "no", freeze_authority: "no", is_honeypot: "unknown", gt_score: 46, launchpad_details: { migrated_destination_pool_address: POOL_PDA } } } } },
+      [`${PROXY}/v1/token/${MINT}/top-holders`]: { json: { data: { attributes: { holders: topHolderRows } } } },
+      [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
+      [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
+      "solana-rpc.publicnode.com": (_u, init) => {
+        const body = JSON.parse(init.body);
+        if (body.method === "getMultipleAccounts") {
+          const addrs = body.params[0];
+          batchSizes.push(addrs.length);
+          return { json: { result: { value: addrs.map((a) => ({ owner: a === KEYPAIR_POOL ? ZEROFI : SYSTEM, lamports: 1, executable: false, space: 0 })) } } };
+        }
+        return { json: { result: { value: rpcMint } } };
+      },
+    },
+  });
+  const dRefined = await tRefined.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(dRefined.rugTelemetry.coingeckoInfo.top10Pct, 22.05);
+  assert.ok(batchSizes.length >= 2 && batchSizes.every((n) => n <= 10));
+  const rugSafe = tRefined.M.evaluateTokenRugRisk({ ...dRefined.rugTelemetry, mint: MINT, fdvUsd: 500000, poolAgeHours: 48 });
+  assert.equal(rugSafe.status, "safe");
+  assert.deepEqual(plain(rugSafe.cautionFlags), []);
+
+  // 3. True concentration: 10 real EOAs holding 65% after excluding AMM pool still triggers caution
+  const concRows = [
+    { address: POOL_PDA, label: null, percentage: "25.0" },
+    ...EOAS.slice(0, 10).map((address) => ({ address, label: null, percentage: "6.5" })),
+  ];
+  const tConc = setup({
+    routes: {
+      [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 279, distribution_percentage: { top_10: "83.5" } }, mint_authority: "no", freeze_authority: "no" } } } },
+      [`${PROXY}/v1/token/${MINT}/top-holders`]: { json: { data: { attributes: { holders: concRows } } } },
+      [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
+      [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
+      "solana-rpc.publicnode.com": (_u, init) => {
+        const body = JSON.parse(init.body);
+        if (body.method === "getMultipleAccounts") {
+          return { json: { result: { value: body.params[0].map(() => ({ owner: SYSTEM })) } } };
+        }
+        return { json: { result: { value: rpcMint } } };
+      },
+    },
+  });
+  const dConc = await tConc.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(dConc.rugTelemetry.coingeckoInfo.top10Pct, 65);
+  const rugConc = tConc.M.evaluateTokenRugRisk({ ...dConc.rugTelemetry, mint: MINT, fdvUsd: 500000, poolAgeHours: 48 });
+  assert.equal(rugConc.status, "caution");
+  assert.deepEqual(plain(rugConc.cautionFlags.map((f) => f.code)), ["top10_concentration"]);
+
+  // 4. Fallback when /top-holders returns 404 or 502: keeps raw top10Pct & never trips circuit breaker
+  for (const status of [404, 502]) {
+    const tFb = setup({
+      routes: {
+        [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 279, distribution_percentage: { top_10: "59.5199" } } } } } },
+        [`${PROXY}/v1/token/${MINT}/top-holders`]: { status, json: {} },
+        [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
+        [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
+      },
+    });
+    const dFb = await tFb.bg.getPools(MINT, { addressKind: "mint" });
+    assert.equal(dFb.rugTelemetry.coingeckoInfo.top10Pct, 59.5199);
+    assert.equal(dFb.dataSource, "coingecko");
+    const dNext = await tFb.bg.getPools(OTHER, { addressKind: "mint" });
+    assert.ok(urls(tFb.net, `${PROXY}/v1/token/${OTHER}`) >= 1);
+    assert.equal(dNext.tokenMint, OTHER);
+  }
+
+  // 5. Below threshold (top_10 <= 50): zero /top-holders requests
+  const tLow = setup({
+    routes: {
+      [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 279, distribution_percentage: { top_10: "48.2" } } } } } },
+      [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
+      [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
+    },
+  });
+  const dLow = await tLow.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(dLow.rugTelemetry.coingeckoInfo.top10Pct, 48.2);
+  assert.equal(urls(tLow.net, "/top-holders"), 0);
+
+  // 6. All-excluded safety guard (10+ holders all off-curve -> fallback to raw top10Pct instead of 0)
+  const allOffCurve = Array.from({ length: 10 }, () => ({ address: POOL_PDA, label: null, percentage: "7.0" }));
+  const tGuard = setup({
+    routes: {
+      [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 279, distribution_percentage: { top_10: "70.0" } } } } } },
+      [`${PROXY}/v1/token/${MINT}/top-holders`]: { json: { data: { attributes: { holders: allOffCurve } } } },
+      [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
+      [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
+    },
+  });
+  const dGuard = await tGuard.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(dGuard.rugTelemetry.coingeckoInfo.top10Pct, 70);
+});
+
 // ── Scan Controller, Poll Timings, Holdings, Discovery & Logos ──
 
 test("scan controller handles seq, pushes, filter deferrals, focus/backoff polling, DOM reveal & stale rejection", async () => {
@@ -534,8 +694,8 @@ test("walletHoldings, discovery loader/ranking, token logos, savedDiscovery & sa
   assert.match(LP_POOLS_QUERY, /sort_by=fee_tvl_ratio_24h:desc/);
   const NOW = Date.parse("2026-12-12T12:00:00Z");
   const lp = (c, ratio = 10, extra = {}) => ({ address: c.repeat(43).slice(0, 43), tvl: 50_000, created_at: NOW - 30 * 86_400_000, volume: { "24h": 200_000 }, fees: { "24h": 5000 }, fee_tvl_ratio: { "24h": ratio }, is_blacklisted: false, token_x: { address: c.toLowerCase().repeat(43).slice(0, 43), symbol: `T${c}`, holders: 5000, freeze_authority_disabled: true, market_cap: 2e6 }, token_y: { address: SOL, symbol: "SOL" }, ...extra });
-  const ranked = rankLpPools({ dlmm: { data: [lp("A", 5), lp("B", 20)] }, damm: { data: [lp("C", 20), lp("D", 30)] } }, { now: NOW });
-  assert.deepEqual(ranked.map((p) => p.baseSymbol), ["TD", "TB", "TC", "TA"]);
+  const ranked = rankLpPools({ dlmm: { data: [lp("A", 5), lp("B", 20)] }, dlmmPro: { data: [lp("E", 25)] }, damm: { data: [lp("C", 20), lp("D", 30)] } }, { now: NOW });
+  assert.deepEqual(ranked.map((p) => [p.baseSymbol, p.type]), [["TD", "DAMM v2"], ["TE", "DLMM Pro"], ["TB", "DLMM"], ["TC", "DAMM v2"], ["TA", "DLMM"]]);
   assert.equal(rankLpPools({ dlmm: { data: [lp("A", 5, { token_x: { address: "a".repeat(43), symbol: "TA", freeze_authority_disabled: false } })] } }, { now: NOW })[0].risk, "high");
   // Verified issuer with freeze authority still gets caution for low holders/fdv/age, and "low" when healthy
   assert.equal(rankLpPools({ dlmm: { data: [lp("V", 5, { token_x: { address: "v".repeat(43), symbol: "TV", is_verified: true, freeze_authority_disabled: false, holders: 20, market_cap: 2e6 } })] } }, { now: NOW })[0].risk, "caution");
@@ -557,9 +717,9 @@ test("walletHoldings, discovery loader/ranking, token logos, savedDiscovery & sa
   const [filled] = await fillMissingLogos([{ baseMint: SOL, quoteMint: USDC, baseLogo: "https://coin-images.coingecko.com/coins/images/1/small/x.png", quoteLogo: null }]);
   assert.equal(filled.quoteLogo, icon(USDC));
 
-  const loader = createDiscoveryLoader({ listPools: async (t) => ({ data: [lp(t === "DLMM" ? "A" : "B")] }), fillLogos: async (ps) => ps.map((p) => ({ ...p, baseLogo: icon(p.baseMint) })) });
+  const loader = createDiscoveryLoader({ listPools: async (t) => ({ data: [lp(t === "DLMM" ? "A" : t === "DLMM Pro" ? "P" : "B")] }), fillLogos: async (ps) => ps.map((p) => ({ ...p, baseLogo: icon(p.baseMint) })) });
   const [da, db] = await Promise.all([loader(), loader()]);
-  assert.equal(da, db); assert.equal(da.pools.length, 2);
+  assert.equal(da, db); assert.equal(da.pools.length, 3);
 
   // Partial failure is returned immediately but NOT cached for reuseMs
   let dammUp = false;
@@ -568,16 +728,16 @@ test("walletHoldings, discovery loader/ranking, token logos, savedDiscovery & sa
     listPools: async (t) => {
       partialCalls++;
       if (t === "DAMM v2" && !dammUp) throw new Error("down");
-      return { data: [lp(t === "DLMM" ? "A" : "B")] };
+      return { data: [lp(t === "DLMM" ? "A" : t === "DLMM Pro" ? "P" : "B")] };
     },
     fillLogos: async (ps) => ps,
   });
   const firstPartial = await partialLoader();
-  assert.equal(firstPartial.pools.length, 1);
+  assert.equal(firstPartial.pools.length, 2);
   dammUp = true;
   const secondFull = await partialLoader();
-  assert.equal(secondFull.pools.length, 2);
-  assert.equal(partialCalls, 4);
+  assert.equal(secondFull.pools.length, 3);
+  assert.equal(partialCalls, 6);
 
   assert.equal(savedDiscovery({ at: NOW - 25 * 3600e3, pools: [{ address: DLMM_LISTED }] }, NOW), null);
   const dlmmPos = dlmmLpPosition({ positionAddress: "a" }, dlmmPoolMeta({ poolAddress: "p", tokenXMint: JUP, tokenYMint: SOL }));
@@ -587,4 +747,76 @@ test("walletHoldings, discovery loader/ranking, token logos, savedDiscovery & sa
   const snap = sanitizeSnapshots({ [W]: { at: Date.now(), positions: [{ address: W, pool: "p", type: "DLMM", name: "A / SOL", status: "open", mintX: SOL, mintY: USDC }, { address: W, pool: "p", type: "DLMM", name: "A / SOL", status: "open", mintX: "<x>", mintY: 5 }] } }, [{ address: W, name: "W" }]);
   assert.equal(snap.get(W).positions[0].mintY, USDC);
   assert.equal("mintX" in snap.get(W).positions[1], false);
+});
+
+test("walletLimitOrders merges DLMM & DLMM Pro open limit orders and reports partial/total failures", async () => {
+  const WALLET = "6WSMC4SkHfYEM3HVaDUuuwyg8t9YUusDupWHP96mvgt2";
+  const DLMM_POOL = "7qZPiJ2Lvwh9DV9gUBH2EwConBE3RUrAvGRjpN8vTjtT";
+  const PRO_POOL = "3CcaBcYgdZ21GRtr7QXGs4CQfWavk6t7FNUFJdxDiTuR";
+  const O1 = "2aH4dWmt6iiFB3AtFFLvSxeQTfNfvyx5LQ4eQsjWTK3u";
+  const O2 = "HZuhGSMV23XDX8dTzk2zXJvXaqnd6RBsxZwPoS6nCvhG";
+
+  const dlmmPool = { pool_address: DLMM_POOL, token_x: "TKN", token_x_mint: MINT, token_y: "SOL", token_y_mint: SOL, bin_step: 80, base_fee: "0.25" };
+  const proPool = { pool_address: PRO_POOL, token_x: "JUP", token_x_mint: JUP, token_y: "USDC", token_y_mint: USDC, tick_spacing: 1, base_fee: "0.01" };
+
+  const mappedDlmm = limitOrderPosition({
+    limit_order_address: O1, is_ask_side: true, input_token: "TKN", output_token: "SOL",
+    input_amount: "100", output_amount_expected: "2", input_amount_usd: "100", input_amount_sol: "1",
+    total_unfilled_amount: "50", total_unfilled_amount_usd: "55", total_unfilled_amount_sol: "0.55",
+    total_filled_amount: "1", total_filled_amount_usd: "50", total_filled_amount_sol: "0.5",
+    total_bonus_usd: "1.5", total_bonus_sol: "0.015", total_bonus_x: "0.5", total_bonus_y: "0",
+    unrealized_pnl_usd: "6.5", unrealized_pnl_pct_usd: "6.5", unrealized_pnl_sol: "0.065", unrealized_pnl_pct_sol: "6.5",
+    filled_pct: "50", lower_pool_price: 0.018, upper_pool_price: 0.022, opened_at: 1700000000,
+    bin_distribution: [{ bin_id: 1, fill_status: "partial_filled" }],
+  }, dlmmPool, "DLMM", { activePrice: "0.02" });
+  assert.deepEqual([mappedDlmm.type, mappedDlmm.protocol, mappedDlmm.valueUsd, mappedDlmm.unclaimedUsd, mappedDlmm.fillStatus, mappedDlmm.meteoraUrl],
+    ["Limit Orders", "DLMM", 106.5, 1.5, "partial", meteoraPoolUrl("DLMM", DLMM_POOL)]);
+
+  const mappedPro = limitOrderPosition({
+    limit_order_address: O2, is_ask_side: false, input_amount: "200", output_amount_expected: "200",
+    input_amount_usd: "200", input_amount_sol: "2",
+    total_unfilled_amount: "0", total_unfilled_amount_usd: "0", total_unfilled_amount_sol: "0",
+    total_filled_amount: "200", total_filled_amount_usd: "200", total_filled_amount_sol: "2",
+    total_fee_usd: "0.4", total_fee_sol: "0.004", total_fee_x: "0", total_fee_y: "0.4",
+    unrealized_pnl_usd: "0.4", unrealized_pnl_pct_usd: "0.2", unrealized_pnl_sol: "0.004", unrealized_pnl_pct_sol: "0.2",
+    filled_pct: "100", lower_pool_price: "0.99", upper_pool_price: "0.99", opened_at: 1700001000,
+    tick_distribution: [{ tick_id: -5, fill_status: "fulfilled" }],
+  }, proPool, "DLMM Pro", { activePrice: "1.0" });
+  assert.deepEqual([mappedPro.type, mappedPro.protocol, mappedPro.valueUsd, mappedPro.unclaimedUsd, mappedPro.fillStatus, mappedPro.meteoraUrl],
+    ["Limit Orders", "DLMM Pro", 200.4, 0.4, "filled", `https://app.meteora.ag/dlmm-pro/${PRO_POOL}`]);
+
+  let failDlmm = false, failPro = false;
+  const sim = setup({
+    router: true,
+    routes: {
+      [`dlmm.datapi.meteora.ag/wallets/${WALLET}/limit_orders/open/pools?page=1&page_size=100`]: () =>
+        failDlmm ? { status: 500, json: {} } : { json: { total: 1, pages: 1, current_page: 1, page_size: 100, data: [{ pool: dlmmPool }] } },
+      [`dlmm.datapi.meteora.ag/wallets/${WALLET}/limit_orders/open/pools/${DLMM_POOL}?page=1&page_size=100`]: {
+        json: { pool: dlmmPool, current_pool_price: "0.02", total: 1, pages: 1, current_page: 1, page_size: 100, data: [{ limit_order_address: O1, is_ask_side: true, input_amount: "100", output_amount_expected: "2", input_amount_usd: "100", total_unfilled_amount_usd: "55", total_filled_amount_usd: "50", total_bonus_usd: "1.5", filled_pct: "50", lower_pool_price: 0.018, upper_pool_price: 0.022 }] },
+      },
+      [`dlmm-pro.datapi.meteora.ag/wallets/${WALLET}/limit_orders/open/pools?page=1&page_size=100`]: () =>
+        failPro ? { status: 500, json: {} } : { json: { total: 1, pages: 1, current_page: 1, page_size: 100, data: [{ pool: proPool }] } },
+      [`dlmm-pro.datapi.meteora.ag/wallets/${WALLET}/limit_orders/open/pools/${PRO_POOL}?page=1&page_size=100`]: {
+        json: { pool: proPool, current_pool_price: "1.0", total: 1, pages: 1, current_page: 1, page_size: 100, data: [{ limit_order_address: O2, is_ask_side: false, input_amount: "200", output_amount_expected: "200", input_amount_usd: "200", total_unfilled_amount_usd: "0", total_filled_amount_usd: "200", total_fee_usd: "0.4", filled_pct: "100", lower_pool_price: "0.99", upper_pool_price: "0.99" }] },
+      },
+    },
+  });
+  const extSender = { url: "chrome-extension://test-ext-id/popup.html" };
+  const bad = plain((await sim.send({ type: sim.M.MSG.FETCH_WALLET_LIMIT_ORDERS, wallet: "bad" }, extSender)).reply);
+  assert.deepEqual(bad, { success: false, error: "Invalid address" });
+
+  const both = plain((await sim.send({ type: sim.M.MSG.FETCH_WALLET_LIMIT_ORDERS, wallet: WALLET, fresh: true }, extSender)).reply);
+  assert.equal(both.success, true);
+  assert.deepEqual(both.failed, []);
+  assert.deepEqual(both.orders.map((o) => [o.address, o.protocol]), [[O2, "DLMM Pro"], [O1, "DLMM"]]);
+
+  failDlmm = true;
+  const partial = plain((await sim.send({ type: sim.M.MSG.FETCH_WALLET_LIMIT_ORDERS, wallet: WALLET, fresh: true }, extSender)).reply);
+  assert.deepEqual(partial.failed, ["DLMM limit orders"]);
+  assert.deepEqual(partial.orders.map((o) => o.address), [O2]);
+
+  failPro = true;
+  const none = plain((await sim.send({ type: sim.M.MSG.FETCH_WALLET_LIMIT_ORDERS, wallet: WALLET, fresh: true }, extSender)).reply);
+  assert.deepEqual(none.failed, ["Limit Orders"]);
+  assert.deepEqual(none.orders, []);
 });

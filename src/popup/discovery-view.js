@@ -123,7 +123,7 @@ export function savedDiscovery(raw, now) {
   if (r.pools.length && !r.pools.some((p) => finite(p?.feeTvl24h) !== null)) return null;
   for (const p of r.pools) {
     if (pools.length >= MAX_ROWS) break;
-    if (!p || typeof p !== "object" || typeof p.address !== "string" || !p.address || (p.type !== "DLMM" && p.type !== "DAMM v2") || typeof p.meteoraUrl !== "string" || !METEORA_LINK.test(p.meteoraUrl)) continue;
+    if (!p || typeof p !== "object" || typeof p.address !== "string" || !p.address || (p.type !== "DLMM" && p.type !== "DLMM Pro" && p.type !== "DAMM v2") || typeof p.meteoraUrl !== "string" || !METEORA_LINK.test(p.meteoraUrl)) continue;
     pools.push({
       address: p.address, type: p.type, baseSymbol: str(p.baseSymbol), quoteSymbol: str(p.quoteSymbol),
       baseMint: str(p.baseMint, ""), quoteMint: str(p.quoteMint, ""), baseLogo: shownLogoUrl(p.baseLogo), quoteLogo: shownLogoUrl(p.quoteLogo),

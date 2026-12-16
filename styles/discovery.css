@@ -1,5 +1,5 @@
 /* Discovery tab, midnight grid look (popup only) */
-#metagent-popup #metagent-popup-panel-discovery { --dc-cols: minmax(0, 1fr) 62px 54px 46px; --dc-turnover: #C4B5FD; padding: 16px 14px 18px; }
+#metagent-popup #metagent-popup-panel-discovery { --dc-cols: minmax(0, 1fr) 62px 54px 52px; --dc-turnover: #C4B5FD; padding: 16px 10px 18px; }
 #metagent-popup #metagent-popup-panel-discovery .metagent-discovery-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 4px; }
 #metagent-popup #metagent-popup-panel-discovery .metagent-popup-title { margin: 0; color: var(--mn-text); font-size: 20px; font-weight: 700; font-stretch: 120%; letter-spacing: -0.01em; }
 #metagent-popup #metagent-popup-panel-discovery .metagent-discovery-caption { color: var(--mn-muted); font-size: 11px; }
