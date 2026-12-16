@@ -119,7 +119,7 @@ test.describe("Quick Fill", () => {
       await stubMeteora(context, html);
       await page.goto(`https://app.meteora.ag/dlmm/${POOL}`);
       const text = await triggerFill(page);
-      await expect(inShadow(page, ".metagent-qf-auto-start")).toHaveText("auto-submit");
+      await expect(inShadow(page, ".metagent-qf-auto")).toHaveText("auto");
       expect(page.metagentErrors).toEqual([]);
       return text;
     };

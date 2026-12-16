@@ -11,7 +11,6 @@ import { cancelRun, fillStrategy, fillDamm } from "./fill.js";
 
 const PAGE_NAMES = { dlmmPool: "DLMM", dammPool: "DAMM v2", createDlmm: "Create DLMM", createDamm: "Create DAMM v2", unsupportedCreate: "Create" };
 const STRATEGY_KEYS = { dlmmPool: "dlmm", createDlmm: "createDlmm", createDamm: "createDamm" };
-const SETTINGS_HINT = "Edit strategies and wallet in MetAgent Settings.";
 const DOCK_GAP = 8, DOCK_RETRY_MS = 500, DOCK_RETRIES = 20;
 
 /** @type {ReturnType<typeof setInterval> | null} */ let dockTimer = null;
@@ -42,6 +41,8 @@ function setStatus(text, kind) {
   ui.status = text ? { text, kind } : null;
   const el = ui.root?.querySelector(".metagent-qf-status");
   if (el) applyStatus(el);
+  const state = ui.root?.querySelector(".metagent-qf-state");
+  if (state) applyState(state);
   const dot = ui.root?.querySelector(".metagent-qf-dot");
   if (dot) dot.className = `metagent-qf-dot${statusKindClass("metagent-qf-dot")}`;
 }
@@ -128,7 +129,11 @@ function render() {
   ui.root.replaceChildren();
   if (!ui.route) return;
   ui.root.dataset.side = ui.route.kind === "dlmmPool" || ui.route.kind === "dammPool" ? "left" : "right";
-  if (ui.expanded) ui.root.append(renderPanel());
+  if (ui.expanded) {
+    const panel = renderPanel(), state = panel.querySelector(".metagent-qf-state");
+    if (state) applyState(state);
+    ui.root.append(panel);
+  }
   ui.root.append(h("button", { type: "button", id: "metagent-qf-pill", class: "metagent-qf-pill", "aria-expanded": ui.expanded ? "true" : "false", onclick: toggleExpanded },
     h("span", { class: `metagent-qf-dot${statusKindClass("metagent-qf-dot")}` }),
     h("img", { class: "metagent-logo", src: logoUrl(), width: "14", height: "14", alt: "" }),
@@ -137,6 +142,9 @@ function render() {
   updateDock();
   if (focusedId) $(focusedId)?.focus();
 }
+
+const STATE_LABELS = { working: "Filling", ok: "Filled", error: "Failed" };
+const AUTO_TITLE = "Submits the position after filling. Your wallet still has to approve.";
 
 function renderPanel() {
   const status = h("p", { class: "metagent-qf-status", role: "status" });
@@ -147,9 +155,31 @@ function renderPanel() {
     h("div", { class: "metagent-qf-header" },
       h("img", { class: "metagent-logo", src: logoUrl(), width: "15", height: "15", alt: "" }),
       h("h2", { class: "metagent-qf-title", text: `Quick Fill · ${PAGE_NAMES[ui.route.kind]}` }),
+      h("span", { class: "metagent-qf-state", "aria-hidden": "true" }),
       h("button", { type: "button", id: "metagent-qf-close", class: "metagent-qf-icon-btn metagent-qf-close", "aria-label": "Collapse Quick Fill", onclick: toggleExpanded }, icon("close", { size: 8 }))),
     h("div", { class: "metagent-qf-body" }, renderList()),
     status);
+}
+
+function applyState(el) {
+  el.textContent = STATE_LABELS[ui.status?.kind] || "Ready";
+  el.className = `metagent-qf-state${statusKindClass("metagent-qf-state")}`;
+}
+
+const pct = (v) => `${v}%`;
+function strategyMeta(kind, s) {
+  if (kind === "dlmmPool") return `${s.solAmount} SOL · ${pct(s.tokenPct)} token · −${pct(s.rangeDown)} / +${pct(s.rangeUp)} · ${s.shape}`;
+  if (kind === "createDlmm") return `${s.quote} · fee ${pct(s.baseFee)} · bin step ${s.binStep} · price ${Number(s.priceOffset) > 0 ? "+" : ""}${pct(s.priceOffset)}`;
+  return `${s.quote} · ${pct(s.basePct)} token · fee ${pct(s.feeTier)} · ${s.feeMode}`;
+}
+
+function strategyRow(name, meta, hotkey, auto) {
+  return h("li", { class: "metagent-qf-row" },
+    h("span", { class: "metagent-qf-row-head" },
+      h("span", { class: "metagent-qf-name", text: name, title: name }),
+      auto && h("span", { class: "metagent-qf-auto", title: AUTO_TITLE, text: "auto" }),
+      h("kbd", { class: "metagent-qf-key", text: hotkey.label })),
+    h("span", { class: "metagent-qf-meta", text: meta }));
 }
 
 function renderList() {
@@ -158,15 +188,11 @@ function renderList() {
   if (kind === "dammPool") return renderDammPool();
   const key = STRATEGY_KEYS[kind], parts = [];
   if (kind === "createDlmm" || kind === "createDamm") parts.push(renderTokenInput());
-  parts.push(h("div", { class: "metagent-qf-list" }, ...ui.settings[key].map((strategy, slot) => h("button", {
-    type: "button", class: "metagent-qf-strategy-run", onclick: () => widget.triggerSlot(slot),
-  }, h("span", { class: "metagent-qf-slot", text: String(slot + 1) }), h("span", { class: "metagent-qf-strategy-name", text: strategy.name }),
-    kind === "dlmmPool" && strategy.autoStart && h("span", { class: "metagent-qf-auto-start", text: "auto-submit" }),
-    h("span", { class: "metagent-qf-key", text: ui.settings.hotkeys[slot].label })))));
+  parts.push(h("ul", { class: "metagent-qf-list", "aria-label": "Strategies and their hotkeys" }, ...ui.settings[key].map((strategy, slot) =>
+    strategyRow(strategy.name, strategyMeta(kind, strategy), ui.settings.hotkeys[slot], kind === "dlmmPool" && strategy.autoStart))));
   if (kind === "dlmmPool" && !ui.settings.wallet && ui.settings.dlmm.some((s) => Number(s.tokenPct) > 0)) {
     parts.push(h("p", { class: "metagent-qf-hint", text: "Token % amounts need your wallet address." }));
   }
-  parts.push(h("p", { class: "metagent-qf-hint metagent-qf-hint-settings", text: SETTINGS_HINT }));
   return parts;
 }
 
@@ -192,16 +218,21 @@ function renderTokenInput() {
 }
 
 function renderDammPool() {
+  const { dammPercent, dammAutoFill, dammAutoStart, wallet } = ui.settings;
+  const meta = `${dammPercent}% of your balance · ${dammAutoFill ? "fills when the page opens" : "fill on page open is off"}`;
   return [
-    h("div", { class: "metagent-qf-readout" },
-      h("span", { class: "metagent-qf-label", text: "Token amount" }),
-      h("span", { class: "metagent-qf-readout-value", text: `${ui.settings.dammPercent}% of your balance` })),
-    h("p", { class: "metagent-qf-hint", text: ui.settings.dammAutoFill ? "Fills automatically when a pool page opens." : "Automatic fill on page load is off." }),
-    h("button", { type: "button", class: "metagent-qf-btn-primary", disabled: !ui.settings.wallet, onclick: () => widget.triggerSlot(0) },
-      h("span", { text: ui.settings.dammAutoStart ? "Fill & submit" : "Fill now" }),
-      h("span", { class: "metagent-qf-key metagent-qf-key-on-primary", text: ui.settings.hotkeys[0].label })),
-    h("p", { class: "metagent-qf-hint metagent-qf-hint-settings", text: ui.settings.wallet ? SETTINGS_HINT : "Add your wallet address in Settings (gear button) in the MetAgent main window to use this." }),
+    h("ul", { class: "metagent-qf-list", "aria-label": "Strategies and their hotkeys" }, strategyRow("Token amount", meta, ui.settings.hotkeys[0], dammAutoStart)),
+    !wallet && h("p", { class: "metagent-qf-hint", text: "Add your wallet address in Settings (gear button) in the MetAgent main window to use this." }),
   ];
+}
+
+function flashRow(slot) {
+  const row = ui.root?.querySelectorAll(".metagent-qf-row")[slot];
+  if (!row) return;
+  row.classList.remove("metagent-qf-row-run");
+  void row.offsetWidth;
+  row.classList.add("metagent-qf-row-run");
+  row.addEventListener("animationend", () => row.classList.remove("metagent-qf-row-run"), { once: true });
 }
 
 export const widget = {
@@ -215,6 +246,7 @@ export const widget = {
   },
   triggerSlot(slot) {
     if (!ui.route) return;
+    flashRow(slot);
     if (ui.route.kind === "dammPool") fillDamm(fillContext(), { start: true });
     else fillStrategy(fillContext(), slot, { start: true });
   },

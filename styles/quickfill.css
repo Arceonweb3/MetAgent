@@ -1,4 +1,15 @@
 /* Quick Fill — Strategy Window on Meteora pages */
+/* Same warm palette as the main widget (styles/widget.css) */
+#metagent-qf.metagent-root {
+  --metagent-ui-accent: #FC880B; --metagent-ui-accent-2: #F59E0B; --metagent-ui-hot: #FC880B; --metagent-ui-hot-soft: #FDBA74;
+  --metagent-ui-soft: #FDBA74; --metagent-ui-on-primary: #0B0716; --metagent-ui-bg: #08050A;
+  --metagent-ui-bg-gradient: radial-gradient(ellipse at 50% -25%, rgba(249, 115, 22, 0.13) 0%, transparent 55%), linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.035) 45%, rgba(255, 236, 214, 0.05) 50%, transparent 62%), radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px);
+  --metagent-ui-border: rgba(255, 255, 255, 0.12);
+  --metagent-ui-top-line: linear-gradient(90deg, transparent 8%, rgba(245, 158, 11, 0.75) 40%, rgba(252, 136, 11, 0.85) 70%, transparent 95%);
+  --metagent-ui-header: rgba(249, 115, 22, 0.035);
+  --metagent-ui-chip-text: #C9C6D3; --metagent-ui-chip-bg: rgba(255, 255, 255, 0.05); --metagent-ui-chip-border: rgba(255, 255, 255, 0.12);
+  --metagent-ui-status-ok-text: #34D399;
+}
 #metagent-qf {
   --metagent-qf-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 1px 3px rgba(0, 0, 0, 0.2);
   --metagent-qf-panel-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 8px 20px -6px rgba(0, 0, 0, 0.55);
@@ -19,70 +30,67 @@
 /* Collapsed pill */
 .metagent-qf-pill {
   display: flex; align-items: center; gap: 5px; max-width: 100%; min-height: 26px; padding: 3px 8px;
-  background: var(--metagent-ui-bg); background-image: var(--metagent-ui-bg-gradient); border: 1px solid var(--metagent-ui-border);
-  border-radius: 10px; box-shadow: var(--metagent-qf-shadow); transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  background: var(--metagent-ui-bg); background-image: var(--metagent-ui-bg-gradient); background-size: auto, auto, 14px 14px;
+  border: 1px solid var(--metagent-ui-border); border-radius: 10px; box-shadow: var(--metagent-qf-shadow); transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.metagent-qf-pill:hover { border-color: color-mix(in srgb, #8B5CF6 45%, transparent); box-shadow: var(--metagent-qf-shadow), 0 0 6px color-mix(in srgb, #8B5CF6 12%, transparent); }
+.metagent-qf-pill:hover { border-color: color-mix(in srgb, var(--metagent-ui-accent) 55%, transparent); box-shadow: var(--metagent-qf-shadow), 0 0 6px color-mix(in srgb, var(--metagent-ui-accent) 15%, transparent); }
 .metagent-qf-pill-name { font-weight: 700; letter-spacing: 0.2px; white-space: nowrap; }
-.metagent-qf-pill-keys { color: var(--metagent-ui-muted); font-size: 10px; white-space: nowrap; }
-.metagent-qf-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #FF5A1F; box-shadow: 0 0 5px #FF5A1F; }
+.metagent-qf-pill-keys { color: var(--metagent-ui-soft); font-size: 10px; white-space: nowrap; }
+.metagent-qf-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--metagent-ui-hot); box-shadow: 0 0 5px var(--metagent-ui-hot); }
 .metagent-qf-dot-ok { background: var(--metagent-ui-ok); box-shadow: 0 0 5px var(--metagent-ui-ok); }
 .metagent-qf-dot-error { background: var(--metagent-ui-error); box-shadow: 0 0 5px var(--metagent-ui-error); }
 /* Expanded panel */
 .metagent-qf-panel {
-  position: relative; display: flex; flex-direction: column; width: 250px; max-width: 100%; max-height: calc(100vh - 110px);
-  margin-bottom: 8px; overflow: hidden; background: var(--metagent-ui-bg); background-image: var(--metagent-ui-bg-gradient);
+  position: relative; display: flex; flex-direction: column; width: 262px; max-width: 100%; max-height: calc(100vh - 110px);
+  margin-bottom: 8px; overflow: hidden; background: var(--metagent-ui-bg); background-image: var(--metagent-ui-bg-gradient); background-size: auto, auto, 14px 14px;
   border: 1px solid var(--metagent-ui-border); border-radius: 10px; box-shadow: var(--metagent-qf-panel-shadow);
 }
 .metagent-qf-panel-enter { --metagent-rise-from: 4px; animation: metagent-rise-in var(--metagent-motion-enter) ease-out; }
 .metagent-qf-panel-closing { pointer-events: none; animation: metagent-modal-out var(--metagent-motion-exit) ease-in forwards; }
 .metagent-qf-panel::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--metagent-ui-top-line); pointer-events: none; }
 .metagent-qf-header {
-  display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 7px;
+  display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 8px;
   background: var(--metagent-ui-header); border-bottom: 1px solid var(--metagent-ui-line);
 }
 .metagent-qf-title {
-  flex: 1; min-width: 0; margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: 0.2px;
-  color: var(--metagent-ui-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 1; min-width: 0; margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.2px;
+  color: var(--metagent-ui-hot); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.metagent-qf-state {
+  flex: none; display: inline-flex; align-items: center; height: 17px; padding: 0 5px; font-size: 7.5px; font-weight: 600; letter-spacing: 0.25px;
+  text-transform: uppercase; color: var(--metagent-ui-status-ok-text); background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 3.5px;
+}
+.metagent-qf-state-working { color: var(--metagent-ui-soft); }
+.metagent-qf-state-error { color: #F43F5E; background: color-mix(in srgb, #F43F5E 10%, transparent); border-color: color-mix(in srgb, #F43F5E 25%, transparent); }
 .metagent-qf-icon-btn {
   display: inline-flex; align-items: center; justify-content: center; flex: none; width: 21px; height: 21px; padding: 0;
   color: var(--metagent-ui-icon) !important; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--metagent-ui-line); border-radius: 5px;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-.metagent-qf-icon-btn:hover { color: var(--metagent-ui-text) !important; background: var(--metagent-ui-hover); border-color: color-mix(in srgb, #8B5CF6 30%, transparent); }
-.metagent-qf-body { display: flex; flex-direction: column; gap: 5px; padding: 6px 7px; overflow-y: auto; }
-/* Strategy rows */
-.metagent-qf-list { display: flex; flex-direction: column; gap: 3px; }
-.metagent-qf-strategy-run {
-  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 2px 5px; text-align: left;
-  background: var(--metagent-ui-surface); border: 1px solid var(--metagent-ui-surface-border); border-radius: 6px;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+.metagent-qf-icon-btn:hover { color: var(--metagent-ui-text) !important; background: var(--metagent-ui-hover); border-color: color-mix(in srgb, var(--metagent-ui-accent) 30%, transparent); }
+.metagent-qf-body { display: flex; flex-direction: column; gap: 5px; padding: 6px; overflow-y: auto; }
+/* Strategy rows: read-only, run by hotkey */
+.metagent-qf-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.metagent-qf-row {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 4.5px 7px;
+  background: color-mix(in srgb, var(--metagent-ui-accent) 5%, transparent); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 6px;
 }
-.metagent-qf-strategy-run:hover { background: var(--metagent-ui-hover); border-color: color-mix(in srgb, #8B5CF6 45%, transparent); }
-.metagent-qf-slot {
-  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
-  font-size: 10px; font-weight: 700; color: var(--metagent-ui-soft);
-  background: color-mix(in srgb, #8B5CF6 14%, transparent); border: 1px solid color-mix(in srgb, #8B5CF6 30%, transparent); border-radius: 5px;
+.metagent-qf-row-run { animation: metagent-qf-run 0.9s ease-out; }
+@keyframes metagent-qf-run {
+  from { border-color: var(--metagent-ui-accent); background: color-mix(in srgb, var(--metagent-ui-accent) 22%, transparent); }
+  to { border-color: rgba(255, 255, 255, 0.07); background: color-mix(in srgb, var(--metagent-ui-accent) 5%, transparent); }
 }
-.metagent-qf-strategy-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metagent-qf-row-head { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.metagent-qf-name { flex: 0 1 auto; min-width: 0; font-size: 11px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metagent-qf-auto {
+  flex: none; padding: 1.5px 4px; font-size: 7px; font-weight: 700; letter-spacing: 0.3px; text-transform: uppercase; line-height: 1.2;
+  color: #FDE68A; background: color-mix(in srgb, #F59E0B 15%, transparent); border: 1px solid color-mix(in srgb, #FBBF24 72%, transparent); border-radius: 3px;
+}
 .metagent-qf-key {
-  flex: none; padding: 1.5px 5px; font-family: "SF Mono", "Fira Code", ui-monospace, monospace; font-size: 9.5px; font-weight: 700;
-  color: var(--metagent-ui-soft); background: color-mix(in srgb, #8B5CF6 14%, transparent); border: 1px solid color-mix(in srgb, #8B5CF6 30%, transparent);
-  border-radius: 4px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); white-space: nowrap;
+  flex: none; margin-left: auto; padding: 1.5px 4px; font-family: "SF Mono", "Fira Code", ui-monospace, monospace; font-size: 8.5px; font-weight: 700; line-height: 1.2;
+  color: var(--metagent-ui-soft); background: var(--metagent-ui-chip-bg); border: 1px solid var(--metagent-ui-chip-border); border-radius: 3px; white-space: nowrap;
 }
-.metagent-qf-auto-start {
-  flex: none; padding: 1.5px 5px; font-size: 9.5px; font-weight: 700; color: var(--metagent-ui-warn);
-  border: 1px solid color-mix(in srgb, var(--metagent-ui-warn) 45%, transparent); border-radius: 4px; white-space: nowrap;
-}
-.metagent-qf-key-on-primary { color: #FFFFFF; background: rgba(0, 0, 0, 0.22); border-color: rgba(255, 255, 255, 0.3); }
-.metagent-qf-btn-primary {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 26px; padding: 0 12px;
-  font-weight: 700; letter-spacing: 0.25px; color: #FFFFFF; background: var(--metagent-ui-primary); border: none; border-radius: 6px;
-  box-shadow: 0 2px 10px color-mix(in srgb, #FF5A1F 40%, transparent); transition: box-shadow 0.15s ease, transform 0.15s ease; filter: none;
-}
-.metagent-qf-btn-primary:not(:disabled):hover { box-shadow: 0 0 16px color-mix(in srgb, #FF5A1F 60%, transparent); transform: translateY(-1px); }
-.metagent-qf-btn-primary:not(:focus-visible) { outline: none; outline-offset: -1px; }
+.metagent-qf-meta { color: var(--metagent-ui-muted); font-size: 9.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Fields & status */
 .metagent-qf-field { display: flex; flex-direction: column; gap: 4px; }
 .metagent-qf-label { color: var(--metagent-ui-muted); font-size: 10px; font-weight: 600; letter-spacing: 0.3px; text-transform: uppercase; }
@@ -91,17 +99,11 @@
   color: var(--metagent-ui-text); background: var(--metagent-ui-input-bg); border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 7px; transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
-.metagent-qf-input:focus { border-color: var(--metagent-ui-focus); box-shadow: 0 0 0 2px color-mix(in srgb, #38BDF8 25%, transparent); outline: none; }
+.metagent-qf-input:focus { border-color: var(--metagent-ui-focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--metagent-ui-focus) 25%, transparent); outline: none; }
 .metagent-qf-input[aria-invalid="true"] { border-color: var(--metagent-ui-error); }
-.metagent-qf-readout {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 7px;
-  background: var(--metagent-ui-surface); border: 1px solid var(--metagent-ui-surface-border); border-radius: 8px;
-}
-.metagent-qf-readout-value { font-weight: 700; }
 .metagent-qf-error { margin: 0; color: var(--metagent-ui-error); font-size: 10.5px; }
-.metagent-qf-hint { margin: 0; color: var(--metagent-ui-muted); font-size: 10.5px; }
-.metagent-qf-hint-settings { padding-top: 4px; border-top: 1px solid var(--metagent-ui-line); }
-.metagent-qf-status { margin: 0; padding: 4px 7px; color: var(--metagent-ui-muted); font-size: 10.5px; overflow-wrap: anywhere; border-top: 1px solid var(--metagent-ui-line); }
+.metagent-qf-hint { margin: 0 2px; color: var(--metagent-ui-muted); font-size: 9.5px; }
+.metagent-qf-status { margin: 0; padding: 5px 9px; color: var(--metagent-ui-muted); font-size: 10px; overflow-wrap: anywhere; border-top: 1px solid var(--metagent-ui-line); }
 .metagent-qf-status-ok { color: var(--metagent-ui-ok); }
 .metagent-qf-status-error { color: var(--metagent-ui-error); }
 @media (prefers-reduced-motion: reduce) { #metagent-qf * { animation: none; transition: none; } }
