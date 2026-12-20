@@ -19,7 +19,7 @@
   width: min(630px, calc(100vw - 32px)); max-width: min(630px, calc(100vw - 32px)); height: min(400px, calc(100vh - 32px)); min-height: 0; max-height: none;
 }
 .metagent-sw-layout { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-#metagent-popup #metagent-settings-overlay .metagent-popup-menu { padding: 16px 10px 18px; overflow-y: auto; }
+#metagent-popup #metagent-settings-overlay .metagent-popup-menu { gap: 10px; padding: 14px 10px 16px; overflow-y: auto; }
 #metagent-popup #metagent-settings-overlay .metagent-popup-menu-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) :is(.metagent-popup-title, .metagent-modal-title) {
   margin: 0; color: var(--mn-text); font-size: 20px; font-weight: 700; font-stretch: 120%; letter-spacing: -0.01em;
@@ -27,10 +27,11 @@
 #metagent-popup #metagent-settings-overlay .metagent-popup-settings-status { display: inline-flex; align-items: center; gap: 6px; color: var(--mn-muted); font-size: 12px; }
 #metagent-popup #metagent-settings-overlay .metagent-popup-settings-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--mn-ok); }
 #metagent-popup #metagent-settings-overlay .metagent-popup-settings-status.is-dirty::before { background: var(--mn-warn); }
-#metagent-popup #metagent-settings-overlay .metagent-popup-group { margin: 0; }
+#metagent-popup #metagent-settings-overlay .metagent-popup-group { margin: 0; gap: 5px; }
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) :is(.metagent-popup-group > .metagent-popup-eyebrow, .metagent-sw-group-title) {
-  margin: 14px 0 5px; padding: 0 4px; color: var(--mn-muted); font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+  margin: 0 0 5px; padding: 0 4px; color: var(--mn-muted); font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
 }
+#metagent-popup #metagent-settings-overlay .metagent-popup-group > .metagent-popup-eyebrow { margin: 0; }
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) :is(.metagent-popup-card, .metagent-sw-box) {
   padding: 0; border: 1px solid var(--mn-line); border-radius: var(--mn-radius); background: var(--mn-box); box-shadow: none; overflow: visible;
 }
@@ -52,7 +53,7 @@
 #metagent-popup #metagent-settings-overlay .metagent-popup-menu-row .metagent-popup-row-arrow { display: inline-flex; color: var(--mn-muted); }
 /* Header & panes */
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) .metagent-modal-header {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-height: 52px; padding: 14px 10px 4px; border: 0; background: none;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 48px; padding: 12px 10px 6px; border: 0; background: none;
 }
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) .metagent-modal-title-wrap { padding: 0 4px; }
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) .metagent-popup-back {
@@ -61,11 +62,11 @@
 }
 #metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay) .metagent-popup-back:hover { background: var(--mn-hover); }
 .metagent-sw-pane {
-  display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; min-width: 0;
+  display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-width: 0;
   padding: 0 10px 16px; overflow-y: auto; font-size: 12px; scrollbar-width: none;
 }
 .metagent-sw-pane::-webkit-scrollbar { display: none; }
-.metagent-sw-intro { margin: 10px 4px 0; font-size: 12px; line-height: 1.4; color: var(--mn-muted); }
+.metagent-sw-intro { margin: 2px 4px 0; font-size: 12px; line-height: 1.4; color: var(--mn-muted); }
 .metagent-sw-hint { margin: 0; font-size: 11px; line-height: 1.4; color: var(--mn-muted); }
 .metagent-sw-hint:empty { display: none; }
 .metagent-sw-group-hint { margin: 6px 4px 0; font-size: 11px; }
@@ -167,19 +168,29 @@
   padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--mn-muted); font-size: 12px; font-weight: 500;
   cursor: pointer; box-shadow: none; transition: color 0.15s ease, background 0.15s ease;
 }
-:is(.metagent-sw-segment, .metagent-sw-seg-btn, .metagent-sw-slot):hover:not(:disabled) { color: var(--mn-text); }
+:is(.metagent-sw-segment, .metagent-sw-seg-btn, .metagent-sw-slot):not(.active, [aria-checked="true"], :disabled):hover { color: var(--mn-text); }
 :is(.metagent-sw-segment[aria-checked="true"], .metagent-sw-seg-btn.active, .metagent-sw-slot.active) { background: var(--mn-text); color: var(--mn-bg); font-weight: 700; }
 .metagent-sw-dirty-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #FF5A1F; box-shadow: 0 0 5px #FF5A1F; }
 .metagent-sw-dirty-dot[hidden], .metagent-sw-dirty[hidden] { display: none; }
-.metagent-sw-slotbar { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 0 4px; }
+.metagent-sw-slotbar { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding: 0 4px; }
 .metagent-sw-slotbar-label { color: var(--mn-muted); font-size: 12px; }
 .metagent-sw-slot-count { margin-left: auto; font-size: 11px; }
 .metagent-sw-slot { flex: 0 0 auto; width: auto; justify-content: center; }
 .metagent-sw-slot .metagent-sw-dirty-dot { position: absolute; top: 3px; right: 3px; }
 .metagent-sw-slot-add { font-size: 15px; line-height: 1; }
+.metagent-sw-form { display: flex; flex-direction: column; gap: 10px; }
 .metagent-sw-hotkey-value { display: inline-flex; align-items: center; }
+#metagent-popup #metagent-settings-overlay .metagent-sw-box > .metagent-sw-field-hotkey.has-conflict {
+  background: color-mix(in srgb, #F43F5E 6%, transparent);
+}
+#metagent-popup #metagent-settings-overlay .metagent-sw-field-hotkey .metagent-hotkey-btn {
+  width: 170px; height: 30px;
+}
+#metagent-popup #metagent-settings-overlay .metagent-sw-field-hotkey.has-conflict .metagent-hotkey-btn {
+  border-color: var(--metagent-ui-field-error);
+}
 .metagent-sw-delete-btn {
-  width: 100%; height: 34px; margin-top: 14px; border: 1px solid var(--mn-line); border-radius: 8px; background: none;
+  width: 100%; height: 34px; margin-top: 2px; border: 1px solid var(--mn-line); border-radius: 8px; background: none;
   color: var(--mn-muted); font-size: 12px; font-weight: 600; cursor: pointer;
 }
 .metagent-sw-delete-btn:hover:not(:disabled) { border-color: var(--mn-error); color: var(--mn-error); }
@@ -205,7 +216,7 @@
 .metagent-sw-corner[data-corner$="right"] .metagent-sw-corner-screen::after { right: 1px; }
 .metagent-sw-corner-name { min-width: 0; font-size: 10.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Hotkeys */
-.metagent-sw-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.metagent-sw-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; }
 .metagent-hotkeys-list { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; }
 .metagent-sw-hotkey-row {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px;

@@ -93,14 +93,55 @@ test("strategyFields, hotkeys, sanitizeSettings, add/removeStrategy and qfStore 
   assert.ok(qf.checkHotkey(hk({ code: "KeyT" })) && qf.checkHotkey(hk({ code: "KeyE", alt: false, ctrl: true })) && qf.checkHotkey(hk(), [hk()]));
   assert.equal(qf.checkKey(hk({ code: "KeyT" })), null); assert.ok(qf.checkKey(hk({ alt: false, code: "F5" })));
 
-  // Hotkey deduplication + autoStart/strategy sanitization
+  // Hotkey deduplication + per-kind independence + legacy migration + autoStart/strategy sanitization
   const defs = qf.defaultSettings();
+  assert.equal("hotkeys" in defs, false);
+  assert.equal(defs.dammHotkey.code, "Digit1");
+  assert.equal(defs.dlmm[0].hotkey.code, "Digit1");
   assert.equal(defs.dlmm[0].autoStart, false); assert.equal(defs.dammAutoStart, false); assert.equal(defs.autoTickRisk, false);
-  const sanHk = qf.sanitizeSettings({ hotkeys: ["corrupt", defs.hotkeys[0], defs.hotkeys[1], defs.hotkeys[2], defs.hotkeys[3]] }).hotkeys;
-  assert.equal(sanHk[1].code, "Digit1");
-  assert.equal(new Set(sanHk.map((h) => h.label)).size, 5);
-  const sanNumpad = qf.sanitizeSettings({ hotkeys: [{ code: "Digit1", alt: true }, { code: "Numpad1", alt: true }, { code: "Digit2", alt: true }, { code: "Digit3", alt: true }, { code: "Digit4", alt: true }] }).hotkeys;
-  assert.equal(new Set(sanNumpad.map((h) => h.label)).size, 5);
+
+  const mkStrategy = (name, hotkey) => ({ name, tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot", autoStart: false, hotkey });
+  const sanDlmm = qf.sanitizeSettings({
+    dlmm: [
+      mkStrategy("S1", "corrupt"),
+      mkStrategy("S2", defs.dlmm[0].hotkey),
+      mkStrategy("S3", hk({ code: "Digit2" })),
+      mkStrategy("S4", hk({ code: "Digit3" })),
+      mkStrategy("S5", hk({ code: "Digit4" })),
+    ],
+  }).dlmm;
+  assert.equal(sanDlmm[1].hotkey.code, "Digit1");
+  assert.equal(new Set(sanDlmm.map((s) => s.hotkey.label)).size, 5);
+
+  const sanNumpad = qf.sanitizeSettings({
+    dlmm: [
+      mkStrategy("S1", { code: "Digit1", alt: true }),
+      mkStrategy("S2", { code: "Numpad1", alt: true }),
+      mkStrategy("S3", { code: "Digit2", alt: true }),
+      mkStrategy("S4", { code: "Digit3", alt: true }),
+      mkStrategy("S5", { code: "Digit4", alt: true }),
+    ],
+  }).dlmm;
+  assert.equal(new Set(sanNumpad.map((s) => s.hotkey.label)).size, 5);
+
+  // Per-kind independence & legacy migration
+  const indep = qf.sanitizeSettings({
+    dammHotkey: { code: "KeyD", alt: true },
+    dlmm: [mkStrategy("Custom", { code: "KeyQ", alt: true })],
+    createDlmm: [{ ...qf.defaultStrategies("createDlmm")[0], hotkey: { code: "KeyQ", alt: true } }],
+    createDamm: [{ ...qf.defaultStrategies("createDamm")[0], hotkey: { code: "Digit9", alt: true } }],
+  });
+  assert.deepEqual(
+    [indep.dammHotkey.label, indep.dlmm[0].hotkey.label, indep.createDlmm[0].hotkey.label, indep.createDamm[0].hotkey.label],
+    ["Alt + D", "Alt + Q", "Alt + Q", "Alt + 9"],
+  );
+  const migrated = qf.sanitizeSettings({
+    hotkeys: [{ code: "KeyA", alt: true }, { code: "KeyB", alt: true }],
+    dlmm: [{ name: "Old1", tokenPct: "0", solAmount: "2", rangeDown: "5", rangeUp: "5", shape: "Curve" }, { name: "Old2", tokenPct: "0", solAmount: "3", rangeDown: "5", rangeUp: "5", shape: "Spot" }],
+  });
+  assert.equal(migrated.dammHotkey.label, "Alt + A");
+  assert.deepEqual(plain(migrated.dlmm.map((s) => s.hotkey.label)), ["Alt + A", "Alt + B"]);
+  assert.equal(migrated.createDlmm[0].hotkey.label, "Alt + A");
 
   const oldClean = qf.sanitizeSettings({ dlmm: [{ name: "Old", tokenPct: "0", solAmount: "2", rangeDown: "5", rangeUp: "5", shape: "Curve" }], dammAutoStart: true });
   assert.deepEqual([oldClean.dlmm[0].name, oldClean.dlmm[0].autoStart, oldClean.dammAutoStart], ["Old", false, true]);
@@ -109,6 +150,9 @@ test("strategyFields, hotkeys, sanitizeSettings, add/removeStrategy and qfStore 
   let st = qf.defaultSettings();
   for (let i = 0; i < 9; i++) st = qf.addStrategy(st, "createDlmm");
   assert.equal(st.createDlmm.length, qf.MAX_STRATEGIES.createDlmm);
+  assert.deepEqual(plain(st.createDlmm.map((s) => s.hotkey.label)), ["Alt + 1", "Alt + 2", "Alt + 3"]);
+  const removedFirst = qf.removeStrategy(st, "createDlmm", 0);
+  assert.deepEqual(plain(removedFirst.createDlmm.map((s) => s.hotkey.label)), ["Alt + 2", "Alt + 3"]);
   const refilled = qf.addStrategy(qf.removeStrategy(st, "createDlmm", 1), "createDlmm").createDlmm.map((s) => s.name);
   assert.equal(new Set(refilled).size, refilled.length);
   assert.equal(qf.removeStrategy(qf.defaultSettings(), "dlmm", 0).dlmm.length, 1);

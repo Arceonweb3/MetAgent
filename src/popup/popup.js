@@ -6,7 +6,7 @@ import { bindTablistKeys } from "../ui/helpers.js";
 import { state } from "../state.js";
 import { loadSavedHotkeys, hotkeyStore, loadWidgetCorner } from "../widget/controls.js";
 import { renderPortfolio, portfolioBack, leavePortfolio } from "./portfolio-view.js";
-import { renderAccount, accountBack, openAccountPage, ensureAccount } from "./account-view.js";
+import { renderAccount, accountBack, openAccountPage, maybeShowOnboarding, onboardingBack } from "./account-view.js";
 import { renderDiscovery, prefetchDiscovery } from "./discovery-view.js";
 import { closeSettings, settingsEscape } from "../settings/window.js";
 import { enterTab, leaveTab, back, openSectionOf, setListBack, setListLinks } from "./menus.js";
@@ -80,10 +80,11 @@ function onHidden() {
 
 function onKeyDown(e) {
   if (e.key !== "Escape" || state.isRecordingHotkey) return;
-  const handled = popup.tab === "account" ? accountBack()
-    : popup.tab === "portfolio" ? portfolioBack()
-    : (popup.tab === "settings" || popup.tab === "alerts") && openSectionOf(popup.tab)
-      && ((popup.tab === "settings" && settingsEscape()) || back(popup.tab));
+  const handled = onboardingBack()
+    || (popup.tab === "account" ? accountBack()
+      : popup.tab === "portfolio" ? portfolioBack()
+      : (popup.tab === "settings" || popup.tab === "alerts") && openSectionOf(popup.tab)
+        && ((popup.tab === "settings" && settingsEscape()) || back(popup.tab)));
   if (handled) { e.preventDefault(); e.stopPropagation(); }
 }
 
@@ -111,6 +112,13 @@ async function start() {
   const [req] = await Promise.all([readRequestedTab(), loadSavedHotkeys().catch(() => {}), loadWidgetCorner().catch(() => {})]);
   hotkeyStore.watch((next) => { state.hotkeys = next; syncMainHotkeys(); });
   goTo(req?.tab || "portfolio", req?.section || null);
-  ensureAccount();
+  maybeShowOnboarding({
+    requestedTab: req?.tab || null,
+    onDone: (openAccount) => {
+      if (openAccount) goTo("account");
+      else if (popup.tab === "account") renderAccount();
+      else $(`metagent-popup-tab-${popup.tab}`)?.focus({ preventScroll: true });
+    },
+  });
 }
 start();

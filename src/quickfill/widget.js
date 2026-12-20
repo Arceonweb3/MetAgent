@@ -114,7 +114,7 @@ function toggleExpanded() {
 }
 
 function keyRangeLabel() {
-  const keys = widget.activeHotkeys();
+  const keys = widget.activeHotkeys().filter(Boolean);
   if (keys.length <= 1) return keys[0]?.label || "";
   const first = keys[0].label, last = keys[keys.length - 1].label;
   const mods = (l) => (l.includes(" + ") ? l.slice(0, l.lastIndexOf(" + ") + 3) : "");
@@ -188,8 +188,8 @@ function renderList() {
   if (kind === "dammPool") return renderDammPool();
   const key = STRATEGY_KEYS[kind], parts = [];
   if (kind === "createDlmm" || kind === "createDamm") parts.push(renderTokenInput());
-  parts.push(h("ul", { class: "metagent-qf-list", "aria-label": "Strategies and their hotkeys" }, ...ui.settings[key].map((strategy, slot) =>
-    strategyRow(strategy.name, strategyMeta(kind, strategy), ui.settings.hotkeys[slot], kind === "dlmmPool" && strategy.autoStart))));
+  parts.push(h("ul", { class: "metagent-qf-list", "aria-label": "Strategies and their hotkeys" }, ...ui.settings[key].map((strategy) =>
+    strategyRow(strategy.name, strategyMeta(kind, strategy), strategy.hotkey, kind === "dlmmPool" && strategy.autoStart))));
   if (kind === "dlmmPool" && !ui.settings.wallet && ui.settings.dlmm.some((s) => Number(s.tokenPct) > 0)) {
     parts.push(h("p", { class: "metagent-qf-hint", text: "Token % amounts need your wallet address." }));
   }
@@ -221,7 +221,7 @@ function renderDammPool() {
   const { dammPercent, dammAutoFill, dammAutoStart, wallet } = ui.settings;
   const meta = `${dammPercent}% of your balance · ${dammAutoFill ? "fills when the page opens" : "fill on page open is off"}`;
   return [
-    h("ul", { class: "metagent-qf-list", "aria-label": "Strategies and their hotkeys" }, strategyRow("Token amount", meta, ui.settings.hotkeys[0], dammAutoStart)),
+    h("ul", { class: "metagent-qf-list", "aria-label": "Strategies and their hotkeys" }, strategyRow("Token amount", meta, ui.settings.dammHotkey, dammAutoStart)),
     !wallet && h("p", { class: "metagent-qf-hint", text: "Add your wallet address in Settings (gear button) in the MetAgent main window to use this." }),
   ];
 }
@@ -240,9 +240,9 @@ export const widget = {
   watchSettings() { unwatchSettings?.(); unwatchSettings = qfStore.watch((settings) => { ui.settings = settings; render(); }); },
   activeHotkeys() {
     if (!ui.settings || !ui.route || !ui.root?.isConnected) return [];
-    if (ui.route.kind === "dammPool") return ui.settings.hotkeys.slice(0, 1);
+    if (ui.route.kind === "dammPool") return ui.settings.dammHotkey ? [ui.settings.dammHotkey] : [];
     const key = STRATEGY_KEYS[ui.route.kind];
-    return key ? ui.settings.hotkeys.slice(0, ui.settings[key].length) : [];
+    return key ? ui.settings[key].map((s) => s.hotkey) : [];
   },
   triggerSlot(slot) {
     if (!ui.route) return;

@@ -385,14 +385,24 @@ async function showPopupTab(popup, tab) {
   await expect(popup.locator(`#metagent-popup-tab-${navTab}`)).toHaveAttribute("aria-selected", "true");
 }
 
-async function openPopup(context, extensionId, { tab = null, section = null, query = "" } = {}) {
+async function openPopup(context, extensionId, { tab = null, section = null, query = "", onboarding = false } = {}) {
+  if (!onboarding) {
+    let [sw] = context.serviceWorkers();
+    if (!sw) sw = await context.waitForEvent("serviceworker");
+    await sw.evaluate(async () => {
+      const got = await chrome.storage.local.get(["metagent_account_vault", "metagent_account", "metagent_account_setup"]);
+      if (!got.metagent_account_vault && !got.metagent_account && !got.metagent_account_setup) {
+        await chrome.storage.local.set({ metagent_account_setup: { skipped: true } });
+      }
+    });
+  }
   const popup = await context.newPage(), errors = [];
   popup.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   popup.on("console", (m) => { if (m.type() === "error") errors.push(`console: ${m.text()}`); });
   popup.metagentErrors = errors;
   await popup.setViewportSize({ width: 420, height: 600 });
   await popup.goto(`chrome-extension://${extensionId}/popup.html${query}`);
-  await expect(popup.locator("#metagent-popup-tab-account")).toBeVisible();
+  await expect(popup.locator(onboarding ? "#metagent-popup-onboarding" : "#metagent-popup-tab-account")).toBeVisible();
   if (tab) await showPopupTab(popup, tab);
   if (section) await popup.locator(`#metagent-popup-row-${section}`).click();
   return popup;

@@ -1,11 +1,13 @@
 import { deepEqual } from "../shared/protocol.js";
+import { fromStored } from "../shared/hotkey.js";
 import { h } from "../config.js";
 import { $ } from "../ui/shadow.js";
 import { state } from "../state.js";
-import { MAX_STRATEGIES, validateStrategy, reconcileStrategy, strategyFields } from "../quickfill/validate.js";
+import { MAX_STRATEGIES, validateStrategy, reconcileStrategy, strategyFields, checkHotkey, hotkeyNote } from "../quickfill/validate.js";
 import { addStrategy as qfAddStrategy, removeStrategy as qfRemoveStrategy } from "../quickfill/defaults.js";
 import { settingsUi as sw, settingsGroup } from "./window.js";
 import { strategyFieldRenderers } from "./strategy-fields.js";
+import { renderHotkeyButton, toggleHotkeyRecorder, stopHotkeyRecorder } from "./hotkeys.js";
 
 const PAGES = {
   dlmm: { title: "DLMM positions", where: "Meteora DLMM pool pages." },
@@ -41,12 +43,14 @@ function strategyPane(kind) {
   }
 
   function selectSlot(slot) {
+    stopHotkeyRecorder();
     local.slot = slot;
     local.openSelect = local.armedDelete = sw.message = null;
     sw.render();
   }
 
   async function addStrategy() {
+    stopHotkeyRecorder();
     const result = await sw.saveQf((s) => qfAddStrategy(s, kind));
     if (!result) return;
     const slot = result[kind].length - 1;
@@ -72,7 +76,8 @@ function strategyPane(kind) {
   }
 
   async function deleteStrategy(slot) {
-    const name = slotName(slot), wasLast = slot === sw.qf[kind].length - 1;
+    stopHotkeyRecorder();
+    const name = slotName(slot);
     local.armedDelete = local.openSelect = null;
     const prevDrafts = [...local.drafts], prevErrors = [...local.errors], prevSlot = local.slot;
     const nextLength = Math.max(1, sw.qf[kind].length - 1);
@@ -91,7 +96,7 @@ function strategyPane(kind) {
     }
     local.slot = Math.min(local.slot, result[kind].length - 1);
     if (!isActive()) return;
-    sw.message = { text: `Deleted "${name}".${wasLast ? "" : " The strategies after it moved up one hotkey."}`, kind: "ok" };
+    sw.message = { text: `Deleted "${name}".`, kind: "ok" };
     sw.render();
     sw.root.querySelector(`#metagent-sw-${kind}-slot-${local.slot}`)?.focus();
   }
@@ -122,14 +127,29 @@ function strategyPane(kind) {
   function renderForm() {
     const slot = local.slot, draft = draftOf(slot), errors = local.errors[slot] || {};
     const fields = strategyFields(kind, draft), groups = GROUPS[kind], placed = new Set(groups.flatMap(([, n]) => n));
-    const hkLabel = sw.qf.hotkeys?.[slot]?.label, only = sw.qf[kind].length <= 1;
+    const hk = draft.hotkey, note = hk ? hotkeyNote(hk) : null, only = sw.qf[kind].length <= 1;
+    const hkId = `metagent-sw-${kind}-hotkey`, hkToken = `${kind}:${slot}`, hkErr = errors.hotkey;
     return h("div", { class: "metagent-sw-form" },
       groups.map(([title, names], i) => settingsGroup(title, {},
         ...fields.filter((f) => names.includes(f.name) || (i === groups.length - 1 && !placed.has(f.name))).map((f) => renderField(f, draft, errors)),
-        i === 0 && h("div", { class: "metagent-sw-field metagent-sw-field-hotkey" },
-          h("span", { class: "metagent-sw-label", text: "Hotkey" }),
-          h("span", { id: `metagent-sw-${kind}-hotkey`, class: "metagent-sw-hotkey-value" },
-            hkLabel ? h("span", { class: "metagent-kbd", text: hkLabel }) : h("span", { class: "metagent-sw-hint", text: "None" }))))),
+        i === 0 && h("div", { class: `metagent-sw-field metagent-sw-field-hotkey${hkErr ? " has-conflict" : ""}` },
+          h("span", { id: `${hkId}-label`, class: "metagent-sw-label", text: "Hotkey" }),
+          renderHotkeyButton({
+            id: hkId, token: hkToken, label: hk?.label || "None", name: `${slotName(slot)} hotkey`,
+            warning: note && { badge: "Off while typing", text: note },
+            onToggle: () => toggleHotkeyRecorder(hkToken, {
+              id: hkId,
+              onCapture(pressed) {
+                const nextHk = fromStored(pressed);
+                const others = sw.qf[kind].map((_, idx) => (idx === slot ? null : draftOf(idx)?.hotkey)).filter(Boolean);
+                const err = nextHk ? checkHotkey(nextHk, others) : "Press a key";
+                if (err) local.errors[slot] = { ...(local.errors[slot] || {}), hotkey: err };
+                else { if (local.errors[slot]) delete local.errors[slot].hotkey; edit("hotkey", nextHk); }
+                sw.render();
+              },
+            }),
+          }),
+          hkErr && h("p", { id: `${hkId}-error`, class: "metagent-sw-error", role: "alert", text: hkErr })))),
       h("button", {
         type: "button", id: deleteId(slot), class: `metagent-sw-delete-btn${local.armedDelete === slot ? " metagent-sw-delete-armed" : ""}`,
         "aria-label": deleteAria(slot), title: only ? "Every page keeps at least one strategy" : null, disabled: only,
@@ -139,16 +159,20 @@ function strategyPane(kind) {
   }
 
   async function save() {
+    stopHotkeyRecorder();
     const slot = local.slot, trimmed = {};
     for (const [f, v] of Object.entries(draftOf(slot))) trimmed[f] = typeof v === "string" ? v.trim() : v;
     const errors = validateStrategy(kind, trimmed);
+    const others = sw.qf[kind].map((_, idx) => (idx === slot ? null : saved(idx)?.hotkey)).filter(Boolean);
+    const hkErr = trimmed.hotkey ? checkHotkey(trimmed.hotkey, others) : "Press a key";
+    if (hkErr) errors.hotkey = hkErr;
     if (Object.keys(errors).length) {
       local.drafts[slot] = trimmed;
       local.errors[slot] = errors;
       local.openSelect = null;
       sw.message = { text: "Fix the marked fields, then save again.", kind: "error" };
       sw.render();
-      sw.card.querySelector('.metagent-sw-pane [aria-invalid="true"]')?.focus();
+      sw.card.querySelector('.metagent-sw-pane [aria-invalid="true"], .metagent-sw-field-hotkey.has-conflict .metagent-hotkey-btn')?.focus();
       return;
     }
     const result = await sw.saveQf((s) => { const list = [...s[kind]]; list[slot] = trimmed; return { ...s, [kind]: list }; });
@@ -171,7 +195,7 @@ function strategyPane(kind) {
     actions() {
       const dirty = isSlotDirty(local.slot);
       return [
-        h("button", { type: "button", id: `metagent-sw-${kind}-discard`, class: "metagent-btn-freset", text: "Discard changes", disabled: !dirty, onclick: () => { local.drafts[local.slot] = local.errors[local.slot] = local.openSelect = sw.message = null; sw.render(); } }),
+        h("button", { type: "button", id: `metagent-sw-${kind}-discard`, class: "metagent-btn-freset", text: "Discard changes", disabled: !dirty, onclick: () => { stopHotkeyRecorder(); local.drafts[local.slot] = local.errors[local.slot] = local.openSelect = sw.message = null; sw.render(); } }),
         h("button", { type: "button", id: `metagent-sw-${kind}-save`, class: "metagent-btn-fapply", text: "Save strategy", disabled: !dirty, onclick: save }),
       ];
     },
@@ -185,7 +209,7 @@ function strategyPane(kind) {
       $(id)?.focus();
       return true;
     },
-    onLeave() { local.openSelect = local.armedDelete = null; },
+    onLeave() { stopHotkeyRecorder(); local.openSelect = local.armedDelete = null; },
   };
 }
 

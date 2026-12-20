@@ -1,46 +1,38 @@
 import { deepEqual } from "../shared/protocol.js";
-import { fromEvent, fromStored, findConflicts } from "../shared/hotkey.js";
+import { fromEvent, findConflicts } from "../shared/hotkey.js";
 import { h } from "../config.js";
 import { $ } from "../ui/shadow.js";
 import { defaultHotkeys, state } from "../state.js";
 import { saveHotkeys } from "../widget/controls.js";
-import { checkKey, checkHotkey, hotkeyNote } from "../quickfill/validate.js";
-import { defaultSettings } from "../quickfill/defaults.js";
+import { checkKey } from "../quickfill/validate.js";
 import { settingsUi as sw, settingsGroup } from "./window.js";
 
 const MODIFIER = /^(Alt|Control|Shift|Meta|OS)(Left|Right)?$/;
 const clone = (v) => structuredClone(v);
-const SLOT_USE = ["DLMM strategy 1 · Create strategy 1 · DAMM v2 Fill", "DLMM strategy 2 · Create strategy 2", "DLMM strategy 3 · Create strategy 3", "DLMM strategy 4", "DLMM strategy 5"];
 
-/** @type {{ main: any, slots: any, baseMain: any, baseSlots: any, recording: { group: string, id: any } | null, mainErrors: Record<string, any>, slotErrors: Record<string, any> }} */
-const local = { main: null, slots: null, baseMain: null, baseSlots: null, recording: null, mainErrors: {}, slotErrors: {} };
+/** @type {{ main: any, baseMain: any, mainErrors: Record<string, any> }} */
+const local = { main: null, baseMain: null, mainErrors: {} };
+/** @type {{ token: string, onCapture: (pressed: any) => void, onCancel?: () => void } | null} */
+let activeRecorder = null;
 const savedMain = () => state.hotkeys || defaultHotkeys;
 
 function initDrafts() {
   const main = savedMain();
   local.main = clone(main);
   local.baseMain = clone(main);
-  local.slots = clone(sw.qf.hotkeys);
-  local.baseSlots = clone(sw.qf.hotkeys);
   local.mainErrors = {};
-  local.slotErrors = {};
 }
 
 const isMainDirty = () => !!local.main && !deepEqual(local.main, local.baseMain || savedMain());
-const isSlotsDirty = () => !!local.slots && !!sw.qf && !deepEqual(local.slots, local.baseSlots || sw.qf.hotkeys);
-const isDirty = () => (!!local.main && !!sw.qf) && (isMainDirty() || isSlotsDirty());
+const isDirty = () => !!local.main && isMainDirty();
 
 function syncFromStores() {
   if (!local.main) return false;
+  const cur = savedMain();
+  if (!cur || deepEqual(local.baseMain, cur)) return false;
   let changed = false;
-  for (const [cur, base, draft, errs, dirty] of [
-    [savedMain(), "baseMain", "main", "mainErrors", isMainDirty()],
-    [sw.qf?.hotkeys, "baseSlots", "slots", "slotErrors", isSlotsDirty()],
-  ]) {
-    if (!cur || deepEqual(local[base], cur)) continue;
-    if (!dirty) { local[draft] = clone(cur); local[errs] = {}; changed = true; }
-    local[base] = clone(cur);
-  }
+  if (!isMainDirty()) { local.main = clone(cur); local.mainErrors = {}; changed = true; }
+  local.baseMain = clone(cur);
   return changed;
 }
 
@@ -51,39 +43,45 @@ export function syncMainHotkeys() {
 }
 
 function onRecordKeyDown(e) {
-  const rec = local.recording;
+  const rec = activeRecorder;
   if (!rec || !state.isSettingsOpen) return;
   e.preventDefault();
   e.stopPropagation();
-  if (e.key === "Escape") { setRecording(null); sw.render(); focusRecorder(rec); return; }
+  if (e.key === "Escape") {
+    const { onCancel } = rec;
+    setRecorder(null);
+    onCancel?.();
+    return;
+  }
   if (MODIFIER.test(e.code) || ["Alt", "Control", "Shift", "Meta"].includes(e.key)) return;
   const pressed = fromEvent(e);
-  if (rec.group === "main") {
-    const error = checkKey(pressed);
-    if (error) local.mainErrors[rec.id] = error;
-    else { delete local.mainErrors[rec.id]; local.main[rec.id] = { ...local.main[rec.id], ...pressed }; }
-  } else {
-    const hk = fromStored(pressed), error = hk ? checkHotkey(hk, local.slots.filter((_, i) => i !== rec.id)) : "Press a key";
-    if (error) local.slotErrors[rec.id] = error;
-    else { delete local.slotErrors[rec.id]; local.slots[rec.id] = hk; }
-  }
-  setRecording(null);
-  sw.render();
-  focusRecorder(rec);
+  const { onCapture } = rec;
+  setRecorder(null);
+  onCapture(pressed);
 }
 
 let recordKeyBound = false;
-function setRecording(next) {
-  local.recording = next;
-  state.isRecordingHotkey = next ? `${next.group}:${next.id}` : null;
+function setRecorder(next) {
+  activeRecorder = next;
+  state.isRecordingHotkey = next ? next.token : null;
   if (typeof window === "undefined") return;
   if (next && !recordKeyBound) { window.addEventListener("keydown", onRecordKeyDown, true); recordKeyBound = true; }
   else if (!next && recordKeyBound) { window.removeEventListener("keydown", onRecordKeyDown, true); recordKeyBound = false; }
 }
 
-export const stopHotkeyRecorder = () => setRecording(null);
-const recorderId = (rec) => `metagent-sw-hk-${rec.group}-${rec.id}`;
-const focusRecorder = (rec) => $(recorderId(rec))?.focus();
+export const stopHotkeyRecorder = () => setRecorder(null);
+
+export function toggleHotkeyRecorder(token, { id, onCapture }) {
+  const wasSame = activeRecorder?.token === token;
+  const focusBtn = () => $(id)?.focus();
+  setRecorder(wasSame ? null : {
+    token,
+    onCapture: (pressed) => { onCapture(pressed); focusBtn(); },
+    onCancel: () => { sw.render(); focusBtn(); },
+  });
+  sw.render();
+  focusBtn();
+}
 
 function kbd(text) {
   const out = [];
@@ -94,86 +92,70 @@ function kbd(text) {
   return out;
 }
 
-function recorderButton(rec, text, name, warning) {
-  const isRec = local.recording?.group === rec.group && local.recording?.id === rec.id;
+/**
+ * @param {{ id: string, token: string, label: string, name: string, warning?: { badge: string, text: string } | null, onToggle: () => void }} opts
+ */
+export function renderHotkeyButton({ id, token, label, name, warning = null, onToggle }) {
+  const isRec = activeRecorder?.token === token;
   return h("button", {
-    type: "button", id: recorderId(rec), class: `metagent-hotkey-btn${isRec ? " is-recording" : ""}`,
-    "aria-label": isRec ? `Recording ${name}. Press the new keys, or Escape to cancel.` : `Change ${name}, currently ${text}${warning ? `. ${warning.text}` : ""}`,
+    type: "button", id, class: `metagent-hotkey-btn${isRec ? " is-recording" : ""}`,
+    "aria-label": isRec ? `Recording ${name}. Press the new keys, or Escape to cancel.` : `Change ${name}, currently ${label}${warning ? `. ${warning.text}` : ""}`,
     title: !isRec && warning ? warning.text : null,
-    onclick: () => { setRecording(isRec ? null : rec); sw.render(); focusRecorder(rec); },
-  }, isRec ? h("span", { text: "Press keys…" }) : [...kbd(text), warning && h("span", { class: "metagent-hotkey-warn-msg", "aria-hidden": "true", text: warning.badge })]);
+    onclick: onToggle,
+  }, isRec ? h("span", { text: "Press keys…" }) : [...kbd(label), warning && h("span", { class: "metagent-hotkey-warn-msg", "aria-hidden": "true", text: warning.badge })]);
 }
 
 function renderMain() {
   const conflicts = findConflicts(local.main);
-  return settingsGroup("Main window", {}, h("div", { class: "metagent-hotkeys-list" }, Object.keys(local.main).map((id) => {
-    const hk = local.main[id], partner = conflicts[id], error = local.mainErrors[id];
-    return h("div", { class: `metagent-hotkey-row metagent-sw-hotkey-row${partner || error ? " has-conflict" : ""}` },
-      h("div", { class: "metagent-hotkey-meta" }, h("div", { class: "metagent-hotkey-title" }, h("span", { text: hk.name }),
-        error ? h("span", { class: "metagent-hotkey-conflict-msg", role: "alert", text: error })
-          : partner && h("span", { class: "metagent-hotkey-conflict-msg", text: `Same as ${local.main[partner]?.name || "another action"}` }))),
-      h("div", { class: "metagent-hotkey-action" }, recorderButton({ group: "main", id }, hk.label, hk.name)));
-  })));
-}
-
-function renderSlots() {
-  return settingsGroup("Strategies on Meteora", { hint: "Shared by every Meteora page. A single letter or digit works too, but not while you type in a field." },
-    h("div", { class: "metagent-hotkeys-list" }, local.slots.map((hk, slot) => {
-      const error = local.slotErrors[slot], note = hotkeyNote(hk);
-      return h("div", { class: `metagent-hotkey-row metagent-sw-hotkey-row${error ? " has-conflict" : ""}` },
-        h("div", { class: "metagent-hotkey-meta" },
-          h("div", { class: "metagent-hotkey-title" }, h("span", { text: `Strategy hotkey ${slot + 1}` }),
-            error && h("span", { class: "metagent-hotkey-conflict-msg", role: "alert", text: error })),
-          h("div", { class: "metagent-hotkey-desc", text: SLOT_USE[slot] })),
-        h("div", { class: "metagent-hotkey-action" }, recorderButton({ group: "slots", id: slot }, hk.label, `strategy hotkey ${slot + 1}`,
-          note && { badge: "Off while typing", text: note })));
+  return settingsGroup("Main window", { hint: "Strategy hotkeys are edited inside each Quick Fill section." },
+    h("div", { class: "metagent-hotkeys-list" }, Object.keys(local.main).map((id) => {
+      const hk = local.main[id], partner = conflicts[id], error = local.mainErrors[id];
+      const recId = `metagent-sw-hk-main-${id}`, token = `main:${id}`;
+      return h("div", { class: `metagent-hotkey-row metagent-sw-hotkey-row${partner || error ? " has-conflict" : ""}` },
+        h("div", { class: "metagent-hotkey-meta" }, h("div", { class: "metagent-hotkey-title" }, h("span", { text: hk.name }),
+          error ? h("span", { class: "metagent-hotkey-conflict-msg", role: "alert", text: error })
+            : partner && h("span", { class: "metagent-hotkey-conflict-msg", text: `Same as ${local.main[partner]?.name || "another action"}` }))),
+        h("div", { class: "metagent-hotkey-action" }, renderHotkeyButton({
+          id: recId, token, label: hk.label, name: hk.name,
+          onToggle: () => toggleHotkeyRecorder(token, {
+            id: recId,
+            onCapture(pressed) {
+              const err = checkKey(pressed);
+              if (err) local.mainErrors[id] = err;
+              else { delete local.mainErrors[id]; local.main[id] = { ...local.main[id], ...pressed }; }
+              sw.render();
+            },
+          }),
+        })));
     })));
 }
 
 async function save() {
-  const mainChanged = isMainDirty(), slotsChanged = isSlotsDirty();
-  if (!mainChanged && !slotsChanged) return;
-  if (mainChanged && Object.keys(findConflicts(local.main)).length) return;
-  if (slotsChanged && local.slots.some((hk, i) => checkHotkey(hk, local.slots.filter((_, j) => j !== i)))) {
-    sw.message = { text: "Resolve the strategy hotkey conflicts first.", kind: "error" };
-    sw.render();
+  if (!isMainDirty() || Object.keys(findConflicts(local.main)).length) return;
+  stopHotkeyRecorder();
+  if (!(await saveHotkeys(clone(local.main)))) {
+    if (state.isSettingsOpen && sw.tab === "hotkeys") { sw.message = { text: "Main window hotkeys couldn't be saved. Try again.", kind: "error" }; sw.render(); }
     return;
   }
-  setRecording(null);
-  if (slotsChanged) {
-    const slots = clone(local.slots);
-    if (!(await sw.saveQf((s) => ({ ...s, hotkeys: slots })))) return;
-    local.slots = clone(sw.qf.hotkeys);
-    local.baseSlots = clone(sw.qf.hotkeys);
-  }
-  if (mainChanged) {
-    if (!(await saveHotkeys(clone(local.main)))) {
-      if (state.isSettingsOpen && sw.tab === "hotkeys") { sw.message = { text: "Main window hotkeys couldn't be saved. Try again.", kind: "error" }; sw.render(); }
-      return;
-    }
-    const main = savedMain();
-    local.main = clone(main);
-    local.baseMain = clone(main);
-  }
+  const main = savedMain();
+  local.main = clone(main);
+  local.baseMain = clone(main);
   local.mainErrors = {};
-  local.slotErrors = {};
   if (!state.isSettingsOpen || sw.tab !== "hotkeys") return;
   sw.message = { text: "Hotkeys saved ✓", kind: "ok" };
   sw.render();
 }
 
 function resetDefaults() {
-  setRecording(null);
+  stopHotkeyRecorder();
   local.main = clone(defaultHotkeys);
-  local.slots = defaultSettings().hotkeys;
   local.mainErrors = {};
-  local.slotErrors = {};
   sw.message = { text: "Defaults restored. Save & Apply to keep them.", kind: "ok" };
   sw.render();
 }
 
 sw.panes.hotkeys = {
-  render() { if (!local.main) initDrafts(); else syncFromStores(); return [h("div", { class: "metagent-sw-columns" }, renderMain(), renderSlots())]; },
+  render() { if (!local.main) initDrafts(); else syncFromStores(); return [h("div", { class: "metagent-sw-columns" }, renderMain())]; },
   actions() {
     const hasConflict = local.main && Object.keys(findConflicts(local.main)).length > 0;
     return [
@@ -183,6 +165,6 @@ sw.panes.hotkeys = {
     ];
   },
   isDirty,
-  onEnter() { if (sw.qf) { if (!local.main) initDrafts(); else syncFromStores(); } },
-  onLeave: () => setRecording(null),
+  onEnter() { if (!local.main) initDrafts(); else syncFromStores(); },
+  onLeave: () => stopHotkeyRecorder(),
 };

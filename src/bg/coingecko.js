@@ -269,7 +269,7 @@ const BURN_ADDRESSES = new Set([
   "deaddeaddeaddeaddeaddeaddeaddeaddeaddeaddea",
 ]);
 
-const NON_SELLABLE_LABEL_RE = /\b(amm|lp|liquidity|pool|bonding\s*curve|lock(?:ed|er)?|vest(?:ing|ed)?|escrow|burn(?:ed|er)?|incinerator|dead\s*address|streamflow|raydium|meteora|orca|whirlpool|pumpswap|pump\.?fun|openbook|phoenix|lifinity|dlmm|damm)\b/i;
+const NON_SELLABLE_LABEL_RE = /\b(amm|lp|liquidity|pool|bonding\s*curve|lock(?:ed|er)?|vest(?:ing|ed)?|escrow|burn(?:ed|er)?|incinerator|dead\s*address|streamflow|raydium|meteora|orca|whirlpool|pumpswap|pump\.?fun|openbook|phoenix|lifinity|dlmm|damm|cpmm|clmm|dbc|launchlab|fluxbeam|saros|humidifi|zerofi|solfi|bonkswap|byreal|pancakeswap)\b/i;
 
 /**
  * Parses `/tokens/{mint}/top_holders` attributes into sorted `{ address, pct, label }[]`, or null.
@@ -297,7 +297,7 @@ export function parseTopHolders(a) {
  */
 export function tokenTopHolders(mint) {
   return topHoldersCache.load(mint, async () => {
-    const answer = await cgGet(`/v1/token/${encodeURIComponent(mint)}/top-holders`, { trips: false }).catch(() => null);
+    const answer = await cgGet(`/v1/token/${encodeURIComponent(mint)}/top-holders`, { timeout: Math.max(TIMEOUTS.coingecko, 4000), trips: false }).catch(() => null);
     return parseTopHolders(answer?.data?.attributes);
   });
 }

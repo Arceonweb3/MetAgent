@@ -87,6 +87,11 @@ test.describe("account & wallet performance", () => {
     }), sel);
     const openAcc = async () => { const p = await context.newPage(); p.on("pageerror", (e) => errors.push(e.message)); await p.setViewportSize({ width: 420, height: 600 }); await serviceWorker.evaluate(() => chrome.storage.session.set({ metagent_popup_tab: { tab: "account" } })); await p.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: "commit" }); return p; };
 
+    const tok = "p".repeat(43), segs = ["ABCD", "EFGH", "JKMN", "PQRS", "TVWX", "YZ01"], key = ["MA", ...segs].join("-");
+    context.accountApi.accounts.set("acc_perf", { id: "acc_perf", key: segs.join(""), plan: "free" });
+    context.accountApi.devices.set("dev_perf", { id: "dev_perf", accountId: "acc_perf", installId: "perf-install", label: "Chrome · macOS", token: tok, firstSeen: Date.now(), lastSeen: Date.now(), country: "US", removed: false });
+    await serviceWorker.evaluate((acc) => chrome.storage.local.set({ metagent_account: acc }), { accountId: "acc_perf", deviceId: "dev_perf", deviceToken: tok, accountKey: key, origin: "signup" });
+
     const p0 = await openAcc(), firstInstallMs = await untilLoaded(p0); await p0.close();
     const pop = await openPopup(context, extensionId), clickMs = await untilLoaded(pop, "#metagent-popup-tab-account");
     const switchMs = await pop.evaluate(() => new Promise((res) => {

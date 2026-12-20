@@ -160,7 +160,7 @@ export function checkHotkey(hk, others) {
   if (keyError) return keyError;
   if (hk.ctrl && !hk.alt && hk.code === "KeyE") return "Meteora uses this for Swap";
   if (hk.alt && !hk.ctrl && hk.code === "KeyT") return "Meteora uses this for notifications";
-  return (others || []).some((other) => sameHotkey(other, hk)) ? "Another strategy hotkey already uses this" : null;
+  return (others || []).some((other) => sameHotkey(other, hk)) ? "Another strategy already uses this" : null;
 }
 
 /** @param {any} info @param {Set<string> | null} [trustedQuotes] */

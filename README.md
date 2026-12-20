@@ -76,7 +76,7 @@ Clicking the MetAgent icon opens a wallet-style popup with four tabs:
 - **Portfolio**: add up to 10 Solana wallets (yours or tracked, view-only) and see their open Meteora LP positions, total value and PnL, free SOL and USDC, and per-position bin charts.
 - **Discovery**: the 20 best Meteora pools to LP right now, ranked by 24h fees per dollar of liquidity (Fee/TVL), with tiny pools left out and a rug-risk flag on each.
 - **Settings and Alerts**: moved out of the page into the popup.
-- **Account**: an invisible account, made in the background the first time the popup opens. No email, password or wallet connection. It keeps your usage stats, lists your devices, and lets you restore on another browser with an account key. Settings sync is end-to-end encrypted (see [Privacy](#️-privacy-permissions--referral-disclosure)). All free features work without the account server.
+- **Account**: an optional, password-locked anonymous account (you can **Skip for now** and still use every free feature). Protected locally with a PBKDF2 + AES-GCM password vault that locks on browser restart, with a `MA-XXXX-...` recovery key, cross-device usage stats, device list, and end-to-end encrypted Settings Sync (see [PRIVACY.md](PRIVACY.md)).
 
 ---
 
@@ -237,7 +237,7 @@ For contributor setup, coding rules, and PR guidelines, see [CONTRIBUTING.md](CO
 
 - **No tracking**: No analytics, no ads, no third-party trackers.
 - **Read-only**: Fetches public pool and token data from CoinGecko (through MetAgent's proxy), DexScreener and Meteora APIs, and mint info from public Solana RPCs. Only token and pool addresses are sent, plus, on a wallet or profile page, that page's public wallet address to Meteora's data API (for the LP history) and the public signatures of its add-liquidity transactions to a public Solana RPC (for the strategy).
-- **MetAgent proxy and account**: Requests to the proxy carry a random install ID (used only for rate limiting). The invisible account stores per-day counts of scans and opened pools (kept 365 days, UTC days), and the list of your devices (browser and OS). The server keeps only hashes of your account key and device tokens. No email, name, wallet or IP address is stored.
+- **MetAgent proxy and account**: Requests to the proxy carry a random install ID (used only for rate limiting). The optional account (password-locked locally via PBKDF2 + AES-GCM) stores per-day counts of scans and opened pools (kept 365 days, UTC days), and the list of your devices (browser and OS). The server keeps only hashes of your account key and device tokens. No email, name, wallet or IP address is stored. Full details: [PRIVACY.md](PRIVACY.md).
 - **Portfolio wallets**: The wallets you add stay in this browser. Only their public addresses are sent, to Meteora's data API and a Solana RPC, to load positions.
 - **Quick Fill wallet**: Optional, **public** address only, stored in your browser. Never enter a private key; MetAgent refuses anything shaped like one.
 - **Alert bots**: Your Telegram and Discord bot tokens are stored in this browser and used only with Telegram or Discord. Credentials are validated locally before any request is sent, and messages never mention anyone so a token's name can't ping a server.

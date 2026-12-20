@@ -81,7 +81,7 @@ async function refreshSettingsValues(saved = null) {
   setValue("position", CORNER_NAMES[getWidgetCorner()] || "Bottom right");
   if (!qf) return;
   setValue("wallet", qf.wallet ? shortAddress(qf.wallet) : "Not set", qf.wallet ? "plain" : "muted");
-  setValue("hotkeys", `${Object.keys(state.hotkeys || {}).length + (qf.hotkeys?.length || 0)} set`);
+  setValue("hotkeys", `${Object.keys(state.hotkeys || {}).length} set`);
   for (const kind of ["dlmm", "createDlmm", "createDamm"]) setValue(kind, countOf(qf[kind]?.length || 0, "strategy", "strategies"));
   setValue("damm", `${qf.dammPercent}%${qf.dammAutoFill ? " · auto" : ""}`);
 }

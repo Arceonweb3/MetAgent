@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createAccountClient, deviceLabel } from "../src/bg/account.js";
+import { VAULT_CONFIG, validatePassword, isVaultBlob, sealVault, resealVault, openVault } from "../src/bg/vault.js";
 import { createStatsStore, timeSavedSeconds, STATS_CONFIG, STATS_PERIODS } from "../src/bg/stats.js";
 import { SETTINGS_SYNC_CONFIG, SECTIONS, SECTION_KEYS, SYNCED_KEYS, settingsKey, encryptSettings, decryptSettings, sectionEntries, createSettingsSync } from "../src/bg/settings-sync.js";
 import { isMeteoraPoolUrl } from "../src/shared/pools.js";
@@ -114,7 +115,8 @@ test("statsStore records deduped scans, local date windows, old day folding, par
 // ── Anonymous Account, Sync, Caching & Key Backup ──
 
 test("account key normalization, device labels, signup/409/401, stats sync, restore, devices & caching", async () => {
-  for (const v of [KEY, KEY.toLowerCase(), KEY.replace(/-/g, " "), KEY.slice(3).replace(/-/g, "")]) assert.equal(canonicalAccountKey(v), KEY);
+  for (const v of [KEY, KEY.toLowerCase(), KEY.replace(/-/g, " "), KEY.slice(3).replace(/-/g, ""), `MA\u2013${KEY.slice(3).replace(/-/g, "\u2014")}`]) assert.equal(canonicalAccountKey(v), KEY);
+  assert.equal(canonicalAccountKey("MABC-DEFG-HJKM-NPQR-STVW-XYZ0"), "MA-MABC-DEFG-HJKM-NPQR-STVW-XYZ0");
   assert.equal(canonicalAccountKey("MA-OOOO-IIII-LLLL-0000-1111-2222"), "MA-0000-1111-1111-0000-1111-2222");
   for (const bad of ["", "MA-ABCD", KEY + "X", "MA-UUUU-EFGH-JKMN-PQRS-TVWX-YZ01", null, 42]) assert.equal(canonicalAccountKey(/** @type {any} */ (bad)), null);
   assert.equal(deviceLabel("Mozilla/5.0 (Macintosh) Chrome/131.0 Safari/537.36", false), "Chrome · macOS");
@@ -423,4 +425,303 @@ test("settings sync encrypts blobs, never syncs tokens, merges 2-way/409/restore
     const [fire] = [...timers.values()]; timers.clear(); fire(); await syncedP;
     assert.equal(puts(cDeb.server).length, 1);
   } finally { globalThis.setTimeout = origST; globalThis.clearTimeout = origCT; }
+});
+
+test("account checkup: fresh backup auto-join, primary protection, idempotent restore, 401 recovery, readStats & syncIfStale", async () => {
+  // 1. Fresh install with storage.sync backup joins automatically via checkBackup() / backupChanged()
+  const sFresh = memArea(backupOf("acc_b", KEY2));
+  const cFresh = accClient({ syncArea: sFresh, routes: { "POST /v1/auth/restore": restoreOk, "POST /v1/stats": uploadOk } });
+  await cFresh.c.checkBackup();
+  assert.equal(cFresh.area.data[KEYS.account]?.accountId, "acc_b");
+  assert.equal(cFresh.area.data[KEYS.account]?.origin, "backup");
+  assert.equal(cFresh.calls.filter((x) => x.path === "/v1/auth/anonymous").length, 0);
+
+  // 2. Established signup account with createdAt resists newer backup, yields only to strictly older backup
+  let t = 5_000_000;
+  const sPrimary = memArea();
+  const cPrimary = accClient({
+    syncArea: sPrimary,
+    now: () => t,
+    routes: { "POST /v1/auth/anonymous": signupOk, "GET /v1/me": meOk, "POST /v1/auth/restore": restoreOk, "POST /v1/stats": uploadOk },
+  });
+  await cPrimary.c.get();
+  assert.equal(cPrimary.area.data[KEYS.account].createdAt, 5_000_000);
+  await cPrimary.c.backupChanged({ v: 1, accountId: "acc_newer", accountKey: KEY2, at: 5_000_100 });
+  assert.equal(cPrimary.area.data[KEYS.account].accountId, "acc_1");
+  await cPrimary.c.backupChanged({ v: 1, accountId: "acc_b", accountKey: KEY2, at: 4_000_000 });
+  assert.equal(cPrimary.area.data[KEYS.account].accountId, "acc_b");
+
+  // 3. Legacy signup account without createdAt backfills createdAt from matching backup during fillBackup()
+  const legacyArea = memArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY, origin: "signup" } });
+  const sLegacy = memArea({ [KEYS.accountBackup]: { v: 1, accountId: "acc_1", accountKey: KEY, at: 2_000_000 } });
+  const cLegacy = accClient({ area: legacyArea, syncArea: sLegacy, routes: { "POST /v1/auth/restore": restoreOk } });
+  await cLegacy.c.fillBackup();
+  assert.equal(legacyArea.data[KEYS.account].createdAt, 2_000_000);
+  await cLegacy.c.backupChanged({ v: 1, accountId: "acc_newer", accountKey: KEY2, at: 3_000_000 });
+  assert.equal(legacyArea.data[KEYS.account].accountId, "acc_1");
+
+  // 4. Restoring the same key verifies /v1/me without rotating device or wiping accountSync; awaits onJoined("restore")
+  let joinedFinished = false;
+  let releaseJoined;
+  const syncSt = createStatsStore(memArea());
+  await syncSt.recordScan("MintSame", NOON);
+  const sameArea = memArea({
+    [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY, origin: "signup" },
+    [KEYS.accountSync]: { deviceId: "dev_1", sent: { "2026-12-07": [1, 0] } },
+  });
+  const sameCalls = [];
+  const cSame = createAccountClient({
+    area: sameArea,
+    statsStore: syncSt,
+    getInstallId: async () => "install-same",
+    replaceInstallId: async () => "install-same-2",
+    onJoined: async () => { await new Promise((r) => { releaseJoined = r; }); joinedFinished = true; },
+    fetchImpl: async (url, init) => {
+      const path = url.replace(ACCOUNT_API_URL, "");
+      sameCalls.push(`${init.method} ${path}`);
+      if (path === "/v1/me") return new Response(JSON.stringify(meOk()[1]), { status: 200 });
+      return new Response(JSON.stringify({ error: "unexpected" }), { status: 500 });
+    },
+  });
+  const sameP = cSame.restore(KEY);
+  while (!releaseJoined) await new Promise((r) => setTimeout(r, 1));
+  assert.equal(joinedFinished, false);
+  releaseJoined();
+  assert.deepEqual(await sameP, { ok: true });
+  assert.equal(joinedFinished, true);
+  assert.deepEqual(sameCalls, ["GET /v1/me"]);
+  assert.equal(sameArea.data[KEYS.account].deviceId, "dev_1");
+  assert.equal(sameArea.data[KEYS.account].origin, "restore");
+  assert.deepEqual(sameArea.data[KEYS.accountSync], { deviceId: "dev_1", sent: { "2026-12-07": [1, 0] } });
+
+  // 5. Revoked device (401 on GET /v1/me) forgets old device, sets skip flag, and recovers cleanly onto a fresh account
+  const TOKEN2 = "u".repeat(43);
+  const revArea = memArea({ [KEYS.account]: { accountId: "acc_1", deviceId: "dev_1", deviceToken: TOKEN, accountKey: KEY, origin: "signup" } });
+  const cRev = accClient({
+    area: revArea,
+    routes: {
+      "GET /v1/me": (call) => (call.auth === `Bearer ${TOKEN}` ? [401, { error: "unauthorized" }] : [200, { accountId: "acc_new", deviceId: "dev_new", plan: "free" }]),
+      "POST /v1/auth/anonymous": () => [201, { accountId: "acc_new", accountKey: KEY2, deviceId: "dev_new", deviceToken: TOKEN2 }],
+      "POST /v1/stats": uploadOk,
+    },
+  });
+  const [g1, g2] = await Promise.all([cRev.c.get(), cRev.c.get()]);
+  assert.deepEqual(g1, { ok: true, status: "ready", plan: "free", deviceId: "dev_new" });
+  assert.deepEqual(g2, { ok: true, status: "ready", plan: "free", deviceId: "dev_new" });
+  assert.equal(revArea.data[KEYS.accountBackupSkip], "acc_1");
+  assert.equal(revArea.data[KEYS.account].accountId, "acc_new");
+
+  // 6. readStats() awaits an in-flight ensure() so first-install Stats returns scope: "account"
+  let releaseSignup;
+  const statsInFlight = createStatsStore(memArea());
+  await statsInFlight.recordScan("MintFirst", NOON);
+  const cStats = createAccountClient({
+    area: memArea(),
+    statsStore: statsInFlight,
+    now: () => NOON,
+    getInstallId: async () => "install-first",
+    replaceInstallId: async () => "install-first-2",
+    fetchImpl: async (url) => {
+      const path = url.replace(ACCOUNT_API_URL, "");
+      if (path === "/v1/auth/anonymous") {
+        await new Promise((r) => { releaseSignup = r; });
+        return new Response(JSON.stringify(signupOk()[1]), { status: 201 });
+      }
+      if (path === "/v1/me") return new Response(JSON.stringify(meOk()[1]), { status: 200 });
+      if (path === "/v1/stats") return new Response(JSON.stringify({ from: "2026-01-01", days: [] }), { status: 200 });
+      return new Response(JSON.stringify({}), { status: 200 });
+    },
+  });
+  const getP = cStats.get();
+  while (!releaseSignup) await new Promise((r) => setTimeout(r, 1));
+  const readP = cStats.readStats("7d");
+  releaseSignup();
+  await getP;
+  const stRes = await readP;
+  assert.equal(stRes.scope, "account");
+  assert.equal(stRes.scans, 1);
+
+  // 7. settingsSync.syncIfStale() skips fresh sync and syncs when stale; joined() clears pending debounce timer
+  let syncClock = 100_000;
+  const syncSrv = fakeSyncServer();
+  const syncArea = memArea();
+  const ss = createSettingsSync({
+    area: syncArea,
+    fetchImpl: (...a) => syncSrv.fetchImpl(...a),
+    now: () => syncClock,
+    currentAccount: async () => ACCOUNT,
+    dropToken: async () => {},
+  });
+  await ss.syncNow();
+  const getsBefore = syncSrv.calls.length;
+  await ss.syncIfStale(30_000);
+  assert.equal(syncSrv.calls.length, getsBefore);
+  syncClock += 35_000;
+  await ss.syncIfStale(30_000);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(syncSrv.calls.length, getsBefore + 1);
+
+  syncArea.onChange = (c) => ss.onStorageChanged(c);
+  await syncArea.set({ [KEYS.tgChatId]: "123", [KEYS.tgEnabled]: true });
+  await new Promise((r) => setTimeout(r, 5));
+  await ss.joined("restore");
+  assert.equal((await ss.status()).status, "synced");
+});
+
+test("vault crypto: validation, seal/open, tamper/wrong-password rejection & reseal", async () => {
+  assert.equal(validatePassword(/** @type {any} */ (null)), "bad_password");
+  assert.equal(validatePassword("short"), "password_short");
+  assert.equal(validatePassword("x".repeat(VAULT_CONFIG.maxPasswordLen + 1)), "password_long");
+  assert.equal(validatePassword("validPass1"), null);
+
+  const acc = { accountId: "acc_v", deviceId: "dev_v", deviceToken: TOKEN, accountKey: KEY, origin: "signup", createdAt: 12345 };
+  const { vault, sessionMaterial } = await sealVault(acc, "secretPass1", { iterations: 1000 });
+  assert.equal(isVaultBlob(vault), true);
+  assert.ok(!JSON.stringify(vault).includes(TOKEN));
+  assert.ok(!JSON.stringify(vault).includes(KEY));
+  assert.equal(await openVault(vault, "wrongPass1"), null);
+
+  const tampered = { ...vault, ct: vault.ct.slice(0, -2) + (vault.ct.endsWith("AA") ? "BB" : "AA") };
+  assert.equal(await openVault(tampered, "secretPass1"), null);
+
+  const opened = await openVault(vault, "secretPass1");
+  assert.deepEqual(opened?.account, acc);
+
+  const updated = { ...acc, accountId: "acc_v2", deviceId: "dev_v2" };
+  const resealed = await resealVault(updated, sessionMaterial);
+  const opened2 = await openVault(resealed, "secretPass1");
+  assert.deepEqual(opened2?.account, updated);
+});
+
+test("wallet vault lifecycle: create, restart lock, unlock, auto-lock, password change/migration, import, restore & reset", async () => {
+  let clock = 1_000_000;
+  const lockEvents = [];
+  const syncArea = memArea();
+  const sessArea = memArea();
+  const localArea = memArea();
+  const st = createStatsStore(memArea());
+  await st.recordScan("MintVault1", clock);
+
+  let routes = {
+    "POST /v1/auth/anonymous": signupOk,
+    "GET /v1/me": meOk,
+    "POST /v1/stats": uploadOk,
+    "GET /v1/stats": () => [200, { from: "2026-01-01", days: [{ day: new Date(clock).toISOString().slice(0, 10), scans: 5, opens: 1 }] }],
+    "POST /v1/auth/restore": restoreOk,
+  };
+  const makeClient = (customRoutes = routes, a = localArea, s = sessArea, sy = syncArea) => {
+    const calls = [];
+    const c = createAccountClient({
+      area: a,
+      sessionArea: s,
+      syncArea: sy,
+      statsStore: st,
+      vaultIterations: 1000,
+      now: () => clock,
+      getInstallId: async () => "install-vault-1",
+      replaceInstallId: async () => "install-vault-2",
+      onLockChanged: (locked, min) => lockEvents.push({ locked, min }),
+      fetchImpl: async (url, init) => {
+        const path = url.replace(ACCOUNT_API_URL, "");
+        calls.push({ method: init.method, path, auth: init.headers?.Authorization || null });
+        const h = customRoutes[`${init.method} ${path}`];
+        if (!h) return new Response("{}", { status: 404 });
+        const [status, body] = await h({ method: init.method, path, auth: init.headers?.Authorization || null });
+        return new Response(body === undefined ? null : JSON.stringify(body), { status });
+      },
+    });
+    return { c, calls };
+  };
+
+  const v1 = makeClient();
+  assert.deepEqual(await v1.c.state(), { ok: true, state: "needs_setup", hasBackup: false, autoLockMin: 0 });
+  assert.equal((await v1.c.get()).status, "needs_setup");
+  assert.equal(v1.calls.length, 0);
+
+  // Create vault account: encrypted vault stored, NO plaintext account stored
+  assert.equal((await v1.c.create("short")).error, "password_short");
+  const created = await v1.c.create("myPassword1");
+  assert.deepEqual(created, { ok: true, accountKey: KEY });
+  assert.equal(localArea.data[KEYS.account], undefined);
+  assert.equal(isVaultBlob(localArea.data[KEYS.accountVault]), true);
+  assert.ok(sessArea.data[KEYS.accountSession]);
+  assert.equal((await v1.c.get()).hasPassword, true);
+  assert.equal((await v1.c.state()).state, "unlocked");
+
+  // Simulate browser restart (session cleared): account is locked, zero network calls, local stats still work
+  const restarted = makeClient(routes, localArea, memArea());
+  assert.equal((await restarted.c.state()).state, "locked");
+  assert.deepEqual(await restarted.c.get(), { ok: true, status: "locked" });
+  assert.equal(restarted.calls.length, 0);
+  assert.equal((await restarted.c.readStats("7d")).scope, "local");
+  assert.equal((await restarted.c.cached()).ok, false);
+  assert.equal((await restarted.c.key()).ok, false);
+
+  // Wrong password fails; correct password unlocks
+  assert.equal((await restarted.c.unlock("wrongPass1")).error, "wrong_password");
+  assert.equal((await restarted.c.unlock("myPassword1")).ok, true);
+  assert.equal((await restarted.c.get()).status, "ready");
+  assert.equal((await restarted.c.readStats("7d")).scope, "account");
+
+  // Manual lock wipes session & accountView
+  await restarted.c.lock();
+  assert.equal((await restarted.c.state()).state, "locked");
+  assert.equal(localArea.data[KEYS.accountView], undefined);
+
+  // Auto-lock timer expiration
+  await restarted.c.unlock("myPassword1");
+  assert.equal((await restarted.c.setAutoLock(15)).autoLockMin, 15);
+  assert.equal((await restarted.c.setAutoLock(99)).error, "bad_input");
+  clock += 14 * 60_000;
+  assert.equal((await restarted.c.state()).state, "unlocked");
+  clock += 2 * 60_000;
+  assert.equal((await restarted.c.state()).state, "locked");
+
+  // Change password (wrong current fails; new password works, old fails)
+  await restarted.c.unlock("myPassword1");
+  assert.equal((await restarted.c.setPassword({ currentPassword: "nope", newPassword: "newPassword2" })).error, "wrong_password");
+  assert.equal((await restarted.c.setPassword({ currentPassword: "myPassword1", newPassword: "newPassword2" })).ok, true);
+  await restarted.c.lock();
+  assert.equal((await restarted.c.unlock("myPassword1")).error, "wrong_password");
+  assert.equal((await restarted.c.unlock("newPassword2")).ok, true);
+
+  // Restore while unlocked keeps password vault (re-seals new account with active session key)
+  assert.equal((await restarted.c.restore(KEY2)).ok, true);
+  const afterRestart = makeClient(routes, localArea, memArea());
+  assert.equal((await afterRestart.c.unlock("newPassword2")).ok, true);
+  assert.equal((await afterRestart.c.current())?.accountId, "acc_b");
+
+  // Reset locked vault clears back to needs_setup; skipSetup marks skipped
+  await afterRestart.c.lock();
+  assert.equal((await afterRestart.c.reset()).ok, true);
+  assert.equal((await afterRestart.c.state()).state, "needs_setup");
+  await afterRestart.c.skipSetup();
+  assert.equal((await afterRestart.c.state()).state, "skipped");
+
+  // Import from manual key & from synced backup
+  const impArea = memArea(), impSess = memArea(), impSync = memArea(backupOf("acc_b", KEY2));
+  const cImp = makeClient(routes, impArea, impSess, impSync);
+  assert.equal((await cImp.c.state()).hasBackup, true);
+  assert.equal((await cImp.c.importAccount({ useBackup: true, password: "backupPass1" })).ok, true);
+  assert.equal((await cImp.c.current())?.origin, "backup");
+  assert.equal((await cImp.c.importAccount({ accountKey: KEY, password: "manualPass1" })).ok, true);
+  assert.equal((await cImp.c.current())?.origin, "restore");
+  assert.equal(impArea.data[KEYS.account], undefined);
+
+  // Legacy plaintext account migration via setPassword()
+  const legArea = storedArea(), legSess = memArea();
+  const cLeg = makeClient(routes, legArea, legSess);
+  assert.equal((await cLeg.c.state()).state, "legacy");
+  assert.equal((await cLeg.c.get()).hasPassword, false);
+  assert.equal((await cLeg.c.setPassword({ newPassword: "migratedPass1" })).ok, true);
+  assert.equal(legArea.data[KEYS.account], undefined);
+  assert.equal(isVaultBlob(legArea.data[KEYS.accountVault]), true);
+  assert.equal((await cLeg.c.state()).state, "unlocked");
+
+  // Remote 401 on unlocked vault clears vault & session and returns signed_out
+  const revRoutes = { ...routes, "GET /v1/me": () => [401, { error: "unauthorized" }] };
+  const cRevVault = makeClient(revRoutes, legArea, legSess);
+  assert.deepEqual(await cRevVault.c.get(), { ok: true, status: "signed_out" });
+  assert.equal(legArea.data[KEYS.accountVault], undefined);
+  assert.equal(legArea.data[KEYS.accountBackupSkip], "acc_1");
 });

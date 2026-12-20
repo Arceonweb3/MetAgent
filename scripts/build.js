@@ -16,9 +16,24 @@ const STATIC_FILES = [
   ["src/popup/popup.html", "popup.html"],
   ["README.md", "README.md"],
   ["RELEASE_NOTES.md", "RELEASE_NOTES.md"],
+  ["PRIVACY.md", "PRIVACY.md"],
   ["LICENSE", "LICENSE"],
 ];
 const STATIC_DIRS = ["styles", "assets/icons", "assets/fonts"];
+
+export function transformManifest(manifest, target = "universal") {
+  const out = structuredClone(manifest);
+  if (target === "chrome") {
+    delete out.browser_specific_settings;
+    if (out.background) delete out.background.scripts;
+  } else if (target === "firefox") {
+    if (out.background) delete out.background.service_worker;
+    for (const entry of out.web_accessible_resources || []) delete entry.use_dynamic_url;
+  } else if (target !== "universal") {
+    throw new Error(`Unknown manifest target: ${target}`);
+  }
+  return out;
+}
 
 function readCssConcat(files) {
   return files.map((rel) => `/* === ${rel} === */\n${fs.readFileSync(path.join(ROOT, rel), "utf8")}`).join("\n");
@@ -57,10 +72,15 @@ function copyRecursive(src, dest) {
   fs.copyFileSync(src, dest);
 }
 
-function copyStaticAssets(outDir) {
+function copyStaticAssets(outDir, target = "universal") {
   for (const [srcRel, destRel] of STATIC_FILES) {
     const src = path.join(ROOT, srcRel);
     if (fs.existsSync(src)) copyRecursive(src, path.join(outDir, destRel));
+  }
+  if (target !== "universal") {
+    const manifestPath = path.join(outDir, "manifest.json");
+    const next = transformManifest(JSON.parse(fs.readFileSync(manifestPath, "utf8")), target);
+    fs.writeFileSync(manifestPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
   }
   for (const dir of STATIC_DIRS) {
     const src = path.join(ROOT, dir);
@@ -99,10 +119,10 @@ export function verifyManifestAssets(outDir) {
   }
 }
 
-export async function buildExtension({ outDir = path.join(ROOT, "dist"), watch = false, silent = false } = {}) {
+export async function buildExtension({ outDir = path.join(ROOT, "dist"), watch = false, silent = false, target = "universal" } = {}) {
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
-  copyStaticAssets(outDir);
+  copyStaticAssets(outDir, target);
 
   const buildOptions = {
     entryPoints: ENTRY_POINTS,
@@ -121,7 +141,7 @@ export async function buildExtension({ outDir = path.join(ROOT, "dist"), watch =
   if (watch) {
     const syncStatic = (msg) => {
       try {
-        copyStaticAssets(outDir);
+        copyStaticAssets(outDir, target);
         verifyManifestAssets(outDir);
         if (!silent) console.log(msg);
       } catch (err) {

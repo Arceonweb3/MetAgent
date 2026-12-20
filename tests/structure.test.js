@@ -8,6 +8,7 @@ import vm from "node:vm";
 import esbuild from "esbuild";
 import { ROOT, loadMetAgent } from "./load.js";
 import { createDeterministicZip, dosDateTime, sha256Hex } from "../scripts/package.js";
+import { transformManifest } from "../scripts/build.js";
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "src/manifest.json"), "utf8"));
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
@@ -77,6 +78,15 @@ function bundleEntry(entryFile) {
 test("manifest and bundles load cleanly in service-worker and browser sandboxes", () => {
   assert.equal(manifest.background.service_worker, "background.js");
   assert.deepEqual(manifest.background.scripts, ["background.js"]);
+  assert.deepEqual(manifest.browser_specific_settings?.gecko?.data_collection_permissions, { required: ["none"], optional: ["technicalAndInteraction"] });
+  const chromeMf = transformManifest(manifest, "chrome");
+  assert.equal(chromeMf.browser_specific_settings, undefined);
+  assert.equal(chromeMf.background.scripts, undefined);
+  assert.equal(chromeMf.background.service_worker, "background.js");
+  const fxMf = transformManifest(manifest, "firefox");
+  assert.equal(fxMf.background.service_worker, undefined);
+  assert.deepEqual(fxMf.background.scripts, ["background.js"]);
+  assert.equal(fxMf.web_accessible_resources.some((w) => "use_dynamic_url" in w), false);
   assert.deepEqual(manifest.content_scripts[0].js, ["content.js"]);
   assert.deepEqual(manifest.content_scripts[1].js, ["content-quickfill.js"]);
   assert.equal(manifest.action.default_popup, "popup.html");

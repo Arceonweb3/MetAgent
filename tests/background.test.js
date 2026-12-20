@@ -607,17 +607,43 @@ test("top10 holder refinement excludes AMM pools, lockers, burns, and program-ow
     assert.equal(dNext.tokenMint, OTHER);
   }
 
-  // 5. Below threshold (top_10 <= 50): zero /top-holders requests
+  // 5. Below concentration threshold (top_10 <= 50): still refines out AMM pool & skips when top_10 is null
+  const lowRows = [
+    { address: POOL_PDA, label: "LP", percentage: "16.327" },
+    ...EOAS.slice(0, 10).map((address, i) => ({ address, label: null, percentage: String([4.6738, 3.2458, 3.0841, 2.4696, 2.4317, 2.1566, 2.1179, 1.8209, 1.7933, 1.6108][i]) })),
+  ];
   const tLow = setup({
     routes: {
-      [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 279, distribution_percentage: { top_10: "48.2" } } } } } },
+      [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 871, distribution_percentage: { top_10: "40.1207" } }, mint_authority: "no", freeze_authority: "no" } } } },
+      [`${PROXY}/v1/token/${MINT}/top-holders`]: { json: { data: { attributes: { holders: lowRows } } } },
+      [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
+      [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
+      "solana-rpc.publicnode.com": (_u, init) => {
+        const body = JSON.parse(init.body);
+        if (body.method === "getMultipleAccounts") {
+          return { json: { result: { value: body.params[0].map(() => ({ owner: SYSTEM })) } } };
+        }
+        return { json: { result: { value: rpcMint } } };
+      },
+    },
+  });
+  const dLow = await tLow.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(dLow.rugTelemetry.coingeckoInfo.top10Pct, 25.4045);
+  assert.equal(urls(tLow.net, "/top-holders"), 1);
+  const rugLowSafe = tLow.M.evaluateTokenRugRisk({ ...dLow.rugTelemetry, mint: MINT, fdvUsd: 500000, poolAgeHours: 48 });
+  assert.equal(rugLowSafe.status, "safe");
+  assert.deepEqual(plain(rugLowSafe.cautionFlags), []);
+
+  const tNoTop10 = setup({
+    routes: {
+      [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 279 } } } } },
       [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
       [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
     },
   });
-  const dLow = await tLow.bg.getPools(MINT, { addressKind: "mint" });
-  assert.equal(dLow.rugTelemetry.coingeckoInfo.top10Pct, 48.2);
-  assert.equal(urls(tLow.net, "/top-holders"), 0);
+  const dNoTop10 = await tNoTop10.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(dNoTop10.rugTelemetry.coingeckoInfo.top10Pct, null);
+  assert.equal(urls(tNoTop10.net, "/top-holders"), 0);
 
   // 6. All-excluded safety guard (10+ holders all off-curve -> fallback to raw top10Pct instead of 0)
   const allOffCurve = Array.from({ length: 10 }, () => ({ address: POOL_PDA, label: null, percentage: "7.0" }));

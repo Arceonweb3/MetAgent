@@ -1,6 +1,13 @@
 /* Account tab, midnight grid look (popup only) */
 #metagent-popup #metagent-popup-panel-account { gap: 0; padding: 16px 10px 18px; }
 #metagent-popup #metagent-popup-panel-account .metagent-account-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
+#metagent-popup #metagent-popup-panel-account .metagent-account-top-right { display: flex; align-items: center; gap: 10px; }
+#metagent-popup #metagent-popup-panel-account .metagent-account-lock-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
+  border: 1px solid var(--mn-line); border-radius: 7px; background: var(--mn-box); color: var(--mn-text);
+  font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
+}
+#metagent-popup #metagent-popup-panel-account .metagent-account-lock-btn:hover { background: var(--mn-hover); }
 #metagent-popup #metagent-popup-panel-account .metagent-popup-title { margin: 0; color: var(--mn-text); font-size: 20px; font-weight: 700; font-stretch: 120%; letter-spacing: -0.01em; }
 #metagent-popup #metagent-popup-panel-account .metagent-popup-status { gap: 6px; color: var(--mn-muted); font-size: 12px; font-weight: 400; }
 #metagent-popup #metagent-popup-panel-account .metagent-popup-status-dot { width: 6px; height: 6px; box-shadow: none; }
@@ -50,24 +57,62 @@
 #metagent-popup #metagent-popup-panel-account .metagent-popup-menu-row .metagent-popup-row-label { color: var(--mn-text); font-size: 13px; font-weight: 500; }
 #metagent-popup #metagent-popup-panel-account .metagent-popup-menu-row :is(.metagent-popup-row-value, .metagent-popup-row-arrow) { color: var(--mn-muted); font-size: 12px; font-weight: 400; }
 #metagent-popup #metagent-popup-panel-account .metagent-account-foot { margin: 12px 4px 0; color: var(--mn-muted); font-size: 11px; }
-/* Sub-pages */
-#metagent-popup #metagent-popup-panel-account .metagent-account-page { gap: 0; }
-#metagent-popup #metagent-popup-panel-account .metagent-account-head { flex-direction: column; align-items: flex-start; gap: 14px; margin: 0 0 12px; }
-#metagent-popup #metagent-popup-panel-account .metagent-account-head .metagent-popup-title { padding: 0 4px; }
-#metagent-popup #metagent-popup-panel-account .metagent-popup-back { width: auto; height: 30px; padding: 0 10px 0 6px; border: 1px solid var(--mn-line); border-radius: 7px; color: var(--mn-text); }
-#metagent-popup #metagent-popup-panel-account .metagent-popup-back:hover { background: var(--mn-hover); }
-#metagent-popup #metagent-popup-panel-account .metagent-account-page > .metagent-popup-card { padding: 14px; }
-#metagent-popup #metagent-popup-panel-account :is(.metagent-popup-text, .metagent-popup-hint) { color: var(--mn-muted); }
-#metagent-popup #metagent-popup-panel-account .metagent-popup-hint.is-error { color: var(--mn-error); }
-#metagent-popup #metagent-popup-panel-account :is(.metagent-account-key, .metagent-account-input) { border: 1px solid var(--mn-line); background: var(--mn-bg); color: var(--mn-text); }
-#metagent-popup #metagent-popup-panel-account .metagent-account-input[aria-invalid="true"] { border-color: var(--mn-error); }
-#metagent-popup #metagent-popup-panel-account .metagent-account-btn { height: 34px; border: 1px solid var(--mn-line); border-radius: 8px; background: var(--mn-bg); color: var(--mn-text); font-size: 12px; }
-#metagent-popup #metagent-popup-panel-account .metagent-account-btn:hover:not(:disabled) { background: var(--mn-hover); }
-#metagent-popup #metagent-popup-panel-account .metagent-account-btn.is-danger { border-color: var(--mn-error); color: var(--mn-error); }
-#metagent-popup #metagent-popup-panel-account :is(.metagent-account-label, .metagent-account-confirm) { color: var(--mn-text); }
+/* Sub-pages & onboarding */
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-account-page { gap: 0; }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-account-head { flex-direction: column; align-items: flex-start; gap: 14px; margin: 0 0 12px; }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-account-head .metagent-popup-title { padding: 0 4px; }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-popup-back { width: auto; height: 30px; padding: 0 10px 0 6px; border: 1px solid var(--mn-line); border-radius: 7px; color: var(--mn-text); }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-popup-back:hover { background: var(--mn-hover); }
+#metagent-popup #metagent-popup-panel-account .metagent-account-page > .metagent-popup-card,
+#metagent-popup #metagent-popup-panel-account :is(.metagent-account-unlock, .metagent-account-setup-card),
+#metagent-popup #metagent-popup-onboarding .metagent-popup-card { padding: 14px; border: 1px solid var(--mn-line); border-radius: var(--mn-radius); background: var(--mn-box); box-shadow: none; }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) :is(.metagent-popup-text, .metagent-popup-hint) { color: var(--mn-muted); }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-popup-hint.is-error { color: var(--mn-error); }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) :is(.metagent-account-key, .metagent-account-input) { border: 1px solid var(--mn-line); background: var(--mn-bg); color: var(--mn-text); }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-account-input[aria-invalid="true"] { border-color: var(--mn-error); }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-account-btn { height: 34px; border: 1px solid var(--mn-line); border-radius: 8px; background: var(--mn-bg); color: var(--mn-text); font-size: 12px; }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-account-btn:hover:not(:disabled) { background: var(--mn-hover); }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-account-btn.is-danger { border-color: var(--mn-error); color: var(--mn-error); }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) :is(.metagent-account-label, .metagent-account-confirm) { color: var(--mn-text); }
 #metagent-popup #metagent-popup-panel-account .metagent-account-device { border-top-color: var(--mn-line-soft); }
 #metagent-popup #metagent-popup-panel-account .metagent-popup-row-value.is-ok { color: var(--mn-ok); }
-#metagent-popup #metagent-popup-panel-account .metagent-popup-primary { height: 38px; border-radius: 8px; background: var(--mn-text); color: var(--mn-bg); font-size: 13px; }
-#metagent-popup #metagent-popup-panel-account .metagent-popup-primary:hover:not(:disabled) { filter: none; opacity: 0.9; }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-popup-primary { height: 38px; border-radius: 8px; background: var(--mn-text); color: var(--mn-bg); font-size: 13px; }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-popup-primary:hover:not(:disabled) { filter: none; opacity: 0.9; }
 #metagent-popup #metagent-popup-panel-account .metagent-account-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--mn-row); cursor: pointer; }
 #metagent-popup #metagent-popup-panel-account .metagent-account-switch-text { color: var(--mn-text); font-size: 13px; font-weight: 500; }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-account-field { display: flex; flex-direction: column; gap: 5px; }
+#metagent-popup #metagent-popup-panel-account .metagent-account-lock-head { display: flex; align-items: center; gap: 8px; color: var(--mn-text); }
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-account-link {
+  align-self: center; padding: 6px 8px; border: 0; border-radius: 6px; background: none;
+  color: var(--mn-muted); font: inherit; font-size: 12px; cursor: pointer;
+}
+#metagent-popup :is(#metagent-popup-panel-account, #metagent-popup-onboarding) .metagent-account-link:hover { color: var(--mn-text); }
+#metagent-popup #metagent-popup-panel-account .metagent-account-confirm-box { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--mn-line-soft); }
+#metagent-popup #metagent-popup-panel-account .metagent-account-confirm-box[hidden] { display: none; }
+#metagent-popup #metagent-popup-panel-account .metagent-account-autolock { display: flex; flex-direction: column; gap: 6px; }
+#metagent-popup #metagent-popup-panel-account .metagent-account-autolock-btn {
+  height: 34px; padding: 0 10px; border: 1px solid var(--mn-line); border-radius: 8px;
+  background: var(--mn-bg); color: var(--mn-muted); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+#metagent-popup #metagent-popup-panel-account .metagent-account-autolock-btn:hover { color: var(--mn-text); }
+#metagent-popup #metagent-popup-panel-account .metagent-account-autolock-btn[aria-checked="true"] {
+  border-color: var(--mn-text); background: var(--mn-text); color: var(--mn-bg); font-weight: 700;
+}
+#metagent-popup #metagent-popup-panel-account .metagent-account-divider { height: 1px; margin: 4px 0; background: var(--mn-line-soft); }
+#metagent-popup #metagent-popup-onboarding {
+  position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column;
+  padding: 18px 14px; overflow-y: auto; background: var(--mn-bg); color: var(--mn-text);
+}
+#metagent-popup #metagent-popup-onboarding[hidden] { display: none; }
+#metagent-popup #metagent-popup-onboarding .metagent-onboarding-center { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: center; gap: 12px; }
+#metagent-popup #metagent-popup-onboarding .metagent-onboarding-inner { display: flex; flex-direction: column; gap: 12px; }
+#metagent-popup #metagent-popup-onboarding .metagent-onboarding-badge {
+  display: grid; place-items: center; align-self: center; width: 44px; height: 44px;
+  border: 1px solid var(--mn-line); border-radius: 12px; background: var(--mn-box); color: var(--mn-text);
+}
+#metagent-popup #metagent-popup-onboarding .metagent-onboarding-title { margin: 0; color: var(--mn-text); font-size: 20px; font-weight: 700; font-stretch: 120%; letter-spacing: -0.01em; }
+#metagent-popup #metagent-popup-onboarding .metagent-onboarding-center .metagent-onboarding-title,
+#metagent-popup #metagent-popup-onboarding .metagent-onboarding-sub,
+#metagent-popup #metagent-popup-onboarding .metagent-onboarding-foot { text-align: center; }
+#metagent-popup #metagent-popup-onboarding .metagent-account-check { display: flex; align-items: center; gap: 8px; color: var(--mn-text); font-size: 12.5px; cursor: pointer; }
+#metagent-popup #metagent-popup-onboarding .metagent-onboarding-checkbox { width: 16px; height: 16px; accent-color: var(--mn-text); cursor: pointer; }

@@ -12,7 +12,11 @@
     "test:e2e": "npm run build && playwright test --project=mocked --project=mocked-mobile",
     "test:e2e:live": "npm run build && playwright test --project=live",
     "test:e2e:perf": "npm run build && playwright test --project=mocked tests/e2e/perf.spec.js --workers=1",
-    "package": "node scripts/package.js"
+    "package": "node scripts/package.js",
+    "package:stores": "node scripts/package.js --target=stores",
+    "package:chrome": "node scripts/package.js --target=chrome",
+    "package:firefox": "node scripts/package.js --target=firefox",
+    "package:firefox-source": "node scripts/package.js --target=firefox-source"
   },
   "engines": {
     "node": ">=22"

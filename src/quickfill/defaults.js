@@ -6,8 +6,15 @@ import {
 } from "./validate.js";
 
 const defaultHotkey = (n) => fromStored({ code: `Digit${n}`, alt: true });
+const DEFAULT_HOTKEYS = Array.from({ length: HOTKEY_SLOTS }, (_, i) => defaultHotkey(i + 1));
 const EXTRA_HOTKEY_FALLBACKS = [6, 7, 8, 9, 0].map((n) => fromStored({ code: `Digit${n}`, alt: true }))
   .concat([1, 2, 3, 4, 5].map((n) => fromStored({ code: `Digit${n}`, alt: true, shift: true })));
+const HOTKEY_FALLBACKS = [...DEFAULT_HOTKEYS, ...EXTRA_HOTKEY_FALLBACKS];
+
+function pickUnusedHotkey(preferred, used) {
+  if (preferred && !checkHotkey(preferred, used)) return preferred;
+  return HOTKEY_FALLBACKS.find((c) => !checkHotkey(c, used)) || preferred || DEFAULT_HOTKEYS[0];
+}
 
 const STRATEGY_DEFAULTS = {
   dlmm: { name: "Spot tight", tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot", autoStart: false },
@@ -18,10 +25,12 @@ const STRATEGY_DEFAULTS = {
   },
 };
 
-export const defaultStrategies = (kind) => [{ ...STRATEGY_DEFAULTS[kind] }];
-export const newStrategy = (kind, slot) => {
+export const defaultStrategies = (kind) => [{ ...STRATEGY_DEFAULTS[kind], hotkey: defaultHotkey(1) }];
+export const newStrategy = (kind, slot, usedHotkeys = []) => {
   const [template] = defaultStrategies(kind);
-  return slot === 0 ? template : { ...template, name: `Strategy ${slot + 1}` };
+  const slotHk = DEFAULT_HOTKEYS[slot];
+  const preferred = slotHk && !checkHotkey(slotHk, usedHotkeys) ? slotHk : DEFAULT_HOTKEYS.find((c) => !checkHotkey(c, usedHotkeys));
+  return { ...template, ...(slot === 0 ? {} : { name: `Strategy ${slot + 1}` }), hotkey: pickUnusedHotkey(preferred, usedHotkeys) };
 };
 
 export function addStrategy(settings, kind) {
@@ -30,7 +39,8 @@ export function addStrategy(settings, kind) {
   const taken = new Set(list.map((s) => s.name));
   let number = list.length + 1;
   while (taken.has(`Strategy ${number}`)) number++;
-  return { ...settings, [kind]: [...list, newStrategy(kind, number - 1)] };
+  const usedHotkeys = list.map((s) => s.hotkey).filter(Boolean);
+  return { ...settings, [kind]: [...list, newStrategy(kind, number - 1, usedHotkeys)] };
 }
 
 export function removeStrategy(settings, kind, slot) {
@@ -45,7 +55,7 @@ export const defaultSettings = () => ({
   dammAutoFill: true,
   dammAutoStart: false,
   dammPercent: "100",
-  hotkeys: Array.from({ length: HOTKEY_SLOTS }, (_, i) => defaultHotkey(i + 1)),
+  dammHotkey: defaultHotkey(1),
   dlmm: defaultStrategies("dlmm"),
   createDlmm: defaultStrategies("createDlmm"),
   createDamm: defaultStrategies("createDamm"),
@@ -72,29 +82,43 @@ export function sanitizeSettings(input) {
   for (const k of ["autoTickRisk", "dammAutoFill", "dammAutoStart"]) if (typeof input[k] === "boolean") out[k] = input[k];
   if (!checkDammPercent(input.dammPercent)) out.dammPercent = asText(input.dammPercent);
 
-  for (const kind of Object.keys(MAX_STRATEGIES)) {
-    const list = Array.isArray(input[kind]) ? input[kind].slice(0, MAX_STRATEGIES[kind]) : [];
-    if (!list.length) continue;
-    out[kind] = list.map((stored, slot) => {
-      const picked = pickStrategy(kind, stored);
-      return Object.keys(validateStrategy(kind, picked)).length ? newStrategy(kind, slot) : picked;
-    });
+  const legacyHotkeys = Array.isArray(input.hotkeys)
+    ? input.hotkeys.map((raw) => { const hk = fromStored(raw); return hk && !checkHotkey(hk, []) ? hk : null; })
+    : [];
+
+  if (input.dammHotkey !== undefined) {
+    const hk = fromStored(input.dammHotkey);
+    out.dammHotkey = hk && !checkHotkey(hk, []) ? hk : defaults.dammHotkey;
+  } else if (legacyHotkeys[0]) {
+    out.dammHotkey = legacyHotkeys[0];
   }
 
-  if (Array.isArray(input.hotkeys)) {
+  for (const kind of Object.keys(MAX_STRATEGIES)) {
+    const list = Array.isArray(input[kind]) ? input[kind].slice(0, MAX_STRATEGIES[kind]) : [];
+    if (!list.length) {
+      if (legacyHotkeys[0]) out[kind] = [{ ...STRATEGY_DEFAULTS[kind], hotkey: legacyHotkeys[0] }];
+      continue;
+    }
     const accepted = [];
-    const resolved = defaults.hotkeys.map((_, i) => {
-      const hk = fromStored(input.hotkeys[i]);
-      if (hk && !checkHotkey(hk, accepted)) { accepted.push(hk); return hk; }
+    const rows = list.map((stored, slot) => {
+      const picked = pickStrategy(kind, stored);
+      const strategy = Object.keys(validateStrategy(kind, picked)).length
+        ? { ...STRATEGY_DEFAULTS[kind], ...(slot === 0 ? {} : { name: `Strategy ${slot + 1}` }) }
+        : picked;
+      const candidate = stored?.hotkey !== undefined ? fromStored(stored.hotkey) : legacyHotkeys[slot];
+      return { strategy, candidate };
+    });
+    const resolvedHks = rows.map(({ candidate }) => {
+      if (candidate && !checkHotkey(candidate, accepted)) { accepted.push(candidate); return candidate; }
       return null;
     });
-    const fallbacks = [...defaults.hotkeys, ...EXTRA_HOTKEY_FALLBACKS];
-    out.hotkeys = resolved.map((hk, i) => {
-      if (hk) return hk;
-      const fallback = defaults.hotkeys[i];
-      const chosen = (!checkHotkey(fallback, accepted) ? fallback : fallbacks.find((c) => !checkHotkey(c, accepted))) || fallback;
-      accepted.push(chosen);
-      return chosen;
+    out[kind] = rows.map(({ strategy }, slot) => {
+      let hk = resolvedHks[slot];
+      if (!hk) {
+        hk = pickUnusedHotkey(DEFAULT_HOTKEYS[slot] || DEFAULT_HOTKEYS[0], accepted);
+        accepted.push(hk);
+      }
+      return { ...strategy, hotkey: hk };
     });
   }
   return out;

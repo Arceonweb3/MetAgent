@@ -21,8 +21,8 @@ function channelPane({ id, prefix, name, icon: channelIcon, intro, fields, guide
     const link = field.link.guide
       ? h("button", { type: "button", class: "metagent-guide-link-btn", "data-open-guide": prefix }, h("span", { text: field.link.text }), arrowIcon())
       : h("a", { href: field.link.href, target: "_blank", rel: "noopener noreferrer", class: "metagent-guide-link-btn" }, h("span", { text: field.link.text }), arrowIcon());
-    return h("div", { class: "metagent-sw-field" },
-      h("div", { class: "metagent-notif-label-row" }, h("label", { class: "metagent-sw-label", for: inputId, text: field.label }), link),
+    return h("div", { class: "metagent-notif-field" },
+      h("div", { class: "metagent-notif-label-row" }, h("label", { class: "metagent-notif-label", for: inputId, text: field.label }), link),
       h("div", { class: "metagent-input-wrap" },
         h("input", {
           type: "text", id: inputId, placeholder: field.placeholder, autocomplete: "off", spellcheck: "false",
@@ -35,25 +35,30 @@ function channelPane({ id, prefix, name, icon: channelIcon, intro, fields, guide
   };
 
   return h("section", { id: `metagent-notif-pane-${id}`, class: "metagent-sw-pane metagent-notif-pane is-hidden", role: "region", "aria-labelledby": "metagent-notif-title" },
-    h("div", { class: "metagent-sw-seg metagent-notif-seg", role: "group", "aria-label": `${name} view` },
-      ...[["setup", "Setup", true], ["guide", "How to", false]].map(([v, label, on]) => h("button", {
-        type: "button", id: `metagent-${prefix}-view-${v}`, class: `metagent-sw-seg-btn${on ? " active" : ""}`,
-        "aria-pressed": String(on), "data-view": v,
-      }, h("span", { text: label })))),
+    h("div", { class: "metagent-notif-bar" },
+      h("div", { class: "metagent-sw-seg metagent-notif-seg", role: "group", "aria-label": `${name} view` },
+        ...[["setup", "Setup", true], ["guide", "How to", false]].map(([v, label, on]) => h("button", {
+          type: "button", id: `metagent-${prefix}-view-${v}`, class: `metagent-sw-seg-btn${on ? " active" : ""}`,
+          "aria-pressed": String(on), "data-view": v,
+        }, h("span", { text: label })))),
+      h("div", { id: `metagent-${prefix}-status-chip`, class: "metagent-permission-chip is-setup", role: "status" },
+        h("span", { class: "metagent-chip-content" }, h("span", { class: "metagent-chip-dot" }), h("span", { text: "Setup Required" })))),
     h("div", { class: "metagent-notif-view", id: `metagent-${prefix}-setup`, "data-view": "setup" },
-      h("div", { class: "metagent-channel-head" },
-        h("div", { class: `metagent-channel-icon is-${id}`, "aria-hidden": "true" }, channelIcon(16)),
-        h("div", { class: "metagent-channel-text" }, h("p", { class: "metagent-sw-hint", text: intro })),
-        h("div", { id: `metagent-${prefix}-status-chip`, class: "metagent-permission-chip is-setup", role: "status" },
-          h("span", { class: "metagent-chip-content" }, h("span", { class: "metagent-chip-dot" }), h("span", { text: "Setup Required" }))),
+      h("p", { class: "metagent-sw-intro", text: intro }),
+      h("div", { class: "metagent-sw-box metagent-channel-head" },
+        h("div", { class: `metagent-channel-icon is-${id}`, "aria-hidden": "true" }, channelIcon(15)),
+        h("div", { class: "metagent-channel-text" },
+          h("label", { class: "metagent-channel-label", for: `metagent-${prefix}-enabled`, text: `Send ${name} alerts` })),
         h("label", { class: "metagent-switch" },
           h("input", { type: "checkbox", id: `metagent-${prefix}-enabled`, class: "metagent-switch-input", role: "switch", "aria-label": `Send ${name} alerts`, checked: true }),
           h("span", { class: "metagent-switch-track", "aria-hidden": "true" }, h("span", { class: "metagent-switch-thumb" })))),
-      h("div", { class: "metagent-notif-fields" }, fields.map(fieldRow)),
+      h("section", { class: "metagent-sw-group" },
+        h("div", { class: "metagent-sw-group-head" }, h("h3", { class: "metagent-sw-card-title metagent-sw-group-title", text: "Credentials" })),
+        h("div", { class: "metagent-sw-box metagent-notif-fields" }, fields.map(fieldRow)),
+        h("p", { class: "metagent-sw-hint metagent-sw-group-hint", text: "Bot tokens stay in this browser and never sync." })),
       h("div", { class: "metagent-channel-actions" },
-        h("p", { class: "metagent-sw-hint", text: "Saved automatically, only in this browser." }),
         h("button", { class: `metagent-channel-test-btn is-${id}`, id: `metagent-btn-test-${id}`, type: "button" },
-          channelIcon(12), h("span", { text: `Test ${name}` })))),
+          channelIcon(13), h("span", { text: `Test ${name}` })))),
     h("div", { class: "metagent-notif-view is-hidden", id: `metagent-${prefix}-guide`, "data-view": "guide" },
       h("ol", { class: "metagent-guide-steps" }, guide),
       guideNote && h("p", { class: "metagent-sw-hint", text: guideNote })));

@@ -228,14 +228,14 @@ test.describe("Quick Fill", () => {
     await expect(inShadow(page, "#metagent-widget")).toBeVisible({ timeout: 15000 });
 
     const pop = await openPopup(context, extensionId, { tab: "settings" });
-    await pop.locator("#metagent-popup-row-hotkeys").click();
-    await pop.locator("#metagent-sw-hk-slots-0").click();
+    await pop.locator("#metagent-popup-row-dlmm").click();
+    await pop.locator("#metagent-sw-dlmm-hotkey").click();
     await pop.keyboard.press("1");
-    await expect(pop.locator("#metagent-sw-hk-slots-0")).toHaveAttribute("aria-label", /currently 1\. No Alt or Ctrl/);
+    await expect(pop.locator("#metagent-sw-dlmm-hotkey")).toHaveAttribute("aria-label", /currently 1\. No Alt or Ctrl/);
     await expect(pop.locator(".metagent-hotkey-warn-msg")).toHaveCount(1);
     await expect(pop.locator(".metagent-hotkey-conflict-msg")).toHaveCount(0);
-    await pop.locator("#metagent-sw-hk-save").click();
-    await expect(pop.locator(".metagent-sw-message")).toHaveText("Hotkeys saved ✓");
+    await pop.locator("#metagent-sw-dlmm-save").click();
+    await expect(pop.locator(".metagent-sw-message")).toContainText("Saved");
 
     await pop.locator("#metagent-popup-panel-settings .metagent-popup-back, #metagent-settings-overlay .metagent-popup-back").first().click().catch(() => {});
     await pop.goto(`chrome-extension://${extensionId}/popup.html`);

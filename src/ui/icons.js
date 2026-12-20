@@ -51,6 +51,8 @@ const ICONS = {
   userSquare: { viewBox: "0 0 24 24", sw: 1.8, body: '<rect x="3.5" y="3.5" width="17" height="17" rx="5.5" stroke="currentColor" stroke-width="{sw}"/><circle cx="12" cy="10" r="2.8" stroke="currentColor" stroke-width="{sw}"/><path d="M7.4 17.6a5 5 0 0 1 9.2 0" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round"/>' },
   // Key: the account key (Account tab)
   key: { viewBox: "0 0 24 24", sw: 1.8, body: '<circle cx="8" cy="15" r="4" stroke="currentColor" stroke-width="{sw}"/><path d="M10.8 12.2L20 3M16 7l3 3M18 5l2 2" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"/>' },
+  // Lock: password & vault lock (Account tab)
+  lock: { viewBox: "0 0 24 24", sw: 1.8, body: '<rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="{sw}" stroke-linejoin="round"/><path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round"/>' },
   // Laptop: devices using the account
   laptop: { viewBox: "0 0 24 24", sw: 1.8, body: '<rect x="4" y="5" width="16" height="11" rx="1.5" stroke="currentColor" stroke-width="{sw}"/><path d="M2 19h20" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round"/>' },
   // Keyboard: Hotkeys

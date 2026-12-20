@@ -19,7 +19,7 @@ test.describe("popup", () => {
       await expect(pop.locator(`#metagent-popup-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
       await expect(pop.locator(`#metagent-popup-tab-${tab}`)).toBeFocused();
     }
-    await expect(pop.locator("#metagent-popup-panel-account")).toContainText("No email, no password");
+    await expect(pop.locator("#metagent-popup-panel-account")).toContainText("Everything free works without an account.");
 
     for (const tab of ["portfolio", "discovery", "settings", "account"]) {
       await showPopupTab(pop, tab);
@@ -225,8 +225,22 @@ test.describe("popup settings", () => {
     await expect(pop.locator("#metagent-popup-settings-status")).toHaveText("All saved");
     await expect(value("position")).toHaveText("Bottom right");
     await expect(value("wallet")).toHaveText("Not set");
-    await expect(value("hotkeys")).toHaveText("13 set");
+    await expect(value("hotkeys")).toHaveText("8 set");
     await expect(value("dlmm")).toHaveText("1 strategy");
+
+    // Compact spacing between settings groups
+    const menuCheck = await pop.evaluate(() => {
+      const cards = [...document.querySelectorAll("#metagent-popup-settings-menu .metagent-popup-card")];
+      const eyebrows = [...document.querySelectorAll("#metagent-popup-settings-menu .metagent-popup-eyebrow")];
+      const gaps = [];
+      for (let i = 0; i < cards.length - 1; i++) {
+        gaps.push(Math.round(eyebrows[i + 1].getBoundingClientRect().top - cards[i].getBoundingClientRect().bottom));
+      }
+      const watchRect = document.getElementById("metagent-popup-row-watchlist")?.getBoundingClientRect();
+      return { gaps, watchBottom: watchRect ? Math.round(watchRect.bottom) : 9999 };
+    });
+    expect(menuCheck.gaps.every((g) => g <= 16), `excessive section gaps: ${menuCheck.gaps}`).toBe(true);
+    expect(menuCheck.watchBottom).toBeLessThanOrEqual(540);
 
     await pop.locator("#metagent-popup-row-wallet").click();
     await pop.locator("#metagent-sw-wallet").fill("So11111111111111111111111111111111111111112");
@@ -253,9 +267,12 @@ test.describe("popup settings", () => {
     await expect(trash(0)).toHaveCount(0);
     await pop.locator("#metagent-sw-createDlmm-slot-0").click();
     await expect(trash(1)).toHaveCount(0);
+    await expect(pop.locator("#metagent-sw-createDlmm-hotkey")).toContainText("Alt");
+    await expect(pop.locator("#metagent-sw-createDlmm-hotkey")).toContainText("1");
     await trash(0).click(); await trash(0).click();
     await expect(trash(1)).toHaveCount(0); await expect(trash(0)).toBeDisabled();
-    await expect(pop.locator(".metagent-sw-message")).toContainText("moved up one hotkey");
+    await expect(pop.locator(".metagent-sw-message")).toContainText('Deleted "1% / 100".');
+    await expect(pop.locator("#metagent-sw-createDlmm-hotkey")).toContainText("2");
     const [discard, save] = await Promise.all(["discard", "save"].map((b) => pop.locator(`#metagent-sw-createDlmm-${b}`).boundingBox()));
     expect(Math.abs(discard.y - save.y)).toBeLessThan(2);
 
@@ -280,6 +297,30 @@ test.describe("popup settings", () => {
     await pop.locator(".metagent-popup-back:visible").click();
     await expect(pop.locator("#metagent-popup-settings-status")).toHaveText("Unsaved changes");
     await expect(pop.locator("#metagent-popup-row-dlmm .metagent-sw-dirty-dot")).toBeVisible();
+
+    // Independent strategy hotkeys: Hotkeys tab has only main window (8), editing DLMM/DAMM hotkeys stays isolated
+    await settingsTab(pop, "hotkeys");
+    await expect(pop.locator(".metagent-hotkey-btn")).toHaveCount(8);
+    await settingsTab(pop, "dlmm");
+    await pop.locator("#metagent-sw-dlmm-discard").click();
+    await pop.locator("#metagent-sw-dlmm-hotkey").click();
+    await pop.keyboard.press("Alt+Q");
+    await pop.locator("#metagent-sw-dlmm-save").click();
+    await expect(pop.locator(".metagent-sw-message")).toContainText("Saved");
+    await pop.locator("#metagent-sw-dlmm-add").click();
+    await expect(pop.locator("#metagent-sw-dlmm-hotkey")).toContainText("2");
+    await pop.locator("#metagent-sw-dlmm-hotkey").click();
+    await pop.keyboard.press("Alt+Q");
+    await expect(pop.locator("#metagent-sw-dlmm-hotkey-error")).toHaveText("Another strategy already uses this");
+
+    await settingsTab(pop, "createDlmm");
+    await expect(pop.locator("#metagent-sw-createDlmm-hotkey")).toContainText("2");
+    await settingsTab(pop, "damm");
+    await expect(pop.locator("#metagent-sw-damm-hotkey")).toContainText("1");
+    await pop.locator("#metagent-sw-damm-hotkey").click();
+    await pop.keyboard.press("Alt+D");
+    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_quickfill"])).metagent_quickfill?.dammHotkey?.code).toBe("KeyD");
+    await expect.poll(async () => (await storageGet(serviceWorker, ["metagent_quickfill"])).metagent_quickfill?.dlmm?.[0]?.hotkey?.code).toBe("KeyQ");
     expect(pop.metagentErrors).toEqual([]);
   });
 });
@@ -408,6 +449,21 @@ test.describe("popup alerts", () => {
 
     await pop.locator("#metagent-popup-row-telegram").click();
     await expect(title).toHaveText("Telegram alerts");
+
+    // Hovering active vs inactive Setup | How to buttons preserves contrast (no white-on-white)
+    const setupBtn = pop.locator("#metagent-tg-view-setup"), guideBtn = pop.locator("#metagent-tg-view-guide");
+    await setupBtn.hover();
+    const activeHover = await setupBtn.evaluate((el) => { const cs = getComputedStyle(el); return { color: cs.color, bg: cs.backgroundColor }; });
+    expect(activeHover.color).toBe("rgb(7, 7, 12)");
+    expect(activeHover.bg).toBe("rgb(236, 235, 242)");
+    await guideBtn.hover();
+    await expect.poll(() => guideBtn.evaluate((el) => getComputedStyle(el).color)).toBe("rgb(236, 235, 242)");
+
+    // Axe accessibility on Telegram & Discord setup panes
+    const tgAxe = (await new AxeBuilder({ page: pop }).include("#metagent-notifications-overlay").withTags(["wcag2a", "wcag2aa"]).analyze())
+      .violations.filter((v) => ["serious", "critical"].includes(v.impact));
+    expect(tgAxe).toEqual([]);
+
     await pop.locator("#metagent-tg-view-guide").click();
     await expect(pop.locator("#metagent-tg-guide")).toBeVisible();
     await expect(pop.locator("#metagent-tg-setup")).toBeHidden();
@@ -417,6 +473,9 @@ test.describe("popup alerts", () => {
     await pop.locator("#metagent-notif-pane-telegram [data-open-guide='tg']").click();
     await expect(pop.locator("#metagent-tg-guide")).toBeVisible();
     await alertsSection(pop, "discord");
+    const dcAxe = (await new AxeBuilder({ page: pop }).include("#metagent-notifications-overlay").withTags(["wcag2a", "wcag2aa"]).analyze())
+      .violations.filter((v) => ["serious", "critical"].includes(v.impact));
+    expect(dcAxe).toEqual([]);
     await pop.locator("#metagent-dc-view-guide").click();
     await expect(pop.locator("#metagent-dc-guide")).toContainText("Copy User ID");
 
@@ -966,7 +1025,15 @@ test.describe("popup account sub-pages", () => {
     api.accounts.set("acc_pro", { id: "acc_pro", key: proSegs.join(""), plan: "pro" });
     api.devices.set("dev_other", { id: "dev_other", accountId: "acc_dev", installId: "other-install", label: "Firefox on Linux", token: "other-token", firstSeen: Date.now() - 86_400_000, lastSeen: Date.now() - 86_400_000, country: "US", removed: false });
 
-    const pop = await openPopup(context, extensionId, { tab: "account" });
+    const pop = await openPopup(context, extensionId, { onboarding: true });
+    await pop.locator("#metagent-onboarding-create").click();
+    await pop.locator("#metagent-onboarding-pw").fill("testPass123");
+    await pop.locator("#metagent-onboarding-pw2").fill("testPass123");
+    await pop.locator("#metagent-onboarding-submit").click();
+    await expect(pop.locator("#metagent-onboarding-created-key")).toBeVisible({ timeout: 10000 });
+    await pop.locator("#metagent-onboarding-saved").check();
+    await pop.locator("#metagent-onboarding-done").click();
+    await showPopupTab(pop, "account");
     await pop.locator("#metagent-popup-account-row-key").click();
     const code = pop.locator(".metagent-account-key");
     await expect(code).toHaveText("MA-••••-••••-••••-••••-••••-••••");
@@ -1021,5 +1088,165 @@ test.describe("popup account sub-pages", () => {
     await input.fill(proKey); await submit.click();
     await expect(pop.locator("#metagent-popup-panel-account")).toContainText("Active · Pro plan");
     expect(pop.metagentErrors).toEqual([]);
+  });
+
+  test("Onboarding, password lock/unlock, browser restart, auto-lock, password change, reinstall import, forgot-reset & sync backup", async ({ context, extensionId, serviceWorker }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const api = context.accountApi;
+
+    // 1. Fresh install shows full-popup onboarding, passes axe & 420x600 fit, Skip works & persists
+    const obPop = await openPopup(context, extensionId, { onboarding: true });
+    await expect(obPop.locator("#metagent-popup-onboarding")).toContainText("Welcome to MetAgent");
+    const obAxe = (await new AxeBuilder({ page: obPop }).include("#metagent-popup-onboarding").withTags(["wcag2a", "wcag2aa"]).analyze())
+      .violations.filter((v) => ["serious", "critical"].includes(v.impact));
+    expect(obAxe).toEqual([]);
+    expect(await obPop.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+    await obPop.locator("#metagent-onboarding-skip").click();
+    await expect(obPop.locator("#metagent-popup-onboarding")).toBeHidden();
+    await showPopupTab(obPop, "account");
+    await expect(obPop.locator("#metagent-popup-panel-account")).toContainText("No account");
+    await expect(obPop.locator(".metagent-account-stats-scope")).toHaveText("This browser");
+    await expect(obPop.locator("#metagent-account-setup-create")).toBeVisible();
+    await obPop.close();
+
+    // 2. Create account with password -> Save recovery key gate -> unlocked Account tab (no plaintext key in storage.local)
+    await serviceWorker.evaluate(() => chrome.storage.local.clear());
+    const pop = await openPopup(context, extensionId, { onboarding: true });
+    await pop.locator("#metagent-onboarding-create").click();
+    await pop.locator("#metagent-onboarding-pw").fill("short");
+    await pop.locator("#metagent-onboarding-pw2").fill("short");
+    await pop.locator("#metagent-onboarding-submit").click();
+    await expect(pop.locator("#metagent-onboarding-note")).toHaveText("Use at least 8 characters.");
+    await pop.locator("#metagent-onboarding-pw").fill("vaultPass1");
+    await pop.locator("#metagent-onboarding-pw2").fill("vaultPass2");
+    await pop.locator("#metagent-onboarding-submit").click();
+    await expect(pop.locator("#metagent-onboarding-note")).toHaveText("Passwords don't match.");
+    await pop.locator("#metagent-onboarding-pw2").fill("vaultPass1");
+    await pop.locator("#metagent-onboarding-submit").click();
+
+    await expect(pop.locator("#metagent-onboarding-created-key")).toBeVisible({ timeout: 10000 });
+    const savedKey = await pop.locator("#metagent-onboarding-created-key").textContent();
+    expect(savedKey).toMatch(/^MA-/);
+    await expect(pop.locator("#metagent-onboarding-done")).toBeDisabled();
+    await pop.locator("#metagent-onboarding-saved").check();
+    await expect(pop.locator("#metagent-onboarding-done")).toBeEnabled();
+    await pop.locator("#metagent-onboarding-done").click();
+
+    await showPopupTab(pop, "account");
+    await expect(pop.locator("#metagent-popup-panel-account")).toContainText("Active · Free plan");
+    await expect(pop.locator("#metagent-account-lock-btn")).toBeVisible();
+    await expect(pop.locator("#metagent-popup-account-row-devices .metagent-popup-row-value")).toHaveText("1 browser");
+    await expect(pop.locator("#metagent-popup-account-row-security .metagent-popup-row-value")).toHaveText("On · Restart");
+    await expect(pop.locator("#metagent-popup-account-row-backup .metagent-popup-row-value")).toHaveText("On");
+    await expect(pop.locator(".metagent-account-stats-scope")).toHaveText("All your devices");
+    const storedAfterCreate = await storageGet(serviceWorker, ["metagent_account", "metagent_account_vault"]);
+    expect(storedAfterCreate.metagent_account).toBeUndefined();
+    expect(storedAfterCreate.metagent_account_vault?.v).toBe(1);
+
+    // 3. Key backup toggle & other_account overwrite + Settings sync
+    await pop.locator("#metagent-popup-account-row-backup").click();
+    await expect(pop.locator("#metagent-popup-panel-account")).toContainText("Removing the extension in Chrome or Chromium");
+    await expect(pop.locator("#metagent-account-backup-state")).toHaveText("Saved in this browser's sync storage.");
+    await serviceWorker.evaluate(() => chrome.storage.sync.set({
+      metagent_account_backup: { v: 1, accountId: "acc_other", accountKey: "MA-2345-6789-ABCD-EFGH-JKMN-PQRS", at: Date.now() + 60_000 }, // gitleaks:allow (fake test key)
+    }));
+    await pop.locator("#metagent-popup-panel-account .metagent-popup-back").click();
+    await pop.locator("#metagent-popup-account-row-backup").click();
+    await expect(pop.locator("#metagent-account-backup-state")).toContainText("another MetAgent account");
+    await pop.locator("#metagent-account-backup-overwrite").click();
+    await expect(pop.locator("#metagent-account-backup-state")).toHaveText("Saved in this browser's sync storage.");
+    await pop.locator("#metagent-popup-panel-account .metagent-popup-back").click();
+
+    const tgTokenA = "123456789:FAKE_token_A_not_a_real_bot_00000";
+    const tgTokenB = "987654321:FAKE_token_B_not_a_real_bot_00000";
+    await storageSet(serviceWorker, { metagent_tg_token: tgTokenA, metagent_tg_chat_id: "555123", metagent_tg_enabled: true });
+    await pop.locator("#metagent-popup-account-row-sync").click();
+    await pop.locator("#metagent-account-sync-now").click();
+    await expect(pop.locator("#metagent-account-sync-state")).toContainText("Last synced");
+    await pop.close();
+
+    // 4. Browser restart simulation (session cleared): Portfolio works unlocked, Account is Locked & unlocks with password
+    await serviceWorker.evaluate(() => chrome.storage.session.clear());
+    const lockedPop = await openPopup(context, extensionId);
+    await expect(lockedPop.locator("#metagent-popup-tab-portfolio")).toHaveAttribute("aria-selected", "true");
+    await expect(lockedPop.locator("#metagent-popup-onboarding")).toBeHidden();
+    await showPopupTab(lockedPop, "account");
+    await expect(lockedPop.locator("#metagent-popup-panel-account")).toContainText("Locked");
+    await expect(lockedPop.locator(".metagent-account-stats-scope")).toHaveText("This browser");
+    const lockAxe = (await new AxeBuilder({ page: lockedPop }).include("#metagent-popup-panel-account").withTags(["wcag2a", "wcag2aa"]).analyze())
+      .violations.filter((v) => ["serious", "critical"].includes(v.impact));
+    expect(lockAxe).toEqual([]);
+    await lockedPop.locator("#metagent-account-unlock-pw").fill("wrongPass1");
+    await lockedPop.locator("#metagent-account-unlock-btn").click();
+    await expect(lockedPop.locator("#metagent-account-unlock-note")).toHaveText("Wrong password.");
+    await lockedPop.locator("#metagent-account-unlock-pw").fill("vaultPass1");
+    await lockedPop.locator("#metagent-account-unlock-btn").click();
+    await expect(lockedPop.locator("#metagent-popup-panel-account")).toContainText("Active · Free plan");
+    await expect(lockedPop.locator(".metagent-account-stats-scope")).toHaveText("All your devices");
+
+    // 5. Security sub-page: auto-lock, change password & manual lock
+    await lockedPop.locator("#metagent-popup-account-row-security").click();
+    await lockedPop.getByRole("radio", { name: "After 15 minutes" }).click();
+    await expect(lockedPop.getByRole("radio", { name: "After 15 minutes" })).toHaveAttribute("aria-checked", "true");
+    await lockedPop.locator("#metagent-account-pw-cur").fill("vaultPass1");
+    await lockedPop.locator("#metagent-account-pw-new").fill("vaultPass2");
+    await lockedPop.locator("#metagent-account-pw-confirm").fill("vaultPass2");
+    await lockedPop.locator("#metagent-account-pw-save").click();
+    await expect(lockedPop.locator("#metagent-account-security-note")).toHaveText("Password updated.");
+    await lockedPop.locator("#metagent-account-lock-now").click();
+    await expect(lockedPop.locator("#metagent-popup-panel-account")).toContainText("Locked");
+    await lockedPop.locator("#metagent-account-unlock-pw").fill("vaultPass2");
+    await lockedPop.locator("#metagent-account-unlock-btn").click();
+    await expect(lockedPop.locator("#metagent-popup-panel-account")).toContainText("Active · Free plan");
+    await expect(lockedPop.locator("#metagent-popup-account-row-security .metagent-popup-row-value")).toHaveText("On · 15 min");
+
+    // Forgot password reset from Locked screen opens Import flow
+    await lockedPop.locator("#metagent-account-lock-btn").click();
+    await lockedPop.locator("#metagent-account-forgot").click();
+    await lockedPop.locator("#metagent-account-reset-confirm").click();
+    await expect(lockedPop.locator("#metagent-popup-onboarding")).toContainText("Import existing account");
+    await lockedPop.close();
+
+    // 6. Simulate Chrome uninstall + reinstall (local, sync & session wiped) -> Import key + new password restores settings
+    await serviceWorker.evaluate(async () => {
+      await chrome.storage.local.clear();
+      await chrome.storage.sync.clear();
+      await chrome.storage.session.clear();
+    });
+    await storageSet(serviceWorker, { metagent_tg_token: tgTokenB });
+    const rePop = await openPopup(context, extensionId, { onboarding: true });
+    await rePop.locator("#metagent-onboarding-import").click();
+    await rePop.locator("#metagent-onboarding-key").fill(savedKey || "");
+    await rePop.locator("#metagent-onboarding-pw").fill("reinstallPass1");
+    await rePop.locator("#metagent-onboarding-pw2").fill("reinstallPass1");
+    await rePop.locator("#metagent-onboarding-submit").click();
+    await expect(rePop.locator("#metagent-popup-onboarding")).toBeHidden({ timeout: 10000 });
+    await showPopupTab(rePop, "account");
+    await expect(rePop.locator("#metagent-popup-panel-account")).toContainText("Active · Free plan");
+    await expect(rePop.locator("#metagent-popup-account-row-devices .metagent-popup-row-value")).toHaveText("2 browsers");
+    await expect.poll(() => storageGet(serviceWorker, ["metagent_tg_chat_id", "metagent_tg_token"])).toEqual({
+      metagent_tg_chat_id: "555123",
+      metagent_tg_token: tgTokenB,
+    });
+    await rePop.close();
+
+    // 7. Synced browser backup onboarding (e.g., Firefox reinstall / synced browser): local + session wiped, sync holds backup
+    const curAccId = (await storageGet(serviceWorker, ["metagent_account_vault"])).metagent_account_vault?.accountId;
+    await serviceWorker.evaluate(async ({ accountId, accountKey }) => {
+      await chrome.storage.local.clear();
+      await chrome.storage.session.clear();
+      await chrome.storage.sync.set({ metagent_account_backup: { v: 1, accountId, accountKey, at: Date.now() - 10_000 } });
+    }, { accountId: curAccId, accountKey: savedKey });
+    const anonBefore = api.calls.filter((c) => c.path === "/v1/auth/anonymous").length;
+    const syncPop = await openPopup(context, extensionId, { onboarding: true });
+    await expect(syncPop.locator("#metagent-onboarding-backup")).toBeVisible();
+    await syncPop.locator("#metagent-onboarding-backup").click();
+    await syncPop.locator("#metagent-onboarding-pw").fill("syncedPass1");
+    await syncPop.locator("#metagent-onboarding-pw2").fill("syncedPass1");
+    await syncPop.locator("#metagent-onboarding-submit").click();
+    await expect(syncPop.locator("#metagent-popup-onboarding")).toBeHidden({ timeout: 10000 });
+    expect(api.calls.filter((c) => c.path === "/v1/auth/anonymous").length).toBe(anonBefore);
+    expect((await storageGet(serviceWorker, ["metagent_account_vault"])).metagent_account_vault?.accountId).toBe(curAccId);
+    expect(syncPop.metagentErrors).toEqual([]);
   });
 });

@@ -405,7 +405,19 @@ export function createSettingsSync(deps) {
         syncSoon();
       }).catch(() => {});
     },
-    joined: (kind) => sync(kind === "restore" ? "accountWins" : "merge"),
+    joined(kind) {
+      if (timer) { clearTimeout(timer); timer = null; }
+      return sync(kind === "restore" ? "accountWins" : "merge");
+    },
+    async syncIfStale(maxAgeMs = 30_000) {
+      if (running) return;
+      const s = await loadState();
+      if (s.enabled === false) return;
+      const account = await currentAccount().catch(() => null);
+      if (!account) return;
+      if (s.accountId === account.accountId && s.status === "synced" && typeof s.lastSyncAt === "number" && now() - s.lastSyncAt < maxAgeMs) return;
+      sync().catch(() => {});
+    },
     async setEnabled(enabled) {
       await exclusive(async () => {
         const s = await loadState();

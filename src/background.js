@@ -16,7 +16,7 @@ import { parseWalletLpRequest, walletLpHistory, walletConfig } from "./bg/wallet
 import { lpStrategies } from "./bg/strategy.js";
 import { lpBins } from "./bg/bins.js";
 import { stats } from "./bg/stats.js";
-import { account, ACCOUNT_CONFIG, settingsSync } from "./bg/account.js";
+import { account, ACCOUNT_CONFIG, settingsSync, setAccountLockHook } from "./bg/account.js";
 import { createDiscoveryLoader, LP_POOLS_QUERY } from "./bg/discovery.js";
 import { tokenLogos, fillMissingLogos } from "./bg/logos.js";
 
@@ -30,7 +30,14 @@ const loadDiscovery = createDiscoveryLoader({
   fillLogos: (pools) => fillMissingLogos(pools),
 });
 
-const ALARM = "pool_notifier", ACCOUNT_ALARM = "account_sync";
+const ALARM = "pool_notifier", ACCOUNT_ALARM = "account_sync", AUTO_LOCK_ALARM = "account_autolock";
+
+setAccountLockHook((locked, autoLockMin) => {
+  extApi.alarms?.clear?.(AUTO_LOCK_ALARM)?.catch?.(() => {});
+  if (!locked && autoLockMin > 0) {
+    try { extApi.alarms?.create?.(AUTO_LOCK_ALARM, { delayInMinutes: autoLockMin }); } catch {}
+  }
+});
 
 const bg = {
   checkWatchlist, walletLpHistory,
@@ -89,7 +96,7 @@ const handlers = new Map([
   [MSG.DISCOVERY_POOLS, pageOnly(() => loadDiscovery().then((r) => (r.success ? r : { success: false, error: "Pools unavailable" })), deniedSuccess)],
   [MSG.ACCOUNT_GET, pageOnly((msg) => {
     const reply = msg.warm === true ? account().warm() : account().get();
-    reply.then((r) => { if (r?.status === "ready") settingsSync().syncSoon(0); }, () => {});
+    reply.then((r) => { if (r?.status === "ready") settingsSync().syncIfStale(ACCOUNT_CONFIG.cacheMs).catch(() => {}); }, () => {});
     return reply;
   })],
   [MSG.ACCOUNT_CACHED, pageOnly(() => account().cached())],
@@ -99,6 +106,15 @@ const handlers = new Map([
   [MSG.ACCOUNT_RESTORE, pageOnly((msg) => account().restore(msg.accountKey))],
   [MSG.ACCOUNT_BACKUP_GET, pageOnly(() => account().backupStatus())],
   [MSG.ACCOUNT_BACKUP_SET, pageOnly((msg) => account().setBackupEnabled(msg.enabled))],
+  [MSG.ACCOUNT_STATE, pageOnly(() => account().state())],
+  [MSG.ACCOUNT_CREATE, pageOnly((msg) => account().create(msg.password))],
+  [MSG.ACCOUNT_IMPORT, pageOnly((msg) => account().importAccount({ accountKey: msg.accountKey, useBackup: msg.useBackup === true, password: msg.password }))],
+  [MSG.ACCOUNT_UNLOCK, pageOnly((msg) => account().unlock(msg.password))],
+  [MSG.ACCOUNT_LOCK, pageOnly(() => account().lock())],
+  [MSG.ACCOUNT_SKIP, pageOnly(() => account().skipSetup())],
+  [MSG.ACCOUNT_SET_PASSWORD, pageOnly((msg) => account().setPassword({ currentPassword: msg.currentPassword, newPassword: msg.newPassword }))],
+  [MSG.ACCOUNT_RESET, pageOnly(() => account().reset())],
+  [MSG.ACCOUNT_AUTOLOCK_SET, pageOnly((msg) => account().setAutoLock(msg.minutes))],
   [MSG.SETTINGS_SYNC_GET, pageOnly(() => settingsSync().status())],
   [MSG.SETTINGS_SYNC_SET, pageOnly((msg) => settingsSync().setEnabled(msg.enabled === true))],
   [MSG.SETTINGS_SYNC_NOW, pageOnly(() => settingsSync().syncNow())],
@@ -205,7 +221,8 @@ for (const [name, periodInMinutes] of [[ALARM, 1], [ACCOUNT_ALARM, ACCOUNT_CONFI
 }
 extApi.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM) bg.checkWatchlist();
-  else if (alarm.name === ACCOUNT_ALARM) { account().sync().catch(() => {}); settingsSync().sync().catch(() => {}); }
+  else if (alarm.name === ACCOUNT_ALARM) { account().checkBackup().catch(() => {}); account().sync().catch(() => {}); settingsSync().sync().catch(() => {}); }
+  else if (alarm.name === AUTO_LOCK_ALARM) { account().lock().catch(() => {}); }
 });
 
 /** @type {Set<string>} */

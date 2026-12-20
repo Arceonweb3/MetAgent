@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { ROOT, buildExtension } from "./build.js";
 
-const INPUTS = ["src", "styles", "assets/icons", "assets/fonts", "scripts", "package.json", "package-lock.json", "README.md", "RELEASE_NOTES.md", "LICENSE"];
+const INPUTS = ["src", "styles", "assets/icons", "assets/fonts", "scripts", "package.json", "package-lock.json", "README.md", "RELEASE_NOTES.md", "PRIVACY.md", "LICENSE"];
 
 const CRC32_TABLE = Array.from({ length: 256 }, (_, i) => {
   let c = i;
@@ -96,24 +96,33 @@ export function sha256Hex(buf) {
   return crypto.createHash("sha256").update(buf).digest("hex");
 }
 
-async function runCli() {
-  const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" });
-  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "src/manifest.json"), "utf8"));
-  const dirty = git("status", "--porcelain", "--", ...INPUTS).trim();
-  if (dirty) {
-    console.error(`Commit these first (the release zip is built from clean source):\n${dirty}`);
-    process.exit(1);
+function copySourceTree(src, dest) {
+  if (fs.statSync(src).isDirectory()) {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const entry of fs.readdirSync(src)) {
+      if (entry !== ".DS_Store" && entry !== "Thumbs.db") copySourceTree(path.join(src, entry), path.join(dest, entry));
+    }
+    return;
   }
-  const envEpoch = Number(process.env.SOURCE_DATE_EPOCH);
-  const headEpoch = Number(git("log", "-1", "--format=%ct").trim());
-  const mtimeSec = Number.isFinite(envEpoch) && envEpoch > 0 ? envEpoch : Number.isFinite(headEpoch) && headEpoch > 0 ? headEpoch : 1704067200;
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(src, dest);
+}
 
-  const outName = `MetAgent-v${manifest.version_name || manifest.version}.zip`;
+async function writeTargetZip(target, version, mtimeSec) {
+  const suffix = target === "universal" ? "" : `-${target}`;
+  const outName = `MetAgent-v${version}${suffix}.zip`;
   const outPath = path.join(ROOT, outName);
   const shaPath = `${outPath}.sha256`;
   const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "metagent-pkg-"));
   try {
-    await buildExtension({ outDir: stageDir, silent: true });
+    if (target === "firefox-source") {
+      for (const rel of INPUTS) {
+        const src = path.join(ROOT, rel);
+        if (fs.existsSync(src)) copySourceTree(src, path.join(stageDir, rel));
+      }
+    } else {
+      await buildExtension({ outDir: stageDir, silent: true, target });
+    }
     const { buffer, files } = createDeterministicZip(stageDir, { mtimeSec });
     const digest = sha256Hex(buffer);
     fs.writeFileSync(outPath, buffer);
@@ -123,6 +132,34 @@ async function runCli() {
   } finally {
     fs.rmSync(stageDir, { recursive: true, force: true });
   }
+}
+
+async function runCli() {
+  const args = process.argv.slice(2);
+  const targetArg = args.find((a) => a.startsWith("--target="))?.slice("--target=".length) || "universal";
+  const allowDirty = args.includes("--allow-dirty");
+  const targets = targetArg === "stores" ? ["chrome", "firefox", "firefox-source"] : [targetArg];
+  for (const t of targets) {
+    if (!["universal", "chrome", "firefox", "firefox-source"].includes(t)) {
+      console.error(`Unknown target: ${t}`);
+      process.exit(1);
+    }
+  }
+
+  const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8" });
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "src/manifest.json"), "utf8"));
+  if (!allowDirty) {
+    const dirty = git("status", "--porcelain", "--", ...INPUTS).trim();
+    if (dirty) {
+      console.error(`Commit these first (the release zip is built from clean source):\n${dirty}`);
+      process.exit(1);
+    }
+  }
+  const envEpoch = Number(process.env.SOURCE_DATE_EPOCH);
+  const headEpoch = Number(git("log", "-1", "--format=%ct").trim());
+  const mtimeSec = Number.isFinite(envEpoch) && envEpoch > 0 ? envEpoch : Number.isFinite(headEpoch) && headEpoch > 0 ? headEpoch : 1704067200;
+  const version = manifest.version_name || manifest.version;
+  for (const t of targets) await writeTargetZip(t, version, mtimeSec);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -2,7 +2,7 @@
 import { DLMM_API, DLMM_PRO_API, DAMM_API, POOL_TYPES } from "../../shared/protocol.js";
 import { isMeteoraDex, isDammV1, isSupportedMeteoraPair, classifyPoolType, isShownPool } from "../../shared/pools.js";
 import { isPublicKey, PROGRAMS } from "../../shared/solana.js";
-import { RUG_THRESHOLDS, parseMintAccountRpc, needsTransferFeeEpoch, NO_MINT_ACCOUNT } from "../../shared/rugcheck.js";
+import { parseMintAccountRpc, needsTransferFeeEpoch, NO_MINT_ACCOUNT } from "../../shared/rugcheck.js";
 import { TIMEOUTS, fetchJson, rpc, rpcResult } from "../http.js";
 import { tokenPools, poolByAddress, tokenMarket, tokenInfo, tokenTopHolders, isNonSellableHolder } from "../coingecko.js";
 import { num, meteoraData, estimateMeteoraData, searchPairs, repairQuotePrices, benchmark } from "../parse.js";
@@ -135,13 +135,13 @@ export function rejectUnverifiedCoingeckoPools(pairs, source) {
 
 /**
  * Refines `info.top10Pct` by excluding non-sellable holders (AMM pools, lockers, burns) via
- * CoinGecko `/top-holders` and batched RPC `getMultipleAccounts` owner checks when `top10Pct` exceeds
- * the concentration threshold. Falls back to `info` untouched on any miss or failure.
+ * CoinGecko `/top-holders` and batched RPC `getMultipleAccounts` owner checks whenever `top10Pct`
+ * is positive. Falls back to `info` untouched on any miss or failure.
  * @param {string} mint
  * @param {import("../../shared/rugcheck.js").CoingeckoTokenInfo | null} info
  */
 async function refineTop10Pct(mint, info) {
-  if (!info || info.top10Pct == null || info.top10Pct <= RUG_THRESHOLDS.MAX_TOP10_PCT) return info;
+  if (!info || info.top10Pct == null || info.top10Pct <= 0) return info;
   const refined = await refinedTop10.load(mint, async () => {
     const holders = await tokenTopHolders(mint);
     if (!holders?.length) return null;

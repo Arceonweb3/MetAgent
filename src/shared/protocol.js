@@ -63,6 +63,15 @@ export const MSG = Object.freeze({
   ACCOUNT_RESTORE: "metagent_account_restore",     // popup: { accountKey } → { ok } | { ok: false, error: "invalid_key" | "bad_key" | "offline" | "rate_limited" }
   ACCOUNT_BACKUP_GET: "metagent_account_backup_get", // popup: {} → { ok, enabled, state: "saved" | "other_account" | "missing" | "off" | "no_account" | "unavailable" }
   ACCOUNT_BACKUP_SET: "metagent_account_backup_set", // popup: { enabled: boolean } → { ok } | { ok: false, error: "bad_input" }
+  ACCOUNT_STATE: "metagent_account_state",           // popup: {} → { ok, state: "needs_setup" | "skipped" | "locked" | "unlocked" | "legacy", hasBackup, autoLockMin }
+  ACCOUNT_CREATE: "metagent_account_create",         // popup: { password } → { ok, accountKey } | { ok: false, error }
+  ACCOUNT_IMPORT: "metagent_account_import",         // popup: { accountKey?, useBackup?, password } → { ok } | { ok: false, error }
+  ACCOUNT_UNLOCK: "metagent_account_unlock",         // popup: { password } → { ok } | { ok: false, error }
+  ACCOUNT_LOCK: "metagent_account_lock",             // popup: {} → { ok: true }
+  ACCOUNT_SKIP: "metagent_account_skip",             // popup: {} → { ok: true }
+  ACCOUNT_SET_PASSWORD: "metagent_account_set_password", // popup: { currentPassword?, newPassword } → { ok } | { ok: false, error }
+  ACCOUNT_RESET: "metagent_account_reset",           // popup: {} → { ok: true }
+  ACCOUNT_AUTOLOCK_SET: "metagent_account_autolock_set", // popup: { minutes } → { ok, autoLockMin } | { ok: false, error }
   SETTINGS_SYNC_GET: "metagent_settings_sync_get", // popup: {} → { ok, enabled, status: "synced" | "pending" | "offline" | "error" | "off" | "no_account", lastSyncAt }
   SETTINGS_SYNC_SET: "metagent_settings_sync_set", // popup: { enabled } → { ok }; on: syncs at once
   SETTINGS_SYNC_NOW: "metagent_settings_sync_now", // popup: {} → like SETTINGS_SYNC_GET, after a full pull/merge/upload attempt
@@ -107,6 +116,10 @@ export const KEYS = Object.freeze({
   accountBackup: "metagent_account_backup",  // storage.sync ONLY: { v: 1, accountId, accountKey, at } so a reinstall rejoins the account (src/bg/account.js)
   accountBackupPrefs: "metagent_account_backup_prefs", // storage.local: { enabled } key backup on/off (missing = on)
   accountBackupSkip: "metagent_account_backup_skip",   // storage.local: account id this install was dropped from (no automatic rejoin)
+  accountVault: "metagent_account_vault",            // background, storage.local only: PBKDF2 + AES-GCM encrypted account vault
+  accountSession: "metagent_account_session",        // background, storage.session ONLY: unlocked { account, keyB64, salt, iter, unlockedAt, lastActiveAt }
+  accountSetup: "metagent_account_setup",            // background, storage.local: { skipped: boolean }
+  accountAutoLock: "metagent_account_autolock",      // background, storage.local: 0 | 15 | 60 (minutes; 0 = browser restart only)
   settingsSync: "metagent_settings_sync",    // background, storage.local only: settings sync state (src/bg/settings-sync.js); enabled false = off
   portfolioWallets: "metagent_portfolio_wallets",   // popup, storage.local only: [{ address, name }] wallets on the Portfolio tab
   portfolioSelected: "metagent_portfolio_selected", // popup: the address the Portfolio tab shows
@@ -217,8 +230,8 @@ const ACCOUNT_KEY_CROCKFORD_RE = /^[0-9A-HJKMNP-TV-Z]{24}$/;
 /** A typed account key in canonical form (MA-XXXX-… upper case), or null if malformed. Same rules as the server. */
 export function canonicalAccountKey(raw) {
   if (typeof raw !== "string") return null;
-  let s = raw.toUpperCase().replace(/[\s-]/g, "");
-  if (s.startsWith("MA")) s = s.slice(2);
+  let s = raw.toUpperCase().replace(/[\s\-\u2010-\u2015\u2212]/g, "");
+  if (s.length === 26 && s.startsWith("MA")) s = s.slice(2);
   s = s.replace(/[IL]/g, "1").replace(/O/g, "0");
   return ACCOUNT_KEY_CROCKFORD_RE.test(s) ? "MA-" + (s.match(/.{4}/g) || []).join("-") : null;
 }
