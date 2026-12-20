@@ -7,8 +7,17 @@ const OWN_UI = ".metagent-root, metagent-host";
 export const isOwnUi = (el) => !!el?.closest?.(OWN_UI);
 const outsideWidget = (el) => !isOwnUi(el);
 const isVisible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-const textOf = (el) => (el ? (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim() : "");
-const rawTextOf = (el) => (el ? (el.textContent || "").replace(/\s+/g, " ").trim() : "");
+// Meteora puts inline <style> blocks (and SVG <title>s) inside some buttons, e.g. the animated
+// Spot/Curve/Bid Ask icons. textContent includes their text, so match on what the user reads instead.
+const NON_LABEL_TEXT = "style, script, noscript, template, title";
+const labelTextContent = (el) => {
+  if (!el.querySelector?.(NON_LABEL_TEXT)) return el.textContent || "";
+  const copy = el.cloneNode(true);
+  for (const n of copy.querySelectorAll(NON_LABEL_TEXT)) n.remove();
+  return copy.textContent || "";
+};
+const textOf = (el) => (el ? (el.innerText || labelTextContent(el)).replace(/\s+/g, " ").trim() : "");
+const rawTextOf = (el) => (el ? labelTextContent(el).replace(/\s+/g, " ").trim() : "");
 const isSubmitControl = (el) =>
   (el?.getAttribute?.("type") || "").toLowerCase() === "submit" ||
   (el?.type === "submit" && (!!el.closest?.("form") || !!el.hasAttribute?.("form")));

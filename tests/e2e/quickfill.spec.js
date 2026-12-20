@@ -15,9 +15,13 @@ const meteoraDlmmPage = `<!doctype html><html><head><meta charset="utf-8"><title
 <div class="row"><span>SOL $0.00</span><div><input id="amt-sol" placeholder="0.00"></div></div>
 <div><div><p>Min Price</p><input id="min" value="-10%"></div></div>
 <div><div><p>Max Price</p><input id="max" value="10%"></div></div>
-<div><div><p>Strategy</p><button type="button">Spot</button><button type="button">Curve</button><button type="button">Bid Ask</button></div></div>
+<div><div class="inline-flex" data-state="close"><span class="underline">Strategy</span></div>
+<div>${["Spot", "Curve", "Bid Ask"].map((s) => `<button type="button" class="strategy" data-shape="${s}"><span><div><style>
+  .group:hover .${s.replace(" ", "").toLowerCase()}-animated-icon path { fill: #06AED4; }
+</style><svg width="16" height="16"><title>${s} icon</title><path d="M0 0h16v16H0z"/></svg></div></span><span>${s}</span></button>`).join("")}</div></div>
 <p>Total Bins: 25</p><button id="submit" class="forbidden">Add Liquidity</button></form><script>
-  window.__forbiddenClicks = 0; window.__startClicks = 0;
+  window.__forbiddenClicks = 0; window.__startClicks = 0; window.__shape = null;
+  for (const b of document.querySelectorAll(".strategy")) b.addEventListener("click", () => { window.__shape = b.dataset.shape; });
   for (const b of document.querySelectorAll(".forbidden")) b.addEventListener("click", () => window.__forbiddenClicks++);
   document.getElementById("submit").addEventListener("click", () => window.__startClicks++);
   for (const id of ["min", "max"]) {
@@ -108,6 +112,7 @@ test.describe("Quick Fill", () => {
     await expect(page.locator("#min")).toHaveValue("-10%");
     await expect(page.locator("#max")).toHaveValue("10%");
     await expect(page.locator("#autofill")).not.toHaveClass(/bg-primary/);
+    expect(await page.evaluate(() => window.__shape)).toBe("Spot");
     expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
     expect(page.metagentErrors).toEqual([]);
   });
@@ -131,7 +136,7 @@ test.describe("Quick Fill", () => {
     const cases = [
       [meteoraDlmmPage.replace('class="forbidden">Add Liquidity</button>', 'class="forbidden" disabled>Add Liquidity</button>'), 'Not started: Meteora\'s "Add Liquidity" button is disabled', {}],
       [meteoraDlmmPage.replace('class="forbidden">Add Liquidity</button>', 'class="forbidden">Swap</button>'), 'Not started: Meteora\'s button says "Swap"', {}],
-      [meteoraDlmmPage.replace("<button type=\"button\">Spot</button>", "<button type=\"button\" onclick=\"document.getElementById('amt-sol').value='99'\">Spot</button>"), "SOL: the amount changed while filling", {}],
+      [meteoraDlmmPage.replace('data-shape="Spot"', "data-shape=\"Spot\" onclick=\"document.getElementById('amt-sol').value='99'\""), "SOL: the amount changed while filling", {}],
       [meteoraDlmmPage, "Not started: couldn't verify the connected wallet; start it yourself.", { wallet: WALLET }],
     ];
     for (const [html, expected, extra] of cases) {
