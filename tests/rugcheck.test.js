@@ -65,7 +65,10 @@ test("evaluateTokenRugRisk checks authorities, regulated whitelists, fees, matur
   const fast = M.evaluateTokenRugRisk({ ...market, holders: 250, fdvUsd: 35000, poolAgeHours: 0.5, mintMeta: cleanMeta });
   assert.equal(fast.status, "safe"); assert.equal(fast.metrics.isAccelerated, true);
   const immature = M.evaluateTokenRugRisk({ ...market, holders: 60, fdvUsd: 6000, poolAgeHours: 0.5, mintMeta: cleanMeta });
-  assert.deepEqual([immature.status, ...codes(immature.cautionFlags)], ["caution", "low_holders", "low_fdv", "young_pool"]);
+  assert.deepEqual([immature.status, ...codes(immature.cautionFlags)], ["caution", "low_holders", "young_pool"]);
+  // A low market cap alone is never flagged: it is visible on every token page
+  const lowCap = M.evaluateTokenRugRisk({ ...market, fdvUsd: 500, mintMeta: cleanMeta });
+  assert.equal(lowCap.status, "safe"); assert.equal(lowCap.metrics.fdvUsd, 500);
 
   const rpcTimeoutDanger = M.evaluateTokenRugRisk({ ...market, mintMeta: { exists: false, rpcFailed: true }, freezeAuthorityDisabledHint: false });
   assert.deepEqual([rpcTimeoutDanger.status, ...codes(rpcTimeoutDanger.hardFlags), ...codes(rpcTimeoutDanger.infoFlags)], ["danger", "freeze_authority", "rpc_unavailable"]);
@@ -181,4 +184,24 @@ test("CoinGecko info fills metrics, detects honeypot/top10 concentration, defers
 
   const plainRes = run(null, { holdersSource: "meteora" });
   assert.equal(plainRes.metrics.coingeckoChecked, false); assert.equal(plainRes.metrics.top10Pct, null);
+});
+
+test("evaluateTokenRugRisk flags a possible Proxima launch as caution only, and ignores missing or other launch data", () => {
+  const base = { ...market, mintMeta: cleanMeta };
+  const proxima = M.evaluateTokenRugRisk({ ...base, launch: { launchpad: "pump", matches: ["proxima"], createdAt: 1766000000 } });
+  assert.deepEqual([proxima.status, ...codes(proxima.cautionFlags)], ["caution", "proxima_launch"]);
+  assert.equal(proxima.hardFlags.length, 0);
+  assert.equal(proxima.cautionFlags[0].short, "Possible Proxima launch");
+  assert.equal(proxima.metrics.launchpad, "pump");
+  assert.deepEqual(Array.from(proxima.metrics.launchMatches), ["proxima"]);
+
+  for (const launch of [undefined, null, "proxima", { launchpad: "pump", matches: [] }, { launchpad: "other", matches: ["other-tool"] }, { matches: "proxima" }]) {
+    const r = M.evaluateTokenRugRisk({ ...base, launch });
+    assert.equal(r.status, "safe", JSON.stringify(launch));
+    assert.ok(!codes(r.cautionFlags).includes("proxima_launch"));
+  }
+  // A danger flag still wins over the launch caution
+  const both = M.evaluateTokenRugRisk({ ...base, mintMeta: { ...cleanMeta, freezeAuthority: "4x9KFreezeAuthorityPubkey111111111111111111" }, launch: { launchpad: "pump", matches: ["proxima"] } });
+  assert.equal(both.status, "danger");
+  assert.ok(codes(both.cautionFlags).includes("proxima_launch"));
 });

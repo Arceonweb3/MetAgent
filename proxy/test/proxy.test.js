@@ -257,3 +257,102 @@ test("HIT-EDGE preserves remaining TTL and memory cache refresh avoids evicting 
     globalThis.caches = prevCaches;
   }
 });
+
+// --- /v1/token/:mint/launch (Helius + KV), see docs/proxima-detection.md ---
+const PROXIMA_MINT = "63Y1khPxWFSZFUsDsTAMhgB896hFZqmGuf1seR5zpump", PLAIN_MINT = "BHsNmwy5nMFHoJ9jn4GkTDHNYDgdW5Qpacjmd4pTpump";
+const PUMP = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P", PROXIMA_LUT = "Hyif6eWb8x88RVrvjPfabsgRYnwkVnyByEXTVTXbUcyP";
+const HELIUS_KEY = "00000000-1111-2222-3333-444444444444";
+const createTx = (mint, { luts = [], log = "Program log: Instruction: CreateV2", err = null, program = PUMP } = {}) => ({
+  blockTime: 1766000000, slot: 481454184, version: 0,
+  meta: { err, logMessages: [`Program ${program} invoke [1]`, log], loadedAddresses: { writable: [], readonly: [] } },
+  transaction: { signatures: ["5oH1mBWuVhgRMq9gSR2NVoZLCqwS5WK329GoZdQQJ"], message: { accountKeys: ["DA7SzEdwMzZ1wBuFCMLEep6iZQmA5pusB8bt6t2qQyt1", mint, program], addressTableLookups: luts.map((accountKey) => ({ accountKey, readonlyIndexes: [1], writableIndexes: [] })) } },
+});
+const heliusReply = (data) => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { data, paginationToken: null } }), { status: 200 });
+const fakeKv = () => {
+  /** @type {Map<string, { value: string, options: any }>} */ const store = new Map();
+  return { store, async get(k, type) { const e = store.get(k); return e ? (type === "json" ? JSON.parse(e.value) : e.value) : null; }, async put(k, value, options) { store.set(k, { value, options }); } };
+};
+const launchEnv = (kv) => ({ ...env, HELIUS_API_KEY: HELIUS_KEY, LAUNCH_CACHE: kv });
+const waitCtx = () => { const pending = []; return { pending, waitUntil(p) { pending.push(p); } }; };
+const getLaunch = async (mint, envOverride) => {
+  const c = waitCtx();
+  const headers = { origin: ORIGIN, "x-metagent-install": INSTALL };
+  const res = await worker.fetch(new Request(`https://proxy.test/v1/token/${mint}/launch`, { headers }), envOverride, c);
+  await Promise.all(c.pending);
+  return res;
+};
+
+test("launch: Proxima lookup table → matches proxima, one Helius call, then served from KV forever", async () => {
+  const kv = fakeKv();
+  upstream = () => heliusReply([createTx(PROXIMA_MINT, { luts: [PROXIMA_LUT] })]);
+  const res = await getLaunch(PROXIMA_MINT, launchEnv(kv));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body.matches, ["proxima"]);
+  assert.equal(body.launchpad, "pump");
+  assert.equal(body.creator, "DA7SzEdwMzZ1wBuFCMLEep6iZQmA5pusB8bt6t2qQyt1");
+  assert.equal(res.headers.get("x-cache"), "MISS");
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.startsWith("https://mainnet.helius-rpc.com/"));
+  assert.equal(kv.store.get(`launch:${PROXIMA_MINT}`).options.expirationTtl, undefined);
+  const again = await getLaunch(PROXIMA_MINT, launchEnv(kv));
+  assert.equal(again.headers.get("x-cache"), "HIT-KV");
+  assert.equal(calls.length, 1);
+});
+
+test("launch: pump create without the table, non-pump first tx, and not-yet-indexed mint", async () => {
+  let kv = fakeKv();
+  upstream = () => heliusReply([createTx(PLAIN_MINT, { luts: ["HQ4G6FjmW8yZ15XGoiQdGDvbi5C7fJKktNg6pzCzdHg4"] })]);
+  let body = await (await getLaunch(PLAIN_MINT, launchEnv(kv))).json();
+  assert.deepEqual([body.launchpad, body.matches], ["pump", []]);
+
+  kv = fakeKv();
+  upstream = () => heliusReply([createTx(PLAIN_MINT, { luts: [PROXIMA_LUT], program: "dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN", log: "Program log: Instruction: InitializeVirtualPoolWithSplToken" })]);
+  body = await (await getLaunch(PLAIN_MINT, launchEnv(kv))).json();
+  assert.deepEqual([body.launchpad, body.matches], ["other", []]);
+  assert.equal(kv.store.get(`launch:${PLAIN_MINT}`).options.expirationTtl, 30 * 86400);
+
+  kv = fakeKv();
+  upstream = () => heliusReply([]);
+  body = await (await getLaunch(PLAIN_MINT, launchEnv(kv))).json();
+  assert.deepEqual([body.launchpad, body.matches], ["other", []]);
+  assert.equal(kv.store.get(`launch:${PLAIN_MINT}`).options.expirationTtl, 300);
+
+  kv = fakeKv();
+  upstream = () => heliusReply([createTx(PLAIN_MINT, { luts: [PROXIMA_LUT], err: { InstructionError: [0, "Custom"] } })]);
+  body = await (await getLaunch(PLAIN_MINT, launchEnv(kv))).json();
+  assert.deepEqual([body.launchpad, body.matches], ["other", []]);
+});
+
+test("launch: Helius errors are never cached and never leak the key; requires key and KV; rejects bad mints", async () => {
+  for (const [reply, status] of [
+    [() => new Response(`bad key ${HELIUS_KEY}`, { status: 401 }), 502],
+    [() => new Response("slow down", { status: 429 }), 429],
+    [() => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32601, message: `plan ${HELIUS_KEY}` } }), { status: 200 }), 502],
+    [() => new Response("not json", { status: 200 }), 502],
+    [() => { throw new Error("timeout"); }, 504],
+  ]) {
+    resetForTests();
+    const kv = fakeKv();
+    upstream = reply;
+    const res = await getLaunch(PROXIMA_MINT, launchEnv(kv));
+    const text = await res.text();
+    assert.equal(res.status, status);
+    assert.equal(kv.store.size, 0);
+    assert.ok(!text.includes(HELIUS_KEY) && !JSON.stringify([...res.headers]).includes(HELIUS_KEY));
+  }
+  calls = [];
+  assert.equal((await getLaunch(PROXIMA_MINT, { ...env, LAUNCH_CACHE: fakeKv() })).status, 500);
+  assert.equal((await getLaunch(PROXIMA_MINT, { ...env, HELIUS_API_KEY: HELIUS_KEY })).status, 500);
+  assert.equal((await getLaunch("not-a-mint", launchEnv(fakeKv()))).status, 400);
+  assert.equal(calls.length, 0);
+});
+
+test("launch: results cached under an older fingerprint version are recomputed", async () => {
+  const kv = fakeKv();
+  kv.store.set(`launch:${PROXIMA_MINT}`, { value: JSON.stringify({ mint: PROXIMA_MINT, launchpad: "pump", matches: [], fingerprintVersion: 0 }), options: {} });
+  upstream = () => heliusReply([createTx(PROXIMA_MINT, { luts: [PROXIMA_LUT] })]);
+  const body = await (await getLaunch(PROXIMA_MINT, launchEnv(kv))).json();
+  assert.deepEqual(body.matches, ["proxima"]);
+  assert.equal(calls.length, 1);
+});

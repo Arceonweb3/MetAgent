@@ -13,12 +13,12 @@ import {
 import {
   DEXSCREENER, datapiPool, fetchMintSecurity, enrichMeteoraPools, searchMeteoraPools,
   fetchTokenPairs, fetchPairByAddress, rejectUnverifiedCoingeckoPools,
-  fetchTokenMarket, fetchTokenInfo, mergeSearchPairs, needsEnrichment, finalizePayload,
+  fetchTokenMarket, fetchTokenInfo, fetchLaunchOrigin, mergeSearchPairs, needsEnrichment, finalizePayload,
 } from "./pools/enrich.js";
 
 export { getCachedPoolTokens, datapiPool };
 
-async function finishScan({ tokenMint, allPairs, searches, dataSource, mintCheck, market, infoCheck, meta }) {
+async function finishScan({ tokenMint, allPairs, searches, dataSource, mintCheck, market, infoCheck, launchCheck, meta }) {
   mergeSearchPairs(allPairs, searches, tokenMint);
   rejectUnverifiedCoingeckoPools(allPairs, dataSource);
   repairQuotePrices(allPairs, tokenMint);
@@ -26,13 +26,14 @@ async function finishScan({ tokenMint, allPairs, searches, dataSource, mintCheck
   const signals = rugSignals(tokenMint, searches[0]?.data, searches[2]?.data, allPairs, searches[1]?.data);
   let mintMeta = null;
   const needsEnrich = needsEnrichment(allPairs);
-  const [, , marketData, info] = await Promise.all([
+  const [, , marketData, info, launch] = await Promise.all([
     needsEnrich ? enrichMeteoraPools(allPairs, tokenMint, { meta }).catch((e) => console.warn("[MetAgent Background] Error enriching Meteora pools:", e.message)) : null,
     mintCheck ? mintCheck.promise.then((d) => { mintMeta = d; }, () => {}) : null,
     market?.mint === tokenMint ? market.promise : null,
     infoCheck?.mint === tokenMint ? infoCheck.promise : null,
+    launchCheck?.mint === tokenMint ? launchCheck.promise : null,
   ]);
-  return finalizePayload({ tokenMint, allPairs, names, signals, dataSource, mintMeta, marketData, info, needsEnrich, partial: meta.failed });
+  return finalizePayload({ tokenMint, allPairs, names, signals, dataSource, mintMeta, marketData, info, launch, needsEnrich, partial: meta.failed });
 }
 
 async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
@@ -43,6 +44,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
   let market = /** @type {any} */ (null);
   let mintCheck = /** @type {{ mint: string, promise: Promise<any> } | null} */ (null);
   let infoCheck = /** @type {{ mint: string, promise: Promise<any> } | null} */ (null);
+  let launchCheck = /** @type {{ mint: string, promise: Promise<any> } | null} */ (null);
 
   const fetchTokens = async (mint, targetMeta = meta) => {
     const { answer, source } = await fetchTokenPairs(mint, targetMeta);
@@ -56,6 +58,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
   const startChecks = (mint) => {
     mintCheck = isPublicKey(mint) ? { mint, promise: fetchMintSecurity(mint) } : null;
     if (infoCheck?.mint !== mint) infoCheck = { mint, promise: fetchTokenInfo(mint) };
+    if (launchCheck?.mint !== mint) launchCheck = { mint, promise: fetchLaunchOrigin(mint) };
     if (market?.mint !== mint) market = { mint, promise: fetchTokenMarket(mint) };
   };
   const mintExists = async () => !!(await mintCheck?.promise)?.exists;
@@ -118,7 +121,7 @@ async function resolveAndFetchPools(addr, { addressKind = "unknown" } = {}) {
     }
   }
 
-  return finishScan({ tokenMint, allPairs, searches, dataSource, mintCheck, market, infoCheck, meta });
+  return finishScan({ tokenMint, allPairs, searches, dataSource, mintCheck, market, infoCheck, launchCheck, meta });
 }
 
 const scans = new Map(), freshListeners = [];
@@ -193,6 +196,7 @@ export async function scanForWatchlist(mint, target = "all") {
     tokenMint: mint, allPairs, searches, dataSource: tokens.source, mintCheck,
     market: { mint, promise: fetchTokenMarket(mint) },
     infoCheck: { mint, promise: fetchTokenInfo(mint) },
+    launchCheck: { mint, promise: fetchLaunchOrigin(mint) },
     meta,
   });
   notifyFreshListeners(data);

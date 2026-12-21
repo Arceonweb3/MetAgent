@@ -1,4 +1,5 @@
 import { matchRoute, BadRequest } from "./routes.js";
+import { lookupLaunch } from "./launch.js";
 
 const UPSTREAM_BASE = "https://pro-api.coingecko.com/api/v3";
 const JUPITER_BASE = "https://lite-api.jup.ag", JUPITER_KEYED_BASE = "https://api.jup.ag";
@@ -139,12 +140,21 @@ export default {
       throw err;
     }
     if (!route) return json(404, errorBody("not_found", "unknown route"), corsOrigin);
-    const jupiter = route.source === "jupiter", upstreamName = jupiter ? "Jupiter" : "CoinGecko";
-    if (!jupiter && !env.CG_API_KEY) return json(500, errorBody("not_configured", "proxy is not configured"), corsOrigin);
+    const jupiter = route.source === "jupiter", helius = route.source === "helius";
+    const upstreamName = jupiter ? "Jupiter" : helius ? "Helius" : "CoinGecko";
+    const configured = helius ? Boolean(env.HELIUS_API_KEY && env.LAUNCH_CACHE) : jupiter || Boolean(env.CG_API_KEY);
+    if (!configured) return json(500, errorBody("not_configured", "proxy is not configured"), corsOrigin);
 
     const timer = stepTimer(), timing = () => ({ "server-timing": timer.header() });
     if (await timer.time("rl", () => rateLimited(env, request, installId))) {
       return json(429, errorBody("rate_limited", "too many requests"), corsOrigin, { "retry-after": "60", ...timing() });
+    }
+    if (helius) {
+      const launch = await timer.time("launch", () => lookupLaunch(/** @type {string} */ (route.mint), env, ctx));
+      if (launch.ok) return json(200, launch.body, corsOrigin, { "cache-control": `max-age=${route.ttl}`, "x-cache": launch.source, "x-data-source": upstreamName, ...timing() });
+      if (launch.status === 429) return json(429, errorBody("rate_limited", "Helius rate limit reached"), corsOrigin, { "retry-after": "30", ...timing() });
+      if (launch.status === 504) return json(504, errorBody("upstream_timeout", "Helius did not answer in time"), corsOrigin, timing());
+      return json(502, errorBody("upstream_error", "Helius request failed"), corsOrigin, timing());
     }
     const served = (entry, source, ttl = route.ttl) => entry.status === 200
       ? json(200, entry.body, corsOrigin, { "cache-control": `max-age=${ttl}`, "x-cache": source, "x-data-source": upstreamName, ...timing() })

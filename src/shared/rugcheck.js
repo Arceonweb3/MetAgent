@@ -6,7 +6,6 @@ import { PROGRAMS } from "./solana.js";
 
 export const RUG_THRESHOLDS = {
   MIN_HOLDERS: 100,
-  MIN_FDV_USD: 8000,
   MIN_AGE_HOURS: 1.0,
   ACCEL_MIN_AGE_HOURS: 0.4,
   ACCEL_MIN_HOLDERS: 200,
@@ -264,10 +263,6 @@ export function evaluateTokenRugRisk(input = {}) {
   if (holders != null && holders < T.MIN_HOLDERS) {
     pushFlag(cautionFlags, "low_holders", `Low holders (${holders})`, `Holder count (${holders}) is below ${T.MIN_HOLDERS} minimum`);
   }
-  if (fdvUsd != null && fdvUsd < T.MIN_FDV_USD) {
-    const fdvTxt = `$${Math.round(fdvUsd).toLocaleString("en-US")}`;
-    pushFlag(cautionFlags, "low_fdv", `Low FDV (${fdvTxt})`, `Market cap / FDV (${fdvTxt}) is below $${T.MIN_FDV_USD.toLocaleString("en-US")} minimum`);
-  }
   if (ageHours != null && ageHours < effectiveMinAgeHours) {
     const mins = Math.max(1, Math.round(ageHours * 60));
     pushFlag(cautionFlags, "young_pool", `Young pool (${mins}m)`, `Pool age (${mins}m) is under the ${Math.round(effectiveMinAgeHours * 60)}m maturity window`);
@@ -277,6 +272,14 @@ export function evaluateTokenRugRisk(input = {}) {
   if (top10Pct != null && top10Pct > T.MAX_TOP10_PCT && !(holders != null && holders >= T.CONCENTRATION_EXEMPT_HOLDERS)) {
     pushFlag(cautionFlags, "top10_concentration", `Top 10 hold ${Math.round(top10Pct)}%`,
       `The 10 largest holders own ${top10Pct.toFixed(1)}% of the supply (over ${T.MAX_TOP10_PCT}%) — a few wallets can move the price`);
+  }
+
+  // Launch tool fingerprint (Helius via the proxy; research in docs/proxima-detection.md)
+  const launch = input.launch && typeof input.launch === "object" ? input.launch : null;
+  const launchMatches = Array.isArray(launch?.matches) ? launch.matches.filter((m) => typeof m === "string") : [];
+  if (launchMatches.includes("proxima")) {
+    pushFlag(cautionFlags, "proxima_launch", "Possible Proxima launch",
+      "Created with a lookup table used by the Proxima bundler — supply is often spread over many wallets at launch");
   }
 
   // 4. Informational notes
@@ -336,6 +339,8 @@ export function evaluateTokenRugRisk(input = {}) {
       devHoldingPct: cg?.devHoldingPct ?? null,
       honeypot,
       gtScore: cg?.gtScore ?? null,
+      launchpad: launch?.launchpad === "pump" || launch?.launchpad === "other" ? launch.launchpad : null,
+      launchMatches,
     },
   };
 }

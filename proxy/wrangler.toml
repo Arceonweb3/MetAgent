@@ -12,7 +12,12 @@ enabled = true
 # Firefox gives every install a random moz-extension:// UUID, so it can only be matched by prefix.
 ALLOWED_ORIGINS = "chrome-extension://*,moz-extension://*"
 
-# CG_API_KEY is a secret: set it with `npx wrangler secret put CG_API_KEY`, never here.
+# CG_API_KEY and HELIUS_API_KEY are secrets: set them with `npx wrangler secret put <NAME>`, never here.
+
+# Launch-origin results (/v1/token/:mint/launch). The id is not a secret.
+[[kv_namespaces]]
+binding = "LAUNCH_CACHE"
+id = "5d709b55eaed41d896812abdede07e2c"
 
 # Per install: 120 requests per minute. Per IP: 120 per minute (matches per-install so rotating install IDs cannot amplify calls).
 [[ratelimits]]

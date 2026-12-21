@@ -3,7 +3,7 @@ const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export const isSolanaAddress = (s) => typeof s === "string" && SOLANA_ADDRESS.test(s);
 
 const MAX_MULTI_TOKENS = 50, MAX_LOGO_TOKENS = 100;
-export const TTL = { live: 30, info: 600, logos: 86400 };
+export const TTL = { live: 30, info: 600, logos: 86400, launch: 86400 };
 
 export class BadRequest extends Error {}
 
@@ -21,7 +21,7 @@ const parseMints = (raw, max) => {
   return mints.map((m) => address(m, "mint")).sort();
 };
 
-/** @param {URL} url @returns {{ name: string, upstream: string, ttl: number, source?: string, mints?: string[] } | null} */
+/** @param {URL} url @returns {{ name: string, upstream: string, ttl: number, source?: string, mints?: string[], mint?: string } | null} */
 export function matchRoute(url) {
   const parts = url.pathname.split("/").filter(Boolean), q = url.searchParams;
   if (parts[0] !== "v1") return null;
@@ -45,6 +45,7 @@ export function matchRoute(url) {
       const page = q.has("page") ? intInRange(q.get("page"), 1, 10, "page") : "1";
       return { name: "token_pools", upstream: `${NETWORK}/tokens/${mint}/pools?include=base_token,quote_token,dex&page=${page}`, ttl: TTL.live };
     }
+    if (parts.length === 4 && sub === "launch") return { name: "token_launch", source: "helius", upstream: `launch:${mint}`, mint, ttl: TTL.launch };
     if (parts.length === 4 && sub === "info") return { name: "token_info", upstream: `${NETWORK}/tokens/${mint}/info`, ttl: TTL.info };
     if (parts.length === 4 && sub === "top-holders") {
       return { name: "token_top_holders", upstream: `${NETWORK}/tokens/${mint}/top_holders?holders=30`, ttl: TTL.info };

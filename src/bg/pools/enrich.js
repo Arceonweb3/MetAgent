@@ -4,9 +4,9 @@ import { isMeteoraDex, isDammV1, isSupportedMeteoraPair, classifyPoolType, isSho
 import { isPublicKey, PROGRAMS } from "../../shared/solana.js";
 import { parseMintAccountRpc, needsTransferFeeEpoch, NO_MINT_ACCOUNT } from "../../shared/rugcheck.js";
 import { TIMEOUTS, fetchJson, rpc, rpcResult } from "../http.js";
-import { tokenPools, poolByAddress, tokenMarket, tokenInfo, tokenTopHolders, isNonSellableHolder } from "../coingecko.js";
+import { tokenPools, poolByAddress, tokenMarket, tokenInfo, tokenTopHolders, isNonSellableHolder, tokenLaunch } from "../coingecko.js";
 import { num, meteoraData, estimateMeteoraData, searchPairs, repairQuotePrices, benchmark } from "../parse.js";
-import { mintSecurity, datapiPools, searchAnswers, refinedTop10, clusterEpoch, notePoolTokens, nextSeq } from "./cache.js";
+import { mintSecurity, datapiPools, searchAnswers, refinedTop10, launchOrigins, clusterEpoch, notePoolTokens, nextSeq } from "./cache.js";
 
 export const DEXSCREENER = "https://api.dexscreener.com/latest/dex";
 const DATA_SOURCES = Object.freeze({ coingecko: "coingecko", dexscreener: "dexscreener" });
@@ -169,6 +169,9 @@ async function refineTop10Pct(mint, info) {
 }
 
 export const fetchTokenMarket = (mint) => (isPublicKey(mint) ? tokenMarket(mint).catch(() => null) : Promise.resolve(null));
+/** Launch origin (launchpad + matched launch tools) for the rug check; null when unknown. Never rejects. */
+export const fetchLaunchOrigin = (mint) => (isPublicKey(mint) ? launchOrigins.load(mint, () => tokenLaunch(mint)) : Promise.resolve(null));
+
 export const fetchTokenInfo = (mint) => (isPublicKey(mint) ? tokenInfo(mint).then((info) => refineTop10Pct(mint, info)) : Promise.resolve(null));
 
 /** @param {any[]} allPairs @param {any[]} searches @param {string} mint @param {readonly string[]} [types] */
@@ -216,8 +219,8 @@ function copyPair(p) {
   return out;
 }
 
-/** @param {{ tokenMint: string, allPairs: any[], names: any, signals: any, dataSource: string | null, mintMeta: any, marketData: any, info: any, needsEnrich: boolean, partial: boolean }} args */
-export function finalizePayload({ tokenMint, allPairs, names, signals, dataSource, mintMeta, marketData, info, needsEnrich, partial }) {
+/** @param {{ tokenMint: string, allPairs: any[], names: any, signals: any, dataSource: string | null, mintMeta: any, marketData: any, info: any, launch?: any, needsEnrich: boolean, partial: boolean }} args */
+export function finalizePayload({ tokenMint, allPairs, names, signals, dataSource, mintMeta, marketData, info, launch = null, needsEnrich, partial }) {
   const counted = countedPairs(allPairs);
   if (needsEnrich) repairQuotePrices(counted, tokenMint);
   const rawPrices = benchmark(counted, tokenMint, { refPrice: marketData?.priceUsd });
@@ -240,6 +243,7 @@ export function finalizePayload({ tokenMint, allPairs, names, signals, dataSourc
       createdAtMs: signals.createdAtMs,
       freezeAuthorityDisabledHint: signals.freezeAuthorityDisabledHint,
       coingeckoInfo: info || null,
+      launch: launch || null,
     },
     dataSource,
     coingeckoData: dataSource === DATA_SOURCES.coingecko || !!marketData || !!info,

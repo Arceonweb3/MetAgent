@@ -276,6 +276,35 @@ const NON_SELLABLE_LABEL_RE = /\b(amm|lp|liquidity|pool|bonding\s*curve|lock(?:e
  * @param {any} a
  * @returns {{ address: string, pct: number, label: string | null }[] | null}
  */
+// ── Launch origin (Helius via the proxy, see docs/proxima-detection.md) ──
+
+const LAUNCH_TOOL_ID = /^[a-z0-9_-]{1,32}$/;
+const LAUNCH_TIMEOUT_MS = 2500;
+
+/**
+ * Keeps only the fields the rug check uses from a /v1/token/:mint/launch answer.
+ * @param {any} a
+ * @returns {{ launchpad: "pump" | "other", matches: string[], createdAt: number | null } | null}
+ */
+export function parseLaunch(a) {
+  if (!a || typeof a !== "object") return null;
+  const launchpad = a.launchpad === "pump" ? "pump" : a.launchpad === "other" ? "other" : null;
+  if (!launchpad) return null;
+  const matches = Array.isArray(a.matches) ? [...new Set(a.matches.filter((m) => typeof m === "string" && LAUNCH_TOOL_ID.test(m)))] : [];
+  const createdAt = num(a.createdAt);
+  return { launchpad, matches, createdAt: createdAt != null && createdAt > 0 ? createdAt : null };
+}
+
+/**
+ * The launch origin of a token, or null when the proxy could not tell (error, timeout, CoinGecko breaker).
+ * Never rejects. One proxy GET; the caller caches the answer.
+ * @param {string} mint
+ */
+export function tokenLaunch(mint) {
+  return cgGet(`/v1/token/${encodeURIComponent(mint)}/launch`, { timeout: LAUNCH_TIMEOUT_MS, trips: false })
+    .then(parseLaunch, () => null);
+}
+
 export function parseTopHolders(a) {
   if (!a || !Array.isArray(a.holders)) return null;
   const list = [];

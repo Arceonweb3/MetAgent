@@ -457,6 +457,7 @@ test("alerts migrate sync settings, deliver multi-channel with retry/fallback, v
   const cgRoutes = (over = {}) => ({
     [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 5000, distribution_percentage: { top_10: "26.08" } }, mint_authority: "no", freeze_authority: "no", is_honeypot: "unknown", gt_score: 69.5 } } } },
     [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora"), cgPool(DAMM_UNLABELLED, "meteora-damm-v2"), cgPool(DAMM_V1, "meteora", { reserve_in_usd: "900000" })], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
+    [`${PROXY}/v1/token/${MINT}/launch`]: { json: { mint: MINT, launchpad: "pump", matches: ["proxima", "<b>bad</b>"], createdAt: 1766000000, creator: "x" } },
     [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "950000" } } } },
     ...over,
   });
@@ -464,7 +465,12 @@ test("alerts migrate sync settings, deliver multi-channel with retry/fallback, v
   assert.equal(cg.bg.poolToPair({ attributes: {} }, new Map()), null);
   assert.equal(cg.bg.parseTokenInfo(null), null);
   assert.equal(cg.bg.parseTokenInfo({ mint_authority: "yes", is_honeypot: "yes" }).honeypot, true);
+  assert.equal(cg.bg.parseLaunch(null), null);
+  assert.equal(cg.bg.parseLaunch({ launchpad: "raydium" }), null);
+  assert.deepEqual(plain(cg.bg.parseLaunch({ launchpad: "other", matches: "proxima", createdAt: -5 })), { launchpad: "other", matches: [], createdAt: null });
   const cgData = await cg.bg.getPools(MINT, { addressKind: "mint" });
+  assert.deepEqual(plain(cgData.rugTelemetry.launch), { launchpad: "pump", matches: ["proxima"], createdAt: 1766000000 });
+  assert.equal(urls(cg.net, "/launch"), 1);
   assert.equal(cgData.dataSource, "coingecko"); assert.equal(cgData.marketCap, 950_000); assert.equal(cgData.rugTelemetry.holders, 5000);
   assert.equal(urls(cg.net, "api.dexscreener.com"), 0); assert.ok(!addresses(cgData).includes(DAMM_V1));
 

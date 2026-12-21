@@ -13,6 +13,10 @@ export const justSettled = createCache({ ttl: 1200, max: 50 });
 export const datapiPools = createCache({ ttl: (info) => (info ? 4e3 : 15e3), max: 200 });
 export const searchAnswers = createCache({ ttl: (answer) => (answer ? SEARCH_REUSE_MS : 0), max: 50 });
 export const refinedTop10 = createCache({ ttl: (v) => (v != null ? 5 * 60e3 : 30e3), max: 100 });
+// A pump.fun launch never changes: keep it a day. Another launchpad: an hour. Lookup failed: retry after 60 s.
+export const launchOrigins = createCache({
+  ttl: (v) => (v?.launchpad === "pump" ? 24 * 3600e3 : v ? 3600e3 : 60e3), max: 300, onChange: save,
+});
 
 let lastSeqMirrorAt = -Infinity, lastSeq = 0;
 const seqCache = createCache({
@@ -38,7 +42,7 @@ export const nextSeq = () => {
 };
 
 const warm = sessionMirror(KEYS.warmCache, {
-  mints: { cache: knownMints }, pairs: { cache: pairMints }, mintSecurity: { cache: mintSecurity }, seq: { cache: seqCache },
+  mints: { cache: knownMints }, pairs: { cache: pairMints }, mintSecurity: { cache: mintSecurity }, launches: { cache: launchOrigins }, seq: { cache: seqCache },
 }, { onRestore: syncLastSeq });
 
 let lastRecentMirrorAt = -Infinity;
