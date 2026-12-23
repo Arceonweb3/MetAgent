@@ -20,6 +20,9 @@
 - **Known issuers**: xStocks and OnRe ONyc are recognised by their on-chain authorities. Copycats are still flagged.
 - **Removed**: the "Low FDV" caution. The market cap is already on every token page.
 
+### 🔧 Settings
+- **Fixed**: Escape closes a reopened dropdown again instead of leaving the page.
+
 ### 👤 Account
 - **Password-protected account key**: the key is stored encrypted on your device and can lock itself after a browser restart, 15 or 60 minutes.
 

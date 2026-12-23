@@ -81,7 +81,7 @@ export function strategyFieldRenderers({ kind, local, edit }) {
     const onFocusOut = (e) => {
       const box = e.currentTarget;
       setTimeout(() => {
-        if (local.openSelect !== field.name || box.contains(activeElement())) return;
+        if (!box.isConnected || local.openSelect !== field.name || box.contains(activeElement())) return;
         local.openSelect = null;
         box.querySelector(".metagent-sw-select-list")?.remove();
         const trigger = box.querySelector(".metagent-sw-select-trigger");

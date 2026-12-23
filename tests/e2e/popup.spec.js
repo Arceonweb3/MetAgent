@@ -196,6 +196,7 @@ test.describe("popup settings", () => {
     const nameField = pop.locator("#metagent-sw-panel-createDlmm input[type='text']").first();
     await nameField.click(); await expect(list).toHaveCount(0); await expect(nameField).toBeFocused();
     await trigger.click(); await expect(list).toBeVisible();
+    await pop.waitForTimeout(400); // the box from the first opening must not close this one behind its back
     await pop.keyboard.press("Escape"); await expect(list).toHaveCount(0); await expect(settingsCard(pop)).toBeVisible();
     await trigger.click(); await expect(list).toBeVisible();
     await settingsTab(pop, "dlmm");
