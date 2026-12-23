@@ -1,6 +1,6 @@
 # Chrome Web Store & Firefox Add-ons (AMO) Submission Guide
 
-Prepared for **MetAgent — Meteora Pool Scanner** (`v1.7.0`).
+Prepared for **MetAgent — Meteora Pool Scanner** (`v1.8.0`).
 
 ---
 
@@ -13,13 +13,13 @@ npm run package:stores
 ```
 
 This creates deterministic archives + `.sha256` checksums in the repo root:
-- `MetAgent-v1.7.0-chrome.zip` — Upload to **Chrome Web Store** (`background.service_worker` only, `browser_specific_settings` stripped).
-- `MetAgent-v1.7.0-firefox.zip` — Upload to **Firefox Add-ons (AMO)** (`background.scripts` only, `data_collection_permissions` included, `use_dynamic_url` stripped).
-- `MetAgent-v1.7.0-firefox-source.zip` — Upload to **Firefox Add-ons (AMO)** as the source code archive (`"Yes, my add-on uses a build tool"`).
+- `MetAgent-v1.8.0-chrome.zip` — Upload to **Chrome Web Store** (`background.service_worker` only, `browser_specific_settings` stripped).
+- `MetAgent-v1.8.0-firefox.zip` — Upload to **Firefox Add-ons (AMO)** (`background.scripts` only, `data_collection_permissions` included, `use_dynamic_url` stripped).
+- `MetAgent-v1.8.0-firefox-source.zip` — Upload to **Firefox Add-ons (AMO)** as the source code archive (`"Yes, my add-on uses a build tool"`).
 
 Verify the Firefox package locally with zero errors/manifest warnings:
 ```bash
-npx --yes addons-linter@latest MetAgent-v1.7.0-firefox.zip
+npx --yes addons-linter@latest MetAgent-v1.8.0-firefox.zip
 ```
 
 ---
@@ -103,8 +103,8 @@ DISCLOSURES
 
 ### Checklist
 1. Register/sign in at `https://addons.mozilla.org/developers` (2FA required, no registration fee).
-2. Upload `MetAgent-v1.7.0-firefox.zip`.
-3. Select **"Yes, my add-on uses a build tool"** and upload `MetAgent-v1.7.0-firefox-source.zip`.
+2. Upload `MetAgent-v1.8.0-firefox.zip`.
+3. Select **"Yes, my add-on uses a build tool"** and upload `MetAgent-v1.8.0-firefox-source.zip`.
 4. **Built-in Data Consent (`data_collection_permissions`):** Already configured in `manifest.json`:
    - `required: ["none"]`
    - `optional: ["technicalAndInteraction"]`

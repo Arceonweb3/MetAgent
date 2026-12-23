@@ -1,5 +1,28 @@
 # Release Notes
 
+## [v1.8.0] - 2026-12-24
+
+**Download**: `MetAgent-v1.8.0.zip` from the GitHub release (install steps in the README).
+
+### ⚡ Quick Fill
+- **Works with Meteora's new create pages**: Create DLMM and Create DAMM v2 now open as a window on `/create`. Quick Fill follows them there, including fee presets, custom fees, the Advanced section and very small market prices, and warns when the pool already exists.
+- **DLMM Pro strategies**: fill DLMM Pro pool pages (up to 5 strategies) and Create DLMM Pro (up to 3), with tick spacing instead of bin step. Your own curves work too: strategies are found by name, so the order of the buttons on Meteora doesn't matter. DLMM Pro is a private beta on Meteora, so you need a whitelisted wallet.
+- **A hotkey per strategy**: every strategy has its own hotkey, and DAMM v2 has a separate one. The window is now a plain list of strategies without run buttons.
+- **Fixed**: strategy buttons were not found after Meteora added animated icons. `edge.meteora.ag` is supported.
+
+### 🧭 Pools and portfolio
+- **DLMM Pro** pools and positions in the scanner, Discovery and wallet history.
+- **Open limit orders** (DLMM and DLMM Pro) in the Portfolio tab.
+
+### 🛡️ Rug check
+- **Possible Proxima launch**: a caution flag for pump.fun tokens that look like they were launched with Proxima.
+- **Better top 10 holder share**: pools, lockers, burned tokens and program-owned accounts no longer count as holders.
+- **Known issuers**: xStocks and OnRe ONyc are recognised by their on-chain authorities. Copycats are still flagged.
+- **Removed**: the "Low FDV" caution. The market cap is already on every token page.
+
+### 👤 Account
+- **Password-protected account key**: the key is stored encrypted on your device and can lock itself after a browser restart, 15 or 60 minutes.
+
 ## [v1.7.0] - 2026-12-13
 
 Built for the CoinGecko x Superteam "Long Tail" hackathon. **Download**: `MetAgent-v1.7.0.zip` from the GitHub release (install steps in the README).
