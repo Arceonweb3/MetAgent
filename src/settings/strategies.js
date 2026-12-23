@@ -12,11 +12,15 @@ import { renderHotkeyButton, toggleHotkeyRecorder, stopHotkeyRecorder } from "./
 const PAGES = {
   dlmm: { title: "DLMM positions", where: "Meteora DLMM pool pages." },
   createDlmm: { title: "Create DLMM", where: "Meteora Create DLMM page (Standard Pool)." },
+  dlmmPro: { title: "DLMM Pro positions", where: "Meteora DLMM Pro pool pages. Meteora limits these to whitelisted wallets for now." },
+  createDlmmPro: { title: "Create DLMM Pro", where: "Meteora Create DLMM Pro page (Standard Pool). Meteora limits it to whitelisted wallets for now." },
   createDamm: { title: "Create DAMM v2", where: "Meteora Create DAMM v2 page (Standard Pool)." },
 };
 const GROUPS = {
   dlmm: [["Strategy", ["name"]], ["Amount", ["solAmount", "tokenPct"]], ["Range", ["shape", "rangeDown", "rangeUp"]], ["Behaviour", ["autoStart"]]],
   createDlmm: [["Strategy", ["name"]], ["Tokens", ["quote", "priceOffset"]], ["Fees", ["baseFee", "binStep", "feeMode", "liquidityMining"]]],
+  dlmmPro: [["Strategy", ["name"]], ["Amount", ["solAmount", "tokenPct"]], ["Range", ["shape", "customShape", "rangeDown", "rangeUp"]]],
+  createDlmmPro: [["Strategy", ["name"]], ["Tokens", ["quote", "priceOffset"]], ["Fees", ["feeMode", "schedulerType", "initialFee", "baseFee", "tickSpacing", "collection", "dynamicFee", "liquidityMining"]]],
   createDamm: [["Strategy", ["name"]], ["Tokens", ["quote", "basePct"]], ["Fees", ["collection", "compoundPct", "feeMode", "schedulerType", "initialFee", "feeTier", "dynamicFee"]]],
 };
 

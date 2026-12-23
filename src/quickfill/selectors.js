@@ -1,4 +1,4 @@
-import { isForbiddenControl, isStartControl } from "./validate.js";
+import { createKindOf, isForbiddenControl, isStartControl } from "./validate.js";
 
 export class FillError extends Error {}
 export const WIDGET_ID = "metagent-qf";
@@ -24,8 +24,6 @@ const isSubmitControl = (el) =>
 const isTokenPickerRow = (el) => !!el?.matches?.('button[aria-label^="Select "]') && !isSubmitControl(el) &&
   !!el.closest('[role="dialog"]')?.querySelector('input[placeholder*="Search by token"]');
 
-/** @type {Map<string, RegExp>} */
-const marketPriceRegexCache = new Map();
 const nativeValueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
 const buttonsIn = (root) => [...root.querySelectorAll("button")];
 
@@ -34,8 +32,16 @@ const FIELD_BOUNDARY_TAGS = new Set(["FORM", "MAIN", "BODY", "HTML"]);
 const KNOWN_FIELD_LABELS = new Set([
   "Min Price", "Max Price", "Strategy", "Auto-Fill", "Base Token", "Quote Token", "Initial Price",
   "Base Token Amount", "Base Fee", "Bin Step", "Fee Collection Mode", "Liquidity Mining Support",
-  "Base Fee Mode", "Scheduler Type", "Initial Fee", "Fee Tier", "Compounding Fee", "Dynamic Fee",
+  "Base Fee Mode", "Scheduler Type", "Starting Fee", "Fee Tier", "Compounding Fee", "Dynamic Fee",
+  "Fee Preset", "Start Time", "Liquidity Lock", "Ending Fee", "Tick Spacing", "Liquidity Mining",
 ]);
+
+const titleOf = (dialog) => [...dialog.querySelectorAll("h1, h2, h3")].map(rawTextOf).find(createKindOf) || "";
+// The token picker opens as a second dialog on top, so "the first dialog" isn't always the form
+// Closing dialogs and menus stay in the page (data-state="closed") until their animation ends
+const isClosing = (el) => el.getAttribute("data-state") === "closed";
+const createDialog = () => [...document.querySelectorAll('[role="dialog"]')].find((d) => !isClosing(d) && titleOf(d)) || null;
+const inCreateDialog = (el) => !!createDialog()?.contains(el);
 
 function findLabel(label) {
   /** @param {Document | Element} root @param {Element | null} [skip] */
@@ -46,6 +52,8 @@ function findLabel(label) {
     }
     return null;
   };
+  const dialog = createDialog();
+  if (dialog) return findIn(dialog);
   const main = document.querySelector("main");
   return (main && findIn(main)) || findIn(document, main);
 }
@@ -70,7 +78,20 @@ function fieldWhere(label, test) {
   return null;
 }
 
-const TRIGGER = "div.\\!w-full > button";
+// Option rows also hold a dropdown trigger (shown on narrow screens) that repeats the current value
+const MENU_TRIGGER = 'button[aria-haspopup="menu"]';
+const optionButton = (root, text) => buttonsIn(root).find((b) => !b.matches(MENU_TRIGGER) && rawTextOf(b) === text) || null;
+const SHORT_ADDRESS = /[1-9A-HJ-NP-Za-km-z]{4}\.\.\.[1-9A-HJ-NP-Za-km-z]{4}$/;
+const tokenButton = (root) => buttonsIn(root).find((b) => rawTextOf(b) === "Select token" || SHORT_ADDRESS.test(rawTextOf(b))) || null;
+const menuOf = (trigger) => (trigger?.id ? [...document.querySelectorAll('[role="menu"]')].find((m) => !isClosing(m) && m.getAttribute("aria-labelledby") === trigger.id) || null : null);
+const feePresetTrigger = () => fieldWhere("Fee Preset", (node) => !!node.querySelector(MENU_TRIGGER))?.querySelector(MENU_TRIGGER) || null;
+// Two harmless controls whose text looks forbidden: the "Advanced" section toggle (its description names
+// the start time and lock) and "Custom" in the fee preset menu ("Custom" elsewhere sets a start time).
+const isAdvancedToggle = (el) => !!el?.matches?.("button[aria-expanded]:not([aria-haspopup])") && !isSubmitControl(el) && inCreateDialog(el) && [...el.querySelectorAll("span")].some((s) => !s.children.length && rawTextOf(s) === "Advanced");
+const isCustomPreset = (el) => !!el?.matches?.('[role="menuitem"]') && rawTextOf(el) === "Custom" && !!menuOf(feePresetTrigger())?.contains(el);
+// DLMM Pro strategy buttons. Users name their curves, so one can be called "Max" or "Add": match the button, not its text.
+const isStrategyChip = (el) => !!el?.matches?.('button[type="button"][aria-pressed]') && !!el.querySelector("span[title]") &&
+  !el.closest('[role="dialog"]') && !!el.closest("form")?.querySelector('input[placeholder="0.00"]') && /^\/dlmm-pro\//.test(location.pathname);
 
 export const dom = {
   textOf,
@@ -88,7 +109,7 @@ export const dom = {
     const text = textOf(el), ariaLabel = el.getAttribute("aria-label") || "";
     const wrapping = el.closest("label"), wrappingText = wrapping ? textOf(wrapping) : "";
     if (isSubmitControl(el)) throw new FillError(`Refused to click "${text || ariaLabel}"`);
-    if (!isTokenPickerRow(el) && (isForbiddenControl(text) || isForbiddenControl(ariaLabel))) {
+    if (!isTokenPickerRow(el) && !isAdvancedToggle(el) && !isCustomPreset(el) && !isStrategyChip(el) && (isForbiddenControl(text) || isForbiddenControl(ariaLabel))) {
       throw new FillError(`Refused to click "${text || ariaLabel}"`);
     }
     if (wrappingText && isForbiddenControl(wrappingText)) throw new FillError(`Refused to click "${wrappingText}"`);
@@ -102,8 +123,8 @@ export const dom = {
   },
   hasLabel: (label) => !!findLabel(label),
   fieldButton(label, text) {
-    const field = fieldWhere(label, (node) => buttonsIn(node).some((b) => rawTextOf(b) === text));
-    return field ? buttonsIn(field).find((b) => rawTextOf(b) === text) : null;
+    const field = fieldWhere(label, (node) => !!optionButton(node, text));
+    return field ? optionButton(field, text) : null;
   },
   fieldInput(label) {
     const field = fieldWhere(label, (node) => !!node.querySelector("input"));
@@ -111,13 +132,34 @@ export const dom = {
   },
   /** @returns {HTMLButtonElement | null} */
   dropdownTrigger(label) {
-    const field = fieldWhere(label, (node) => [...node.querySelectorAll(TRIGGER)].some(isVisible));
-    return field ? /** @type {HTMLButtonElement | null} */ ([...field.querySelectorAll(TRIGGER)].find(isVisible) || null) : null;
+    return fieldWhere(label, (node) => !!node.querySelector(MENU_TRIGGER))?.querySelector(MENU_TRIGGER) || null;
   },
-  dropdownOptions(trigger) {
-    const scope = trigger?.parentElement?.parentElement;
-    return scope ? buttonsIn(scope).filter((b) => b !== trigger) : [];
+  feePresetTrigger,
+  // Meteora's menus ignore a scripted click but open on ArrowDown, which never presses the button
+  openMenu(trigger) {
+    if (!trigger?.matches(MENU_TRIGGER) || isSubmitControl(trigger) || !inCreateDialog(trigger)) throw new FillError("Refused to open this menu");
+    if (menuOf(trigger)) return;
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", bubbles: true, cancelable: true }));
   },
+  menuIsOpen: (trigger) => !!menuOf(trigger),
+  closeMenu(trigger) { menuOf(trigger)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true })); },
+  menuItems: (trigger) => /** @type {HTMLElement[]} */ ([...(menuOf(trigger)?.querySelectorAll('[role^="menuitem"]') || [])]),
+  createDialogTitle: () => { const dialog = createDialog(); return dialog ? titleOf(dialog) : ""; },
+  /** @returns {HTMLButtonElement | null} */
+  advancedToggle: () => buttonsIn(createDialog() || document.createElement("div")).find(isAdvancedToggle) || null,
+  /** DLMM Pro strategy buttons, in the order the user arranged them. @returns {HTMLButtonElement[]} */
+  strategyChips: () => buttonsIn(dom.amountInputs()[0]?.closest("form") || document.createElement("div")).filter((b) => outsideWidget(b) && isStrategyChip(b)),
+  chipName: (chip) => (chip.querySelector("span[title]")?.getAttribute("title") || "").replace(/\s+/g, " ").trim(),
+  /** Names of the curves the user drew, including those without a button. Only used to explain a missing or ambiguous name. */
+  savedCurveNames() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("@meteoraag/dlmm-pro-custom-shapes") || "[]");
+      return Array.isArray(saved) ? saved.map((c) => String(c?.name || "").replace(/\s+/g, " ").trim()).filter(Boolean) : [];
+    } catch { return []; }
+  },
+  /** DLMM Pro is in private beta: without access Meteora covers the form with a notice. */
+  proAccessNotice: () => [...document.querySelectorAll('[role="dialog"]')].some((d) => !isClosing(d) && outsideWidget(d) && /whitelisted wallet/i.test(d.textContent || "")),
   createPositionTabActive() {
     const tab = [...document.querySelectorAll('[role="tab"]')].find((t) => rawTextOf(t) === "Create Position");
     return !tab || tab.getAttribute("data-state") === "active";
@@ -180,30 +222,34 @@ export const dom = {
     return (bar && findIn(bar)) || findIn(document);
   },
   swapButton: () => document.querySelector('footer button[aria-label^="Swap"]'),
-  tokenField: (heading) => fieldWhere(heading, (node) => rawTextOf(node) !== heading),
-  tokenPickerTrigger(field) {
-    if (!field) return null;
-    for (const el of field.querySelectorAll('[role="button"], [tabindex], [class*="cursor-pointer"]')) if (!el.closest("button")) return el;
-    return [...field.querySelectorAll("*")].find((el) => !el.closest("button") && getComputedStyle(el).cursor === "pointer") || null;
-  },
+  tokenField: (heading) => fieldWhere(heading, (node) => !!tokenButton(node)),
+  tokenPickerTrigger: (field) => (field ? tokenButton(field) : null),
   tokenDialogSearch: () => document.querySelector('[role="dialog"] input[placeholder*="Search by token"]'),
   tokenDialogRow(mint) {
-    const dialog = document.querySelector('[role="dialog"]');
+    const dialog = dom.tokenDialogSearch()?.closest('[role="dialog"]');
     if (!dialog) return null;
     const short = `${mint.slice(0, 5)}...${mint.slice(-5)}`;
     return [...dialog.querySelectorAll('button[aria-label^="Select "]')].find((b) => rawTextOf(b.parentElement).includes(short)) || null;
   },
   closeDialog() {
-    document.querySelector('[role="dialog"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }));
+    dom.tokenDialogSearch()?.closest('[role="dialog"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }));
   },
-  marketPriceButton(quote) {
-    const key = String(quote || "");
-    let re = marketPriceRegexCache.get(key);
-    if (!re) {
-      re = new RegExp(`^[\\d.,]+ ${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} per .+\\.$`);
-      marketPriceRegexCache.set(key, re);
+  /** @returns {HTMLInputElement | null} */
+  initialPriceInput: () => createDialog()?.querySelector('input[aria-label^="Initial price in "]') || null,
+  /** @returns {HTMLButtonElement | null} */
+  invertPriceButton: () => createDialog()?.querySelector('button[aria-label="Invert price"]') || null,
+  /** @returns {HTMLInputElement | null} */
+  baseAmountInput: () => createDialog()?.querySelector('input[aria-label="Base token amount"]') || null,
+  /** @returns {HTMLButtonElement | null} */
+  marketPriceButton: () => createDialog()?.querySelector('button[aria-label="Set initial price to the market price"]') || null,
+  // Small prices read "0.0<sub>7</sub>325" for 0.0000000325: write the zeros out, or it parses as 0.07325
+  marketPriceText(button) {
+    const copy = button.cloneNode(true);
+    for (const sub of copy.querySelectorAll("sub")) {
+      const zeros = Number(sub.textContent);
+      sub.replaceWith(Number.isInteger(zeros) && zeros > 0 && zeros < 40 ? "0".repeat(zeros - 1) : "?");
     }
-    return buttonsIn(document.querySelector("main") || document).find((b) => outsideWidget(b) && re.test(rawTextOf(b)) && isVisible(b)) || null;
+    return (copy.textContent || "").replace(/\s+/g, " ").trim();
   },
-  poolAlreadyExists: () => /pool with these settings already exists/i.test((document.querySelector("main") || document.body)?.textContent || ""),
+  poolAlreadyExists: () => /pool already exists/i.test(createDialog()?.textContent || ""),
 };

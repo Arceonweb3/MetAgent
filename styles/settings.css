@@ -36,7 +36,7 @@
   padding: 0; border: 1px solid var(--mn-line); border-radius: var(--mn-radius); background: var(--mn-box); box-shadow: none; overflow: visible;
 }
 #metagent-popup #metagent-settings-overlay .metagent-popup-menu-row {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--mn-row); padding: 0 12px;
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 33px; padding: 0 12px;
   border: 0; border-top: 1px solid var(--mn-line-soft); border-radius: 0; background: none; color: var(--mn-text); font-size: 13px; text-align: left;
 }
 #metagent-popup #metagent-settings-overlay .metagent-popup-menu-row:first-child { border-top: 0; border-radius: var(--mn-radius) var(--mn-radius) 0 0; }

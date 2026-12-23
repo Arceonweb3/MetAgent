@@ -25,7 +25,7 @@ export function quickFillPoolInfo(kind, pool) {
     const info = await datapiPool(type, pool, { timeout: TIMEOUTS.quickFillPool, retryMiss: true }).catch(() => null);
     if (!info?.token_x?.address || !info?.token_y?.address) return null;
     const side = (t) => ({ mint: t.address, symbol: t.symbol, decimals: t.decimals, verified: !!t.is_verified });
-    const binStep = Number(info.pool_config?.bin_step);
+    const binStep = Number(kind === "dlmmPro" ? info.pool_config?.tick_spacing : info.pool_config?.bin_step);
     return { tokenX: side(info.token_x), tokenY: side(info.token_y), binStep: binStep > 0 ? binStep : null };
   });
 }

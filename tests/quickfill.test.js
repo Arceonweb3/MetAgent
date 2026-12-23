@@ -18,9 +18,18 @@ test("parseRoute and manifest hosts recognize Meteora pool/create pages", () => 
   assert.deepEqual({ ...qf.parseRoute(new URL(`https://www.meteora.ag/dammv2/${POOL}?referrer=x`).pathname) }, { kind: "dammPool", pool: POOL });
   assert.equal(qf.parseRoute("/create/dlmm/standard").kind, "createDlmm");
   assert.equal(qf.parseRoute("/create/dammv2/standard").kind, "createDamm");
+  assert.deepEqual({ ...qf.parseRoute(`/dlmm-pro/${POOL}`) }, { kind: "dlmmProPool", pool: POOL });
+  assert.equal(qf.parseRoute("/create/dlmm-pro/standard").kind, "createDlmmPro");
+  assert.equal(qf.parseRoute("/create/dlmm-pro/launch").kind, "unsupportedCreate");
+  assert.equal(qf.parseRoute("/create", "Create DLMM Pro Standard Pool").kind, "createDlmmPro");
   assert.equal(qf.parseRoute("/create/dlmm/launch").kind, "unsupportedCreate");
   assert.equal(qf.parseRoute("/create/dammv2/quick").kind, "unsupportedCreate");
   for (const p of ["/create", "/", "/portfolio", "/dlmm/not-an-address"]) assert.equal(qf.parseRoute(p), null);
+  // Meteora rewrites the create pages to /create and opens a dialog: its title names the form
+  assert.equal(qf.parseRoute("/create", "Create DLMM Standard Pool").kind, "createDlmm");
+  assert.equal(qf.parseRoute("/create/", " Create DAMM V2  Standard Pool ").kind, "createDamm");
+  for (const title of ["", "Select a token", "Create DLMM Launch Pool"]) assert.equal(qf.parseRoute("/create", title), null);
+  assert.equal(qf.parseRoute("/portfolio", "Create DLMM Standard Pool"), null);
 
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "src/manifest.json"), "utf8"));
   for (const h of ["https://app.meteora.ag/*", "https://www.meteora.ag/*", "https://edge.meteora.ag/*", "https://meteora.ag/*"]) {
@@ -43,7 +52,7 @@ test("amount, percent, wallet and strategy validators enforce Meteora rules", ()
   assert.match(qf.checkWallet("[12,34,56]"), /private key/);
   assert.ok(qf.checkWallet("not a wallet"));
 
-  for (const kind of ["dlmm", "createDlmm", "createDamm"]) {
+  for (const kind of ["dlmm", "dlmmPro", "createDlmm", "createDlmmPro", "createDamm"]) {
     for (const s of qf.defaultStrategies(kind)) assert.deepEqual(plain(qf.validateStrategy(kind, s)), {});
   }
   const goodDlmm = qf.defaultStrategies("dlmm")[0];
@@ -71,6 +80,29 @@ test("amount, percent, wallet and strategy validators enforce Meteora rules", ()
   assert.deepEqual(plain(qf.validateStrategy("createDamm", { ...cDamm, initialFee: "50", collection: "Quote" })), {});
 });
 
+test("DLMM Pro: named curves, tick spacings and scheduled fees", () => {
+  const pro = qf.defaultStrategies("dlmmPro")[0], named = (customShape) => qf.validateStrategy("dlmmPro", { ...pro, shape: "Custom", customShape });
+  assert.deepEqual(plain(named("My ramp")), {});
+  assert.ok(named("").customShape && named("x".repeat(25)).customShape && named("Wave").customShape);
+  assert.ok(qf.validateStrategy("dlmmPro", { ...pro, shape: "Bid Ask" }).shape, "DLMM Pro spells it Bid-Ask");
+  assert.equal(qf.proShapeName({ ...pro, shape: "Custom", customShape: "My ramp" }), "My ramp");
+  assert.equal(qf.proShapeName({ ...pro, shape: "Wave", customShape: "My ramp" }), "Wave");
+
+  const create = qf.defaultStrategies("createDlmmPro")[0];
+  assert.ok(qf.validateStrategy("createDlmmPro", { ...create, tickSpacing: "100" }).tickSpacing);
+  assert.equal(qf.reconcileStrategy("createDlmmPro", { ...create, baseFee: "2" }).tickSpacing, "256");
+  assert.equal(qf.reconcileStrategy("createDlmmPro", { ...create, baseFee: "0.2" }).tickSpacing, "");
+  assert.ok(qf.presetMatches("Volatile · Base Fee: 1% · Tick Spacing: 128", "1", "128"));
+  assert.ok(!qf.presetMatches("Volatile · Base Fee: 1% · Tick Spacing: 128", "1", "28"));
+  assert.ok(qf.feeMatches("1%", "1") && !qf.feeMatches("1.0093%", "1") && qf.feeMatches("1.0093%", "1", true));
+  assert.ok(!qf.feeMatches("0.8034815%", "0.75", true) && !qf.feeMatches("Select", "1", true));
+
+  // Settings saved before DLMM Pro existed gain the new lists and keep the old ones
+  const old = qf.sanitizeSettings({ dlmm: [{ ...qf.defaultStrategies("dlmm")[0], name: "Mine" }] });
+  assert.equal(old.dlmm[0].name, "Mine");
+  assert.ok(old.dlmmPro.length && old.createDlmmPro.length);
+});
+
 test("strategyFields, hotkeys, sanitizeSettings, add/removeStrategy and qfStore maintain invariants", async () => {
   const fields = (kind, draft) => plain(qf.strategyFields(kind, draft).map((f) => f.name));
   assert.equal(qf.newStrategy("dlmm", 2).name, "Strategy 3");
@@ -79,7 +111,9 @@ test("strategyFields, hotkeys, sanitizeSettings, add/removeStrategy and qfStore 
   const dammBase = qf.defaultStrategies("createDamm")[0];
   assert.ok(!fields("createDamm", { ...dammBase, feeMode: "Fixed", collection: "Base + Quote" }).includes("compoundPct"));
   assert.ok(fields("createDamm", { ...dammBase, feeMode: "Time Scheduler", collection: "Quote + Compounding" }).includes("initialFee"));
-  for (const kind of ["dlmm", "createDlmm", "createDamm"]) {
+  assert.deepEqual(fields("dlmmPro", qf.defaultStrategies("dlmmPro")[0]), ["name", "shape", "solAmount", "tokenPct", "rangeDown", "rangeUp"]);
+  assert.ok(fields("dlmmPro", { ...qf.defaultStrategies("dlmmPro")[0], shape: "Custom" }).includes("customShape"));
+  for (const kind of ["dlmm", "dlmmPro", "createDlmm", "createDlmmPro", "createDamm"]) {
     const draft = { ...qf.defaultStrategies(kind)[0], feeMode: "Time Scheduler", collection: "Quote + Compounding" };
     const known = Object.keys(qf.defaultStrategies(kind)[0]);
     for (const f of fields(kind, draft)) assert.ok(known.includes(f));
@@ -176,8 +210,17 @@ test("poolSides, price math, range snap tolerance and click safety guards hold",
   assert.equal(qf.poolSides({ tokenX: side(USDC, "USDC"), tokenY: side(BONK_MINT, "BONK") }, new Set([WSOL, USDC])).solSide, null);
   assert.equal(qf.poolSides({ tokenX: side(WSOL, "SOL"), tokenY: side(USDC, "USDC") }, new Set([WSOL, USDC])).tokenSide.symbol, "USDC");
 
-  assert.equal(qf.marketPriceOf("1,234.5 USDC per WBTC."), "1234.5");
-  assert.equal(qf.marketPriceOf("0 SOL per JUP."), null);
+  assert.equal(qf.marketPriceOf("Market Price: 1,234.5 USDC / WBTC ($1,234.5)", "USDC"), "1234.5");
+  assert.equal(qf.marketPriceOf("Market Price:0.0000000325SOL/Bonk($0.00000193)", "SOL"), "0.0000000325");
+  assert.equal(qf.marketPriceOf("Market Price: 516,252.31 Bonk / USDC ($0.99)", "USDC"), null, "inverted price");
+  for (const none of ["Market Price: -", "Market Price: 0 SOL / JUP", "Market Price: 1.2K SOL / JUP", "Market Price: 0.0?325 SOL / JUP", ""]) assert.equal(qf.marketPriceOf(none, "SOL"), null, none);
+  assert.equal(qf.priceIsNear("0.0000000325525317", "0.0000000325"), true);
+  assert.equal(qf.priceIsNear("516,252.399928", "516252.31"), true);
+  for (const [shown, market] of [["0.07325", "0.0000000325"], ["", "1"], ["0.5", "0.4"], ["1", null]]) assert.equal(qf.priceIsNear(shown, market), false);
+  assert.equal(qf.presetMatches("Trench · Base Fee: 1% · Bin Step: 100", "1", "100"), true);
+  assert.equal(qf.presetMatches("Print·Base Fee:0.2%·Bin Step:20", "0.2", "20"), true);
+  for (const [fee, step] of [["1", "10"], ["0.1", "100"], ["2", "100"]]) assert.equal(qf.presetMatches("Trench · Base Fee: 1% · Bin Step: 100", fee, step), false);
+  assert.equal(qf.presetMatches("Custom", "1", "100"), false);
   assert.equal(qf.applyOffset("0.00000002", "50"), "0.00000003");
   assert.equal(qf.applyOffset("1,000.5", "10"), "1100.55");
   assert.equal(qf.applyOffset("1", "99"), null);
@@ -189,12 +232,12 @@ test("poolSides, price math, range snap tolerance and click safety guards hold",
     ["-14%", -20, 100, false], ["-48%", -50, 400, true], ["-48%", -50, 10, false], ["-10.5%", -10, null, true], ["-12%", -10, null, false],
   ]) assert.equal(qf.rangeWithinSnap(text, target, step), want, `${text} ${target} ${step}`);
 
-  for (const bad of ["Create Position", "Connect Wallet", "Swap", "Permanently lock my liquidity", "Ape In 0.1", "Sign", "Sign Transaction"]) assert.equal(qf.isForbiddenControl(bad), true);
+  for (const bad of ["Create Position", "Connect Wallet", "Swap", "Permanently lock my liquidity", "Ape In 0.1", "Sign", "Sign Transaction", "Custom", "Advanced Set the fee schedule, start time, and liquidity lock."]) assert.equal(qf.isForbiddenControl(bad), true);
   for (const start of ["Add Liquidity", "Add Position", "Create Position", "Deposit"]) {
     assert.equal(qf.isStartControl(start), true); assert.equal(qf.isForbiddenControl(start), true);
   }
   for (const notStart of ["Connect Wallet", "Swap", "Create Pool", "Add", "Add Liquidity and lock", ""]) assert.equal(qf.isStartControl(notStart), false);
-  for (const allowed of ["Spot", "Quote + Compounding", "Market Cap Scheduler", "50%", "0.0000000302 SOL per Bonk.", "Design", "Assign"]) assert.equal(qf.isForbiddenControl(allowed), false);
+  for (const allowed of ["Spot", "Quote + Compounding", "Market Cap Scheduler", "50%", "Market Price: 0.0000000302 SOL / Bonk ($0.1)", "Market Price: 0.1 SOL / SIGN ($1)", "Design", "Assign"]) assert.equal(qf.isForbiddenControl(allowed), false);
 
   // dom.safeClick refuses implicit submit buttons inside <form> and explicit type="submit"
   const Msel = loadMetAgent(

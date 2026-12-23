@@ -124,7 +124,7 @@ const handlers = new Map([
     return walletBalance(msg.wallet, msg.mint).then((b) => (b ? { success: true, ...b } : unavailable), () => unavailable);
   }],
   [MSG.POOL_INFO, (msg) => {
-    if (!isPublicKey(msg.pool) || (msg.kind !== "dlmm" && msg.kind !== "damm")) return { success: false, error: "Invalid pool" };
+    if (!isPublicKey(msg.pool) || !["dlmm", "dlmmPro", "damm"].includes(msg.kind)) return { success: false, error: "Invalid pool" };
     return quickFillPoolInfo(msg.kind, msg.pool).then((data) => (data ? { success: true, data } : { success: false, error: "Pool not found" }), () => ({ success: false, error: "Pool lookup failed" }));
   }],
   [MSG.FETCH_WALLET_LP, (msg, sender) => {

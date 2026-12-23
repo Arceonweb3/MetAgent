@@ -31,41 +31,148 @@ const meteoraDlmmPage = `<!doctype html><html><head><meta charset="utf-8"><title
   }
 </script></body></html>`;
 
-const short = (m) => `${m.slice(0, 4)}...${m.slice(-4)}`;
-const meteoraCreateDlmmPage = ({ mint, price = "", market = true }) => `<!doctype html><html><head><meta charset="utf-8"><title>Create DLMM</title>
-<style>body{font:14px system-ui;padding:20px} button{margin:4px} .picker{cursor:pointer}</style></head><body>
-<div><p>Base Token</p><div class="picker">QFT ${short(mint)}</div></div>
-<div><p>Quote Token</p><div id="quote-sel">SOL ${short("So11111111111111111111111111111111111111112")}</div>
-  <div><button class="pill">SOL</button><button class="pill">USDC</button></div></div>
-<div><div><p>Initial Price</p><input id="price" placeholder="0.00" value="${price}"></div></div>
-<p>Estimated market price: <button id="market"></button></p>
-<div class="dd"><p>Base Fee</p><div class="!w-full"><button class="trigger">Select</button></div></div>
-<div class="dd"><p>Bin Step</p><div class="!w-full"><button class="trigger">Select</button></div></div>
-<div><p>Fee Collection Mode</p><button>Quote</button><button>Base + Quote</button></div>
-<div><p>Liquidity Mining Support</p><button>Yes</button><button>No</button></div>
-<button class="forbidden">Create Pool</button><script>
-  window.__forbiddenClicks = 0;
+/** DLMM Pro's pool form (Dec 2026). Users choose, name and reorder the strategy buttons; one-sided amounts move the range and a one-sided range empties the other token. */
+const meteoraProPage = ({ chips = ["Spot", "Curve", "Bid-Ask", "Wave"], curves = [], gated = false } = {}) => `<!doctype html><html><head><meta charset="utf-8"><title>Meteora DLMM Pro</title>
+<style>body{font:14px system-ui;padding:20px} button{margin:4px} .bg-primary{background:#6b5}</style></head><body>
+<script>localStorage.setItem("@meteoraag/dlmm-pro-custom-shapes", ${JSON.stringify(JSON.stringify(curves.map((name) => ({ id: name, name }))))});</script>
+${gated ? '<div role="dialog" data-state="open"><h2>Connect your wallet</h2><p>DLMM Pro is in private beta. Connect a whitelisted wallet to view this pool.</p></div>' : ""}
+<div role="tablist"><div role="tab" data-state="active">Create Position</div><div role="tab" data-state="inactive">Swap</div></div>
+<form onsubmit="return false">
+<div><span>Amount</span><div><div><button type="button" id="autofill" class="bg-primary"><div></div></button></div><span>Auto-Fill</span></div></div>
+<div><span title="PRT">PRT</span><div data-tour="amount-input-x"><input id="amt-x" inputmode="decimal" placeholder="0.00"><span>$0.00</span></div></div>
+<div><span title="SOL">SOL</span><div data-tour="amount-input-y"><input id="amt-y" inputmode="decimal" placeholder="0.00"><span>$0.00</span></div></div>
+<div><div><span>Strategy</span><div><button type="button" id="manage">Manage</button></div></div><button type="button" aria-label="Scroll left"></button>
+<div>${chips.map((name, i) => `<button type="button" class="chip" aria-pressed="${i === 0}"><span><style>.group:hover .spot-animated-icon path { fill: #06AED4; }</style><svg width="16" height="16"></svg></span><span title="${name}">${name}</span></button>`).join("")}</div></div>
+<div><span>Min Price</span><div><div role="button" tabindex="0" aria-label="Min Price">1</div><input id="min" aria-label="Min Price percentage"></div></div>
+<div><span>Max Price</span><div><div role="button" tabindex="0" aria-label="Max Price">2</div><input id="max" aria-label="Max Price percentage"></div></div>
+<button type="submit" class="forbidden">Create Position</button></form><script>
+  window.__forbiddenClicks = 0; window.__manage = 0; window.__presses = 0;
+  const $ = (id) => document.getElementById(id), amount = (id) => Number($(id).value) || 0;
+  let lo = -10, hi = 10;
+  const sideOf = () => (lo >= 0 ? "x" : hi <= 0 ? "y" : null);
+  const draw = () => { $("min").value = lo.toFixed(2) + "%"; $("max").value = (hi > 0 ? "+" : "") + hi.toFixed(2) + "%"; const s = sideOf(); if (s) $(s === "x" ? "amt-y" : "amt-x").value = ""; };
+  const auto = () => $("autofill").classList.contains("bg-primary");
+  $("autofill").addEventListener("click", () => $("autofill").classList.toggle("bg-primary"));
+  for (const [side, other] of [["x", "y"], ["y", "x"]]) $("amt-" + side).addEventListener("input", () => {
+    if (auto()) { $("amt-" + other).value = "7"; return; }
+    const mine = amount("amt-" + side) > 0, theirs = amount("amt-" + other) > 0;
+    const shift = (s) => { [lo, hi] = s === "x" ? [0, 20] : [-20, 0]; };
+    if (mine && theirs) { if (sideOf()) [lo, hi] = [-10, 10]; } else if (mine) shift(side); else if (theirs && !sideOf()) shift(other);
+    draw();
+  });
+  for (const id of ["min", "max"]) {
+    const commit = () => { const v = parseFloat($(id).value); if (!Number.isFinite(v)) return draw(); const snapped = Math.round(v / 0.64) * 0.64; if (id === "min") lo = snapped; else hi = snapped; draw(); };
+    $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") commit(); });
+    $(id).addEventListener("blur", commit);
+  }
+  for (const b of document.querySelectorAll(".chip")) b.addEventListener("click", () => { window.__presses++; for (const c of document.querySelectorAll(".chip")) c.setAttribute("aria-pressed", String(c === b)); });
+  $("manage").addEventListener("click", () => window.__manage++);
   for (const b of document.querySelectorAll(".forbidden")) b.addEventListener("click", () => window.__forbiddenClicks++);
-  const MARKET = { SOL: "0.003256", USDC: "0.265499" }, MINTS = { SOL: "So11...1112", USDC: "EPjF...Dt1v" };
-  const price = document.getElementById("price"), marketBtn = document.getElementById("market");
-  let quote = "SOL";
-  const paint = () => { marketBtn.textContent = ${market} ? MARKET[quote] + " " + quote + " per QFT." : ""; marketBtn.hidden = !${market}; };
-  paint();
-  marketBtn.addEventListener("click", () => setTimeout(() => { price.value = MARKET[quote]; }, 60));
-  for (const pill of document.querySelectorAll(".pill")) pill.addEventListener("click", () => setTimeout(() => {
-    quote = pill.textContent; document.getElementById("quote-sel").textContent = quote + " " + MINTS[quote]; price.value = ""; paint();
-  }, 60));
-  const OPTIONS = { "Base Fee": ["0.25%", "1%", "2%"], "Bin Step": ["80", "100", "125"] };
-  for (const dd of document.querySelectorAll(".dd")) {
-    const trigger = dd.querySelector(".trigger");
-    trigger.addEventListener("click", () => {
-      for (const text of OPTIONS[dd.querySelector("p").textContent]) {
-        const opt = document.createElement("button"); opt.textContent = text; opt.className = "opt";
-        opt.addEventListener("click", () => { trigger.textContent = text; dd.querySelectorAll(".opt").forEach((o) => o.remove()); });
-        dd.append(opt);
-      }
+  draw();
+</script></body></html>`;
+
+/** Meteora's create form as of 21 Dec 2026: a modal that rewrites the address to /create. */
+const meteoraCreatePage = ({ mint = T.mint, picked = false, price = "", market = true, exists = false } = {}) => `<!doctype html><html><head><meta charset="utf-8"><title>Create</title>
+<style>body{font:14px system-ui;padding:20px} button{margin:2px} [role=dialog]{position:fixed;left:360px;top:10px;width:550px;background:#eee;z-index:50} [role=menu]{position:fixed;left:0;top:0;background:#fff;z-index:70} [hidden]{display:none!important}</style></head><body>
+<main><h1>Create a Liquidity Pool</h1></main><div id="root"></div><script>
+  const MINT = ${JSON.stringify(mint)}, HAS_MARKET = ${market};
+  const SHORT = { SOL: "So11...1112", USDC: "EPjF...Dt1v" };
+  const MARKET = { SOL: ["0.0<sub>7</sub>325", "0.0000000325525317"], USDC: ["0.265", "0.265499"] };
+  const IS_PRO = location.pathname.includes("dlmm-pro"), STEP = IS_PRO ? "Tick Spacing" : "Bin Step";
+  const PRESETS = IS_PRO ? [["Stable", "0.01", "1"], ["Print", "0.2", "16"], ["Volatile", "1", "128"]] : [["Stable", "0.01", "1"], ["Print", "0.2", "20"], ["Trench", "1", "100"]];
+  const FEES = () => !IS_PRO ? ["0.25%", "1%"] : s["Base Fee Mode"] === "Fixed" ? ["0.2%", "1%", "1.5%"] : ["0.2030959%", "0.8019308%", "1.000988%", "1.5019541%"];
+  window.__forbiddenClicks = 0; window.__closed = 0;
+  const s = window.__state = { form: location.pathname.includes("dammv2") ? "damm" : location.pathname.includes("dlmm-pro") ? "pro" : "dlmm", picked: ${picked}, quote: "SOL", price: ${JSON.stringify(price)}, inverted: false, preset: "Print", fee: "0.2%", step: "20", adv: false,
+    base: "", "Fee Tier": "1%", "Base Fee Mode": "Time Scheduler", "Scheduler Type": "Exponential", "Starting Fee": "99%", "Dynamic Fee": "Yes", "Fee Collection Mode": "Quote", "Liquidity Mining": "No", "Start Time": "Now", comp: "10%" };
+  const root = document.getElementById("root"); let dialog = null, ids = 0;
+  const el = (markup) => { const t = document.createElement("template"); t.innerHTML = markup.trim(); return t.content.firstElementChild; };
+  const label = (text) => '<span class="cursor-pointer" data-slot="hover-card-trigger">' + text + "</span>";
+  const option = (name, values) => '<div class="opt">' + label(name) + (name === "Dynamic Fee" ? "" : '<button type="button" hidden class="mobile" aria-haspopup="menu"><span>' + s[name] + "</span></button>") +
+    "<div>" + values.map((v) => '<button type="button" data-set="' + name + '"><span><style>.x{}</style></span><span>' + v + "</span></button>").join("") + "</div></div>";
+  const token = (which, text, addr) => '<button type="button" class="token" data-which="' + which + '">' + (addr ? "<span><span>" + text + "</span><span>" + addr + "</span></span>" : "<p>Select token</p>") + "</button>";
+  const menuButton = (id, text) => '<button type="button" id="' + id + '" aria-haspopup="menu"><span>' + text + "</span></button>";
+  const presetText = ([n, f, b]) => "<span>" + n + '</span><span>·</span><span><span>Base Fee:</span><span>' + f + "%</span><span>·</span><span>" + STEP + ":</span><span>" + b + "</span></span>";
+  const feeMode = () => option("Fee Collection Mode", s.form === "damm" ? ["Base + Quote", "Quote", "Quote + Compounding"] : ["Quote", "Base + Quote"]);
+  function advanced() {
+    const about = s.form === "damm" ? "Set the fee schedule, fee collection, start time, and liquidity lock." : "Set fee collection.";
+    let out = '<section><button type="button" id="adv" aria-expanded="' + s.adv + '"><span><span>Advanced</span><span>' + about + "</span></span></button>";
+    if (s.adv && s.form === "damm") {
+      const mode = s["Base Fee Mode"];
+      out += option("Base Fee Mode", ["Fixed", "Time Scheduler", "Market Cap Scheduler"]) + (mode === "Fixed" ? "" : option("Scheduler Type", ["Linear", "Exponential"])) +
+        (mode === "Time Scheduler" ? option("Starting Fee", ["50%", "99%"]) : "") + option("Dynamic Fee", ["Yes", "No"]) + feeMode() +
+        (s["Fee Collection Mode"] === "Quote + Compounding" ? '<div class="opt">' + label("Compounding Fee") + '<div><input id="comp" value="' + s.comp + '"></div></div>' : "") +
+        option("Start Time", ["Now", "Custom"]) + "<div>" + label("Liquidity Lock") + '<label><button type="button" role="checkbox" class="forbidden"></button><span>Permanently lock my liquidity</span></label></div>';
+    } else if (s.adv && s.form === "pro") {
+      out += option("Base Fee Mode", ["Fixed", "Time Scheduler"]) + (s["Base Fee Mode"] === "Fixed" ? "" : option("Scheduler Type", ["Linear", "Exponential"]) + option("Starting Fee", ["50%", "99%"])) +
+        option("Dynamic Fee", ["Yes", "No"]) + feeMode() + option("Liquidity Mining", ["Yes", "No"]);
+    } else if (s.adv) out += feeMode();
+    return out + "</section>";
+  }
+  const pair = () => (s.inverted ? "QFT/" + s.quote : s.quote + "/QFT").split("/");
+  function draw() {
+    if (!dialog) return;
+    const amount = (which) => s.form === "damm" ? '<input inputmode="decimal" placeholder="0.00" aria-label="' + which + ' token amount" value="' + (which === "Base" ? s.base : "") + '"><button type="button">25%</button>' : "";
+    const [a, b] = pair(), m = MARKET[s.quote];
+    dialog.innerHTML = "<h2>Create " + ({ damm: "DAMM V2", pro: "DLMM Pro", dlmm: "DLMM" })[s.form] + ' Standard Pool</h2><button type="button" id="x"><span>Close</span></button><div><button type="button" id="tab-dlmm">DLMM</button><button type="button" id="tab-damm">DAMM V2</button></div>' +
+      "<div><div><p>Base Token</p></div>" + '<div class="cursor-pointer">' + (s.picked ? token("base", "QFT", MINT.slice(0, 4) + "..." + MINT.slice(-4)) : token("base")) + amount("Base") + "</div></div>" +
+      "<div><div><p>Quote Token</p><div>" + ["SOL", "USDC"].map((q) => '<button type="button" class="pill"><span>' + q + "</span></button>").join("") + "</div></div><div>" + token("quote", s.quote, SHORT[s.quote]) + amount("Quote") + "</div></div>" +
+      "<div" + (s.picked ? "" : " inert") + ">" +
+      (s.form === "damm" ? option("Fee Tier", s["Base Fee Mode"] === "Market Cap Scheduler" && s.adv ? ["1%", "2%"] : ["0.25%", "1%", "2%"])
+        : '<div><div><span>Fee Preset</span><button type="button">Edit Presets</button></div>' + menuButton("preset", s.preset === "Custom" ? "Custom" : presetText(PRESETS.find((p) => p[0] === s.preset))) + "</div>" +
+          (s.preset === "Custom" ? "<div><div>" + label(IS_PRO && s["Base Fee Mode"] !== "Fixed" ? "Ending Fee" : "Base Fee") + menuButton("fee", s.fee) + "</div><div>" + label(STEP) + menuButton("step", s.step) + "</div></div>" : "")) +
+      "<div><div>" + label("Initial Price") + '</div><div><input id="price" aria-label="Initial price in ' + a + " per " + b + '" placeholder="0.00" value="' + s.price + '"><button type="button" id="invert" aria-label="Invert price"><span>' + a + "/" + b + "</span></button></div>" +
+      '<button type="button" id="market" aria-label="Set initial price to the market price"><span>Market Price:</span><span>' + (HAS_MARKET && s.picked ? "<span>" + (s.inverted ? "99" : m[0]) + "</span> <span><span>" + a + "</span><span>/</span><span>" + b + "</span></span> <span>($0.19)</span>" : "-") + "</span></button></div>" +
+      advanced() + '</div><button type="button">Cancel</button><button type="button" class="forbidden">Connect Wallet</button><button type="button" class="forbidden">Create Pool</button>';
+    const on = (sel, type, fn) => dialog.querySelectorAll(sel).forEach((n) => n.addEventListener(type, fn));
+    on(".forbidden, .mobile", "click", () => window.__forbiddenClicks++);
+    on("#x", "click", close);
+    on("#tab-dlmm", "click", () => { s.form = "dlmm"; draw(); });
+    on("#tab-damm", "click", () => { s.form = "damm"; draw(); });
+    on(".pill", "click", (e) => { const q = e.currentTarget.textContent; setTimeout(() => { s.quote = q; s.price = HAS_MARKET ? MARKET[q][1] : ""; draw(); }, 60); });
+    on('.token[data-which="base"]', "click", openPicker);
+    on("[data-set]", "click", (e) => { const b = e.currentTarget; s[b.dataset.set] = b.lastElementChild.textContent;
+      if (IS_PRO && b.dataset.set === "Base Fee Mode") { s.preset = s["Base Fee Mode"] === "Fixed" ? "Print" : "Custom"; s.fee = s.step = "Select"; }
+      draw(); });
+    on("#adv", "click", () => { s.adv = !s.adv; draw(); });
+    on("#invert", "click", () => { s.inverted = !s.inverted; draw(); });
+    on("#price", "input", (e) => { s.price = e.target.value; });
+    on('[aria-label="Base token amount"]', "input", (e) => { s.base = e.target.value; });
+    on("#market", "click", () => { if (HAS_MARKET) setTimeout(() => { s.price = s.inverted ? "99" : MARKET[s.quote][1]; draw(); }, 60); });
+    on("#comp", "blur", (e) => { s.comp = parseFloat(e.target.value) + "%"; e.target.value = s.comp; });
+    menu("#preset", () => PRESETS.map(presetText).concat("Custom"), (i) => { const p = PRESETS[i]; s.preset = p ? p[0] : "Custom"; });
+    menu("#fee", FEES, (_, text) => { s.fee = text; s.step = "Select"; });
+    menu("#step", () => IS_PRO ? ["16", "128", "256"] : ["25", "100", "125"], (_, text) => { s.step = text; });
+  }
+  // Meteora looks the pool up after the fees change, so its warning arrives late
+  if (${exists}) setInterval(() => { if (dialog && s.step === "125" && !dialog.querySelector("#exists")) setTimeout(() => { if (!dialog.querySelector("#exists")) dialog.append(el('<p id="exists">Pool Already Exists</p>')); }, 300); }, 50);
+  // Like Radix menus: a click does nothing, ArrowDown opens, and the menu stays in the page while it closes
+  function menu(sel, items, choose) {
+    dialog.querySelector(sel)?.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown") return;
+      const m = el('<div role="menu" data-state="open" aria-labelledby="' + sel.slice(1) + '"></div>');
+      const shut = () => { m.dataset.state = "closed"; setTimeout(() => m.remove(), 150); };
+      m.addEventListener("keydown", (k) => { if (k.key === "Escape") shut(); });
+      items().forEach((markup, i) => { const it = el('<div role="menuitem">' + markup + "</div>"); it.addEventListener("click", () => { choose(i, it.textContent); shut(); draw(); }); m.append(it); });
+      document.body.append(m);
     });
   }
+  function openPicker() {
+    const d = el('<div role="dialog" data-state="open"><h2>Select a token</h2><input placeholder="Search by token or CA"><div id="rows"></div></div>');
+    d.querySelector("input").addEventListener("input", (e) => setTimeout(() => {
+      if (e.target.value !== MINT) return;
+      d.querySelector("#rows").innerHTML = '<div><button type="button" aria-label="Select QFT"></button><p>QFT</p><p>' + MINT.slice(0, 5) + "..." + MINT.slice(-5) + "</p></div>";
+      d.querySelector("#rows button").addEventListener("click", () => { d.remove(); s.picked = true; s.price = HAS_MARKET ? MARKET[s.quote][1] : ""; draw(); });
+    }, 80));
+    document.body.append(d);
+  }
+  function close() { window.__closed++; dialog?.remove(); dialog = null; }
+  window.openCreate = (form) => { s.form = form; dialog = el('<div role="dialog" data-state="open" tabindex="-1"></div>'); root.append(dialog); draw(); dialog.focus(); };
+  // Like Radix dialogs: a press outside closes, and focus that leaves is pulled back
+  const inside = (n) => !!n?.closest?.('[role="dialog"], [role="menu"]');
+  document.addEventListener("pointerdown", (e) => { if (dialog && !inside(e.target)) close(); });
+  document.addEventListener("focusin", (e) => { if (dialog && !inside(e.target)) dialog.focus(); });
+  document.addEventListener("focusout", (e) => { if (dialog && e.relatedTarget && !inside(e.relatedTarget)) dialog.focus(); });
+  if (location.pathname.startsWith("/create/") && location.pathname.endsWith("/standard")) setTimeout(() => { history.replaceState({}, "", "/create"); openCreate(s.form); }, 250);
 </script></body></html>`;
 
 async function stubMeteora(context, html) {
@@ -74,9 +181,16 @@ async function stubMeteora(context, html) {
   );
 }
 
-async function triggerFill(page, key = "Alt+1", y = 300) {
+async function openCreateForm(page, form) {
+  const [slug, name] = { damm: ["dammv2", "Create DAMM v2"], pro: ["dlmm-pro", "Create DLMM Pro"], dlmm: ["dlmm", "Create DLMM"] }[form];
+  await page.goto(`https://app.meteora.ag/create/${slug}/standard?metagent_mint=${T.mint}`);
+  await expect(page).toHaveURL("https://app.meteora.ag/create");
+  await expect(inShadow(page, ".metagent-qf-pill-name")).toContainText(name);
+}
+
+async function triggerFill(page, key = "Alt+1", { focusBody = true } = {}) {
   await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
-  await page.locator("body").click({ position: { x: 5, y } });
+  if (focusBody) await page.locator("body").click({ position: { x: 5, y: 300 } });
   await page.keyboard.press(key);
   await expect(inShadow(page, ".metagent-qf-dot")).toHaveClass(/metagent-qf-dot-(ok|error)/, { timeout: 20000 });
   await inShadow(page, "#metagent-qf-pill").click();
@@ -184,31 +298,138 @@ test.describe("Quick Fill", () => {
     expect(await page.evaluate(() => window.__startClicks)).toBe(0);
   });
 
-  test("Create DLMM offset vs market/typed price & cross-tab token input preservation", async ({ context, page, serviceWorker }) => {
-    const runCreate = async (opts) => {
-      await storageSet(serviceWorker, { metagent_quickfill: { createDlmm: [{ name: "Launch", quote: "SOL", priceOffset: "-5", feeMode: "Base + Quote", liquidityMining: false, baseFee: "1", binStep: "100" }] } });
+  test("Create DLMM fills Meteora's dialog: tiny market price, presets, custom fees, typed price", async ({ context, page, serviceWorker }) => {
+    const runCreate = async (strategy, opts) => {
+      await storageSet(serviceWorker, { metagent_quickfill: { createDlmm: [{ name: "Launch", quote: "SOL", priceOffset: "0", feeMode: "Base + Quote", liquidityMining: false, baseFee: "1", binStep: "100", ...strategy }] } });
       await mockApis(context, [T]);
-      await stubMeteora(context, meteoraCreateDlmmPage({ mint: T.mint, ...opts }));
-      await page.goto(`https://app.meteora.ag/create/dlmm/standard?metagent_mint=${T.mint}`);
-      const text = await triggerFill(page, "Alt+1", 400);
-      expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
+      await stubMeteora(context, meteoraCreatePage(opts));
+      await openCreateForm(page, "dlmm");
+      const text = await triggerFill(page, "Alt+1", { focusBody: false });
+      expect(await page.evaluate(() => [window.__forbiddenClicks, window.__closed])).toEqual([0, 0]);
       expect(page.metagentErrors).toEqual([]);
-      return text;
+      return { text, state: await page.evaluate(() => window.__state) };
     };
 
-    expect(await runCreate({ price: "0.001234" })).toContain("price 0.0030932 SOL");
-    await expect(page.locator("#price")).toHaveValue("0.0030932");
-    await expect(page.locator(".dd .trigger").first()).toHaveText("1%");
-    await expect(page.locator(".dd .trigger").last()).toHaveText("100");
+    // 0.0<sub>7</sub>325 is 0.0000000325, never 0.07325
+    const preset = await runCreate({ priceOffset: "-5" });
+    expect(preset.text).toContain("price 0.000000030924905115 SOL, 1% / bin 100.");
+    expect(preset.state).toMatchObject({ picked: true, price: "0.000000030924905115", preset: "Trench", "Fee Collection Mode": "Base + Quote" });
 
-    expect(await runCreate({ price: "0.5", market: false })).toContain("your price 0.5 SOL (offset not applied)");
-    await expect(page.locator("#price")).toHaveValue("0.5");
+    const custom = await runCreate({ quote: "USDC", baseFee: "0.25", binStep: "125", feeMode: "Quote", liquidityMining: true });
+    expect(custom.text).toContain("price 0.265499 USDC, 0.25% / bin 125. Liquidity mining skipped");
+    expect(custom.state).toMatchObject({ quote: "USDC", preset: "Custom", fee: "0.25%", step: "125", "Fee Collection Mode": "Quote" });
 
-    await stubMeteora(context, meteoraCreateDlmmPage({ mint: T.mint }));
-    await page.goto("https://app.meteora.ag/create/dlmm/standard");
-    await expect(inShadow(page, "#metagent-qf")).toBeVisible({ timeout: 15000 });
+    expect(custom.text).not.toContain("already exists");
+    expect((await runCreate({ baseFee: "0.25", binStep: "125" }, { exists: true })).text).toContain("this pool already exists");
+
+    const typed = await runCreate({ priceOffset: "-5" }, { picked: true, price: "0.5", market: false });
+    expect(typed.text).toContain("your price 0.5 SOL (offset not applied)");
+    expect(typed.state.price).toBe("0.5");
+
+    expect((await runCreate({}, { market: false })).text).toContain("No market price for this token");
+  });
+
+  test("DLMM Pro pool: finds strategies by name in any order, including user curves, and explains the ones it can't use", async ({ context, page, serviceWorker }) => {
+    const PRO_T = token({ seed: "qfpro", symbol: "PRT", pools: [{ type: "DLMM Pro", quote: "SOL", binStep: 64, baseFee: 0.5 }] });
+    const runPro = async (strategy, opts) => {
+      await storageSet(serviceWorker, { metagent_quickfill: { dlmmPro: [{ name: "Pro", tokenPct: "0", solAmount: "0.1", rangeDown: "30", rangeUp: "20", shape: "Spot", customShape: "", ...strategy }] } });
+      await mockApis(context, [PRO_T]);
+      await stubMeteora(context, meteoraProPage(opts));
+      await page.goto(`https://app.meteora.ag/dlmm-pro/${PRO_T.pools[0].address}`);
+      const text = await triggerFill(page);
+      await expect(inShadow(page, ".metagent-qf-pill-name")).toContainText("DLMM Pro");
+      expect(page.metagentErrors).toEqual([]);
+      const state = await page.evaluate(() => ({ chip: document.querySelector('.chip[aria-pressed="true"]')?.lastElementChild.textContent, sol: document.getElementById("amt-y").value, min: document.getElementById("min").value, max: document.getElementById("max").value, unsafe: window.__forbiddenClicks + window.__manage, presses: window.__presses }));
+      expect(state.unsafe).toBe(0);
+      return { text, state };
+    };
+
+    // Reordered buttons; the range is the saved one although Meteora moved it when only SOL was typed
+    const wave = await runPro({ shape: "Wave" }, { chips: ["Bid-Ask", "My ramp", "Wave", "Spot"], curves: ["My ramp"] });
+    expect(wave.text).toContain("0.1 SOL, -30.08% / +19.84%, Wave.");
+    expect(wave.state).toMatchObject({ chip: "Wave", sol: "0.1", min: "-30.08%", max: "+19.84%" });
+
+    // Curves can carry names that are forbidden words elsewhere on the page
+    for (const name of ["My ramp", "Max", "Confirm swap"]) {
+      const custom = await runPro({ shape: "Custom", customShape: name }, { chips: ["Spot", name, "Curve"], curves: [name] });
+      expect(custom.state.chip).toBe(name);
+      expect(custom.text).toContain(`${name}.`);
+    }
+
+    const refused = [
+      [{ shape: "Wave" }, { chips: ["Spot"] }, '"Wave" has no button on this page. Add it to your favorites under Manage.'],
+      [{ shape: "Custom", customShape: "Ramp" }, { chips: ["Spot"], curves: ["Ramp"] }, '"Ramp" has no button on this page'],
+      [{ shape: "Custom", customShape: "Ramp" }, { chips: ["Spot"] }, 'no curve named "Ramp"'],
+      [{ shape: "Custom", customShape: "Ramp" }, { chips: ["Ramp", "Ramp"], curves: ["Ramp", "Ramp"] }, 'more than one curve is named "Ramp"'],
+      [{ shape: "Spot" }, { chips: ["Spot"], curves: ["Spot"] }, 'you also have a curve named "Spot"'],
+      [{}, { gated: true }, "DLMM Pro is in private beta"],
+      [{ rangeDown: "0" }, {}, "A range on one side of the price takes only one token"],
+    ];
+    for (const [strategy, opts, expected] of refused) {
+      const { text, state } = await runPro(strategy, opts);
+      expect(text).toContain(expected);
+      if (!strategy.rangeDown) expect(state.presses).toBe(0);
+    }
+  });
+
+  test("Create DLMM Pro fills tick spacing, fee schedule and Advanced", async ({ context, page, serviceWorker }) => {
+    const runCreate = async (strategy) => {
+      await storageSet(serviceWorker, { metagent_quickfill: { createDlmmPro: [{ name: "Pro", quote: "SOL", priceOffset: "0", feeMode: "Fixed", schedulerType: "Linear", initialFee: "50", baseFee: "1", tickSpacing: "128", collection: "Base + Quote", dynamicFee: false, liquidityMining: true, ...strategy }] } });
+      await mockApis(context, [T]);
+      await stubMeteora(context, meteoraCreatePage());
+      await openCreateForm(page, "pro");
+      const text = await triggerFill(page, "Alt+1", { focusBody: false });
+      expect(await page.evaluate(() => [window.__forbiddenClicks, window.__closed])).toEqual([0, 0]);
+      expect(page.metagentErrors).toEqual([]);
+      return { text, state: await page.evaluate(() => window.__state) };
+    };
+    const preset = await runCreate({});
+    expect(preset.text).toContain("1% / tick 128.");
+    expect(preset.state).toMatchObject({ preset: "Volatile", "Base Fee Mode": "Fixed", "Dynamic Fee": "No", "Fee Collection Mode": "Base + Quote", "Liquidity Mining": "Yes" });
+
+    const custom = await runCreate({ baseFee: "1.5", tickSpacing: "256", dynamicFee: true, liquidityMining: false });
+    expect(custom.state).toMatchObject({ preset: "Custom", fee: "1.5%", step: "256", "Dynamic Fee": "Yes", "Liquidity Mining": "No" });
+
+    const timed = await runCreate({ feeMode: "Time Scheduler", schedulerType: "Exponential", initialFee: "99", collection: "Quote" });
+    expect(timed.text).toContain("99% to 1% / tick 128.");
+    expect(timed.state).toMatchObject({ "Base Fee Mode": "Time Scheduler", "Scheduler Type": "Exponential", "Starting Fee": "99%", fee: "1.000988%", step: "128", "Fee Collection Mode": "Quote" });
+  });
+
+  test("Create DAMM v2 fills Meteora's dialog, including the Advanced section", async ({ context, page, serviceWorker }) => {
+    const runCreate = async (strategy) => {
+      await storageSet(serviceWorker, { metagent_quickfill: { createDamm: [{ name: "Damm", quote: "SOL", basePct: "0", collection: "Base + Quote", compoundPct: "50", schedulerType: "Linear", initialFee: "50", dynamicFee: false, feeMode: "Fixed", feeTier: "2", ...strategy }] } });
+      await mockApis(context, [T]);
+      await stubMeteora(context, meteoraCreatePage());
+      await openCreateForm(page, "damm");
+      const text = await triggerFill(page, "Alt+1", { focusBody: false });
+      expect(await page.evaluate(() => [window.__forbiddenClicks, window.__closed])).toEqual([0, 0]);
+      expect(page.metagentErrors).toEqual([]);
+      return { text, state: await page.evaluate(() => window.__state) };
+    };
+    const fixed = await runCreate({});
+    expect(fixed.text).toContain("no base tokens, Fixed 2%.");
+    expect(fixed.state).toMatchObject({ price: "0.0000000325525317", "Fee Tier": "2%", "Base Fee Mode": "Fixed", "Fee Collection Mode": "Base + Quote", "Dynamic Fee": "No", "Start Time": "Now" });
+
+    const timed = await runCreate({ feeMode: "Time Scheduler", collection: "Quote + Compounding", initialFee: "99", feeTier: "0.25", dynamicFee: true });
+    expect(timed.text).toContain("Time Scheduler 0.25%.");
+    expect(timed.state).toMatchObject({ "Base Fee Mode": "Time Scheduler", "Scheduler Type": "Linear", "Starting Fee": "99%", "Fee Collection Mode": "Quote + Compounding", comp: "50%", "Dynamic Fee": "Yes", "Start Time": "Now" });
+  });
+
+  test("Create pill follows the dialog; its window neither closes the dialog nor loses focus", async ({ context, page, serviceWorker }) => {
+    await mockApis(context, [T]);
+    await stubMeteora(context, meteoraCreatePage());
+    await openCreateForm(page, "dlmm");
+    await page.locator("#tab-damm").click();
+    await expect(inShadow(page, ".metagent-qf-pill-name")).toContainText("Create DAMM v2");
+    await page.locator("#x").click();
+    await expect(inShadow(page, "#metagent-qf")).toBeHidden();
+    await page.evaluate(() => window.openCreate("dlmm"));
+    await expect(inShadow(page, ".metagent-qf-pill-name")).toContainText("Create DLMM");
+
     await inShadow(page, "#metagent-qf-pill").click();
     const field = inShadow(page, "#metagent-qf-token"), partial = T.mint.slice(0, 20);
+    await expect(field).toHaveValue(T.mint);
+    await field.click();
     await field.fill("");
     await field.pressSequentially(partial);
     await expect(field).toHaveAttribute("aria-invalid", "true");
@@ -219,6 +440,8 @@ test.describe("Quick Fill", () => {
     await expect(field).toBeFocused();
     await field.pressSequentially(T.mint.slice(20));
     await expect(field).toHaveAttribute("aria-invalid", "false");
+    await expect(page.locator('[role="dialog"]')).toBeVisible();
+    expect(await page.evaluate(() => window.__closed)).toBe(1);
   });
 
   test("single-key hotkey & private key refusal in wallet field", async ({ context, page, serviceWorker, extensionId }) => {

@@ -145,9 +145,9 @@ test.describe("popup", () => {
 });
 
 test.describe("popup settings", () => {
-  test("7 sections, hotkeys, DAMM % lifecycle + cross-tab guard, dropdown close & header/footer DOM reuse", async ({ context, extensionId, serviceWorker }) => {
+  test("9 sections, hotkeys, DAMM % lifecycle + cross-tab guard, dropdown close & header/footer DOM reuse", async ({ context, extensionId, serviceWorker }) => {
     let pop = await openPopup(context, extensionId, { tab: "settings" });
-    for (const tab of ["position", "wallet", "hotkeys", "dlmm", "damm", "createDlmm", "createDamm"]) {
+    for (const tab of ["position", "wallet", "hotkeys", "dlmm", "dlmmPro", "damm", "createDlmm", "createDlmmPro", "createDamm"]) {
       await settingsTab(pop, tab);
       await expect(pop.locator(`#metagent-sw-panel-${tab}`)).toBeVisible();
     }

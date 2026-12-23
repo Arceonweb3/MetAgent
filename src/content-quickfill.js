@@ -5,7 +5,7 @@ import { setupHotkeys } from "./quickfill/hotkeys.js";
 if (!window.__METAGENT_QUICKFILL_INJECTED__) {
   window.__METAGENT_QUICKFILL_INJECTED__ = true;
   const ROUTE_POLL_MS = 250;
-  /** @type {string | null} */ let lastHref = null;
+  /** @type {string | null} */ let lastRoute = null;
   /** @type {ReturnType<typeof setInterval> | null} */ let routeTimer = null;
   /** @type {(() => void) | null} */ let stopHotkeys = null;
   /** @type {(() => void) | null} */ let onDomReady = null;
@@ -32,8 +32,9 @@ if (!window.__METAGENT_QUICKFILL_INJECTED__) {
   function checkRoute() {
     if (!isContextAlive()) { teardown(); return; }
     widget.keepAttached();
-    if (location.href === lastHref) return;
-    lastHref = location.href;
+    const route = widget.routeKey();
+    if (route === lastRoute) return;
+    lastRoute = route;
     widget.onRouteChange();
   }
 

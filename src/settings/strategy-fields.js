@@ -20,13 +20,13 @@ export function strategyFieldRenderers({ kind, local, edit }) {
   const fieldId = (name) => `metagent-sw-${kind}-${name}`;
 
   function renderText(field, draft, error) {
-    const id = fieldId(field.name);
+    const id = fieldId(field.name), isWords = field.name === "name" || field.words === true;
     const describedBy = [field.hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || null;
-    return h("div", { class: `${fieldClass(field)}${field.name === "name" ? " metagent-sw-field-name" : ""}` },
+    return h("div", { class: `${fieldClass(field)}${isWords ? " metagent-sw-field-name" : ""}` },
       h("label", { class: "metagent-sw-label", for: id, text: field.label }),
       h("input", {
-        id, class: "metagent-sw-input", type: "text", inputmode: field.name === "name" ? "text" : "decimal",
-        autocomplete: "off", spellcheck: "false", maxlength: field.name === "name" ? "24" : "16",
+        id, class: "metagent-sw-input", type: "text", inputmode: isWords ? "text" : "decimal",
+        autocomplete: "off", spellcheck: "false", maxlength: isWords ? "24" : "16",
         value: draft[field.name], "aria-invalid": error ? "true" : null, "aria-describedby": describedBy,
         oninput: (e) => {
           edit(field.name, e.target.value);

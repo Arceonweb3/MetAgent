@@ -82,7 +82,7 @@ async function refreshSettingsValues(saved = null) {
   if (!qf) return;
   setValue("wallet", qf.wallet ? shortAddress(qf.wallet) : "Not set", qf.wallet ? "plain" : "muted");
   setValue("hotkeys", `${Object.keys(state.hotkeys || {}).length} set`);
-  for (const kind of ["dlmm", "createDlmm", "createDamm"]) setValue(kind, countOf(qf[kind]?.length || 0, "strategy", "strategies"));
+  for (const kind of ["dlmm", "dlmmPro", "createDlmm", "createDlmmPro", "createDamm"]) setValue(kind, countOf(qf[kind]?.length || 0, "strategy", "strategies"));
   setValue("damm", `${qf.dammPercent}%${qf.dammAutoFill ? " · auto" : ""}`);
 }
 

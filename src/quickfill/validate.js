@@ -22,16 +22,35 @@ const DLMM_FEE_BIN_STEPS = {
 export const DLMM_BASE_FEES = Object.keys(DLMM_FEE_BIN_STEPS).sort((a, b) => Number(a) - Number(b));
 export const dammFeeTiers = (feeMode) => (feeMode === "Market Cap Scheduler" ? ["1", "2", "4", "6"] : ["0.25", "0.3", "1", "2", "4", "6"]);
 export const dammInitialFees = (s) => (s.collection === "Quote + Compounding" && s.feeMode === "Time Scheduler" ? ["99"] : INITIAL_FEES);
-export const MAX_STRATEGIES = { dlmm: 5, createDlmm: 3, createDamm: 3 };
+
+// DLMM Pro prices move in ticks of 0.01%. Meteora only offers these pairs (its public /api/pool/static-configs).
+const PRO_FEE_TICKS = {
+  "0.01": ["1", "2"], "0.02": ["2", "4"], "0.03": ["2", "4"], "0.04": ["4", "8"], "0.05": ["4", "8"], "0.1": ["8", "16"], "0.15": ["16"],
+  "0.2": ["16", "32"], "0.25": ["32"], "0.3": ["32"], "0.4": ["32", "64"], "0.5": ["64"], "0.6": ["64"], "0.75": ["64", "128"], "0.8": ["64", "128"],
+  "1": ["128"], "1.5": ["128", "256"], "2": ["256"], "2.5": ["256"], "3": ["256"], "5": ["256"], "6": ["256"],
+};
+const PRO_BASE_FEES = Object.keys(PRO_FEE_TICKS).sort((a, b) => Number(a) - Number(b)), PRO_FEE_MODES = ["Fixed", "Time Scheduler"];
+// Meteora's built-in shapes. Users draw their own ("Custom") and choose which buttons show, in which order.
+const PRO_SHAPES = ["Spot", "Curve", "Bid-Ask", "Wave"];
+export const CUSTOM_SHAPE = "Custom";
+export const proShapeName = (s) => (s.shape === CUSTOM_SHAPE ? s.customShape : s.shape);
+export const MAX_STRATEGIES = { dlmm: 5, dlmmPro: 5, createDlmm: 3, createDlmmPro: 3, createDamm: 3 };
 export const HOTKEY_SLOTS = Math.max(...Object.values(MAX_STRATEGIES));
 
-export function parseRoute(pathname) {
+// Meteora opens its create forms as a dialog and rewrites /create/dlmm/standard to plain /create,
+// so there the dialog's title is the only thing that says which form is open.
+export const createKindOf = (title) => ({ "create dlmm standard pool": "createDlmm", "create dlmm pro standard pool": "createDlmmPro", "create damm v2 standard pool": "createDamm" })[String(title || "").replace(/\s+/g, " ").trim().toLowerCase()] || null;
+
+/** @param {string} pathname @param {string} [createTitle] title of the open create dialog */
+export function parseRoute(pathname, createTitle = "") {
   const path = String(pathname || "").replace(/\/+$/, "");
-  const pool = /^\/(dlmm|dammv2)\/([1-9A-HJ-NP-Za-km-z]{32,44})$/.exec(path);
-  if (pool) return { kind: pool[1] === "dlmm" ? "dlmmPool" : "dammPool", pool: pool[2] };
+  const pool = /^\/(dlmm|dlmm-pro|dammv2)\/([1-9A-HJ-NP-Za-km-z]{32,44})$/.exec(path);
+  if (pool) return { kind: { dlmm: "dlmmPool", "dlmm-pro": "dlmmProPool", dammv2: "dammPool" }[pool[1]], pool: pool[2] };
   if (path === "/create/dlmm/standard") return { kind: "createDlmm" };
+  if (path === "/create/dlmm-pro/standard") return { kind: "createDlmmPro" };
   if (path === "/create/dammv2/standard") return { kind: "createDamm" };
-  return /^\/create\/(dlmm|dammv2)\/[^/]+$/.test(path) ? { kind: "unsupportedCreate" } : null;
+  if (path === "/create") { const kind = createKindOf(createTitle); return kind ? { kind } : null; }
+  return /^\/create\/(dlmm|dlmm-pro|dammv2)\/[^/]+$/.test(path) ? { kind: "unsupportedCreate" } : null;
 }
 
 const PLAIN_NUMBER = /^\d+(\.\d+)?$/;
@@ -73,16 +92,31 @@ function checkName(v) {
 const oneOf = (list) => (v) => (list.includes(v) ? null : "Choose an option");
 const isBool = (v) => (typeof v === "boolean" ? null : "Choose yes or no");
 
+function checkPosition(s) {
+  const errors = {
+    name: checkName(s.name), tokenPct: checkPercent(s.tokenPct), solAmount: checkSolAmount(s.solAmount),
+    rangeDown: checkRange(s.rangeDown, 0, 99, 2), rangeUp: checkRange(s.rangeUp, 0, 2000, 2),
+  };
+  if (!errors.rangeDown && !errors.rangeUp && Number(s.rangeDown) === 0 && Number(s.rangeUp) === 0) errors.rangeUp = "Bottom and top can't both be 0";
+  return errors;
+}
+
+function checkCustomShape(s) {
+  if (s.shape !== CUSTOM_SHAPE) return asText(s.customShape).length > 24 ? "Use at most 24 characters" : null;
+  if (PRO_SHAPES.includes(asText(s.customShape))) return "Meteora has a built-in strategy with this name";
+  return asText(s.customShape) ? checkName(s.customShape) : "Enter your curve's name";
+}
+
 const validators = {
-  dlmm(s) {
-    const errors = {
-      name: checkName(s.name), tokenPct: checkPercent(s.tokenPct), solAmount: checkSolAmount(s.solAmount),
-      rangeDown: checkRange(s.rangeDown, 0, 99, 2), rangeUp: checkRange(s.rangeUp, 0, 2000, 2),
-      shape: oneOf(SHAPES)(s.shape), autoStart: isBool(s.autoStart),
-    };
-    if (!errors.rangeDown && !errors.rangeUp && Number(s.rangeDown) === 0 && Number(s.rangeUp) === 0) errors.rangeUp = "Bottom and top can't both be 0";
-    return errors;
-  },
+  dlmm: (s) => ({ ...checkPosition(s), shape: oneOf(SHAPES)(s.shape), autoStart: isBool(s.autoStart) }),
+  dlmmPro: (s) => ({ ...checkPosition(s), shape: oneOf([...PRO_SHAPES, CUSTOM_SHAPE])(s.shape), customShape: checkCustomShape(s) }),
+  createDlmmPro: (s) => ({
+    name: checkName(s.name), quote: oneOf(QUOTES)(s.quote), priceOffset: checkPriceOffset(s.priceOffset),
+    feeMode: oneOf(PRO_FEE_MODES)(s.feeMode), schedulerType: oneOf(SCHEDULER_TYPES)(s.schedulerType), initialFee: oneOf(INITIAL_FEES)(s.initialFee),
+    baseFee: oneOf(PRO_BASE_FEES)(s.baseFee),
+    tickSpacing: (PRO_FEE_TICKS[s.baseFee] || []).includes(s.tickSpacing) ? null : "Not available for this fee",
+    collection: oneOf(DLMM_FEE_MODES)(s.collection), dynamicFee: isBool(s.dynamicFee), liquidityMining: isBool(s.liquidityMining),
+  }),
   createDlmm: (s) => ({
     name: checkName(s.name), quote: oneOf(QUOTES)(s.quote), priceOffset: checkPriceOffset(s.priceOffset),
     baseFee: oneOf(DLMM_BASE_FEES)(s.baseFee),
@@ -108,6 +142,10 @@ export function validateStrategy(kind, strategy) {
 export function reconcileStrategy(kind, strategy) {
   const s = { ...strategy };
   if (kind === "createDlmm" && !(DLMM_FEE_BIN_STEPS[s.baseFee] || []).includes(s.binStep)) s.binStep = "";
+  if (kind === "createDlmmPro") {
+    const ticks = PRO_FEE_TICKS[s.baseFee] || [];
+    if (!ticks.includes(s.tickSpacing)) s.tickSpacing = ticks.length === 1 ? ticks[0] : "";
+  }
   if (kind === "createDamm") {
     if (!dammFeeTiers(s.feeMode).includes(s.feeTier)) s.feeTier = "";
     if (!dammInitialFees(s).includes(s.initialFee)) s.initialFee = "99";
@@ -130,6 +168,17 @@ export function strategyFields(kind, d) {
     fields.push(segmented(selectField("shape", "Shape", SHAPES)), textField("solAmount", "SOL amount"),
       textField("tokenPct", "Token amount (%)"), textField("rangeDown", "Range below (%)", "0–99"),
       textField("rangeUp", "Range above (%)", "0–2000"), checkField("autoStart", AUTO_START_LABEL, true, "You still approve in your wallet.", true));
+  } else if (kind === "dlmmPro") {
+    fields.push(selectField("shape", "Shape", [...PRO_SHAPES, CUSTOM_SHAPE]));
+    if (draft.shape === CUSTOM_SHAPE) fields.push(sub({ ...textField("customShape", "Curve name", "Exactly as named on Meteora."), words: true }));
+    fields.push(textField("solAmount", "SOL amount"), textField("tokenPct", "Token amount (%)"),
+      textField("rangeDown", "Range below (%)", "0–99"), textField("rangeUp", "Range above (%)", "0–2000"));
+  } else if (kind === "createDlmmPro") {
+    fields.push(segmented(selectField("quote", "Quote token", QUOTES)), textField("priceOffset", "Price offset (%)"),
+      segmented(selectField("feeMode", "Base fee mode", PRO_FEE_MODES)));
+    if (draft.feeMode === "Time Scheduler") fields.push(sub(segmented(selectField("schedulerType", "Scheduler type", SCHEDULER_TYPES))), sub(segmented(selectField("initialFee", "Starting fee", INITIAL_FEES, true))));
+    fields.push(selectField("baseFee", draft.feeMode === "Time Scheduler" ? "Ending fee" : "Base fee", PRO_BASE_FEES, true), selectField("tickSpacing", "Tick spacing", PRO_FEE_TICKS[draft.baseFee] || []),
+      selectField("collection", "Fee collection", DLMM_FEE_MODES), checkField("dynamicFee", "Dynamic fee"), checkField("liquidityMining", "Liquidity mining"));
   } else if (kind === "createDlmm") {
     fields.push(segmented(selectField("quote", "Quote token", QUOTES)), textField("priceOffset", "Price offset (%)"),
       selectField("baseFee", "Base fee", DLMM_BASE_FEES, true), selectField("binStep", "Bin step", DLMM_FEE_BIN_STEPS[draft.baseFee] || []),
@@ -179,9 +228,29 @@ export function applyOffset(price, offset) {
   return rawToDecimal((BigInt(text.replace(".", "")) * BigInt(Math.round((100 + Number(offset)) * 100))).toString(), decimals + 4);
 }
 
-export function marketPriceOf(text) {
-  const price = /^([\d.,]+) \S+ per .+\.$/.exec(String(text || "").trim())?.[1]?.replace(/,/g, "") || "";
+// "Market Price: 0.003247 SOL / JUP ($0.19)" -> "0.003247", only when it is quoted in `quote`.
+// The button shows about 3 significant digits: use it to check the filled price, not as the price.
+export function marketPriceOf(text, quote) {
+  const m = /^Market Price:\s*([\d.,]+)\s*([A-Za-z]+)\s*\//.exec(String(text || "").trim());
+  const price = m && m[2] === quote ? m[1].replace(/,/g, "") : "";
   return PLAIN_NUMBER.test(price) && Number(price) > 0 ? price : null;
+}
+
+export function priceIsNear(shown, market, tolerance = 0.02) {
+  const a = Number(String(shown ?? "").replace(/,/g, "").trim()), b = Number(market);
+  return a > 0 && b > 0 && Math.abs(a / b - 1) <= tolerance;
+}
+
+/** DLMM presets end in "Bin Step: 100", DLMM Pro presets in "Tick Spacing: 128". */
+export function presetMatches(text, baseFee, step) {
+  const m = /Base Fee:\s*([\d.]+)%[\s·]*(?:Bin Step|Tick Spacing):\s*(\d+)$/.exec(String(text || "").trim());
+  return !!m && Number(m[1]) === Number(baseFee) && m[2] === String(step);
+}
+
+/** `scheduled`: a DLMM Pro fee schedule ends near the round fee, not on it ("1.001%" or "1.0093%" for 1%). */
+export function feeMatches(text, wanted, scheduled = false) {
+  const m = /^([\d.]+)%$/.exec(String(text || "").trim());
+  return !!m && Math.abs(Number(m[1]) / Number(wanted) - 1) <= (scheduled ? 0.04 : 1e-9);
 }
 
 export function sameAmount(shown, wanted) {
@@ -206,7 +275,8 @@ export function rangeWithinSnap(shown, wanted, binStep) {
 
 const FORBIDDEN_EXACT = /^(create position|create pool|create|connect wallet|wallet not connected|add liquidity|add position|add|swap|deposit|withdraw|now|custom|max)$/i;
 const FORBIDDEN_ANYWHERE = /permanently lock|start time|go to pool|ape in|\bsign\b|confirm/i;
-const MARKET_PRICE_PREFIX = /^([\d.,]+ \S+ per ).+\.$/;
+// Drops the token symbol, which its creator chose: "Market Price: 0.1 SOL / SIGN ($1)" isn't a "sign" button
+const MARKET_PRICE_PREFIX = /^(Market Price: ?[\d.,]+ ?[A-Za-z]+ ?\/).+$/;
 
 export function isForbiddenControl(label) {
   const text = String(label || "").replace(/\s+/g, " ").trim();

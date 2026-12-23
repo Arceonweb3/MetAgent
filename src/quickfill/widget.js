@@ -4,13 +4,14 @@ import { shadowHost, shadowReady, removeStaleHosts, UI_STYLES, $, activeElement,
 import { BASE_CSS, QUICKFILL_CSS } from "../ui/style-bundles.js";
 import { icon } from "../ui/icons.js";
 import { logoUrl } from "../ui/helpers.js";
-import { parseRoute, checkMint } from "./validate.js";
+import { parseRoute, checkMint, proShapeName } from "./validate.js";
 import { qfStore } from "./defaults.js";
 import { dom, WIDGET_ID, isOwnUi } from "./selectors.js";
-import { cancelRun, fillStrategy, fillDamm } from "./fill.js";
+import { STRATEGY_KEYS, cancelRun, fillStrategy, fillDamm } from "./fill.js";
 
-const PAGE_NAMES = { dlmmPool: "DLMM", dammPool: "DAMM v2", createDlmm: "Create DLMM", createDamm: "Create DAMM v2", unsupportedCreate: "Create" };
-const STRATEGY_KEYS = { dlmmPool: "dlmm", createDlmm: "createDlmm", createDamm: "createDamm" };
+const PAGE_NAMES = { dlmmPool: "DLMM", dlmmProPool: "DLMM Pro", dammPool: "DAMM v2", createDlmm: "Create DLMM", createDlmmPro: "Create DLMM Pro", createDamm: "Create DAMM v2", unsupportedCreate: "Create" };
+const POOL_KINDS = { dlmmPool: "dlmm", dlmmProPool: "dlmmPro", dammPool: "damm" };
+const isCreateKind = (kind) => kind === "createDlmm" || kind === "createDlmmPro" || kind === "createDamm";
 const DOCK_GAP = 8, DOCK_RETRY_MS = 500, DOCK_RETRIES = 20;
 
 /** @type {ReturnType<typeof setInterval> | null} */ let dockTimer = null;
@@ -20,12 +21,19 @@ const DOCK_GAP = 8, DOCK_RETRY_MS = 500, DOCK_RETRIES = 20;
 /** @type {any} */
 const ui = { settings: null, route: null, lastSearch: "", expanded: false, panelEnter: false, status: null, token: "", tokenText: "", tokenError: null, autoFilledPool: null, root: null };
 
+const landingSearch = location.search;
+let landingUsed = false;
+const currentRoute = () => parseRoute(location.pathname, dom.createDialogTitle());
+
 const readSessionToken = () => { try { return sessionStorage.getItem(KEYS.qfToken) || ""; } catch { return ""; } };
 const writeSessionToken = (mint) => { try { if (mint) sessionStorage.setItem(KEYS.qfToken, mint); else sessionStorage.removeItem(KEYS.qfToken); } catch {} };
 
 function loadToken() {
   ui.tokenError = null;
-  const fromLink = (new URLSearchParams(location.search).get(URL_PARAMS.mint) || "").trim();
+  // Meteora drops the query when it rewrites the address, so also read the one the page was opened with, once
+  const linkToken = (search) => (new URLSearchParams(search).get(URL_PARAMS.mint) || "").trim();
+  const fromLink = linkToken(location.search) || (landingUsed ? "" : linkToken(landingSearch));
+  landingUsed = true;
   if (fromLink && !checkMint(fromLink)) { writeSessionToken(fromLink); ui.token = ui.tokenText = fromLink; return; }
   const saved = readSessionToken().trim();
   ui.token = ui.tokenText = saved && !checkMint(saved) ? saved : "";
@@ -56,6 +64,14 @@ function watchUserEdits() {
     if (e.isTrusted && target instanceof HTMLInputElement && !isOwnUi(target) && target.placeholder === "0.00" && ui.route?.kind === "dammPool") cancelRun();
   };
   document.addEventListener("input", userEditListener, true);
+}
+
+// Meteora's create form is a modal: it closes on a press outside it and pulls focus back in.
+// Quick Fill's own window counts as outside, so keep those events from reaching Meteora's document listeners.
+const OUTSIDE_EVENTS = ["pointerdown", "mousedown", "touchstart", "focusin", "focusout"];
+function shieldFromModal(e) {
+  if (!ui.root || !isCreateKind(ui.route?.kind)) return;
+  if (e.composedPath().includes(ui.root) || (e.type === "focusout" && isOwnUi(e.relatedTarget))) e.stopPropagation();
 }
 
 function maybeAutoFillDamm() {
@@ -128,7 +144,7 @@ function render() {
   const active = activeElement(), focusedId = ui.root.contains(active) ? active.id : null;
   ui.root.replaceChildren();
   if (!ui.route) return;
-  ui.root.dataset.side = ui.route.kind === "dlmmPool" || ui.route.kind === "dammPool" ? "left" : "right";
+  ui.root.dataset.side = POOL_KINDS[ui.route.kind] ? "left" : "right";
   if (ui.expanded) {
     const panel = renderPanel(), state = panel.querySelector(".metagent-qf-state");
     if (state) applyState(state);
@@ -169,6 +185,8 @@ function applyState(el) {
 const pct = (v) => `${v}%`;
 function strategyMeta(kind, s) {
   if (kind === "dlmmPool") return `${s.solAmount} SOL · ${pct(s.tokenPct)} token · −${pct(s.rangeDown)} / +${pct(s.rangeUp)} · ${s.shape}`;
+  if (kind === "dlmmProPool") return `${s.solAmount} SOL · ${pct(s.tokenPct)} token · −${pct(s.rangeDown)} / +${pct(s.rangeUp)} · ${proShapeName(s)}`;
+  if (kind === "createDlmmPro") return `${s.quote} · fee ${s.feeMode === "Fixed" ? "" : `${pct(s.initialFee)} → `}${pct(s.baseFee)} · tick ${s.tickSpacing} · price ${Number(s.priceOffset) > 0 ? "+" : ""}${pct(s.priceOffset)}`;
   if (kind === "createDlmm") return `${s.quote} · fee ${pct(s.baseFee)} · bin step ${s.binStep} · price ${Number(s.priceOffset) > 0 ? "+" : ""}${pct(s.priceOffset)}`;
   return `${s.quote} · ${pct(s.basePct)} token · fee ${pct(s.feeTier)} · ${s.feeMode}`;
 }
@@ -187,10 +205,10 @@ function renderList() {
   if (kind === "unsupportedCreate") return [h("p", { class: "metagent-qf-hint", text: "Quick Fill supports Standard Pool only. Quick Create and Launch Pool aren't supported." })];
   if (kind === "dammPool") return renderDammPool();
   const key = STRATEGY_KEYS[kind], parts = [];
-  if (kind === "createDlmm" || kind === "createDamm") parts.push(renderTokenInput());
+  if (isCreateKind(kind)) parts.push(renderTokenInput());
   parts.push(h("ul", { class: "metagent-qf-list", "aria-label": "Strategies and their hotkeys" }, ...ui.settings[key].map((strategy) =>
     strategyRow(strategy.name, strategyMeta(kind, strategy), strategy.hotkey, kind === "dlmmPool" && strategy.autoStart))));
-  if (kind === "dlmmPool" && !ui.settings.wallet && ui.settings.dlmm.some((s) => Number(s.tokenPct) > 0)) {
+  if ((kind === "dlmmPool" || kind === "dlmmProPool") && !ui.settings.wallet && ui.settings[key].some((s) => Number(s.tokenPct) > 0)) {
     parts.push(h("p", { class: "metagent-qf-hint", text: "Token % amounts need your wallet address." }));
   }
   return parts;
@@ -250,15 +268,17 @@ export const widget = {
     if (ui.route.kind === "dammPool") fillDamm(fillContext(), { start: true });
     else fillStrategy(fillContext(), slot, { start: true });
   },
+  // The create form can open, close or switch between DLMM and DAMM v2 while the address stays /create
+  routeKey: () => `${location.href} ${/^\/create\/?$/.test(location.pathname) ? dom.createDialogTitle() : ""}`,
   onRouteChange() {
-    const next = parseRoute(location.pathname), isCreate = next?.kind === "createDlmm" || next?.kind === "createDamm";
+    const next = currentRoute(), isCreate = isCreateKind(next?.kind);
     if (next?.kind === ui.route?.kind && next?.pool === ui.route?.pool && (!isCreate || location.search === ui.lastSearch)) return;
     cancelRun();
     ui.route = next;
     ui.lastSearch = location.search;
     setStatus(null);
     if (isCreate) loadToken();
-    if (next?.kind === "dlmmPool" || next?.kind === "dammPool") tell({ type: MSG.POOL_INFO, kind: next.kind === "dlmmPool" ? "dlmm" : "damm", pool: next.pool });
+    if (next && POOL_KINDS[next.kind]) tell({ type: MSG.POOL_INFO, kind: POOL_KINDS[next.kind], pool: next.pool });
     render();
     retryDock();
     maybeAutoFillDamm();
@@ -272,6 +292,7 @@ export const widget = {
     shadowHost(UI_STYLES.quickfill, [BASE_CSS, QUICKFILL_CSS]).append(ui.root);
     shadowReady().then(updateDock);
     window.addEventListener("resize", updateDock);
+    for (const type of OUTSIDE_EVENTS) document.documentElement.addEventListener(type, shieldFromModal);
     watchUserEdits();
   },
   teardown() {
@@ -280,6 +301,7 @@ export const widget = {
     unwatchSettings?.();
     unwatchSettings = null;
     window.removeEventListener("resize", updateDock);
+    for (const type of OUTSIDE_EVENTS) document.documentElement.removeEventListener(type, shieldFromModal);
     if (userEditListener) { document.removeEventListener("input", userEditListener, true); userEditListener = null; }
     ui.root?.remove();
     ui.root = null;

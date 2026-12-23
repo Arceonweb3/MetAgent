@@ -18,6 +18,11 @@ function pickUnusedHotkey(preferred, used) {
 
 const STRATEGY_DEFAULTS = {
   dlmm: { name: "Spot tight", tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot", autoStart: false },
+  dlmmPro: { name: "Spot tight", tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot", customShape: "" },
+  createDlmmPro: {
+    name: "1% / 128", quote: "SOL", priceOffset: "0", feeMode: "Fixed", schedulerType: "Linear", initialFee: "50",
+    baseFee: "1", tickSpacing: "128", collection: "Base + Quote", dynamicFee: true, liquidityMining: false,
+  },
   createDlmm: { name: "1% / 100", quote: "SOL", priceOffset: "0", feeMode: "Base + Quote", liquidityMining: false, baseFee: "1", binStep: "100" },
   createDamm: {
     name: "Fixed 1%", quote: "SOL", basePct: "100", collection: "Base + Quote", compoundPct: "50",
@@ -57,7 +62,9 @@ export const defaultSettings = () => ({
   dammPercent: "100",
   dammHotkey: defaultHotkey(1),
   dlmm: defaultStrategies("dlmm"),
+  dlmmPro: defaultStrategies("dlmmPro"),
   createDlmm: defaultStrategies("createDlmm"),
+  createDlmmPro: defaultStrategies("createDlmmPro"),
   createDamm: defaultStrategies("createDamm"),
 });
 

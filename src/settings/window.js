@@ -10,8 +10,10 @@ export const SETTINGS_SECTIONS = Object.freeze([
   { id: "wallet", group: "General", icon: "wallet", label: "Wallet", hint: "Public address" },
   { id: "hotkeys", group: "General", icon: "keyboard", label: "Hotkeys", hint: "Keyboard shortcuts" },
   { id: "dlmm", group: "Quick Fill", icon: "bars", label: "DLMM positions", hint: "Strategies for new positions" },
+  { id: "dlmmPro", group: "Quick Fill", icon: "bars", label: "DLMM Pro positions", hint: "Strategies for new positions" },
   { id: "damm", group: "Quick Fill", icon: "droplet", label: "DAMM v2 positions", hint: "Deposit amount" },
   { id: "createDlmm", group: "Quick Fill", icon: "plusSquare", label: "Create DLMM", hint: "New pool defaults" },
+  { id: "createDlmmPro", group: "Quick Fill", icon: "plusSquare", label: "Create DLMM Pro", hint: "New pool defaults" },
   { id: "createDamm", group: "Quick Fill", icon: "plusCircle", label: "Create DAMM v2", hint: "New pool defaults" },
 ]);
 const LEGACY_SECTIONS = new Set(["general", "colours", "backup"]);

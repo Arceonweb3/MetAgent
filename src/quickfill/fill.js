@@ -3,9 +3,12 @@ import { MINTS } from "../shared/pools.js";
 import { percentOfRaw, rawToDecimal } from "../shared/solana.js";
 import {
   validateStrategy, checkDammPercent, poolSides, applyOffset,
-  marketPriceOf, sameAmount, rangeWithinSnap, isStartControl,
+  marketPriceOf, priceIsNear, presetMatches, feeMatches, proShapeName, CUSTOM_SHAPE, sameAmount, rangeWithinSnap, isStartControl,
 } from "./validate.js";
 import { FillError, dom } from "./selectors.js";
+
+/** Page kind -> the settings list that holds its strategies. */
+export const STRATEGY_KEYS = { dlmmPool: "dlmm", dlmmProPool: "dlmmPro", createDlmm: "createDlmm", createDlmmPro: "createDlmmPro", createDamm: "createDamm" };
 
 class Cancelled extends Error {}
 
@@ -79,17 +82,48 @@ async function clickOption(run, label, text) {
 async function chooseDropdown(run, label, optionText) {
   const trigger = await waitFor(run, () => { const f = dom.dropdownTrigger(label); return f && !f.disabled ? f : null; }, `${label}: field isn't available`);
   if (dom.textOf(trigger) === optionText) return;
-  const hasOptions = () => dom.dropdownOptions(dom.dropdownTrigger(label)).length > 0;
-  if (!hasOptions()) dom.safeClick(trigger);
-  await waitFor(run, hasOptions, `${label}: list didn't open`, 3000);
-  const option = dom.dropdownOptions(dom.dropdownTrigger(label)).find((b) => dom.textOf(b) === optionText);
-  if (!option) {
-    const closeTrigger = dom.dropdownTrigger(label);
-    if (closeTrigger) dom.safeClick(closeTrigger);
-    throw new FillError(`${label}: ${optionText} isn't offered on this page`);
-  }
-  dom.safeClick(option);
+  await pickFromMenu(run, label, () => dom.dropdownTrigger(label), (items) => items.find((i) => dom.textOf(i) === optionText), optionText);
   await waitFor(run, () => dom.textOf(dom.dropdownTrigger(label)) === optionText, `${label}: ${optionText} didn't apply`, 3000);
+}
+
+async function chooseFee(run, label, fee, scheduled) {
+  const isSet = (el) => !!el && feeMatches(dom.textOf(el), fee, scheduled);
+  const trigger = await waitFor(run, () => { const f = dom.dropdownTrigger(label); return f && !f.disabled ? f : null; }, `${label}: field isn't available`);
+  if (isSet(trigger)) return;
+  await pickFromMenu(run, label, () => dom.dropdownTrigger(label), (items) => items.find(isSet), `${fee}%`);
+  await waitFor(run, () => isSet(dom.dropdownTrigger(label)), `${label}: ${fee}% didn't apply`, 3000);
+}
+
+async function pickFromMenu(run, label, getTrigger, choose, wanted) {
+  dom.openMenu(getTrigger());
+  await waitFor(run, () => dom.menuItems(getTrigger()).length > 0, `${label}: list didn't open`, 3000);
+  const item = choose(dom.menuItems(getTrigger()));
+  if (!item) {
+    dom.closeMenu(getTrigger());
+    throw new FillError(`${label}: ${wanted} isn't offered on this page`);
+  }
+  dom.safeClick(item);
+  await waitFor(run, () => !dom.menuIsOpen(getTrigger()), `${label}: list didn't close`, 3000);
+}
+
+/** `scheduled` (DLMM Pro only): the fee is where a schedule ends, and presets don't carry those uneven fees. */
+async function setPresetFees(run, baseFee, step, { stepLabel = "Bin Step", scheduled = false } = {}) {
+  const isSet = (el) => !scheduled && presetMatches(dom.textOf(el), baseFee, step);
+  const trigger = await waitFor(run, dom.feePresetTrigger, "Fee Preset: field not found");
+  if (isSet(trigger)) return;
+  if (dom.textOf(trigger) !== "Custom") {
+    await pickFromMenu(run, "Fee Preset", dom.feePresetTrigger, (items) => items.find(isSet) || items.find((i) => dom.textOf(i) === "Custom"), "Custom");
+    const shown = await waitFor(run, () => { const t = dom.feePresetTrigger(); return t && (isSet(t) || dom.textOf(t) === "Custom") ? t : null; }, "Fee Preset: selection didn't apply", 3000);
+    if (isSet(shown)) return;
+  }
+  await chooseFee(run, scheduled ? "Ending Fee" : "Base Fee", baseFee, scheduled);
+  await chooseDropdown(run, stepLabel, step);
+}
+
+async function openAdvanced(run) {
+  const toggle = await waitFor(run, dom.advancedToggle, "Advanced: section not found");
+  if (toggle.getAttribute("aria-expanded") !== "true") dom.safeClick(toggle);
+  await waitFor(run, () => dom.advancedToggle()?.getAttribute("aria-expanded") === "true" && dom.hasLabel("Fee Collection Mode"), "Advanced: section didn't open");
 }
 
 const rangeIsApplied = (label, percent, binStep) => rangeWithinSnap(dom.rangeInput(label)?.value, percent, binStep);
@@ -111,10 +145,11 @@ async function setRange(run, low, high, binStep) {
   throw new FillError(`${failed[0]}: the page didn't accept ${failed[1]}%`);
 }
 
+/** Both return whether the selection changed. */
 async function selectBaseToken(run, mint) {
   const short = `${mint.slice(0, 4)}...${mint.slice(-4)}`;
   const field = await waitFor(run, () => dom.tokenField("Base Token"), "Base Token: field not found");
-  if (dom.textOf(field).includes(short)) return;
+  if (dom.textOf(field).includes(short)) return false;
   const trigger = await waitFor(run, () => dom.tokenPickerTrigger(dom.tokenField("Base Token")), "Base Token: picker not found");
   dom.safeClick(trigger);
   const search = await waitFor(run, dom.tokenDialogSearch, "Base Token: search didn't open", 3000);
@@ -124,31 +159,46 @@ async function selectBaseToken(run, mint) {
   catch (e) { dom.closeDialog(); throw e; }
   dom.safeClick(row);
   await waitFor(run, () => dom.textOf(dom.tokenField("Base Token")).includes(short), "Base Token: selection didn't apply");
+  return true;
 }
 
 async function selectQuoteToken(run, quote) {
   const short = `${QUOTE_MINTS[quote].slice(0, 4)}...${QUOTE_MINTS[quote].slice(-4)}`;
   const isSelected = () => dom.textOf(dom.tokenField("Quote Token")).includes(short);
-  if (isSelected()) return;
+  if (isSelected()) return false;
   const pill = await waitFor(run, () => dom.fieldButton("Quote Token", quote), `Quote Token: ${quote} isn't available`);
   dom.safeClick(pill);
   await waitFor(run, isSelected, `Quote Token: ${quote} didn't apply`, 4000);
+  return true;
 }
 
-async function setInitialPrice(run, quote, offset) {
-  const getInput = () => { const f = dom.fieldInput("Initial Price"); return f && !f.disabled ? f : null; };
-  await waitFor(run, getInput, "Initial Price: field isn't available");
+/** `pairChanged`: a price already in the field may belong to the previous pair, so it doesn't count as typed. */
+async function setInitialPrice(run, quote, offset, pairChanged) {
+  const priceInput = () => { const f = dom.initialPriceInput(); return f && !f.disabled && !f.closest("[inert]") ? f : null; };
+  const unit = () => priceInput()?.getAttribute("aria-label") || "";
+  const isQuoted = () => unit().startsWith(`Initial price in ${quote} per `);
+  const getInput = () => (isQuoted() ? priceInput() : null);
+  await waitFor(run, priceInput, "Initial Price: field isn't available");
+  if (!isQuoted() && unit().endsWith(` per ${quote}`)) {
+    const invert = dom.invertPriceButton();
+    if (invert) dom.safeClick(invert);
+  }
+  await waitFor(run, isQuoted, `Initial Price: the page doesn't show the price in ${quote}`, 3000);
   const hasTypedPrice = () => { const raw = (getInput()?.value || "").replace(/,/g, "").trim(); return !!raw && Number(raw) > 0; };
   const graceUntil = performance.now() + MARKET_PRICE_GRACE_MS;
-  const found = await waitFor(run, () => dom.marketPriceButton(quote) || (performance.now() >= graceUntil && hasTypedPrice() ? "typed" : null),
+  const readMarket = () => { const b = dom.marketPriceButton(); return b && !b.disabled ? marketPriceOf(dom.marketPriceText(b), quote) : null; };
+  const found = await waitFor(run, () => readMarket() || (!pairChanged && performance.now() >= graceUntil && hasTypedPrice() ? "typed" : null),
     "No market price for this token. Type the initial price, then press the hotkey again.", 5000);
   if (found === "typed") return { price: getInput()?.value ?? "", typed: true };
-  const market = marketPriceOf(dom.textOf(found));
-  if (!market) throw new FillError("Initial Price: couldn't read the market price");
-  dom.safeClick(found);
-  await waitFor(run, () => sameAmount(getInput()?.value ?? "", market), "Initial Price: market price didn't apply", 2000);
+  const button = dom.marketPriceButton();
+  if (!button) throw new FillError("Initial Price: couldn't read the market price");
+  dom.safeClick(button);
+  await pause(run, 200);
+  const market = await waitFor(run, () => { const value = getInput()?.value, now = readMarket(); return now && priceIsNear(value, now) ? String(value).replace(/,/g, "") : null; },
+    "Initial Price: market price didn't apply", 2000);
   if (Number(offset) === 0) return { price: market, typed: false };
   const adjusted = applyOffset(market, offset);
+  if (!adjusted) throw new FillError("Initial Price: couldn't apply the offset");
   await setAmount(run, getInput, adjusted, "Initial Price");
   return { price: adjusted, typed: false };
 }
@@ -188,9 +238,30 @@ async function startPosition(run, ctx, summary) {
   return `${summary} Started: approve it in your wallet.`;
 }
 
+/** DLMM Pro users pick, name and reorder these buttons, so a strategy is found by its name and never by its position. */
+async function selectProShape(run, strategy) {
+  const name = proShapeName(strategy), isCustom = strategy.shape === CUSTOM_SHAPE, saved = dom.savedCurveNames();
+  if (!isCustom && saved.includes(name)) throw new FillError(`Strategy: you also have a curve named "${name}". Rename it on Meteora so they can't be mixed up.`);
+  const named = () => dom.strategyChips().filter((c) => dom.chipName(c) === name);
+  await waitFor(run, () => dom.strategyChips().length > 0, "Strategy: no buttons found. Add some under Manage on this page.");
+  const found = named();
+  if (found.length > 1 || saved.filter((n) => n === name).length > 1) throw new FillError(`Strategy: more than one curve is named "${name}". Rename one on Meteora.`);
+  if (!found.length) {
+    const known = !isCustom || saved.includes(name);
+    throw new FillError(known ? `Strategy: "${name}" has no button on this page. Add it to your favorites under Manage.` : `Strategy: Meteora has no curve named "${name}" in this browser.`);
+  }
+  if (found[0].disabled) throw new FillError(`Strategy: "${name}" is disabled`);
+  dom.safeClick(found[0]);
+  await waitFor(run, () => { const now = named(); return now.length === 1 && now[0].getAttribute("aria-pressed") === "true"; }, `Strategy: "${name}" didn't apply`, 3000);
+}
+
+const assertProAccess = () => { if (dom.proAccessNotice()) throw new FillError("DLMM Pro is in private beta. Connect a whitelisted wallet first."); };
+
+/** DLMM and DLMM Pro share this form. `info.binStep` is the tick spacing on DLMM Pro; both step prices in 0.01%. */
 async function fillDlmmPool(run, ctx, strategy) {
-  const { settings, route } = ctx;
-  const info = await poolInfo("dlmm", route.pool), { tokenSide, solSide } = poolSides(info);
+  const { settings, route } = ctx, isPro = route.kind === "dlmmProPool", shapeName = isPro ? proShapeName(strategy) : strategy.shape;
+  if (isPro) assertProAccess();
+  const info = await poolInfo(isPro ? "dlmmPro" : "dlmm", route.pool), { tokenSide, solSide } = poolSides(info);
   let tokenAmount = "";
   if (Number(strategy.tokenPct) > 0) {
     tokenAmount = amountFromBalance(await walletBalance(requireWallet(settings), tokenSide.mint), strategy.tokenPct, tokenSide.decimals);
@@ -213,19 +284,24 @@ async function fillDlmmPool(run, ctx, strategy) {
 
   const lowTarget = Number(strategy.rangeDown) === 0 ? 0 : -Number(strategy.rangeDown), highTarget = Number(strategy.rangeUp);
   await setRange(run, lowTarget, highTarget, info.binStep);
-  await clickOption(run, "Strategy", strategy.shape);
+  if (isPro) await selectProShape(run, strategy);
+  else await clickOption(run, "Strategy", strategy.shape);
   await pause(run, 200);
   await setRange(run, lowTarget, highTarget, info.binStep);
 
   for (const [label, sym, mint, wanted] of [[tokenSide.symbol, tokenSide.symbol, tokenSide.mint, tokenAmount], ...(solSide ? [["SOL", solSide.symbol, solSide.mint, solAmount]] : [])]) {
-    if (!sameAmount(dom.amountInputForSymbol(sym, mint)?.value ?? "", wanted)) throw new FillError(`${label}: the amount changed while filling`);
+    if (sameAmount(dom.amountInputForSymbol(sym, mint)?.value ?? "", wanted)) continue;
+    // DLMM Pro empties the token that a range on one side of the price can't hold
+    const oneSided = isPro && (lowTarget === 0 || highTarget === 0);
+    throw new FillError(oneSided ? `${label}: Meteora removed the amount. A range on one side of the price takes only one token.` : `${label}: the amount changed while filling`);
   }
+  if (isPro) assertProAccess();
   const low = dom.rangeInput("Min Price")?.value, high = dom.rangeInput("Max Price")?.value;
   const parts = [];
   if (tokenAmount) parts.push(`${tokenAmount} ${tokenSide.symbol}`);
   if (solSide && Number(strategy.solAmount) > 0) parts.push(`${strategy.solAmount} SOL`);
   const bins = dom.totalBins();
-  return `${strategy.name}: ${parts.join(" + ") || "no amounts"}, ${low} / ${high}${bins ? ` (${bins} bins)` : ""}, ${strategy.shape}.${autoFillNote}${skippedSol}${walletWarning(settings)}`;
+  return `${strategy.name}: ${parts.join(" + ") || "no amounts"}, ${low} / ${high}${bins ? ` (${bins} bins)` : ""}, ${shapeName}.${autoFillNote}${skippedSol}${walletWarning(settings)}`;
 }
 
 async function fillDammPool(run, ctx, { retryUntilFunded }) {
@@ -267,16 +343,45 @@ function requireCreateToken(ctx, quote) {
   return mint;
 }
 
+/** Meteora looks the pair and fees up after they change, so its warning can come a moment later. */
+async function poolExistsNote(run) {
+  const exists = await waitFor(run, dom.poolAlreadyExists, "", 1000).catch((e) => { if (e instanceof Cancelled) throw e; return false; });
+  return exists ? " Note: Meteora says this pool already exists." : "";
+}
+
 async function fillCreateDlmm(run, ctx, strategy) {
   const mint = requireCreateToken(ctx, strategy.quote);
-  await selectBaseToken(run, mint);
-  await selectQuoteToken(run, strategy.quote);
-  const price = await setInitialPrice(run, strategy.quote, strategy.priceOffset);
-  await chooseDropdown(run, "Base Fee", `${strategy.baseFee}%`);
-  await chooseDropdown(run, "Bin Step", strategy.binStep);
+  const baseChanged = await selectBaseToken(run, mint), quoteChanged = await selectQuoteToken(run, strategy.quote);
+  const price = await setInitialPrice(run, strategy.quote, strategy.priceOffset, baseChanged || quoteChanged);
+  await setPresetFees(run, strategy.baseFee, strategy.binStep);
+  await openAdvanced(run);
   await clickOption(run, "Fee Collection Mode", strategy.feeMode);
-  await clickOption(run, "Liquidity Mining Support", strategy.liquidityMining ? "Yes" : "No");
-  return `${strategy.name}: ${priceText(price, strategy.quote, strategy.priceOffset)}, ${strategy.baseFee}% / bin ${strategy.binStep}. Check it, then confirm yourself.`;
+  if (!sameAmount(dom.initialPriceInput()?.value ?? "", price.price)) throw new FillError("Initial Price: the price changed while filling");
+  const mining = strategy.liquidityMining ? " Liquidity mining skipped: Meteora's form no longer offers it." : "";
+  const exists = await poolExistsNote(run);
+  return `${strategy.name}: ${priceText(price, strategy.quote, strategy.priceOffset)}, ${strategy.baseFee}% / bin ${strategy.binStep}.${mining}${exists} Check it, then confirm yourself.`;
+}
+
+async function fillCreateDlmmPro(run, ctx, strategy) {
+  const mint = requireCreateToken(ctx, strategy.quote), scheduled = strategy.feeMode === "Time Scheduler";
+  assertProAccess();
+  const baseChanged = await selectBaseToken(run, mint), quoteChanged = await selectQuoteToken(run, strategy.quote);
+  const price = await setInitialPrice(run, strategy.quote, strategy.priceOffset, baseChanged || quoteChanged);
+  await openAdvanced(run);
+  // The fee mode decides which fees exist, and those decide the tick spacings and everything below them
+  await clickOption(run, "Base Fee Mode", strategy.feeMode);
+  await waitFor(run, () => dom.hasLabel("Scheduler Type") === scheduled && dom.hasLabel("Starting Fee") === scheduled, `Base Fee Mode: ${strategy.feeMode} didn't apply`, 3000);
+  if (scheduled) {
+    await clickOption(run, "Scheduler Type", strategy.schedulerType);
+    await clickOption(run, "Starting Fee", `${strategy.initialFee}%`);
+  }
+  await setPresetFees(run, strategy.baseFee, strategy.tickSpacing, { stepLabel: "Tick Spacing", scheduled });
+  await clickOption(run, "Dynamic Fee", strategy.dynamicFee ? "Yes" : "No");
+  await clickOption(run, "Fee Collection Mode", strategy.collection);
+  await clickOption(run, "Liquidity Mining", strategy.liquidityMining ? "Yes" : "No");
+  if (!sameAmount(dom.initialPriceInput()?.value ?? "", price.price)) throw new FillError("Initial Price: the price changed while filling");
+  const exists = await poolExistsNote(run), fees = scheduled ? `${strategy.initialFee}% to ${strategy.baseFee}%` : `${strategy.baseFee}%`;
+  return `${strategy.name}: ${priceText(price, strategy.quote, strategy.priceOffset)}, ${fees} / tick ${strategy.tickSpacing}.${exists} Check it, then confirm yourself.`;
 }
 
 async function fillCreateDamm(run, ctx, strategy) {
@@ -286,17 +391,17 @@ async function fillCreateDamm(run, ctx, strategy) {
     baseAmount = amountFromBalance(await walletBalance(requireWallet(ctx.settings), mint), strategy.basePct);
     if (!baseAmount) throw new FillError("No tokens of this kind in your wallet.");
   }
-  await selectBaseToken(run, mint);
-  await selectQuoteToken(run, strategy.quote);
-  const price = await setInitialPrice(run, strategy.quote, "0");
-  await setAmount(run, () => { const f = dom.fieldInput("Base Token Amount"); return f && !f.disabled ? f : null; }, baseAmount, "Base Token Amount");
+  const baseChanged = await selectBaseToken(run, mint), quoteChanged = await selectQuoteToken(run, strategy.quote);
+  const price = await setInitialPrice(run, strategy.quote, "0", baseChanged || quoteChanged);
+  await setAmount(run, () => { const f = dom.baseAmountInput(); return f && !f.disabled ? f : null; }, baseAmount, "Base Token Amount");
 
+  await openAdvanced(run);
   await clickOption(run, "Base Fee Mode", strategy.feeMode);
   const usesScheduler = strategy.feeMode !== "Fixed", usesInitialFee = strategy.feeMode === "Time Scheduler";
-  await waitFor(run, () => dom.hasLabel("Scheduler Type") === usesScheduler && dom.hasLabel("Initial Fee") === usesInitialFee,
+  await waitFor(run, () => dom.hasLabel("Scheduler Type") === usesScheduler && dom.hasLabel("Starting Fee") === usesInitialFee,
     `Base Fee Mode: ${strategy.feeMode} didn't apply`, 3000);
   if (usesScheduler) await clickOption(run, "Scheduler Type", strategy.schedulerType);
-  if (usesInitialFee) await clickOption(run, "Initial Fee", `${strategy.initialFee}%`);
+  if (usesInitialFee) await clickOption(run, "Starting Fee", `${strategy.initialFee}%`);
   await clickOption(run, "Fee Tier", `${strategy.feeTier}%`);
   await clickOption(run, "Fee Collection Mode", strategy.collection);
   const compounding = strategy.collection === "Quote + Compounding";
@@ -310,8 +415,8 @@ async function fillCreateDamm(run, ctx, strategy) {
     if (shown !== `${strategy.compoundPct}%`) throw new FillError(`Compounding Fee: the page shows ${shown || "nothing"}`);
   }
   await clickOption(run, "Dynamic Fee", strategy.dynamicFee ? "Yes" : "No");
-  if (!sameAmount(dom.fieldInput("Base Token Amount")?.value ?? "", baseAmount)) throw new FillError("Base Token Amount: the amount changed while filling");
-  const exists = dom.poolAlreadyExists() ? " Note: Meteora says this pool already exists." : "";
+  if (!sameAmount(dom.baseAmountInput()?.value ?? "", baseAmount)) throw new FillError("Base Token Amount: the amount changed while filling");
+  const exists = await poolExistsNote(run);
   return `${strategy.name}: ${priceText(price, strategy.quote, "0")}, ${baseAmount || "no"} base tokens, ${strategy.feeMode} ${strategy.feeTier}%.${exists} Check it, then confirm yourself.`;
 }
 
@@ -338,10 +443,10 @@ function assertValid(kind, strategy) {
 }
 
 export function fillStrategy(ctx, slot, { start = false } = {}) {
-  const { kind } = ctx.route, key = { dlmmPool: "dlmm", createDlmm: "createDlmm", createDamm: "createDamm" }[kind];
+  const { kind } = ctx.route, key = STRATEGY_KEYS[kind];
   const strategy = ctx.settings[key]?.[slot];
   if (!strategy) return Promise.resolve(false);
-  const runners = { dlmmPool: fillDlmmPool, createDlmm: fillCreateDlmm, createDamm: fillCreateDamm };
+  const runners = { dlmmPool: fillDlmmPool, dlmmProPool: fillDlmmPool, createDlmm: fillCreateDlmm, createDlmmPro: fillCreateDlmmPro, createDamm: fillCreateDamm };
   const startAfter = start && kind === "dlmmPool" && strategy.autoStart === true;
   return execute(ctx, async (run) => {
     assertValid(key, strategy);
