@@ -130,7 +130,7 @@ export async function buildExtension({ outDir = path.join(ROOT, "dist"), watch =
     bundle: true,
     format: "iife",
     platform: "browser",
-    target: ["chrome120", "firefox121"],
+    target: ["chrome120", "firefox140"],
     // Keep output readable for reviewers and store audits (no minification/obfuscation)
     minify: false,
     charset: "utf8",

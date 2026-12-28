@@ -83,7 +83,7 @@ Background: finishScan (src/bg/pools.js)
   ├─ fetchMintSecurity / fetchTokenInfo / fetchTokenMarket   (existing)
   └─ fetchLaunchOrigin(mint)                  NEW, in parallel, 2.5 s timeout
         │  GET {PROXY_URL}/v1/token/:mint/launch
-        │  (existing proxy client, X-MetAgent-Install header)
+        │  (existing proxy client, X-MetAgent-Client header)
         ▼
 metagent-proxy (Cloudflare Worker, proxy/)
   1. Validate :mint (base58, 32 bytes)
@@ -185,7 +185,7 @@ const FINGERPRINTS = [
 | `launchpad: "other"` | 30 days |
 | Helius error or timeout | Not cached (HTTP 502) |
 
-The route sits behind the existing origin allowlist, install-ID check and `RL_IP` / `RL_INSTALL` rate limits (`proxy/src/index.js`).
+The route sits behind the existing origin allowlist, client-header check and `RL_IP` / `RL_INSTALL` rate limits (`proxy/src/index.js`).
 
 Secret: `HELIUS_API_KEY`, set with `wrangler secret put HELIUS_API_KEY`. It is never committed and never sent to the extension.
 

@@ -24,7 +24,7 @@ async function waitSelectors(page, fn, arg = null) {
 test.describe("live APIs @live", () => {
   test("proxy new-pools feed and live DexScreener+Meteora token scan work @live", async ({ context, page, serviceWorker }) => {
     const res = await serviceWorker.evaluate(async () => {
-      const r = await fetch("https://metagent-proxy.metagent.workers.dev/v1/new-meteora-pools", { headers: { "X-MetAgent-Install": crypto.randomUUID() } });
+      const r = await fetch("https://metagent-proxy.metagent.workers.dev/v1/new-meteora-pools", { headers: { "X-MetAgent-Client": "1" } });
       return { status: r.status, source: r.headers.get("x-data-source"), body: r.ok ? await r.json() : null };
     });
     expect(res.status).toBe(200);

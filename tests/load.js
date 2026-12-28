@@ -52,7 +52,7 @@ function bundleModules(files, { includeRouter = false } = {}) {
 
   const code = esbuild.buildSync({
     stdin: { contents: lines.join("\n"), resolveDir: ROOT, loader: "js" },
-    bundle: true, format: "iife", platform: "browser", target: ["chrome120", "firefox121"], write: false,
+    bundle: true, format: "iife", platform: "browser", target: ["chrome120", "firefox140"], write: false,
   }).outputFiles[0].text;
   bundleCache.set(key, code);
   return code;

@@ -1,4 +1,5 @@
 import { ask, MSG, canonicalAccountKey } from "../shared/protocol.js";
+import { DATA, requestData } from "../shared/consent.js";
 import { h } from "../config.js";
 import { icon } from "../ui/icons.js";
 import { $ } from "../ui/shadow.js";
@@ -27,6 +28,7 @@ const SECTIONS = [
 async function send(msg, timeoutMs = 12000) {
   try { return await ask(msg, { timeoutMs }); } catch { return null; }
 }
+const NO_CONSENT = "Firefox needs your OK to send sign-in data. Without it, MetAgent works without an account.";
 const panel = () => $(PANEL_ID);
 const onboardingEl = () => $(ONBOARDING_ID);
 const capitalise = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
@@ -225,7 +227,7 @@ function renderMain() {
       h("p", { class: "metagent-popup-hint metagent-account-foot", text: "No email, no wallet. Everything free works without an account." }));
   } else if (st.status !== "ready") {
     const retry = h("button", { type: "button", class: "metagent-popup-primary", text: "Try again" });
-    retry.addEventListener("click", () => { retry.disabled = true; retry.textContent = "Trying…"; load(); });
+    retry.addEventListener("click", () => { retry.disabled = true; retry.textContent = "Trying…"; requestData(DATA.auth).then(() => load()); });
     el.replaceChildren(topBar(), view.stats, groupTitle(), h("div", { class: "metagent-popup-card metagent-account-offline", "aria-live": "polite" },
       statusLine("off", "Can't reach MetAgent right now. Everything free keeps working."), retry));
   } else {
@@ -474,7 +476,16 @@ function syncPage() {
     const enabled = input.checked;
     busy = true;
     const seq = ++view.seq;
+    const allowedP = enabled ? requestData(DATA.technical) : null;
     paint();
+    if (allowedP && !(await allowedP)) {
+      if (seq !== view.seq || view.page !== "sync") return;
+      busy = false;
+      paint();
+      state.textContent = "Sync stays off: Firefox needs your OK to send technical data.";
+      state.classList.add("is-error");
+      return;
+    }
     await send({ type: MSG.SETTINGS_SYNC_SET, enabled }, 20000);
     if (seq !== view.seq || view.page !== "sync") return;
     const r = await send({ type: MSG.SETTINGS_SYNC_GET }, 20000);
@@ -561,6 +572,7 @@ function restorePage() {
     input.removeAttribute("aria-invalid");
     const canonical = canonicalAccountKey(input.value);
     if (!canonical) { fail("That doesn't look like an account key. It starts with MA- and has 6 groups of 4 characters."); input.focus(); return; }
+    if (!(await requestData(DATA.auth))) { fail(NO_CONSENT); return; }
     btn.disabled = true;
     btn.textContent = "Switching…";
     note.textContent = "";
@@ -698,6 +710,11 @@ function renderOnboarding(mode) {
       note.textContent = err;
       note.classList.add("is-error");
       pw1.input.focus();
+      return;
+    }
+    if (!(await requestData(DATA.auth))) {
+      note.textContent = NO_CONSENT;
+      note.classList.add("is-error");
       return;
     }
     submitBtn.disabled = true;

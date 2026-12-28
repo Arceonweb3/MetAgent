@@ -1,5 +1,6 @@
 // Discord DM alerts via user's bot (Gateway IDENTIFY once + REST /messages, no mentions/embeds)
 import { extApi, KEYS, isDiscordSnowflake } from "../shared/protocol.js";
+import { DATA, dataAllowed } from "../shared/consent.js";
 import { TIMEOUTS, postJsonResponse } from "./http.js";
 import { createCache } from "./cache.js";
 
@@ -111,6 +112,7 @@ export function discordMessagePayload(content, button = null) {
 
 /** @param {string} token @param {string} userId @param {string} content @param {{ label: string, url: string } | null} [button] */
 export async function sendDiscord(token, userId, content, button = null) {
+  if (!(await dataAllowed(DATA.auth))) return { ok: false, error: "Not allowed yet: press Test Discord in Alerts", retryAfterMs: 0 };
   const login = await discordIdentifyOnce(token);
   if (login.fatal) return { ok: false, error: login.error, retryAfterMs: 0 };
   const channel = await dmChannel(token, userId);

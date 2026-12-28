@@ -33,7 +33,7 @@ function memArea(initial = {}) {
   return area;
 }
 
-function accClient({ routes, area = memArea(), stats = createStatsStore(memArea()), installIds = ["install-1111-aaaa"], now, syncArea } = {}) {
+function accClient({ routes, area = memArea(), stats = createStatsStore(memArea()), installIds = ["install-1111-aaaa"], now, syncArea, allowed } = {}) {
   const ids = [...installIds], calls = [];
   const impl = async (url, init) => {
     const path = url.replace(ACCOUNT_API_URL, "");
@@ -47,7 +47,7 @@ function accClient({ routes, area = memArea(), stats = createStatsStore(memArea(
   const c = createAccountClient({
     area, statsStore: stats, fetchImpl: impl, getInstallId: async () => ids[0],
     replaceInstallId: async () => { ids.unshift(`install-new-${ids.length}`); return ids[0]; },
-    label: () => "Chrome · macOS", ...(now ? { now } : {}), ...(syncArea ? { syncArea } : {}),
+    label: () => "Chrome · macOS", ...(now ? { now } : {}), ...(syncArea ? { syncArea } : {}), ...(allowed ? { allowed } : {}),
   });
   return { c, calls, area, stats, ids };
 }
@@ -724,4 +724,30 @@ test("wallet vault lifecycle: create, restart lock, unlock, auto-lock, password 
   assert.deepEqual(await cRevVault.c.get(), { ok: true, status: "signed_out" });
   assert.equal(legArea.data[KEYS.accountVault], undefined);
   assert.equal(legArea.data[KEYS.accountBackupSkip], "acc_1");
+});
+
+test("Firefox consent: no sign-in data means no account request; no technical data means a neutral name, no counts and no sync", async () => {
+  const only = (...types) => async (t) => types.includes(t);
+  const routes = { "POST /v1/auth/anonymous": signupOk, "POST /v1/auth/restore": restoreOk, "GET /v1/me": meOk, "POST /v1/stats": uploadOk, "POST /v1/activity": () => [200, {}] };
+  const none = accClient({ routes, area: storedArea(), allowed: only("technicalAndInteraction") });
+  await none.c.restore(KEY).catch(() => {});
+  await none.c.activity("alert_setup");
+  assert.equal(none.calls.length, 0);
+
+  const stats = createStatsStore(memArea());
+  await stats.recordScan("mint1");
+  const auth = accClient({ routes, stats, allowed: only("authenticationInfo") });
+  assert.equal((await auth.c.create("correct horse")).ok, true);
+  await auth.c.sync();
+  await auth.c.activity("alert_setup");
+  assert.deepEqual([...new Set(auth.calls.map((c) => c.path))].filter((p) => p !== "/v1/me"), ["/v1/auth/anonymous"]);
+  assert.equal(auth.calls[0].body.label, "Browser");
+  assert.match(auth.calls[0].body.installId, /^[0-9a-f-]{36}$/);
+  assert.notEqual(auth.calls[0].body.installId, auth.ids[0]);
+
+  const calls = [];
+  const sync = createSettingsSync({ area: memArea(), currentAccount: async () => ({ accountId: "acc_1", accountKey: KEY, deviceToken: TOKEN }), dropToken: async () => {}, fetchImpl: async (u) => { calls.push(u); return new Response("{}"); }, allowed: only("authenticationInfo") });
+  await sync.sync();
+  assert.equal(calls.length, 0);
+  assert.deepEqual([(await sync.status()).enabled, (await sync.status()).status], [false, "off"]);
 });

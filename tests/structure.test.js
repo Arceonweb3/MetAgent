@@ -67,7 +67,7 @@ function browserContext(url) {
 function bundleEntry(entryFile) {
   const res = esbuild.buildSync({
     entryPoints: [path.join(ROOT, entryFile)],
-    bundle: true, format: "iife", platform: "browser", target: ["chrome120", "firefox121"], write: false,
+    bundle: true, format: "iife", platform: "browser", target: ["chrome120", "firefox140"], write: false,
   });
   assert.deepEqual(res.warnings, [], `${entryFile} esbuild warnings`);
   return res.outputFiles[0].text;
@@ -78,7 +78,9 @@ function bundleEntry(entryFile) {
 test("manifest and bundles load cleanly in service-worker and browser sandboxes", () => {
   assert.equal(manifest.background.service_worker, "background.js");
   assert.deepEqual(manifest.background.scripts, ["background.js"]);
-  assert.deepEqual(manifest.browser_specific_settings?.gecko?.data_collection_permissions, { required: ["none"], optional: ["technicalAndInteraction"] });
+  assert.deepEqual(manifest.browser_specific_settings?.gecko?.data_collection_permissions, { required: ["browsingActivity", "websiteContent"], optional: ["authenticationInfo", "technicalAndInteraction"] });
+  // Older Firefox has no built-in consent screen, so it must not get this version
+  assert.equal(manifest.browser_specific_settings.gecko.strict_min_version, "140.0");
   const chromeMf = transformManifest(manifest, "chrome");
   assert.equal(chromeMf.browser_specific_settings, undefined);
   assert.equal(chromeMf.background.scripts, undefined);

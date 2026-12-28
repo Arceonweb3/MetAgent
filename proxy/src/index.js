@@ -14,9 +14,9 @@ const INSTALL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 
 export function resetForTests() { memory.clear(); inFlight.clear(); }
 
-/** @param {string | null} origin @param {Record<string, any>} env @param {string} [installId] */
-export function isAllowedOrigin(origin, env, installId = "") {
-  if (!origin) return INSTALL_ID.test(installId) || env.ALLOW_NO_ORIGIN === "true";
+/** Chromium sends no Origin from the background, so those requests must say they are MetAgent's. @param {string | null} origin @param {Record<string, any>} env @param {boolean} [marked] */
+export function isAllowedOrigin(origin, env, marked = false) {
+  if (!origin) return marked || env.ALLOW_NO_ORIGIN === "true";
   return (env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean)
     .some((e) => (e.endsWith("*") ? origin.startsWith(e.slice(0, -1)) : origin === e));
 }
@@ -75,7 +75,7 @@ function isConfigured(route, env) {
 async function rateLimited(env, request, installId) {
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   if (env.RL_IP && !(await env.RL_IP.limit({ key: `ip:${ip}` })).success) return true;
-  if (env.RL_INSTALL && !(await env.RL_INSTALL.limit({ key: `install:${installId}` })).success) return true;
+  if (installId && env.RL_INSTALL && !(await env.RL_INSTALL.limit({ key: `install:${installId}` })).success) return true;
   return false;
 }
 
@@ -83,8 +83,10 @@ export default {
   /** @param {Request} request @param {Record<string, any>} env @param {{ waitUntil(p: Promise<any>): void }} ctx */
   async fetch(request, env, ctx) {
     const url = new URL(request.url), origin = request.headers.get("origin");
-    const installId = request.headers.get("x-metagent-install") || "";
-    const allowed = isAllowedOrigin(origin, env, installId), corsOrigin = allowed ? origin : null;
+    // Versions up to 1.9.0 send a random ID per install; newer ones only the fixed client header
+    const sentId = request.headers.get("x-metagent-install") || "", installId = INSTALL_ID.test(sentId) ? sentId : "";
+    const marked = !!installId || request.headers.get("x-metagent-client") === "1";
+    const allowed = isAllowedOrigin(origin, env, marked), corsOrigin = allowed ? origin : null;
     if (url.pathname === "/health") return json(200, { ok: true }, corsOrigin);
     if (!allowed) return json(403, errorBody("forbidden", "origin not allowed"), null);
 
@@ -93,12 +95,11 @@ export default {
         status: 204,
         headers: {
           "access-control-allow-origin": origin || "", "access-control-allow-methods": "GET, OPTIONS",
-          "access-control-allow-headers": "x-metagent-install", "access-control-max-age": "86400", vary: "Origin",
+          "access-control-allow-headers": "x-metagent-client, x-metagent-install", "access-control-max-age": "86400", vary: "Origin",
         },
       });
     }
     if (request.method !== "GET") return json(405, errorBody("method_not_allowed", "only GET"), corsOrigin, { allow: "GET, OPTIONS" });
-    if (!INSTALL_ID.test(installId)) return json(400, errorBody("bad_request", "missing or invalid install id"), corsOrigin);
 
     let route;
     try { route = matchRoute(url); } catch (err) {

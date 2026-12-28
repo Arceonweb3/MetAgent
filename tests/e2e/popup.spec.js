@@ -1027,6 +1027,8 @@ test.describe("popup account sub-pages", () => {
     api.devices.set("dev_other", { id: "dev_other", accountId: "acc_dev", installId: "other-install", label: "Firefox on Linux", token: "other-token", firstSeen: Date.now() - 86_400_000, lastSeen: Date.now() - 86_400_000, country: "US", removed: false });
 
     const pop = await openPopup(context, extensionId, { onboarding: true });
+    // Opaque: the Portfolio must not show through the setup screen
+    await expect(pop.locator("#metagent-popup-onboarding")).toHaveCSS("background-color", "rgb(7, 7, 12)");
     await pop.locator("#metagent-onboarding-create").click();
     await pop.locator("#metagent-onboarding-pw").fill("testPass123");
     await pop.locator("#metagent-onboarding-pw2").fill("testPass123");

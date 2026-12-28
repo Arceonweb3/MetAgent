@@ -1,5 +1,18 @@
 # Release Notes
 
+## [v1.9.1] - 2026-12-29
+
+**Download**: `MetAgent-v1.9.1.zip` from the GitHub release (install steps in the README).
+
+### 🔒 Privacy
+- **Clear data consent in Firefox**: MetAgent now declares what it sends and uses Firefox's own consent screen. Firefox asks before an account or a Telegram or Discord alert sends sign-in data, and you can change your choice in `about:addons`.
+- **Technical data is your choice in Firefox**: if you turn it off, accounts work without your browser's name, scan counts and settings sync.
+- **No more install ID in every browser**: token lookups no longer carry a random ID.
+- **Firefox 140 or newer is now required**: older versions have no built-in consent screen.
+
+### 🔧 Fixes
+- **Account setup screen**: it had no background, so the Portfolio showed through it on first start.
+
 ## [v1.9.0] - 2026-12-28
 
 **Download**: `MetAgent-v1.9.0.zip` from the GitHub release (install steps in the README).

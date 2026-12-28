@@ -1,7 +1,7 @@
 // Token data from MetAgent's proxy: Jupiter (price, holders, names), CoinGecko (GT Score), Helius
 // (launch origin) and the Meteora new-pool feed. Everything here is an extra on top of the pool lists,
 // which the browser loads itself from Meteora and DexScreener (src/bg/pools/enrich.js).
-import { KEYS, PROXY_URL, extApi, toFiniteNumber } from "../shared/protocol.js";
+import { PROXY_HEADERS, PROXY_URL, toFiniteNumber } from "../shared/protocol.js";
 import { request, TIMEOUTS } from "./http.js";
 import { createCache } from "./cache.js";
 import { parseNewPools } from "./newpools.js";
@@ -15,40 +15,6 @@ const MULTI_MAX = 50;
 // Watchlist name lookups arriving within this window share one batched call
 const BATCH_WAIT_MS = 40;
 
-// ── Install ID ──
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-/** @type {Promise<string> | null} */
-let installIdP = null;
-
-/** This install's random ID, made once and kept in storage.local. Holds nothing about the user. */
-export function installId() {
-  if (!installIdP) {
-    installIdP = (async () => {
-      const store = extApi?.storage?.local;
-      try {
-        const saved = (await store?.get(KEYS.installId))?.[KEYS.installId];
-        if (typeof saved === "string" && UUID.test(saved)) return saved;
-      } catch { /* storage unavailable: use a fresh ID for this session */ }
-      const id = crypto.randomUUID();
-      try {
-        await store?.set({ [KEYS.installId]: id });
-      } catch { /* kept in memory only */ }
-      return id;
-    })();
-  }
-  return installIdP;
-}
-
-/** Replaces this install's ID with a fresh one (the account server already knows the old one). */
-export async function newInstallId() {
-  const id = crypto.randomUUID();
-  installIdP = Promise.resolve(id);
-  try {
-    await extApi?.storage?.local?.set({ [KEYS.installId]: id });
-  } catch { /* kept in memory only */ }
-  return id;
-}
-
 // ── Requests ──
 
 // One GET to the proxy. Resolves the JSON, or null for "not found" (404) and "bad address" (400).
@@ -57,7 +23,7 @@ export async function newInstallId() {
 async function getOnce(path, timeout) {
   const res = await request(PROXY_URL + path, {
     timeout,
-    headers: { "X-MetAgent-Install": await installId() },
+    headers: PROXY_HEADERS,
     pauseOn429: false,
   });
   if (res.ok && res.json !== undefined) return res.json;

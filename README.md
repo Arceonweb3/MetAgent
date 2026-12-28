@@ -4,7 +4,7 @@
 
 ### Every Meteora pool. Right where you trade.
 
-[![Version](https://img.shields.io/badge/version-1.9.0-FF7A45?style=flat)](RELEASE_NOTES.md)
+[![Version](https://img.shields.io/badge/version-1.9.1-FF7A45?style=flat)](RELEASE_NOTES.md)
 [![Browsers](https://img.shields.io/badge/Chrome%20%C2%B7%20Brave%20%C2%B7%20Edge%20%C2%B7%20Firefox-supported-A855F7?style=flat)](#-installation)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20Commons%20Clause-3FB950?style=flat)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Support-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/FH5gyR6m7)
@@ -64,7 +64,7 @@ The alert itself still confirms the pool with Meteora and carries the rug check 
 
 ### 4. A proxy that keeps the keys secret
 
-The extension never holds an API key. It calls a small Cloudflare Worker ([`proxy/`](proxy/)) that adds the keys on the server and only forwards an allowlist of routes. Unknown query parameters are dropped, answers are cached (30 seconds for new pools, 1 minute for token data, 6 hours for GT Score), and requests are rate-limited per install and per IP. A gitleaks rule for CoinGecko keys ([`.gitleaks.toml`](.gitleaks.toml)) catches a key before it is committed.
+The extension never holds an API key. It calls a small Cloudflare Worker ([`proxy/`](proxy/)) that adds the keys on the server and only forwards an allowlist of routes. Unknown query parameters are dropped, answers are cached (30 seconds for new pools, 1 minute for token data, 6 hours for GT Score), and requests are rate-limited per IP. A gitleaks rule for CoinGecko keys ([`.gitleaks.toml`](.gitleaks.toml)) catches a key before it is committed.
 
 ### 5. Toolbar popup
 
@@ -108,10 +108,10 @@ All of this runs on Solana mainnet.
 
 ## 🧑‍💻 How to run it
 
-You need a Chromium browser (Chrome, Brave, Edge) or Firefox 121+. **No API key needed**: the proxy is already deployed.
+You need a Chromium browser (Chrome, Brave, Edge) or Firefox 140+. **No API key needed**: the proxy is already deployed.
 
 1. Install it, either way works:
-   - **Release zip (no Node.js)**: download `MetAgent-v1.9.0.zip` from the [v1.9.0 release](https://github.com/Arceonweb3/MetAgent/releases/tag/v1.9.0), unzip it, then `chrome://extensions/` → **Developer mode** → **Load unpacked** → select the unzipped folder (Firefox: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → its `manifest.json`).
+   - **Release zip (no Node.js)**: download `MetAgent-v1.9.1.zip` from the [v1.9.1 release](https://github.com/Arceonweb3/MetAgent/releases/tag/v1.9.1), unzip it, then `chrome://extensions/` → **Developer mode** → **Load unpacked** → select the unzipped folder (Firefox: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → its `manifest.json`).
    - **From source (Node.js 22+)**: `git clone https://github.com/Arceonweb3/MetAgent.git && cd MetAgent && npm install && npm run build`, then load the **`dist/`** folder the same way.
 2. **Pools and rug check**: open any Solana token on DexScreener, GMGN or Birdeye that has Meteora pools. Click the token bar for the rug check and its holder signals.
 3. **Alerts**: press `Alt + P`, add a token that has no Meteora pool yet, and turn on browser alerts.
@@ -173,7 +173,7 @@ No Node.js or build tools needed.
 2. Click **Load unpacked** and select the unzipped `MetAgent` folder (the one containing `manifest.json`).
 3. Pin the MetAgent icon to your toolbar if you want 1-click scanning on unsupported sites.
 
-#### Firefox (121+)
+#### Firefox (140+)
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Click **Load Temporary Add-on…** and select `manifest.json` inside the unzipped folder (or select the `.zip` file directly).
 3. Firefox removes temporary add-ons when it closes; load it again after restarting Firefox.
@@ -195,7 +195,7 @@ npm run build
 
 Then load the built **`dist/`** folder:
 - **Chrome / Brave / Edge:** `chrome://extensions/` → enable **Developer mode** → **Load unpacked** → select **`MetAgent/dist`**.
-- **Firefox (121+):** `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select **`MetAgent/dist/manifest.json`**.
+- **Firefox (140+):** `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select **`MetAgent/dist/manifest.json`**.
 
 After pulling updates, run `npm run build`, then click the **Reload** icon on the MetAgent card in `chrome://extensions/` and refresh your open tabs.
 

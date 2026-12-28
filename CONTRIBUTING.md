@@ -1,6 +1,6 @@
 # Contributing to MetAgent
 
-MetAgent is a Manifest V3 browser extension (Chromium + Firefox 121+) for discovering and managing Meteora DLMM and DAMM v2 pools, tracking wallet LP history, filling Meteora forms via Quick Fill, and receiving Telegram/Discord/browser pool alerts. See [CODEMAP.md](CODEMAP.md) for architecture and key invariants.
+MetAgent is a Manifest V3 browser extension (Chromium + Firefox 140+) for discovering and managing Meteora DLMM and DAMM v2 pools, tracking wallet LP history, filling Meteora forms via Quick Fill, and receiving Telegram/Discord/browser pool alerts. See [CODEMAP.md](CODEMAP.md) for architecture and key invariants.
 
 ## Local Setup & Commands
 

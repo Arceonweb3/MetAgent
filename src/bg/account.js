@@ -1,6 +1,6 @@
 // Anonymous account, device management, per-day stats sync & storage.sync backup
 import { extApi, KEYS, ACCOUNT_API_URL, canonicalAccountKey, isObj } from "../shared/protocol.js";
-import { installId, newInstallId } from "./token-data.js";
+import { DATA, dataAllowed } from "../shared/consent.js";
 import { stats, timeSavedSeconds, dayKey, dayKeyBefore, STATS_CONFIG } from "./stats.js";
 import { createSettingsSync, accountApiCall } from "./settings-sync.js";
 import { VAULT_CONFIG, validatePassword, isVaultBlob, sealVault, resealVault, openVault } from "./vault.js";
@@ -12,6 +12,40 @@ export const ACCOUNT_CONFIG = Object.freeze({
   maxDaysPerUpload: 400,
   cacheMs: 30_000,
 });
+
+// ── Install ID (sent only with account sign-in) ──
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/** @type {Promise<string> | null} */
+let installIdP = null;
+
+/** This install's random ID, made once and kept in storage.local. Holds nothing about the user. */
+function installId() {
+  if (!installIdP) {
+    installIdP = (async () => {
+      const store = extApi?.storage?.local;
+      try {
+        const saved = (await store?.get(KEYS.installId))?.[KEYS.installId];
+        if (typeof saved === "string" && UUID.test(saved)) return saved;
+      } catch { /* storage unavailable: use a fresh ID for this session */ }
+      const id = crypto.randomUUID();
+      try {
+        await store?.set({ [KEYS.installId]: id });
+      } catch { /* kept in memory only */ }
+      return id;
+    })();
+  }
+  return installIdP;
+}
+
+/** Replaces this install's ID with a fresh one (the account server already knows the old one). */
+async function newInstallId() {
+  const id = crypto.randomUUID();
+  installIdP = Promise.resolve(id);
+  try {
+    await extApi?.storage?.local?.set({ [KEYS.installId]: id });
+  } catch { /* kept in memory only */ }
+  return id;
+}
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{43,128}$/;
 /** @type {Record<string, number>} */
@@ -53,7 +87,7 @@ const OFFLINE = "offline";
  *   fetchImpl?: typeof fetch,
  *   statsStore: { days(now?: number): Promise<Record<string, { scans: number, opens: number }>>, older?(now?: number): Promise<{ scans: number, opens: number }>, read(p: string, now?: number): Promise<any> },
  *   getInstallId: () => Promise<string>, replaceInstallId: () => Promise<string>,
- *   label?: () => string, now?: () => number, baseUrl?: string,
+ *   allowed?: (type: string) => Promise<boolean>, label?: () => string, now?: () => number, baseUrl?: string,
  *   onJoined?: (kind: "signup" | "restore") => any,
  *   syncArea?: { get(k: string): Promise<any>, set(v: object): Promise<void>, remove(k: string | string[]): Promise<void> } | null,
  *   sessionArea?: { get(k: string): Promise<any>, set(v: object): Promise<void>, remove(k: string | string[]): Promise<void> } | null,
@@ -66,6 +100,7 @@ export function createAccountClient(deps) {
     area, statsStore, getInstallId, replaceInstallId,
     fetchImpl = (...a) => fetch(...a),
     label = () => deviceLabel(),
+    allowed = async () => true,
     now = () => Date.now(),
     baseUrl = ACCOUNT_API_URL,
     onJoined = () => {},
@@ -81,6 +116,7 @@ export function createAccountClient(deps) {
    * @returns {Promise<{ status: number, body: any }>}
    */
   async function call(method, path, opts = {}) {
+    if (!(await allowed(DATA.auth))) throw new Error(OFFLINE);
     const r = await accountApiCall(fetchImpl, baseUrl + path, { method, timeoutMs: ACCOUNT_CONFIG.timeoutMs, ...opts });
     if (!r) throw new Error(OFFLINE);
     return r;
@@ -235,10 +271,16 @@ export function createAccountClient(deps) {
     area.remove(KEYS.accountView).catch(() => {});
   }
 
+  // Who this browser is. Without consent for technical data: a neutral name and a one-time ID.
+  async function identity(replace = false) {
+    if (!(await allowed(DATA.technical))) return { installId: crypto.randomUUID(), label: "Browser" };
+    return { installId: await (replace ? replaceInstallId() : getInstallId()), label: label().slice(0, 40) };
+  }
+
   async function requestAnonymous() {
-    let id = await getInstallId();
+    let who = await identity();
     for (let attempt = 0; attempt < 2; attempt++) {
-      const r = await call("POST", "/v1/auth/anonymous", { body: { installId: id, label: label().slice(0, 40) } });
+      const r = await call("POST", "/v1/auth/anonymous", { body: who });
       if (r.status === 201 && isAccount(r.body)) {
         return {
           accountId: r.body.accountId, deviceId: r.body.deviceId,
@@ -246,7 +288,7 @@ export function createAccountClient(deps) {
           origin: "signup", createdAt: now(),
         };
       }
-      if (r.status === 409 && attempt === 0) { id = await replaceInstallId(); continue; }
+      if (r.status === 409 && attempt === 0) { who = await identity(true); continue; }
       break;
     }
     throw new Error(OFFLINE);
@@ -346,12 +388,12 @@ export function createAccountClient(deps) {
       }
     }
     const activeCur = await load();
-    let id = await getInstallId();
+    let who = await identity();
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
         const r = await call("POST", "/v1/auth/restore", {
           token: activeCur?.deviceToken || null,
-          body: { accountKey, installId: id, label: label().slice(0, 40) },
+          body: { accountKey, ...who },
         });
         if (r.status === 201 && isObj(r.body) && isAccount({ ...r.body, accountKey })) {
           dropCached();
@@ -364,7 +406,7 @@ export function createAccountClient(deps) {
         if (r.status === 401) return { ok: false, error: "invalid_key" };
         if (r.status === 400) return { ok: false, error: "bad_key" };
         if (r.status === 429) return { ok: false, error: "rate_limited" };
-        if (r.status === 409 && attempt === 0) { id = await replaceInstallId(); continue; }
+        if (r.status === 409 && attempt === 0) { who = await identity(true); continue; }
         break;
       }
     } catch {}
@@ -463,7 +505,7 @@ export function createAccountClient(deps) {
 
   async function doSync() {
     const account = await load();
-    if (!account) return;
+    if (!account || !(await allowed(DATA.technical))) return;
     const t = now(), from = dayKeyBefore(t, STATS_CONFIG.keepDays - 1);
     const prev = await loadSync();
     const sent = prev && prev.deviceId === account.deviceId ? { ...prev.sent } : {};
@@ -548,12 +590,12 @@ export function createAccountClient(deps) {
     }
     return serial(async () => {
       const cur = await load();
-      let id = await getInstallId();
+      let who = await identity();
       try {
         for (let attempt = 0; attempt < 2; attempt++) {
           const r = await call("POST", "/v1/auth/restore", {
             token: cur?.deviceToken || null,
-            body: { accountKey, installId: id, label: label().slice(0, 40) },
+            body: { accountKey, ...who },
           });
           if (r.status === 201 && isObj(r.body) && isAccount({ ...r.body, accountKey })) {
             const account = {
@@ -574,7 +616,7 @@ export function createAccountClient(deps) {
           if (r.status === 401) return { ok: false, error: "invalid_key" };
           if (r.status === 400) return { ok: false, error: "bad_key" };
           if (r.status === 429) return { ok: false, error: "rate_limited" };
-          if (r.status === 409 && attempt === 0) { id = await replaceInstallId(); continue; }
+          if (r.status === 409 && attempt === 0) { who = await identity(true); continue; }
           break;
         }
       } catch {}
@@ -874,7 +916,7 @@ export function createAccountClient(deps) {
     },
     async activity(kind) {
       const account = await load();
-      if (!account) return;
+      if (!account || !(await allowed(DATA.technical))) return;
       try {
         const r = await call("POST", "/v1/activity", { token: account.deviceToken, body: { kind } });
         if (r.status === 401) await forget(account.deviceToken);
@@ -899,7 +941,7 @@ export function setAccountLockHook(fn) { lockHook = fn; }
 let shared = null;
 export const account = () => shared || (shared = createAccountClient({
   area: extApi.storage.local, statsStore: stats(),
-  getInstallId: installId, replaceInstallId: newInstallId,
+  getInstallId: installId, replaceInstallId: newInstallId, allowed: dataAllowed,
   syncArea: extApi.storage?.sync || null,
   sessionArea: extApi.storage?.session || null,
   onJoined: (kind) => settingsSync().joined(kind).catch(() => {}),
@@ -912,4 +954,5 @@ export const settingsSync = () => sharedSync || (sharedSync = createSettingsSync
   area: extApi.storage.local,
   currentAccount: () => account().current(),
   dropToken: (token) => account().forget(token),
+  allowed: dataAllowed,
 }));

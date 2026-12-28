@@ -146,15 +146,13 @@ test("coalesces simultaneous identical requests", async () => {
   assert.equal(calls.length, 1);
 });
 
-test("refuses unknown routes, disallowed origins, invalid install ids, and non-GET methods", async () => {
+test("refuses unknown routes, disallowed or unmarked origins, and non-GET methods", async () => {
   const cases = [
     ["/v1/search?q=x", {}, 404], ["/api/v3/ping", {}, 404], ["/v1/top-meteora-pools", {}, 404],
     [`/v1/pool/${POOL}/ohlcv/hour`, {}, 404], [`/v1/pool/${POOL}/trades`, {}, 404],
     [`/v1/token/${JUP}`, { origin: "https://evil.example" }, 403],
     [`/v1/token/${JUP}`, { origin: null, install: null }, 403],
     [`/v1/token/${JUP}`, { origin: null, install: "not-a-uuid" }, 403],
-    [`/v1/token/${JUP}`, { install: null }, 400],
-    [`/v1/token/${JUP}`, { install: "not-a-uuid" }, 400],
     [`/v1/token/${JUP}`, { method: "POST" }, 405],
   ];
   for (const [path, opts, expected] of cases) assert.equal((await get(path, opts)).status, expected, path);
@@ -207,6 +205,9 @@ test("maps upstream errors safely and caches 404 briefly", async () => {
 test("enforces RL_INSTALL and RL_IP rate limits", async () => {
   const limited = { ...env, RL_INSTALL: { limit: async () => ({ success: false }) } };
   assert.equal((await get(`/v1/token/${JUP}`, { envOverride: limited })).status, 429);
+  assert.equal((await get(`/v1/token/${JUP}`, { envOverride: limited, install: null })).status, 200); // no ID: only the IP limit
+  assert.equal((await get(`/v1/token/${JUP}`, { envOverride: { ...env, RL_IP: limited.RL_INSTALL }, install: null })).status, 429);
+  resetForTests(); calls.length = 0;
 
   const makeLimiter = (max) => {
     const counts = new Map();
@@ -227,15 +228,20 @@ test("enforces RL_INSTALL and RL_IP rate limits", async () => {
 test("origin allowlist, CORS preflight, and Server-Timing headers", async () => {
   const e = { ALLOWED_ORIGINS: "chrome-extension://abc,moz-extension://*" };
   for (const [origin, id, expected] of [
-    ["chrome-extension://abc", "", true], ["chrome-extension://abcd", "", false],
-    ["moz-extension://1234", "", true], [null, "", false],
-    [null, INSTALL, true], [null, "nope", false], ["https://evil.example", INSTALL, false],
+    ["chrome-extension://abc", false, true], ["chrome-extension://abcd", true, false],
+    ["moz-extension://1234", false, true], [null, false, false],
+    [null, true, true], ["https://evil.example", true, false],
   ]) assert.equal(isAllowedOrigin(origin, e, id), expected);
   assert.equal(isAllowedOrigin(null, { ...e, ALLOW_NO_ORIGIN: "true" }), true);
 
   const preflight = await get(`/v1/token/${JUP}`, { method: "OPTIONS", install: null });
   assert.equal(preflight.status, 204);
-  assert.equal(preflight.headers.get("access-control-allow-headers"), "x-metagent-install");
+  assert.equal(preflight.headers.get("access-control-allow-headers"), "x-metagent-client, x-metagent-install");
+
+  // Chromium sends no Origin: the fixed client header, or an older version's install ID, is then required
+  const noOrigin = async (headers) => (await worker.fetch(new Request(`https://proxy.test/v1/token/${JUP}`, { headers }), env, waitCtx())).status;
+  assert.deepEqual([await noOrigin({ "x-metagent-client": "1" }), await noOrigin({ "x-metagent-install": INSTALL }), await noOrigin({ "x-metagent-install": "nope" }), await noOrigin({})], [200, 200, 403, 403]);
+  resetForTests();
 
   const miss = await get(`/v1/token/${JUP}`), hit = await get(`/v1/token/${JUP}`);
   assert.match(miss.headers.get("server-timing"), /^rl;dur=\d+, upstream;dur=\d+, total;dur=\d+$/);

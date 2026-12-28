@@ -1,5 +1,5 @@
 /* Settings tab (popup only, midnight grid look) */
-#metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay, #metagent-popup-panel-account, #metagent-popup-panel-discovery) {
+#metagent-popup :is(#metagent-settings-overlay, #metagent-notifications-overlay, #metagent-popup-panel-account, #metagent-popup-panel-discovery, #metagent-popup-onboarding) {
   --mn-bg: #07070C; --mn-box: #0E0E16; --mn-grid: rgba(255, 255, 255, 0.035); --mn-sheen: rgba(255, 255, 255, 0.05);
   --mn-line: rgba(255, 255, 255, 0.09); --mn-line-soft: rgba(255, 255, 255, 0.06); --mn-hover: rgba(255, 255, 255, 0.04);
   --mn-text: #ECEBF2; --mn-muted: #8F8CA0; --mn-accent: #8B5CF6; --mn-accent-soft: color-mix(in srgb, var(--mn-accent) 8%, transparent);

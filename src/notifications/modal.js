@@ -2,6 +2,7 @@ import {
   extApi, MSG, TELEGRAM_KEYS, DISCORD_KEYS, ask, isTelegramBotToken, isTelegramChatId,
   isDiscordBotToken, isDiscordSnowflake,
 } from "../shared/protocol.js";
+import { DATA, dataAllowed, requestData } from "../shared/consent.js";
 import { html, setHtml } from "../config.js";
 import { $ } from "../ui/shadow.js";
 import { flashLabel } from "../ui/helpers.js";
@@ -45,13 +46,19 @@ const CHANNELS = {
   },
 };
 
+const chipSeq = { tg: 0, dc: 0 };
 function updateChip(prefix, settings) {
   const chip = $(`metagent-${prefix}-status-chip`);
   if (!chip) return;
   const [cls, text] = settings.enabled === false ? ["is-disabled", "Disabled"]
     : CHANNELS[prefix].configured(settings) ? ["is-active", "Active ✓"] : ["is-setup", "Setup Required"];
-  chip.className = `metagent-permission-chip ${cls}`;
-  setHtml(chip, html`<span class="metagent-chip-content"><span class="metagent-chip-dot"></span><span>${text}</span></span>`);
+  const paint = (c, t) => {
+    chip.className = `metagent-permission-chip ${c}`;
+    setHtml(chip, html`<span class="metagent-chip-content"><span class="metagent-chip-dot"></span><span>${t}</span></span>`);
+  };
+  paint(cls, text);
+  const seq = ++chipSeq[prefix];
+  if (cls === "is-active") dataAllowed(DATA.auth).then((ok) => { if (!ok && seq === chipSeq[prefix]) paint("is-setup", "Press Test to allow"); });
 }
 
 const flashTestButton = (channel, label, ms = 2500) => flashLabel($(`metagent-btn-test-${channel}`), label, ms);
@@ -180,10 +187,15 @@ function wireChannel(overlayEl, prefix) {
       return;
     }
     testing = true;
+    const allowedP = requestData(DATA.auth);
     if (testBtn) testBtn.disabled = true;
     save(true);
     flashTestButton(ch.id, "Sending…", ch.sendingMs);
-    ch.test(values).then(
+    allowedP.then((ok) => {
+      if (!ok) return { ok: false, error: "Firefox needs your OK to send the bot token" };
+      updateChip(prefix, ch.read());
+      return ch.test(values);
+    }).then(
       (res) => {
         if (res?.ok) { flashTestButton(ch.id, "Delivered ✓"); return; }
         showAlertsNote(`${ch.label}: ${res?.error || `Unknown ${ch.label} Error`}`, { error: true, ms: 8000 });

@@ -1,4 +1,5 @@
 // Encrypted per-account settings sync (Quick Fill, hotkeys, chat/user IDs; bot tokens stay local)
+import { DATA } from "../shared/consent.js";
 import {
   KEYS, ACCOUNT_API_URL, isObj, readTelegramSettings, readDiscordSettings, isTelegramChatId, isDiscordSnowflake,
 } from "../shared/protocol.js";
@@ -153,10 +154,13 @@ const sameJson = (a, b) => canonical(a) === canonical(b);
  *   currentAccount: () => Promise<{ accountId: string, deviceToken: string, accountKey: string } | null>,
  *   dropToken: (token: string) => Promise<void>,
  *   fetchImpl?: typeof fetch, now?: () => number, baseUrl?: string,
+ *   allowed?: (type: string) => Promise<boolean>,
  * }} deps
  */
 export function createSettingsSync(deps) {
-  const { area, currentAccount, dropToken, fetchImpl = (...a) => fetch(...a), now = () => Date.now(), baseUrl = ACCOUNT_API_URL } = deps;
+  const { area, currentAccount, dropToken, fetchImpl = (...a) => fetch(...a), now = () => Date.now(), baseUrl = ACCOUNT_API_URL, allowed = async () => true } = deps;
+  // The device token and the (encrypted) settings both leave the browser here
+  const maySync = async () => (await allowed(DATA.auth)) && (await allowed(DATA.technical));
 
   const call = (method, token, body) =>
     accountApiCall(fetchImpl, `${baseUrl}/v1/settings`, { method, token, body, timeoutMs: SETTINGS_SYNC_CONFIG.timeoutMs })
@@ -210,7 +214,7 @@ export function createSettingsSync(deps) {
   /** @param {"merge" | "accountWins"} mode */
   async function runOnce(mode) {
     let state = await loadState();
-    if (state.enabled === false) return;
+    if (state.enabled === false || !(await maySync())) return;
     const account = await currentAccount();
     if (!account) { await patchState({ status: "no_account" }); return; }
 
@@ -361,7 +365,7 @@ export function createSettingsSync(deps) {
 
   async function status() {
     const s = await loadState();
-    const enabled = s.enabled !== false;
+    const enabled = s.enabled !== false && await maySync();
     const account = await currentAccount().catch(() => null);
     let st = !enabled ? "off" : !account ? "no_account" : (s.accountId === account.accountId ? s.status : null) || "pending";
     if (enabled && account && s.accountId === account.accountId && st === "synced" && timer) st = "pending";

@@ -1,4 +1,5 @@
 // Watchlist storage mutations & Telegram / Discord / browser pool alerts
+import { DATA, dataAllowed } from "../shared/consent.js";
 import {
   extApi, KEYS, MSG, TELEGRAM_KEYS, DISCORD_KEYS, isObj,
   readTelegramSettings, readDiscordSettings, roundBaseFee,
@@ -122,6 +123,7 @@ const escapeTgHtml = (text) => String(text ?? "").replace(/&/g, "&amp;").replace
 async function sendTelegram(token, chatId, text, replyMarkup = null, plainText = null) {
   if (!isTelegramBotToken(token)) return { ok: false, description: "Invalid Telegram bot token" };
   if (!isTelegramChatId(chatId)) return { ok: false, description: "Invalid Telegram chat ID" };
+  if (!(await dataAllowed(DATA.auth))) return { ok: false, description: "Not allowed yet: press Test Telegram in Alerts" };
   const url = `https://api.telegram.org/bot${token}/sendMessage`;
   /** @type {Record<string, any>} */
   const payload = { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) };
