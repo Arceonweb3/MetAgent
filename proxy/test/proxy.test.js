@@ -2,24 +2,30 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import worker, { resetForTests, isAllowedOrigin } from "../src/index.js";
 import { matchRoute } from "../src/routes.js";
+import { mergeNewPools } from "../src/market.js";
 
-const KEY = "CG-" + "fake".repeat(6);
+const KEY = "jup-" + "fake".repeat(6), CG_KEY = "CG-" + "fake".repeat(6);
 const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", POOL = "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg";
 const SOL = "So11111111111111111111111111111111111111112";
 const ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
 const INSTALL = "3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90";
-const env = { CG_API_KEY: KEY, ALLOWED_ORIGINS: "chrome-extension://*,moz-extension://*" }, ctx = { waitUntil() {} };
+const env = { JUP_API_KEY: KEY, ALLOWED_ORIGINS: "chrome-extension://*,moz-extension://*" }, ctx = { waitUntil() {} };
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const uniqueMints = (base, n) => Array.from({ length: n }, (_, i) => base.slice(0, -2) + BASE58[Math.floor(i / 58)] + BASE58[i % 58]);
 const jupIcon = (m) => `https://static.datapi.jup.ag/token-icons/${m}.webp`;
 
+const jupToken = (id, extra = {}) => ({
+  id, name: "Jupiter", symbol: "JUP", usdPrice: 0.187, mcap: 636390743, fdv: 1283603821, holderCount: 833611,
+  audit: { mintAuthorityDisabled: true, freezeAuthorityDisabled: false, topHoldersPercentage: 14.53, devBalancePercentage: 0.78 }, ...extra,
+});
+const askedMints = (url) => (new URL(url).searchParams.get("query") || "").split(",");
 /** @type {{ url: string, headers: Record<string, string> }[]} */ let calls;
 let upstream;
 
 beforeEach(() => {
   resetForTests();
   calls = [];
-  upstream = () => new Response(JSON.stringify({ data: { ok: true } }), { status: 200 });
+  upstream = (url) => Response.json(askedMints(url).map((m) => jupToken(m)));
   globalThis.fetch = async (url, init = {}) => { calls.push({ url: String(url), headers: { ...(init.headers || {}) } }); return upstream(String(url)); };
 });
 
@@ -31,18 +37,90 @@ const get = (path, { origin = ORIGIN, install = INSTALL, method = "GET", envOver
   return worker.fetch(new Request(`https://proxy.test${path}`, { method, headers }), envOverride, ctx);
 };
 
-test("forwards allowlisted route with key in header only and caches in memory", async () => {
-  const res = await get(`/v1/token/${JUP}/pools`);
+test("token data comes from Jupiter in the old shape; /token and /info share one cached call", async () => {
+  const res = await get(`/v1/token/${JUP}/info`);
   assert.equal(res.status, 200);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/${JUP}/pools?include=base_token,quote_token,dex&page=1`);
-  assert.equal(calls[0].headers["x-cg-pro-api-key"], KEY);
+  assert.equal(calls[0].url, `https://api.jup.ag/tokens/v2/search?query=${JUP}`);
+  assert.equal(calls[0].headers["x-api-key"], KEY);
   assert.ok(!calls[0].url.includes(KEY));
   assert.equal(res.headers.get("access-control-allow-origin"), ORIGIN);
-  assert.equal(res.headers.get("x-data-source"), "CoinGecko");
-  const hit = await get(`/v1/token/${JUP}/pools`);
+  assert.equal(res.headers.get("x-data-source"), "Jupiter");
+  assert.equal(res.headers.get("cache-control"), "max-age=60");
+  assert.deepEqual((await res.json()).data.attributes, {
+    address: JUP, name: "Jupiter", symbol: "JUP", price_usd: "0.187", market_cap_usd: "636390743", fdv_usd: "1283603821",
+    holders: { count: 833611, distribution_percentage: { top_10: "14.53" } }, developer_holding_percentage: "0.78",
+    mint_authority: "no", freeze_authority: "yes", is_honeypot: null, gt_score: null,
+  });
+  const hit = await get(`/v1/token/${JUP}`);
   assert.equal(hit.headers.get("x-cache"), "HIT-MEMORY");
   assert.equal(calls.length, 1);
+  await get(`/v1/token/${SOL}`, { envOverride: { ALLOWED_ORIGINS: env.ALLOWED_ORIGINS } });
+  assert.ok(calls[1].url.startsWith("https://lite-api.jup.ag/"));
+  assert.equal(calls[1].headers["x-api-key"], undefined);
+});
+
+test("Jupiter answers keep only the asked mints, tolerate missing fields, and an unknown mint is a 404", async () => {
+  upstream = () => Response.json([null, { id: SOL }, jupToken(JUP), jupToken(POOL, { name: JUP })]);
+  const multi = await (await get(`/v1/tokens?mints=${JUP},${SOL}`)).json();
+  assert.deepEqual(multi.data.map((t) => t.attributes.address).sort(), [JUP, SOL].sort());
+  const bare = multi.data.find((t) => t.attributes.address === SOL).attributes;
+  assert.deepEqual([bare.symbol, bare.price_usd, bare.holders.count, bare.mint_authority], ["", null, null, null]);
+  upstream = () => Response.json([jupToken(POOL)]);
+  assert.equal((await get(`/v1/token/${JUP}`)).status, 404);
+  upstream = () => new Response("not json", { status: 200 });
+  assert.equal((await get(`/v1/token/${SOL}`)).status, 502);
+  // One mint: names, logos and token data must not share a cache entry
+  resetForTests();
+  upstream = () => Response.json([jupToken(JUP, { icon: jupIcon(JUP) })]);
+  assert.ok((await (await get(`/v1/token/${JUP}`)).json()).data.attributes);
+  assert.ok(Array.isArray((await (await get(`/v1/tokens?mints=${JUP}`)).json()).data));
+  assert.deepEqual(await (await get(`/v1/token-logos?mints=${JUP}`)).json(), { logos: { [JUP]: jupIcon(JUP) } });
+});
+
+test("retired CoinGecko pool routes answer 404 without any upstream call", async () => {
+  for (const p of [`/v1/token/${JUP}/pools`, `/v1/token/${JUP}/top-holders`, `/v1/pool/${POOL}`]) assert.equal((await get(p)).status, 404, p);
+  assert.equal(calls.length, 0);
+});
+
+test("a failing source serves the last token answer for 10 minutes, but never an old pool feed", async () => {
+  const realNow = Date.now; let t = 1_700_000_000_000; Date.now = () => t;
+  try {
+    await get(`/v1/token/${JUP}`);
+    t += 61_000; upstream = () => new Response("", { status: 429 });
+    const old = await get(`/v1/token/${JUP}`);
+    assert.deepEqual([old.status, old.headers.get("x-cache"), old.headers.get("cache-control")], [200, "STALE", "max-age=15"]);
+    upstream = () => { throw new Error("timeout"); };
+    assert.equal((await get(`/v1/token/${JUP}`)).headers.get("x-cache"), "STALE");
+    t += 10 * 60_000;
+    assert.equal((await get(`/v1/token/${JUP}`)).status, 504);
+    upstream = () => Response.json({ data: [meteoraPool("P1", 1)] });
+    assert.equal((await get("/v1/new-meteora-pools")).status, 200);
+    t += 31_000; upstream = () => new Response("", { status: 500 });
+    assert.equal((await get("/v1/new-meteora-pools")).status, 502);
+  } finally { Date.now = realNow; }
+});
+
+const meteoraPool = (address, created_at) => ({ address, created_at, token_x: { address: JUP }, token_y: { address: SOL } });
+test("new-pool feed merges all three Meteora programs, newest first, with no gap in the time it covers", async () => {
+  upstream = (url) => Response.json({ data: [meteoraPool(new URL(url).hostname.split(".")[0], url.includes("damm") ? 3000 : 2000), { address: 5 }] });
+  const res = await get("/v1/new-meteora-pools?networks=eth");
+  assert.equal(res.headers.get("x-data-source"), "Meteora"); assert.equal(res.headers.get("cache-control"), "max-age=30");
+  const { data } = await res.json();
+  assert.deepEqual(data.map((p) => [p.attributes.address, p.relationships.dex.data.id]), [["damm-v2", "meteora-damm-v2"], ["dlmm", "meteora"], ["dlmm-pro", "meteora-dlmm-pro"]]);
+  assert.deepEqual(data[0].relationships.base_token.data.id, `solana_${JUP}`);
+  assert.equal(data[0].attributes.pool_created_at, new Date(3000).toISOString());
+  assert.deepEqual(calls.map((c) => c.url), ["dlmm", "dlmm-pro", "damm-v2"].map((h) => `https://${h}.datapi.meteora.ag/pools?page=1&page_size=50&sort_by=pool_created_at:desc`));
+
+  // A full page reaching back only to t=100 cuts older pools of the other lists
+  const full = Array.from({ length: 50 }, (_, i) => meteoraPool(`A${i}`, 100 + i));
+  const merged = mergeNewPools([{ dex: "meteora-damm-v2", pools: full }, { dex: "meteora", pools: [meteoraPool("new", 120), meteoraPool("old", 99)] }]);
+  assert.equal(merged.length, 51); assert.ok(!merged.some((p) => p.attributes.address === "old"));
+
+  // One failing list fails the feed: a partial one would hide new pools
+  resetForTests();
+  upstream = (url) => (url.includes("damm-v2") ? new Response("", { status: 503 }) : Response.json({ data: [] }));
+  assert.equal((await get("/v1/new-meteora-pools")).status, 502);
 });
 
 test("never leaks key in headers or error bodies across upstream statuses", async () => {
@@ -58,8 +136,8 @@ test("never leaks key in headers or error bodies across upstream statuses", asyn
 
 test("coalesces simultaneous identical requests", async () => {
   let release;
-  upstream = () => new Promise((r) => { release = () => r(new Response("{}", { status: 200 })); });
-  const a = get(`/v1/pool/${POOL}`), b = get(`/v1/pool/${POOL}`);
+  upstream = () => new Promise((r) => { release = () => r(Response.json([jupToken(JUP)])); });
+  const a = get(`/v1/token/${JUP}`), b = get(`/v1/token/${JUP}/info`);
   await new Promise((r) => setTimeout(r, 10));
   release();
   const [ra, rb] = await Promise.all([a, b]);
@@ -84,15 +162,14 @@ test("refuses unknown routes, disallowed origins, invalid install ids, and non-G
 });
 
 test("allows extension service worker without Origin when install id is valid", async () => {
-  const res = await get(`/v1/token/${JUP}/pools`, { origin: null });
+  const res = await get(`/v1/token/${JUP}`, { origin: null });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("access-control-allow-origin"), null);
   assert.equal(calls.length, 1);
 });
 
-test("rejects bad input before calling CoinGecko", async () => {
-  for (const p of ["/v1/token/not-an-address", `/v1/token/${JUP}0OIl`, `/v1/token/${JUP}/top-holders`, `/v1/token/${JUP}/pools?page=-1`, `/v1/token/${JUP}/pools?page=11`, "/v1/tokens"]) {
-    if (p.endsWith("/top-holders")) continue;
+test("rejects bad input before any upstream call", async () => {
+  for (const p of ["/v1/token/not-an-address", `/v1/token/${JUP}0OIl`, "/v1/token/nope/score", "/v1/pool/nope", "/v1/tokens"]) {
     assert.equal((await get(p)).status, 400, p);
   }
   assert.equal((await get("/v1/token/not-an-address/top-holders")).status, 400);
@@ -102,32 +179,16 @@ test("rejects bad input before calling CoinGecko", async () => {
   assert.equal(calls.length, 0);
 });
 
-test("normalizes route queries, multi-token cache keys, and fixed new-meteora-pools path", async () => {
-  assert.equal(matchRoute(new URL(`https://p/v1/token/${JUP}/pools?x_cg_pro_api_key=steal&page=2`)).upstream,
-    `/onchain/networks/solana/tokens/${JUP}/pools?include=base_token,quote_token,dex&page=2`);
-  const topHoldersRoute = matchRoute(new URL(`https://p/v1/token/${JUP}/top-holders?holders=99&extra=1`));
-  assert.equal(topHoldersRoute.name, "token_top_holders");
-  assert.equal(topHoldersRoute.upstream, `/onchain/networks/solana/tokens/${JUP}/top_holders?holders=30`);
-  assert.equal(topHoldersRoute.ttl, 600);
-  assert.equal(matchRoute(new URL(`https://p/v1/tokens?mints=${JUP},${SOL},${JUP}`)).upstream,
-    matchRoute(new URL(`https://p/v1/tokens?mints=${SOL},${JUP}`)).upstream);
-  const plain = matchRoute(new URL("https://p/v1/new-meteora-pools"));
-  const extra = matchRoute(new URL("https://p/v1/new-meteora-pools?since=1&networks=eth&dexes=raydium"));
-  assert.equal(plain.upstream, "/onchain/pools/megafilter?networks=solana&dexes=meteora,meteora-damm-v2&sort=pool_created_at_desc&page=1");
-  assert.equal(extra.upstream, plain.upstream);
-  assert.equal(plain.ttl, 30);
-  assert.equal(matchRoute(new URL("https://p/v1/new-meteora-pools/x")), null);
-  const res = await get("/v1/new-meteora-pools");
-  assert.equal(res.status, 200);
-  assert.equal(calls[0].url, "https://pro-api.coingecko.com/api/v3" + plain.upstream);
-  const topHoldersRes = await get(`/v1/token/${JUP}/top-holders?holders=5`);
-  assert.equal(topHoldersRes.status, 200);
-  assert.equal(topHoldersRes.headers.get("cache-control"), "max-age=600");
-  assert.equal(calls[1].url, `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/${JUP}/top_holders?holders=30`);
+test("normalizes multi-token cache keys and ignores unknown query parameters", () => {
+  const route = (path) => matchRoute(new URL(`https://p${path}`));
+  assert.equal(route(`/v1/tokens?mints=${JUP},${SOL},${JUP}`).key, route(`/v1/tokens?mints=${SOL},${JUP}`).key);
+  assert.equal(route(`/v1/token/${JUP}?x-api-key=steal`).upstream, `/tokens/v2/search?query=${JUP}`);
+  assert.equal(route("/v1/new-meteora-pools/x"), null);
+  assert.equal(route(`/v1/token/${JUP}/other`), null);
 });
 
 test("maps upstream errors safely and caches 404 briefly", async () => {
-  upstream = () => new Response("", { status: 404 });
+  upstream = () => Response.json([]); // how Jupiter says "unknown mint"
   assert.equal((await get(`/v1/token/${JUP}`)).status, 404);
   assert.equal((await get(`/v1/token/${JUP}`)).status, 404);
   assert.equal(calls.length, 1);
@@ -140,10 +201,10 @@ test("maps upstream errors safely and caches 404 briefly", async () => {
 
   resetForTests();
   upstream = () => new Response("", { status: 401 });
-  assert.deepEqual(await (await get(`/v1/token/${JUP}`)).json(), { error: "upstream_error", message: "CoinGecko request failed" });
+  assert.deepEqual(await (await get(`/v1/token/${JUP}`)).json(), { error: "upstream_error", message: "Jupiter request failed" });
 });
 
-test("enforces RL_INSTALL and RL_IP rate limits and requires CG_API_KEY", async () => {
+test("enforces RL_INSTALL and RL_IP rate limits", async () => {
   const limited = { ...env, RL_INSTALL: { limit: async () => ({ success: false }) } };
   assert.equal((await get(`/v1/token/${JUP}`, { envOverride: limited })).status, 429);
 
@@ -161,8 +222,6 @@ test("enforces RL_INSTALL and RL_IP rate limits and requires CG_API_KEY", async 
   assert.equal(r3.headers.get("retry-after"), "60");
   assert.equal(calls.length, 2);
 
-  assert.equal((await get(`/v1/token/${JUP}`, { envOverride: { ALLOWED_ORIGINS: env.ALLOWED_ORIGINS } })).status, 500);
-  assert.equal(calls.length, 2);
 });
 
 test("origin allowlist, CORS preflight, and Server-Timing headers", async () => {
@@ -178,8 +237,8 @@ test("origin allowlist, CORS preflight, and Server-Timing headers", async () => 
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get("access-control-allow-headers"), "x-metagent-install");
 
-  const miss = await get(`/v1/token/${JUP}/pools`), hit = await get(`/v1/token/${JUP}/pools`);
-  assert.match(miss.headers.get("server-timing"), /^rl;dur=\d+, cg;dur=\d+, total;dur=\d+$/);
+  const miss = await get(`/v1/token/${JUP}`), hit = await get(`/v1/token/${JUP}`);
+  assert.match(miss.headers.get("server-timing"), /^rl;dur=\d+, upstream;dur=\d+, total;dur=\d+$/);
   assert.match(hit.headers.get("server-timing"), /^rl;dur=\d+, total;dur=\d+$/);
   for (const t of [miss.headers.get("server-timing"), hit.headers.get("server-timing")]) assert.ok(!t.includes(JUP) && !t.includes(KEY));
 });
@@ -225,8 +284,8 @@ test("HIT-EDGE preserves remaining TTL and memory cache refresh avoids evicting 
   });
   try {
     const path = `/v1/token/${JUP}`;
-    const url = `https://proxy.test/__cache/onchain/networks/solana/tokens/${JUP}`;
-    stored.set(url, new Response(JSON.stringify({ data: { ok: true } }), { status: 200, headers: { age: "25" } }));
+    const url = `https://proxy.test/__cache/token/${JUP}`;
+    stored.set(url, new Response(JSON.stringify({ data: { ok: true } }), { status: 200, headers: { age: "55" } }));
     const edgeHit = await get(path);
     assert.equal(edgeHit.status, 200);
     assert.equal(edgeHit.headers.get("x-cache"), "HIT-EDGE");
@@ -242,13 +301,13 @@ test("HIT-EDGE preserves remaining TTL and memory cache refresh avoids evicting 
     const mints = [...uniqueMints(JUP, 299), SOL];
     const r0 = await get(`/v1/token/${mints[0]}`);
     assert.equal(r0.status, 200);
-    tNow += 15_000;
+    tNow += 30_000;
     for (const m of mints.slice(1)) {
       const r = await get(`/v1/token/${m}`);
       assert.equal(r.status, 200);
     }
-    // mints[0] expires at 31s (> 30s TTL) while mints[1..299] are 16s old (< 30s TTL)
-    tNow += 16_000;
+    // mints[0] expires at 61s (> 60s TTL) while mints[1..299] are 31s old (< 60s TTL)
+    tNow += 31_000;
     assert.equal((await get(`/v1/token/${mints[0]}`)).headers.get("x-cache"), "MISS");
     // Refreshing existing key mints[0] at capacity must NOT evict mints[1]
     assert.equal((await get(`/v1/token/${mints[1]}`)).headers.get("x-cache"), "HIT-MEMORY");
@@ -355,4 +414,43 @@ test("launch: results cached under an older fingerprint version are recomputed",
   const body = await (await getLaunch(PROXIMA_MINT, launchEnv(kv))).json();
   assert.deepEqual(body.matches, ["proxima"]);
   assert.equal(calls.length, 1);
+});
+
+// --- /v1/token/:mint/score (CoinGecko Demo + KV) ---
+test("score: one Demo call, then KV for everyone; unknown tokens are kept 1h; failures are never cached or leak the key", async () => {
+  const scoreEnv = (kv) => ({ ...env, CG_DEMO_API_KEY: CG_KEY, LAUNCH_CACHE: kv });
+  const ask = async (kv, path = `/v1/token/${JUP}/score`) => {
+    const c = waitCtx();
+    const res = await worker.fetch(new Request(`https://proxy.test${path}`, { headers: { origin: ORIGIN, "x-metagent-install": INSTALL } }), scoreEnv(kv), c);
+    await Promise.all(c.pending);
+    return res;
+  };
+  let kv = fakeKv();
+  upstream = () => Response.json({ data: { attributes: { gt_score: 69.5, is_honeypot: "unknown", description: "x" } } });
+  const res = await ask(kv);
+  assert.deepEqual(await res.json(), { gtScore: 69.5, honeypot: null });
+  assert.equal(res.headers.get("x-data-source"), "CoinGecko");
+  assert.equal(calls[0].url, `https://api.coingecko.com/api/v3/onchain/networks/solana/tokens/${JUP}/info`);
+  assert.equal(calls[0].headers["x-cg-demo-api-key"], CG_KEY);
+  assert.equal(kv.store.get(`score:${JUP}`).options.expirationTtl, 6 * 3600);
+  assert.equal((await ask(kv)).headers.get("x-cache"), "HIT-KV");
+  assert.equal(calls.length, 1);
+
+  for (const [raw, want] of [["yes", true], [true, true], ["no", false], [false, false], [null, null]]) {
+    upstream = () => Response.json({ data: { attributes: { gt_score: "bad", is_honeypot: raw } } });
+    assert.deepEqual(await (await ask(fakeKv())).json(), { gtScore: null, honeypot: want });
+  }
+  kv = fakeKv(); upstream = () => new Response("", { status: 404 });
+  assert.equal((await ask(kv)).status, 200);
+  assert.equal(kv.store.get(`score:${JUP}`).options.expirationTtl, 3600);
+  for (const [reply, status] of [[() => new Response(CG_KEY, { status: 401 }), 502], [() => new Response("", { status: 429 }), 429], [() => new Response("x", { status: 200 }), 502], [() => { throw new Error("timeout"); }, 504]]) {
+    kv = fakeKv(); upstream = reply;
+    const failed = await ask(kv), text = await failed.text();
+    assert.equal(failed.status, status); assert.equal(kv.store.size, 0);
+    assert.ok(!text.includes(CG_KEY) && !JSON.stringify([...failed.headers]).includes(CG_KEY));
+  }
+  // A full KV quota doesn't fail the answer; without the Demo key only this route is off
+  upstream = () => Response.json({ data: { attributes: { gt_score: 1 } } });
+  assert.equal((await ask({ ...fakeKv(), get: async () => null, put: async () => { throw new Error("quota"); } })).status, 200);
+  assert.equal((await get(`/v1/token/${JUP}/score`)).status, 500);
 });

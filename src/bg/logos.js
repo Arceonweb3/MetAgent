@@ -3,7 +3,7 @@ import { PROXY_URL, KEYS, isObj } from "../shared/protocol.js";
 import { extStorage } from "../shared/store.js";
 import { jupiterLogoUrl, savedLogos } from "../shared/logos.js";
 import { request, TIMEOUTS } from "./http.js";
-import { installId } from "./coingecko.js";
+import { installId } from "./token-data.js";
 
 export { jupiterLogoUrl };
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;

@@ -151,39 +151,39 @@ test("Token-2022 epoch transfer fees, permanentDelegate, defaultAccountState, tr
   assert.equal(M.isRugGateBlocking(), false);
 });
 
-test("CoinGecko info fills metrics, detects honeypot/top10 concentration, defers to chain, and falls back when RPC down", () => {
-  const cg = (extra = {}) => ({ holders: 3000, top10Pct: 26, devHoldingPct: 0, honeypot: null, gtScore: 69, mintAuthority: false, freezeAuthority: false, ...extra });
-  const run = (info, extra = {}) => M.evaluateTokenRugRisk({ ...market, mintMeta: cleanMeta, holders: 3000, holdersSource: "coingecko", fdvUsd: 500000, poolAgeHours: 48, coingeckoInfo: info, ...extra });
+test("token info fills metrics, detects honeypot/top10 concentration, defers to chain, and falls back when RPC down", () => {
+  const data = (extra = {}) => ({ holders: 3000, top10Pct: 26, devHoldingPct: 0, honeypot: null, gtScore: 69, mintAuthority: false, freezeAuthority: false, ...extra });
+  const run = (info, extra = {}) => M.evaluateTokenRugRisk({ ...market, mintMeta: cleanMeta, holders: 3000, holdersSource: "jupiter", fdvUsd: 500000, poolAgeHours: 48, tokenInfo: info, ...extra });
 
-  const base = run(cg());
-  assert.equal(base.status, "safe"); assert.equal(base.metrics.coingeckoChecked, true); assert.equal(base.metrics.gtScore, 69);
+  const base = run(data());
+  assert.equal(base.status, "safe"); assert.equal(base.metrics.infoChecked, true); assert.equal(base.metrics.gtScore, 69);
 
-  assert.deepEqual([run(cg({ honeypot: true })).status, ...codes(run(cg({ honeypot: true })).hardFlags)], ["danger", "honeypot"]);
-  assert.equal(run(cg({ honeypot: false })).status, "safe");
+  assert.deepEqual([run(data({ honeypot: true })).status, ...codes(run(data({ honeypot: true })).hardFlags)], ["danger", "honeypot"]);
+  assert.equal(run(data({ honeypot: false })).status, "safe");
 
-  const conc = run(cg({ top10Pct: 72.66 }), { holders: 985 });
+  const conc = run(data({ top10Pct: 72.66 }), { holders: 985 });
   assert.deepEqual([conc.status, ...codes(conc.cautionFlags)], ["caution", "top10_concentration"]);
   assert.equal(conc.cautionFlags[0].short, "Top 10 hold 73%");
-  assert.equal(run(cg({ top10Pct: 50 })).status, "safe");
-  assert.equal(run(cg({ top10Pct: 64.6 }), { holders: 1000 }).status, "safe");
-  assert.equal(run(cg({ top10Pct: 64.6 }), { holders: 999 }).status, "caution");
-  assert.equal(run(cg({ top10Pct: 64.6 }), { holders: null }).status, "caution");
+  assert.equal(run(data({ top10Pct: 50 })).status, "safe");
+  assert.equal(run(data({ top10Pct: 64.6 }), { holders: 1000 }).status, "safe");
+  assert.equal(run(data({ top10Pct: 64.6 }), { holders: 999 }).status, "caution");
+  assert.equal(run(data({ top10Pct: 64.6 }), { holders: null }).status, "caution");
 
-  assert.deepEqual(codes(run(cg({ devHoldingPct: 90 }), { holders: 50 }).cautionFlags), ["low_holders"]);
+  assert.deepEqual(codes(run(data({ devHoldingPct: 90 }), { holders: 50 }).cautionFlags), ["low_holders"]);
 
-  const mismatch = run(cg({ freezeAuthority: true, mintAuthority: true }));
+  const mismatch = run(data({ freezeAuthority: true, mintAuthority: true }));
   assert.equal(mismatch.status, "safe");
-  assert.deepEqual(codes(mismatch.infoFlags), ["coingecko_authority_mismatch"]);
+  assert.deepEqual(codes(mismatch.infoFlags), ["authority_mismatch"]);
   assert.match(mismatch.infoFlags[0].detail, /freeze and mint authority/);
-  assert.equal(run(cg({ freezeAuthority: null, mintAuthority: null })).infoFlags.length, 0);
+  assert.equal(run(data({ freezeAuthority: null, mintAuthority: null })).infoFlags.length, 0);
 
   const noRpc = { mintMeta: { ...M.NO_MINT_ACCOUNT, rpcFailed: true } };
-  assert.deepEqual([run(cg({ freezeAuthority: true }), noRpc).status, ...codes(run(cg({ freezeAuthority: true }), noRpc).hardFlags)], ["danger", "freeze_authority"]);
-  const renounced = run(cg({ freezeAuthority: false }), noRpc);
+  assert.deepEqual([run(data({ freezeAuthority: true }), noRpc).status, ...codes(run(data({ freezeAuthority: true }), noRpc).hardFlags)], ["danger", "freeze_authority"]);
+  const renounced = run(data({ freezeAuthority: false }), noRpc);
   assert.equal(renounced.status, "unknown"); assert.equal(renounced.metrics.freezeKnown, true);
 
   const plainRes = run(null, { holdersSource: "meteora" });
-  assert.equal(plainRes.metrics.coingeckoChecked, false); assert.equal(plainRes.metrics.top10Pct, null);
+  assert.equal(plainRes.metrics.infoChecked, false); assert.equal(plainRes.metrics.top10Pct, null);
 });
 
 test("evaluateTokenRugRisk flags a possible Proxima launch as caution only, and ignores missing or other launch data", () => {

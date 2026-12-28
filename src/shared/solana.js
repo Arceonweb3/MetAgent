@@ -97,12 +97,6 @@ function isOnCurve(bytes) {
   return modPow((u * v) % P, HALF_P_MINUS_1) === 1n;
 }
 
-export function isOnCurveAddress(str) {
-  if (!isPublicKey(str)) return false;
-  const bytes = base58Decode(str);
-  return !!bytes && bytes.length === 32 && isOnCurve(bytes);
-}
-
 export async function findProgramAddress(seeds, programId) {
   let seedLen = 0;
   for (const part of seeds) seedLen += part.length;
@@ -169,7 +163,6 @@ export const solana = Object.freeze({
   base58Decode,
   base58Encode,
   isPublicKey,
-  isOnCurveAddress,
   findProgramAddress,
   deriveTokenAccounts,
   parseTokenAccounts,

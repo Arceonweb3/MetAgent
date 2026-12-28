@@ -192,7 +192,7 @@ Secret: `HELIUS_API_KEY`, set with `wrangler secret put HELIUS_API_KEY`. It is n
 ### 4.6 Extension: background
 
 - New `src/bg/launch.js` with `fetchLaunchOrigin(mint)`.
-  - Uses the existing proxy client in `src/bg/coingecko.js` (`getOnce`).
+  - Uses the existing proxy client in `src/bg/token-data.js` (`proxyGet`).
   - Checks `isPublicKey(mint)` first.
   - Caches with `createCache` (`src/bg/cache.js`): found results until the session ends, errors for 60 s.
   - Mirrors to the `storage.session` warm cache like `mintSecurity`.
@@ -277,7 +277,7 @@ Creation slot and lookup-table result per token. Sources: Rick bot labels, plus 
 | Proxy route `GET /v1/token/:mint/launch` | `proxy/src/routes.js` (`token_launch`), `proxy/src/index.js` (Helius branch, same origin, install-ID and rate-limit checks as the other routes) |
 | Helius call, create check, fingerprints, KV caching | `proxy/src/launch.js` (`lookupLaunch`, `classifyLaunch`, `FINGERPRINTS`, `FINGERPRINT_VERSION`) |
 | KV binding | `proxy/wrangler.toml` (`LAUNCH_CACHE`) |
-| Proxy client and answer parsing | `src/bg/coingecko.js` (`tokenLaunch`, `parseLaunch`; 2.5 s timeout, never trips the CoinGecko breaker) |
+| Proxy client and answer parsing | `src/bg/token-data.js` (`tokenLaunch`, `parseLaunch`; 2.5 s timeout) |
 | Background cache | `src/bg/pools/cache.js` (`launchOrigins`, mirrored to `storage.session`: pump 24 h, other 1 h, failure 60 s) |
 | Scan wiring | `src/bg/pools.js` (`launchCheck` in widget scans and watchlist scans), `src/bg/pools/enrich.js` (`fetchLaunchOrigin`, `rugTelemetry.launch`) |
 | Flag | `src/shared/rugcheck.js` (`proxima_launch`, metrics `launchpad`, `launchMatches`) |

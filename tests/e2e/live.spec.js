@@ -28,9 +28,9 @@ test.describe("live APIs @live", () => {
       return { status: r.status, source: r.headers.get("x-data-source"), body: r.ok ? await r.json() : null };
     });
     expect(res.status).toBe(200);
-    expect(res.source).toBe("CoinGecko");
+    expect(res.source).toBe("Meteora");
     expect(res.body.data.length).toBeGreaterThan(0);
-    for (const p of res.body.data) expect(["meteora", "meteora-damm-v2"]).toContain(p.relationships.dex.data.id);
+    for (const p of res.body.data) expect(["meteora", "meteora-dlmm-pro", "meteora-damm-v2"]).toContain(p.relationships.dex.data.id);
     const created = res.body.data.map((p) => Date.parse(p.attributes.pool_created_at));
     expect((Date.now() - created[0]) / 60000).toBeLessThan(30);
 

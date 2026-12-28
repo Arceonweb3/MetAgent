@@ -18,7 +18,7 @@ export const RUG_THRESHOLDS = {
 /**
  * @typedef {{ holders: number | null, top10Pct: number | null, devHoldingPct: number | null,
  *   honeypot: boolean | null, gtScore: number | null, mintAuthority: boolean | null,
- *   freezeAuthority: boolean | null, migratedPool?: string | null }} CoingeckoTokenInfo
+ *   freezeAuthority: boolean | null }} TokenInfo
  */
 
 const INSTITUTIONAL_FREEZE_MINTS = new Set([
@@ -160,8 +160,8 @@ export function evaluateTokenRugRisk(input = {}) {
   const mintMeta = input.mintMeta || null;
   const rpcChecked = !!(mintMeta && mintMeta.exists);
   const rpcFailed = !!(mintMeta && mintMeta.rpcFailed);
-  /** @type {CoingeckoTokenInfo | null} */
-  const cg = input.coingeckoInfo && typeof input.coingeckoInfo === "object" ? input.coingeckoInfo : null;
+  /** @type {TokenInfo | null} */
+  const info = input.tokenInfo && typeof input.tokenInfo === "object" ? input.tokenInfo : null;
 
   const rawHolders = toFiniteNumber(input.holders);
   const holders = rawHolders != null ? Math.max(0, Math.round(rawHolders)) : null;
@@ -187,7 +187,7 @@ export function evaluateTokenRugRisk(input = {}) {
 
   // 1. Freeze Authority
   const freezeAddr = rpcChecked ? (mintMeta.freezeAuthority || null) : null;
-  const freezeActive = rpcChecked ? !!freezeAddr : (input.freezeAuthorityDisabledHint === false || cg?.freezeAuthority === true);
+  const freezeActive = rpcChecked ? !!freezeAddr : (input.freezeAuthorityDisabledHint === false || info?.freezeAuthority === true);
   const isWhitelistedFreeze = INSTITUTIONAL_FREEZE_MINTS.has(mint) ||
     (freezeAddr != null && INSTITUTIONAL_FREEZE_AUTHORITIES.has(freezeAddr));
   if (freezeActive && !isWhitelistedFreeze) {
@@ -253,7 +253,7 @@ export function evaluateTokenRugRisk(input = {}) {
       `Token-2022 transfer hook program enabled${shortKey(transferHookProgramId)} — transfers execute custom code that can block sells or drain`);
   }
 
-  const honeypot = cg?.honeypot ?? null;
+  const honeypot = info?.honeypot ?? null;
   if (honeypot === true) {
     pushFlag(hardFlags, "honeypot", "Honeypot (CoinGecko)",
       "CoinGecko flags this token as a honeypot — it can be bought but not sold");
@@ -268,7 +268,7 @@ export function evaluateTokenRugRisk(input = {}) {
     pushFlag(cautionFlags, "young_pool", `Young pool (${mins}m)`, `Pool age (${mins}m) is under the ${Math.round(effectiveMinAgeHours * 60)}m maturity window`);
   }
 
-  const top10Pct = cg?.top10Pct ?? null;
+  const top10Pct = info?.top10Pct ?? null;
   if (top10Pct != null && top10Pct > T.MAX_TOP10_PCT && !(holders != null && holders >= T.CONCENTRATION_EXEMPT_HOLDERS)) {
     pushFlag(cautionFlags, "top10_concentration", `Top 10 hold ${Math.round(top10Pct)}%`,
       `The 10 largest holders own ${top10Pct.toFixed(1)}% of the supply (over ${T.MAX_TOP10_PCT}%) — a few wallets can move the price`);
@@ -284,13 +284,13 @@ export function evaluateTokenRugRisk(input = {}) {
 
   // 4. Informational notes
   const mintAuthority = rpcChecked ? (mintMeta.mintAuthority || null) : null;
-  if (rpcChecked && cg) {
+  if (rpcChecked && info) {
     const differs = [];
-    if (cg.freezeAuthority != null && cg.freezeAuthority !== !!mintMeta.freezeAuthority) differs.push("freeze");
-    if (cg.mintAuthority != null && cg.mintAuthority !== !!mintMeta.mintAuthority) differs.push("mint");
+    if (info.freezeAuthority != null && info.freezeAuthority !== !!mintMeta.freezeAuthority) differs.push("freeze");
+    if (info.mintAuthority != null && info.mintAuthority !== !!mintMeta.mintAuthority) differs.push("mint");
     if (differs.length) {
-      pushFlag(infoFlags, "coingecko_authority_mismatch", "CoinGecko authority data differs",
-        `CoinGecko reports a different ${differs.join(" and ")} authority than the chain — the on-chain result is used`);
+      pushFlag(infoFlags, "authority_mismatch", "Jupiter authority data differs",
+        `Jupiter reports a different ${differs.join(" and ")} authority than the chain — the on-chain result is used`);
     }
   }
   if (mintAuthority) {
@@ -321,7 +321,7 @@ export function evaluateTokenRugRisk(input = {}) {
       isAccelerated,
       freezeAuthority: freezeAddr,
       freezeActive,
-      freezeKnown: rpcChecked || typeof input.freezeAuthorityDisabledHint === "boolean" || typeof cg?.freezeAuthority === "boolean",
+      freezeKnown: rpcChecked || typeof input.freezeAuthorityDisabledHint === "boolean" || typeof info?.freezeAuthority === "boolean",
       isWhitelistedFreeze,
       mintAuthority,
       transferFeePct,
@@ -334,11 +334,11 @@ export function evaluateTokenRugRisk(input = {}) {
       isToken2022,
       rpcChecked,
       holdersSource: holders == null ? null : (input.holdersSource || null),
-      coingeckoChecked: !!cg,
+      infoChecked: !!info,
       top10Pct,
-      devHoldingPct: cg?.devHoldingPct ?? null,
+      devHoldingPct: info?.devHoldingPct ?? null,
       honeypot,
-      gtScore: cg?.gtScore ?? null,
+      gtScore: info?.gtScore ?? null,
       launchpad: launch?.launchpad === "pump" || launch?.launchpad === "other" ? launch.launchpad : null,
       launchMatches,
     },

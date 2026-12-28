@@ -44,7 +44,6 @@ export function applyPoolsResult(result, requestedMint) {
   s.currentTokenName = tokenName || s.currentTokenName || null;
   s.cachedAllPools = pools;
   s.cachedMarketCap = marketCap;
-  s.cachedCoingeckoData = !!result.coingeckoData;
   s.cachedRugCheck = rugCheck || null;
 
   if (!pools.length) {
@@ -171,7 +170,7 @@ function resetTokenSession() {
   Object.assign(s, {
     isRefreshing: false, pollFailures: 0, notifyDraft: null, currentTokenMint: null,
     currentTokenSymbol: null, currentTokenName: null, cachedAllPools: [], cachedMarketCap: null,
-    cachedCoingeckoData: false, cachedRugCheck: null, rugGateDismissedMint: null,
+    cachedRugCheck: null, rugGateDismissedMint: null,
     isRugDrawerOpen: false, lastPayloadSeq: 0, deferredResult: null,
   });
   resetFilterState(); syncFilterDot();

@@ -257,24 +257,29 @@ test.describe("scanner widget", () => {
     await expect(inShadow(page, ".metagent-pool-card").first()).toBeVisible();
   });
 
-  test("unfocused window polls 4x slower and speeds up on focus", async ({ context, page }) => {
-    const apis2 = await mockApis(context, ALL);
+  test("unfocused window polls 4x slower and speeds up on focus", async ({ context, page, serviceWorker }) => {
+    await mockApis(context, ALL);
     await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
     await waitForWidget(page);
     await expect(inShadow(page, ".metagent-pool-card").first()).toBeVisible();
-    const dexCalls = () => apis2.calls.filter((c) => c.api === "dexscreener").length;
+    // Counts the page's refresh requests: the background answers some of them from its short caches
+    await serviceWorker.evaluate((type) => {
+      globalThis.pollCount = 0;
+      chrome.runtime.onMessage.addListener((msg) => { if (msg?.type === type) globalThis.pollCount++; });
+    }, "METAGENT_FETCH_POOLS");
+    const polls = () => serviceWorker.evaluate(() => globalThis.pollCount);
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
     expect(await page.evaluate(() => document.hasFocus())).toBe(false);
     await page.waitForTimeout(2000);
-    let before = dexCalls();
+    let before = (await polls());
     await page.waitForTimeout(6500);
-    const unfocused = dexCalls() - before;
+    const unfocused = (await polls()) - before;
     await page.bringToFront();
-    before = dexCalls();
+    before = (await polls());
     await page.waitForTimeout(6500);
-    const focused = dexCalls() - before;
-    test.info().annotations.push({ type: "DexScreener requests per 6.5s", description: `unfocused ${unfocused}, focused ${focused}` });
+    const focused = (await polls()) - before;
+    test.info().annotations.push({ type: "refreshes per 6.5s", description: `unfocused ${unfocused}, focused ${focused}` });
     expect(unfocused).toBeLessThanOrEqual(2);
     expect(focused).toBeGreaterThanOrEqual(4);
   });
@@ -335,30 +340,19 @@ test.describe("scanner widget", () => {
   });
 });
 
-test.describe("CoinGecko signals & credit", () => {
+test.describe("token data signals & credit", () => {
   const info = {
     holders: { count: 985, distribution_percentage: { top_10: "72.6599" } },
-    mint_authority: "no", freeze_authority: "no", is_honeypot: "unknown",
-    developer_holding_percentage: "1.2", gt_score: 36.4,
+    mint_authority: "no", freeze_authority: "no", developer_holding_percentage: "1.2",
   };
   const checkAll = async (context, page, testInfo, width) => {
-    await mockApis(context, ALL, { coingecko: true, coingeckoInfo: info });
+    await mockApis(context, ALL, { tokenInfo: info, tokenScore: { gtScore: 36.4, honeypot: null } });
     await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
     await waitForWidget(page);
 
-    // Market cap & credit link + keyboard focus ring
-    const credit = inShadow(page, ".metagent-data-credit");
-    await expect(credit).toHaveText("Powered by CoinGecko API");
-    const creditLink = credit.locator("a");
-    await expect(creditLink).toHaveAttribute("href", "https://www.coingecko.com/en/api/");
-    await expect(creditLink).toHaveAttribute("target", "_blank");
-    await expect(creditLink).toHaveAttribute("rel", /noopener/);
     await expect(inShadow(page, ".metagent-market-ref strong")).toHaveText("$4.20M");
-    await creditLink.focus();
-    expect(await creditLink.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
-    await checkAxeAndShots(page, testInfo, "coingecko-credit", width);
 
-    // Holder signals + Beta link + Tab focus ring + axe + screenshots
+    // Holder signals + source links + Tab focus ring + axe + screenshots
     const pill = inShadow(page, "#metagent-rug-pill");
     await expect(pill).toHaveText("Warn (1)");
     await pill.click();
@@ -371,28 +365,31 @@ test.describe("CoinGecko signals & credit", () => {
     await expect(tile("GT SCORE")).toHaveText("36/100");
     await expect(drawer.locator(".metagent-rug-note-caution")).toContainText("The 10 largest holders own 72.7%");
     const label = drawer.locator(".metagent-rug-source");
-    await expect(label).toHaveText("Holders, top 10, dev & GT Score: Beta (CoinGecko)");
-    const betaLink = label.locator("a");
-    await expect(betaLink).toHaveAttribute("href", "https://www.coingecko.com/en/api/");
-    await expect(betaLink).toHaveAttribute("rel", /noopener/);
+    await expect(label).toHaveText("Holders, top 10, dev: Jupiter · GT Score: Powered by CoinGecko API");
+    await expect(label.locator("a").first()).toHaveAttribute("href", "https://jup.ag/");
+    const creditLink = label.locator("a").last();
+    await expect(creditLink).toHaveAttribute("href", "https://www.coingecko.com/en/api/");
+    await expect(creditLink).toHaveAttribute("rel", /noopener/);
     await pill.focus();
-    for (let i = 0; i < 10 && !(await betaLink.evaluate((el) => el.matches(":focus"))); i++) await page.keyboard.press("Tab");
-    expect(await betaLink.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
-    expect(await betaLink.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
-    await checkAxeAndShots(page, testInfo, "rug-drawer-coingecko", width);
+    for (let i = 0; i < 10 && !(await creditLink.evaluate((el) => el.matches(":focus"))); i++) await page.keyboard.press("Tab");
+    expect(await creditLink.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+    expect(await creditLink.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+    await checkAxeAndShots(page, testInfo, "rug-drawer-token-data", width);
     expect(page.metagentErrors).toEqual([]);
   };
 
-  test("CoinGecko holder signals & credit link", async ({ context, page }, testInfo) => {
+  test("holder signals & source links", async ({ context, page }, testInfo) => {
     await checkAll(context, page, testInfo, 1280);
   });
 
-  test("CoinGecko credit absent when non-CoinGecko", async ({ context, page }) => {
+  test("source line absent when the proxy has no data", async ({ context, page }) => {
     await mockApis(context, ALL);
     await page.goto(`https://dexscreener.com/solana/${BASIC.mint}`);
     await waitForWidget(page);
     await expect(inShadow(page, ".metagent-pool-card")).toHaveCount(3);
-    await expect(inShadow(page, ".metagent-data-credit")).toHaveCount(0);
+    await inShadow(page, "#metagent-rug-pill").click();
+    await expect(inShadow(page, "#metagent-rug-drawer")).toBeVisible();
+    await expect(inShadow(page, ".metagent-rug-source")).toHaveCount(0);
   });
 
   test("@mobile fits a 375px screen", async ({ context, page }, testInfo) => {

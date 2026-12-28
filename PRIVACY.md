@@ -24,7 +24,7 @@ When you visit a supported trading site or wallet profile page (DexScreener, Bir
   - **DexScreener** (`api.dexscreener.com`)
   - **Meteora Data APIs** (`dlmm.datapi.meteora.ag`, `dlmm-pro.datapi.meteora.ag`, `damm-v2.datapi.meteora.ag`)
   - **Public Solana RPCs** (`solana-rpc.publicnode.com`, `api.mainnet-beta.solana.com`)
-  - **CoinGecko Proxy** (`metagent-proxy.metagent.workers.dev`) — proxies an allowlisted set of CoinGecko on-chain endpoints so no API key ships in the extension. Requests carry a randomly generated `X-MetAgent-Install` UUID solely for rate limiting.
+  - **MetAgent Proxy** (`metagent-proxy.metagent.workers.dev`) — forwards public token addresses to an allowlisted set of Jupiter, CoinGecko and Helius endpoints, and serves a shared list of new Meteora pools, so no API key ships in the extension. Those services see the proxy, not you. Requests carry a randomly generated `X-MetAgent-Install` UUID solely for rate limiting.
 
 ### Portfolio & Quick Fill
 - **Portfolio wallets:** Public wallet addresses you add stay in your browser's `storage.local` and are sent only to Meteora Data APIs and public Solana RPCs to load open LP positions, limit orders, and free SOL/USDC balances.

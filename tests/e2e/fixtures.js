@@ -221,9 +221,9 @@ async function mockApis(context, tokens, opts = {}) {
 
   await context.route("https://metagent-proxy.metagent.workers.dev/**", async (route) => {
     const url = new URL(route.request().url()), [, kind, mint, sub] = url.pathname.split("/").filter(Boolean);
-    calls.push({ api: "coingecko", path: url.pathname, at: Date.now() });
-    if (opts.coingeckoInfo && kind === "token" && sub === "info" && byMint.has(mint)) return json(route, { data: { attributes: { address: mint, ...opts.coingeckoInfo } } });
-    if (opts.coingecko && kind === "token" && !sub && byMint.has(mint)) return json(route, { data: { attributes: { address: mint, price_usd: "0.001", market_cap_usd: "4200000", fdv_usd: "5000000" } } });
+    calls.push({ api: "proxy", path: url.pathname, at: Date.now() });
+    if (opts.tokenInfo && kind === "token" && sub === "info" && byMint.has(mint)) return json(route, { data: { attributes: { address: mint, price_usd: "0.001", market_cap_usd: "4200000", fdv_usd: "5000000", ...opts.tokenInfo } } });
+    if (opts.tokenScore && kind === "token" && sub === "score" && byMint.has(mint)) return json(route, opts.tokenScore);
     return json(route, { error: "not_found" }, 404);
   });
   await context.route("https://api.dexscreener.com/**", async (route) => {

@@ -60,13 +60,13 @@ export function normalizePoolsPayload(res) {
   const { tokenMint, allPairs } = res;
   const base = {
     tokenMint, tokenSymbol: res.tokenSymbol || null, tokenName: res.tokenName || null,
-    partial: !!res.partial, stale: !!res.stale, seq: res.seq || 0, coingeckoData: !!res.coingeckoData,
+    partial: !!res.partial, stale: !!res.stale, seq: res.seq || 0,
   };
   const benchmarkPrice = res.benchmarkPrice || null, marketCap = res.marketCap || null, raw = res.rugTelemetry || null;
 
   if (!allPairs?.length) {
     const resolvedMc = marketCap ?? raw?.fdvUsd ?? null;
-    const hasEvidence = !!(raw?.mintMeta?.exists || raw?.holders != null || raw?.coingeckoInfo != null || raw?.fdvUsd != null || marketCap != null);
+    const hasEvidence = !!(raw?.mintMeta?.exists || raw?.holders != null || raw?.tokenInfo != null || raw?.fdvUsd != null || marketCap != null);
     return { ...base, pools: [], benchmarkPrice: null, marketCap: resolvedMc,
       rugCheck: hasEvidence ? evaluateTokenRugRisk({ ...(raw || {}), mint: tokenMint, fdvUsd: resolvedMc }) : null };
   }

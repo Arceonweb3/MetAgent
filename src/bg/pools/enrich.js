@@ -1,19 +1,17 @@
-// Pool upstream fetches (CoinGecko/DexScreener/Meteora/RPC), Phase-2 enrichment & payload assembly
+// Pool upstream fetches (DexScreener/Meteora/RPC, token data via the proxy), Phase-2 enrichment & payload assembly
 import { DLMM_API, DLMM_PRO_API, DAMM_API, POOL_TYPES } from "../../shared/protocol.js";
 import { isMeteoraDex, isDammV1, isSupportedMeteoraPair, classifyPoolType, isShownPool } from "../../shared/pools.js";
-import { isPublicKey, PROGRAMS } from "../../shared/solana.js";
+import { isPublicKey } from "../../shared/solana.js";
 import { parseMintAccountRpc, needsTransferFeeEpoch, NO_MINT_ACCOUNT } from "../../shared/rugcheck.js";
 import { TIMEOUTS, fetchJson, rpc, rpcResult } from "../http.js";
-import { tokenPools, poolByAddress, tokenMarket, tokenInfo, tokenTopHolders, isNonSellableHolder, tokenLaunch } from "../coingecko.js";
+import { tokenMarket, tokenInfo, tokenLaunch } from "../token-data.js";
 import { num, meteoraData, estimateMeteoraData, searchPairs, repairQuotePrices, benchmark } from "../parse.js";
-import { mintSecurity, datapiPools, searchAnswers, refinedTop10, launchOrigins, clusterEpoch, notePoolTokens, nextSeq } from "./cache.js";
+import { mintSecurity, datapiPools, searchAnswers, dexTokens, launchOrigins, clusterEpoch, notePoolTokens, nextSeq } from "./cache.js";
 
-export const DEXSCREENER = "https://api.dexscreener.com/latest/dex";
-const DATA_SOURCES = Object.freeze({ coingecko: "coingecko", dexscreener: "dexscreener" });
+const DEXSCREENER = "https://api.dexscreener.com/latest/dex";
 const DATAPI = { "DLMM": DLMM_API, "DLMM Pro": DLMM_PRO_API, "DAMM v2": DAMM_API };
-const SEARCH_PAGE_SIZE = 100, DETAILED_POOLS = 6, UNLABELLED_POOL_LIMIT = 6, FALLBACK_MIN_MS = 2500, RPC_ACCOUNTS_BATCH = 10;
+const SEARCH_PAGE_SIZE = 100, DETAILED_POOLS = 6, UNLABELLED_POOL_LIMIT = 6;
 const FETCH_FAILED = new Error();
-const fallbackTimeout = (budget, started) => Math.max(FALLBACK_MIN_MS, budget - (Date.now() - started));
 
 /** @param {string} type @param {string} address @param {{ timeout?: number, retryMiss?: boolean }} [options] */
 export function datapiPool(type, address, { timeout = TIMEOUTS.poolDetail, retryMiss = false } = {}) {
@@ -101,78 +99,37 @@ export function searchMeteoraPools(mint, meta, { signal = null, types = POOL_TYP
   }));
 }
 
-export async function fetchTokenPairs(mint, meta) {
-  const started = Date.now();
-  try {
-    const answer = await tokenPools(mint);
-    if (answer) return { answer, source: DATA_SOURCES.coingecko };
-  } catch {}
-  const answer = await fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: fallbackTimeout(TIMEOUTS.dexscreener, started), meta });
-  return { answer, source: answer?.pairs?.length ? DATA_SOURCES.dexscreener : null };
-}
-
-/** @param {string} addr @param {{ failed: boolean }} meta @param {number} budget @param {{ signal?: AbortSignal | null }} [options] */
-export async function fetchPairByAddress(addr, meta, budget, { signal = null } = {}) {
-  const started = Date.now();
-  if (signal?.aborted) return { answer: null, source: null };
-  if (isPublicKey(addr)) {
-    try {
-      const answer = await poolByAddress(addr);
-      if (signal?.aborted) return { answer: null, source: null };
-      if (answer) return { answer, source: DATA_SOURCES.coingecko };
-    } catch {}
-  }
-  if (signal?.aborted) return { answer: null, source: null };
-  const answer = await fetchJson(`${DEXSCREENER}/pairs/solana/${addr}`, { timeout: fallbackTimeout(budget, started), meta, signal });
-  return { answer, source: answer?.pair || answer?.pairs?.length ? DATA_SOURCES.dexscreener : null };
-}
-
-/** @param {any[]} pairs @param {string | null} source */
-export function rejectUnverifiedCoingeckoPools(pairs, source) {
-  if (source !== DATA_SOURCES.coingecko) return;
-  for (const p of pairs) if (isSupportedMeteoraPair(p) && !p._meteoraData && classifyPoolType(p) === null) p._meteoraData = { isRejected: true };
-}
-
 /**
- * Refines `info.top10Pct` by excluding non-sellable holders (AMM pools, lockers, burns) via
- * CoinGecko `/top-holders` and batched RPC `getMultipleAccounts` owner checks whenever `top10Pct`
- * is positive. Falls back to `info` untouched on any miss or failure.
- * @param {string} mint
- * @param {import("../../shared/rugcheck.js").CoingeckoTokenInfo | null} info
+ * Every pool of a token on DexScreener, reused for a few seconds (open pages refresh faster than it
+ * updates). Hands out a copy: the scan writes Meteora data into the pairs.
+ * @param {string} mint @param {{ failed?: boolean }} meta
  */
-async function refineTop10Pct(mint, info) {
-  if (!info || info.top10Pct == null || info.top10Pct <= 0) return info;
-  const refined = await refinedTop10.load(mint, async () => {
-    const holders = await tokenTopHolders(mint);
-    if (!holders?.length) return null;
-    const excluded = new Set();
-    if (info.migratedPool) excluded.add(info.migratedPool);
-    const candidates = holders.filter((h) => !isNonSellableHolder(h, excluded));
-    /** @type {{ address: string, pct: number }[]} */
-    const wallets = [];
-    for (let i = 0; i < candidates.length && wallets.length < 10; i += RPC_ACCOUNTS_BATCH) {
-      const batch = candidates.slice(i, i + RPC_ACCOUNTS_BATCH);
-      const addrs = batch.map((h) => h.address);
-      const answer = await rpc("getMultipleAccounts", [addrs, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }]).catch(() => null);
-      const accounts = Array.isArray(answer?.value) && answer.value.length === batch.length ? answer.value : null;
-      for (let j = 0; j < batch.length && wallets.length < 10; j++) {
-        const acc = accounts ? accounts[j] : null;
-        if (acc && acc.owner && acc.owner !== PROGRAMS.SYSTEM) continue;
-        wallets.push(batch[j]);
-      }
-    }
-    if (wallets.length === 0 && (holders.length >= 10 || (info.holders != null && info.holders >= 10))) return null;
-    const sum = wallets.reduce((total, h) => total + h.pct, 0);
-    return Math.min(100, Math.round(sum * 10000) / 10000);
-  });
-  return refined != null ? { ...info, top10Pct: refined } : info;
+export async function fetchTokenPairs(mint, meta) {
+  /** @type {any} */
+  let answer = null;
+  try {
+    answer = structuredClone(await dexTokens.load(mint, async () => {
+      const own = { failed: false };
+      const json = await fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: TIMEOUTS.dexscreener, meta: own });
+      if (own.failed) throw FETCH_FAILED;
+      return json;
+    }));
+  } catch { meta.failed = true; }
+  return { answer, source: answer?.pairs?.length ? "dexscreener" : null };
 }
 
-export const fetchTokenMarket = (mint) => (isPublicKey(mint) ? tokenMarket(mint).catch(() => null) : Promise.resolve(null));
+/** @param {string} addr @param {{ failed: boolean }} meta @param {number} timeout @param {{ signal?: AbortSignal | null }} [options] */
+export async function fetchPairByAddress(addr, meta, timeout, { signal = null } = {}) {
+  if (signal?.aborted) return { answer: null, source: null };
+  const answer = await fetchJson(`${DEXSCREENER}/pairs/solana/${addr}`, { timeout, meta, signal });
+  return { answer, source: answer?.pair || answer?.pairs?.length ? "dexscreener" : null };
+}
+
+export const fetchTokenMarket = (mint) => (isPublicKey(mint) ? tokenMarket(mint) : Promise.resolve(null));
 /** Launch origin (launchpad + matched launch tools) for the rug check; null when unknown. Never rejects. */
 export const fetchLaunchOrigin = (mint) => (isPublicKey(mint) ? launchOrigins.load(mint, () => tokenLaunch(mint)) : Promise.resolve(null));
 
-export const fetchTokenInfo = (mint) => (isPublicKey(mint) ? tokenInfo(mint).then((info) => refineTop10Pct(mint, info)) : Promise.resolve(null));
+export const fetchTokenInfo = (mint) => (isPublicKey(mint) ? tokenInfo(mint) : Promise.resolve(null));
 
 /** @param {any[]} allPairs @param {any[]} searches @param {string} mint @param {readonly string[]} [types] */
 export function mergeSearchPairs(allPairs, searches, mint, types = POOL_TYPES) {
@@ -226,7 +183,7 @@ export function finalizePayload({ tokenMint, allPairs, names, signals, dataSourc
   const rawPrices = benchmark(counted, tokenMint, { refPrice: marketData?.priceUsd });
   const cap = marketData?.marketCap ?? marketData?.fdv ?? null;
   const prices = cap ? { ...rawPrices, marketCap: cap } : rawPrices;
-  const cgHolders = info?.holders ?? null;
+  const infoHolders = info?.holders ?? null;
   return {
     tokenMint,
     tokenSymbol: names.tokenSymbol,
@@ -237,16 +194,15 @@ export function finalizePayload({ tokenMint, allPairs, names, signals, dataSourc
     solPrice: prices.solPrice ?? null,
     rugTelemetry: {
       mintMeta,
-      holders: cgHolders ?? signals.holders,
-      holdersSource: cgHolders != null ? "coingecko" : signals.holders != null ? "meteora" : null,
+      holders: infoHolders ?? signals.holders,
+      holdersSource: infoHolders != null ? "jupiter" : signals.holders != null ? "meteora" : null,
       fdvUsd: signals.fdvUsd ?? prices.marketCap,
       createdAtMs: signals.createdAtMs,
       freezeAuthorityDisabledHint: signals.freezeAuthorityDisabledHint,
-      coingeckoInfo: info || null,
+      tokenInfo: info || null,
       launch: launch || null,
     },
     dataSource,
-    coingeckoData: dataSource === DATA_SOURCES.coingecko || !!marketData || !!info,
     partial,
     seq: nextSeq(),
   };

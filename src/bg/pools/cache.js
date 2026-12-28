@@ -12,7 +12,7 @@ export const recentResults = createCache({ ttl: 60e3, max: 25 });
 export const justSettled = createCache({ ttl: 1200, max: 50 });
 export const datapiPools = createCache({ ttl: (info) => (info ? 4e3 : 15e3), max: 200 });
 export const searchAnswers = createCache({ ttl: (answer) => (answer ? SEARCH_REUSE_MS : 0), max: 50 });
-export const refinedTop10 = createCache({ ttl: (v) => (v != null ? 5 * 60e3 : 30e3), max: 100 });
+export const dexTokens = createCache({ ttl: (answer) => (answer ? 10e3 : 0), max: 50 });
 // A pump.fun launch never changes: keep it a day. Another launchpad: an hour. Lookup failed: retry after 60 s.
 export const launchOrigins = createCache({
   ttl: (v) => (v?.launchpad === "pump" ? 24 * 3600e3 : v ? 3600e3 : 60e3), max: 300, onChange: save,

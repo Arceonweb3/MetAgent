@@ -2,7 +2,7 @@
   "name": "metagent-proxy",
   "private": true,
   "type": "module",
-  "description": "Cloudflare Worker that keeps the CoinGecko API key server-side and caches onchain data for MetAgent.",
+  "description": "Cloudflare Worker that keeps API keys server-side and serves cached Jupiter, Meteora, CoinGecko and Helius data to MetAgent.",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",

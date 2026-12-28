@@ -109,7 +109,7 @@ export const KEYS = Object.freeze({
   qfToken: "metagent_qf_token",              // meteora.ag's own sessionStorage (Quick Fill)
   stats: "metagent_stats",                   // background: local usage counters per day (src/bg/stats.js)
   statsPeriod: "metagent_stats_period",      // popup: the Stats tab's chosen period ("7d" | "30d" | "all")
-  installId: "metagent_install_id",          // background: random ID sent to the CoinGecko proxy (src/bg/coingecko.js)
+  installId: "metagent_install_id",          // background: random ID sent to the proxy (src/bg/token-data.js)
   account: "metagent_account",               // background, storage.local only: { accountId, deviceId, deviceToken, accountKey } (src/bg/account.js)
   accountSync: "metagent_account_sync",      // background: { deviceId, sent: { day: [scans, opens] } } last stats uploaded per UTC day
   accountView: "metagent_account_view",      // background, storage.local only: { deviceId, plan, devices, stats } the account server's last answers, shown at once on the Account tab while they reload
@@ -140,7 +140,7 @@ export const URL_PARAMS = Object.freeze({
 export const DLMM_API = "https://dlmm.datapi.meteora.ag";
 export const DLMM_PRO_API = "https://dlmm-pro.datapi.meteora.ag";
 export const DAMM_API = "https://damm-v2.datapi.meteora.ag";
-// MetAgent's CoinGecko proxy (proxy/ in this repo). It holds the API key; the extension never does.
+// MetAgent's data proxy (proxy/ in this repo). It holds the API keys; the extension never does.
 export const PROXY_URL = "https://metagent-proxy.metagent.workers.dev";
 // MetAgent's account API (private server repo): silent accounts, devices, stats sync. The server decides the plan.
 export const ACCOUNT_API_URL = "https://metagent-api.metagent.workers.dev";

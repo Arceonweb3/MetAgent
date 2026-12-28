@@ -2,8 +2,8 @@
 import { MSG, POOL_TYPES } from "../shared/protocol.js";
 import { isSupportedMeteoraPair, classifyPoolType } from "../shared/pools.js";
 import { isPublicKey } from "../shared/solana.js";
-import { TIMEOUTS, fetchJson } from "./http.js";
-import { tokenName } from "./coingecko.js";
+import { TIMEOUTS } from "./http.js";
+import { tokenName } from "./token-data.js";
 import { sendToTab } from "./tabs.js";
 import { mintSide, searchPairs, rugSignals, tokenNames, targetMintOfPair, repairQuotePrices } from "./parse.js";
 import {
@@ -11,8 +11,8 @@ import {
   cachesReady, whenCachesReady, maybeMirrorRecent, rememberMint, rememberPair, getCachedPoolTokens,
 } from "./pools/cache.js";
 import {
-  DEXSCREENER, datapiPool, fetchMintSecurity, enrichMeteoraPools, searchMeteoraPools,
-  fetchTokenPairs, fetchPairByAddress, rejectUnverifiedCoingeckoPools,
+  datapiPool, fetchMintSecurity, enrichMeteoraPools, searchMeteoraPools,
+  fetchTokenPairs, fetchPairByAddress,
   fetchTokenMarket, fetchTokenInfo, fetchLaunchOrigin, mergeSearchPairs, needsEnrichment, finalizePayload,
 } from "./pools/enrich.js";
 
@@ -20,7 +20,6 @@ export { getCachedPoolTokens, datapiPool };
 
 async function finishScan({ tokenMint, allPairs, searches, dataSource, mintCheck, market, infoCheck, launchCheck, meta }) {
   mergeSearchPairs(allPairs, searches, tokenMint);
-  rejectUnverifiedCoingeckoPools(allPairs, dataSource);
   repairQuotePrices(allPairs, tokenMint);
   const names = tokenNames(allPairs, tokenMint);
   const signals = rugSignals(tokenMint, searches[0]?.data, searches[2]?.data, allPairs, searches[1]?.data);
@@ -179,7 +178,6 @@ export async function scanForWatchlist(mint, target = "all") {
   ]);
   const allPairs = Array.isArray(tokens.answer?.pairs) ? tokens.answer.pairs : [];
   mergeSearchPairs(allPairs, searches, mint, [wantType]);
-  rejectUnverifiedCoingeckoPools(allPairs, tokens.source);
 
   const hasCandidate = allPairs.some((p) => {
     if (!isSupportedMeteoraPair(p) || p._meteoraData?.isRejected) return false;
@@ -234,11 +232,11 @@ export async function fetchTokenMeta(mint) {
   if (cached && (cached.tokenSymbol || cached.tokenName)) {
     return { tokenSymbol: cached.tokenSymbol || "", tokenName: cached.tokenName || "", failed: false };
   }
-  const fromCg = await tokenName(mint).catch(() => null);
-  if (fromCg && (fromCg.symbol || fromCg.name)) return { tokenSymbol: fromCg.symbol, tokenName: fromCg.name, failed: false };
+  const known = await tokenName(mint).catch(() => null);
+  if (known && (known.symbol || known.name)) return { tokenSymbol: known.symbol, tokenName: known.name, failed: false };
   const meta = { failed: false };
-  const tokens = await fetchJson(`${DEXSCREENER}/tokens/${mint}`, { timeout: TIMEOUTS.dexscreener, meta });
-  let names = tokenNames(Array.isArray(tokens?.pairs) ? tokens.pairs : [], mint);
+  const { answer } = await fetchTokenPairs(mint, meta);
+  let names = tokenNames(Array.isArray(answer?.pairs) ? answer.pairs : [], mint);
   if (!names.tokenSymbol && !names.tokenName) {
     const searchPairsAll = [], answers = await searchMeteoraPools(mint, meta);
     POOL_TYPES.forEach((type, i) => { for (const { pair } of searchPairs(answers[i], type, mint)) searchPairsAll.push(pair); });

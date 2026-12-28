@@ -288,7 +288,7 @@ test("router validates inputs, isolates privileged routes to extension pages, an
 
   // TIMEOUTS invariant + FETCH_TOKEN_META doesn't trigger watchlist alert
   const T = M.bg.TIMEOUTS;
-  assert.ok(T.rpc + 350 < T.dexscreener && T.coingecko + 2500 <= T.pairRecheck && Math.max(T.dexscreener * 2 + T.poolDetail, T.dexscreener * 2 + T.pairRecheck + T.poolDetail) < M.SCAN_REPLY_TIMEOUT_MS);
+  assert.ok(T.rpc + 350 < T.dexscreener && T.tokenData <= T.pairRecheck && Math.max(T.dexscreener * 2 + T.poolDetail, T.dexscreener * 2 + T.pairRecheck + T.poolDetail) < M.SCAN_REPLY_TIMEOUT_MS);
 
   const metaSim = setup({ router: true, local: { [WATCHLIST]: [{ mint: MINT, symbol: "", name: "", poolType: "all", tabId: 7, addedAt: 0 }] } });
   const mr = await metaSim.send({ type: M.MSG.FETCH_TOKEN_META, mint: MINT });
@@ -388,7 +388,7 @@ test("fetchJson, rateRoom, RPC failover, createCache, repairQuotePrices, benchma
   assert.equal(ep.net.calls.filter((c) => c.body?.method === "getEpochInfo").length, 1);
 });
 
-// ── Watchlist Alerts, Telegram/Discord, CoinGecko Proxy ──
+// ── Watchlist Alerts, Telegram/Discord, Token Data Proxy ──
 
 test("alerts migrate sync settings, deliver multi-channel with retry/fallback, validate creds, and invalidate feedTracker", async () => {
   const mig = setup({ sync: telegramOn, local: { metagent_tg_chat_id: "99" }, router: true });
@@ -452,33 +452,13 @@ test("alerts migrate sync settings, deliver multi-channel with retry/fallback, v
   assert.equal(M.isTelegramBotToken("123:abc/../x"), false); assert.equal(M.isTelegramChatId("-100123"), true);
   bg.sendToTab(null, { type: "X" });
 
-  // CoinGecko scan, 502 1m fallback, 3-timeout skip, /info rug telemetry & batched fetchTokenMeta
-  const cgPool = (addr, dex, extra = {}) => ({ id: `solana_${addr}`, type: "pool", attributes: { address: addr, base_token_price_usd: "0.001", base_token_price_quote_token: "0.00001", volume_usd: { h24: "5000" }, reserve_in_usd: "20000", market_cap_usd: "1000000", pool_created_at: "2026-11-01T00:00:00Z", ...extra }, relationships: { base_token: { data: { id: `solana_${MINT}`, type: "token" } }, quote_token: { data: { id: `solana_${SOL}`, type: "token" } }, dex: { data: { id: dex, type: "dex" } } } });
-  const cgRoutes = (over = {}) => ({
-    [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 5000, distribution_percentage: { top_10: "26.08" } }, mint_authority: "no", freeze_authority: "no", is_honeypot: "unknown", gt_score: 69.5 } } } },
-    [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora"), cgPool(DAMM_UNLABELLED, "meteora-damm-v2"), cgPool(DAMM_V1, "meteora", { reserve_in_usd: "900000" })], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
-    [`${PROXY}/v1/token/${MINT}/launch`]: { json: { mint: MINT, launchpad: "pump", matches: ["proxima", "<b>bad</b>"], createdAt: 1766000000, creator: "x" } },
-    [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "950000" } } } },
-    ...over,
-  });
-  const cg = setup({ routes: cgRoutes() });
-  assert.equal(cg.bg.poolToPair({ attributes: {} }, new Map()), null);
-  assert.equal(cg.bg.parseTokenInfo(null), null);
-  assert.equal(cg.bg.parseTokenInfo({ mint_authority: "yes", is_honeypot: "yes" }).honeypot, true);
-  assert.equal(cg.bg.parseLaunch(null), null);
-  assert.equal(cg.bg.parseLaunch({ launchpad: "raydium" }), null);
-  assert.deepEqual(plain(cg.bg.parseLaunch({ launchpad: "other", matches: "proxima", createdAt: -5 })), { launchpad: "other", matches: [], createdAt: null });
-  const cgData = await cg.bg.getPools(MINT, { addressKind: "mint" });
-  assert.deepEqual(plain(cgData.rugTelemetry.launch), { launchpad: "pump", matches: ["proxima"], createdAt: 1766000000 });
-  assert.equal(urls(cg.net, "/launch"), 1);
-  assert.equal(cgData.dataSource, "coingecko"); assert.equal(cgData.marketCap, 950_000); assert.equal(cgData.rugTelemetry.holders, 5000);
-  assert.equal(urls(cg.net, "api.dexscreener.com"), 0); assert.ok(!addresses(cgData).includes(DAMM_V1));
-
-  const cg502 = setup({ routes: cgRoutes({ [`${PROXY}/v1/token/${MINT}/pools`]: { status: 502, json: {} }, [`${PROXY}/v1/token/${MINT}`]: { status: 502, json: {} } }) });
-  assert.equal((await cg502.bg.getPools(MINT, { addressKind: "mint" })).dataSource, "dexscreener");
-  const cgCalls = urls(cg502.net, PROXY);
-  cg502.tick(61_000); await cg502.bg.getPools(MINT, { addressKind: "mint" });
-  assert.ok(urls(cg502.net, PROXY) > cgCalls);
+  assert.equal(bg.parseTokenInfo(null), null);
+  assert.equal(bg.parseTokenInfo(null, { gtScore: null, honeypot: null }), null);
+  assert.equal(bg.parseTokenInfo(null, { gtScore: null, honeypot: true }).honeypot, true);
+  assert.equal(bg.parseTokenInfo({ mint_authority: "yes" }).mintAuthority, true);
+  assert.equal(bg.parseLaunch(null), null);
+  assert.equal(bg.parseLaunch({ launchpad: "raydium" }), null);
+  assert.deepEqual(plain(bg.parseLaunch({ launchpad: "other", matches: "proxima", createdAt: -5 })), { launchpad: "other", matches: [], createdAt: null });
 
   // Batch fetchTokenMeta + scanForWatchlist + setTarget feedTracker invalidation
   const sw = setup({
@@ -494,175 +474,91 @@ test("alerts migrate sync settings, deliver multi-channel with retry/fallback, v
   await until(() => sw.browser.data.local[WATCHLIST].length === 0, "alert after setTarget");
 });
 
-test("top10 holder refinement excludes AMM pools, lockers, burns, and program-owned accounts", async () => {
-  const EOAS = [
-    "4Be9CvxqHW6BYiRAxW9Q3xu1ycTMWaL5z8NX4HR3ha7t",
-    "9cPGDA74ggHtazRzUKEtkk6Mf31nhcxZMemD6RrT5Vq5",
-    "jU2hfkkbAMYjuDUAXJPhEFEHLJkxA6LWKdma1dDAyZB",
-    "HQvWb1WyZMxa5TcVJmnA2jU7x6CXPEQW2qHLQpmSxTTZ",
-    "FZH752Co9Nh1sUBrJEuBiwFnhXCYP7LZPYvoGemiNBjv",
-    "F7Ppv16T6yRAh7cyxjfdPpRfKfCL6PtdPdB2sJMapKfa",
-    "CXReQEb2p5BTtLYzaLmQrVQMsuuvDgytR7JCR1WaepJb",
-    "6a6QGdukL1xpVp2r2Hde2x29xqKw3kq9wW1jDKMZQDms",
-    "4ZQzZZsHN2Nkqtjs7WxVxVgWeU29FzvzM2yr1NzPBvC3",
-    "81cyWDnEL5PoSEkdeHcbEwBvgCPTs3Lq4RXtrTC2FpS4",
-    "FQpu9hW7C5p7irsXYRDHjtBKFc6ooNWni2TX1S6VHxRz",
-    "DzCpGZ4Yey4Lr6rr2bdMmhugQsgTbR1J4Nh1QsxeGjk9",
-  ];
-  const POOL_PDA = "FVVPSei9zhTewfs4zWcq8mjoQBT1MrycFJd7L2hRZT2M";
-  const LOCKER_PDA = "GBZPFRrcP8te2zYLaUomQHgS2oTs9FHQMRe9Csbf8fLd";
-  const KEYPAIR_POOL = "2aH4dWmt6iiFB3AtFFLvSxeQTfNfvyx5LQ4eQsjWTK3u";
-  const INCINERATOR = "1nc1nerator11111111111111111111111111111111";
-  const SYSTEM = "11111111111111111111111111111111";
-  const ZEROFI = "ZERor4xhbUycZ6gb9ntrhqscUcZmAbQDjEAtCf4hbZY";
+const infoJson = (extra = {}) => ({ json: { data: { attributes: {
+  address: MINT, price_usd: "0.001", market_cap_usd: "950000", fdv_usd: "990000",
+  holders: { count: 5000, distribution_percentage: { top_10: "26.08" } }, developer_holding_percentage: "1.5",
+  mint_authority: "no", freeze_authority: "no", is_honeypot: null, gt_score: null, ...extra,
+} } } });
+const tokenRoutes = (over = {}) => ({
+  [`${PROXY}/v1/token/${MINT}/info`]: infoJson(),
+  [`${PROXY}/v1/token/${MINT}/score`]: { json: { gtScore: 69.5, honeypot: null } },
+  [`${PROXY}/v1/token/${MINT}/launch`]: { json: { mint: MINT, launchpad: "pump", matches: ["proxima", "<b>bad</b>"], createdAt: 1766000000, creator: "x" } },
+  ...over,
+});
 
-  const { bg: b0 } = setup();
-  assert.equal(b0.parseTopHolders(null), null);
-  assert.equal(b0.parseTopHolders({ holders: [] }), null);
-  assert.deepEqual(
-    plain(b0.parseTopHolders({ holders: [{ address: EOAS[1], percentage: "2.5", label: "  " }, { address: EOAS[0], percentage: "10.0", label: "Wallet 1" }] })),
-    [{ address: EOAS[0], pct: 10, label: "Wallet 1" }, { address: EOAS[1], pct: 2.5, label: null }]
-  );
-  assert.equal(b0.isNonSellableHolder({ address: POOL_PDA, label: null }), true);
-  assert.equal(b0.isNonSellableHolder({ address: LOCKER_PDA, label: null }), true);
-  assert.equal(b0.isNonSellableHolder({ address: INCINERATOR, label: null }), true);
-  assert.equal(b0.isNonSellableHolder({ address: EOAS[0], label: "Raydium Liquidity Pool" }), true);
-  assert.equal(b0.isNonSellableHolder({ address: EOAS[0], label: "Streamflow Vesting" }), true);
-  assert.equal(b0.isNonSellableHolder({ address: EOAS[0], label: null }, new Set([EOAS[0]])), true);
-  assert.equal(b0.isNonSellableHolder({ address: EOAS[0], label: "Wallet 1" }), false);
-  assert.equal(b0.isNonSellableHolder({ address: EOAS[0], label: "Creator" }), false);
-  assert.equal(b0.isNonSellableHolder({ address: EOAS[0], label: "Binance Hot Wallet" }), false);
+test("scan takes pools from Meteora + DexScreener and price, holders, score and launch from the proxy", async () => {
+  const t = setup({ routes: tokenRoutes() });
+  const data = await t.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(data.dataSource, "dexscreener"); assert.equal(data.partial, false);
+  assert.equal(data.marketCap, 950_000);
+  assert.equal(data.rugTelemetry.holders, 5000); assert.equal(data.rugTelemetry.holdersSource, "jupiter");
+  assert.deepEqual(plain(data.rugTelemetry.tokenInfo), { holders: 5000, top10Pct: 26.08, devHoldingPct: 1.5, mintAuthority: false, freezeAuthority: false, honeypot: null, gtScore: 69.5 });
+  assert.deepEqual(plain(data.rugTelemetry.launch), { launchpad: "pump", matches: ["proxima"], createdAt: 1766000000 });
+  assert.ok(!addresses(data).includes(DAMM_V1));
+  for (const gone of ["/pools", "/top-holders", "/v1/pool/"]) assert.equal(urls(t.net, `${PROXY}/v1/token/${MINT}${gone}`), 0);
 
-  const cgPool = (addr, dex) => ({ id: `solana_${addr}`, type: "pool", attributes: { address: addr, base_token_price_usd: "0.001", base_token_price_quote_token: "0.00001", volume_usd: { h24: "5000" }, reserve_in_usd: "20000", market_cap_usd: "500000", pool_created_at: "2026-11-01T00:00:00Z" }, relationships: { base_token: { data: { id: `solana_${MINT}`, type: "token" } }, quote_token: { data: { id: `solana_${SOL}`, type: "token" } }, dex: { data: { id: dex, type: "dex" } } } });
-  const rpcMint = { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", data: { parsed: { type: "mint", info: { freezeAuthority: null, mintAuthority: null, decimals: 6, supply: "1" } } } };
+  // Price and holders share one call; polls within 30s add none, and GT Score is asked once an hour
+  assert.equal(urls(t.net, PROXY), 3);
+  t.tick(20_000); await t.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(urls(t.net, PROXY), 3);
+  t.tick(11_000); await t.bg.getPools(MINT, { addressKind: "mint" });
+  assert.deepEqual([urls(t.net, "/info"), urls(t.net, "/score"), urls(t.net, "/launch")], [2, 1, 1]);
+});
 
-  // 2. End-to-end: raw top_10 = 59.52% includes PumpSwap PDA, Streamflow PDA & keypair AMM pool; 10 real EOAs total 22.05%
-  const eoaPcts = [3.07, 2.92, 2.38, 2.37, 2.08, 2.06, 2.01, 1.87, 1.78, 1.51, 1.48, 1.33];
-  const topHolderRows = [
-    { address: POOL_PDA, label: null, percentage: "38.06" },
-    { address: LOCKER_PDA, label: null, percentage: "10.38" },
-    { address: KEYPAIR_POOL, label: null, percentage: "4.00" },
-    ...EOAS.map((address, i) => ({ address, label: i === 5 ? "Creator" : null, percentage: String(eoaPcts[i]) })),
-  ];
-  const batchSizes = [];
-  const tRefined = setup({
-    routes: {
-      [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 279, distribution_percentage: { top_10: "59.5199" } }, mint_authority: "no", freeze_authority: "no", is_honeypot: "unknown", gt_score: 46, launchpad_details: { migrated_destination_pool_address: POOL_PDA } } } } },
-      [`${PROXY}/v1/token/${MINT}/top-holders`]: { json: { data: { attributes: { holders: topHolderRows } } } },
-      [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
-      [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
-      "solana-rpc.publicnode.com": (_u, init) => {
-        const body = JSON.parse(init.body);
-        if (body.method === "getMultipleAccounts") {
-          const addrs = body.params[0];
-          batchSizes.push(addrs.length);
-          return { json: { result: { value: addrs.map((a) => ({ owner: a === KEYPAIR_POOL ? ZEROFI : SYSTEM, lamports: 1, executable: false, space: 0 })) } } };
-        }
-        return { json: { result: { value: rpcMint } } };
-      },
-    },
-  });
-  const dRefined = await tRefined.bg.getPools(MINT, { addressKind: "mint" });
-  assert.equal(dRefined.rugTelemetry.coingeckoInfo.top10Pct, 22.05);
-  assert.ok(batchSizes.length >= 2 && batchSizes.every((n) => n <= 10));
-  const rugSafe = tRefined.M.evaluateTokenRugRisk({ ...dRefined.rugTelemetry, mint: MINT, fdvUsd: 500000, poolAgeHours: 48 });
-  assert.equal(rugSafe.status, "safe");
-  assert.deepEqual(plain(rugSafe.cautionFlags), []);
+test("DexScreener answers are reused for 10s as copies, and failures are not kept", async () => {
+  const t = setup({ routes: tokenRoutes() });
+  const first = await t.bg.getPools(MINT, { addressKind: "mint" });
+  t.tick(6_000);
+  const second = await t.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(urls(t.net, "latest/dex/tokens/"), 1);
+  assert.deepEqual(addresses(second), addresses(first));
+  t.tick(6_000); await t.bg.getPools(MINT, { addressKind: "mint" });
+  assert.equal(urls(t.net, "latest/dex/tokens/"), 2);
 
-  // 3. True concentration: 10 real EOAs holding 65% after excluding AMM pool still triggers caution
-  const concRows = [
-    { address: POOL_PDA, label: null, percentage: "25.0" },
-    ...EOAS.slice(0, 10).map((address) => ({ address, label: null, percentage: "6.5" })),
-  ];
-  const tConc = setup({
-    routes: {
-      [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 279, distribution_percentage: { top_10: "83.5" } }, mint_authority: "no", freeze_authority: "no" } } } },
-      [`${PROXY}/v1/token/${MINT}/top-holders`]: { json: { data: { attributes: { holders: concRows } } } },
-      [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
-      [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
-      "solana-rpc.publicnode.com": (_u, init) => {
-        const body = JSON.parse(init.body);
-        if (body.method === "getMultipleAccounts") {
-          return { json: { result: { value: body.params[0].map(() => ({ owner: SYSTEM })) } } };
-        }
-        return { json: { result: { value: rpcMint } } };
-      },
-    },
-  });
-  const dConc = await tConc.bg.getPools(MINT, { addressKind: "mint" });
-  assert.equal(dConc.rugTelemetry.coingeckoInfo.top10Pct, 65);
-  const rugConc = tConc.M.evaluateTokenRugRisk({ ...dConc.rugTelemetry, mint: MINT, fdvUsd: 500000, poolAgeHours: 48 });
-  assert.equal(rugConc.status, "caution");
-  assert.deepEqual(plain(rugConc.cautionFlags.map((f) => f.code)), ["top10_concentration"]);
+  const meta = { failed: false }, other = { failed: false };
+  const c = setup();
+  const a1 = await c.bg.fetchTokenPairs(MINT, meta), a2 = await c.bg.fetchTokenPairs(MINT, meta);
+  a1.answer.pairs[0]._meteoraData = { changed: true }; a1.answer.pairs.length = 1;
+  assert.equal(a2.answer.pairs.length, 4); assert.equal(a2.answer.pairs[0]._meteoraData, undefined);
+  const down = setup({ routes: { "api.dexscreener.com/latest/dex/tokens/": { status: 500, json: {} } } });
+  const both = await Promise.all([down.bg.fetchTokenPairs(MINT, meta), down.bg.fetchTokenPairs(MINT, other)]);
+  assert.deepEqual([meta.failed, other.failed, both[0].answer, both[1].source], [true, true, null, null]);
+  await down.bg.fetchTokenPairs(MINT, meta);
+  assert.equal(urls(down.net, "latest/dex/tokens/"), 2);
+});
 
-  // 4. Fallback when /top-holders returns 404 or 502: keeps raw top10Pct & never trips circuit breaker
-  for (const status of [404, 502]) {
-    const tFb = setup({
-      routes: {
-        [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 279, distribution_percentage: { top_10: "59.5199" } } } } } },
-        [`${PROXY}/v1/token/${MINT}/top-holders`]: { status, json: {} },
-        [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
-        [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
-      },
-    });
-    const dFb = await tFb.bg.getPools(MINT, { addressKind: "mint" });
-    assert.equal(dFb.rugTelemetry.coingeckoInfo.top10Pct, 59.5199);
-    assert.equal(dFb.dataSource, "coingecko");
-    const dNext = await tFb.bg.getPools(OTHER, { addressKind: "mint" });
-    assert.ok(urls(tFb.net, `${PROXY}/v1/token/${OTHER}`) >= 1);
-    assert.equal(dNext.tokenMint, OTHER);
+test("a proxy failure or 429 never blocks pools, alerts feed or other proxy calls", async () => {
+  for (const status of [404, 429, 500, 502]) {
+    const t = setup({ routes: tokenRoutes({ [`${PROXY}/v1/token/${MINT}/info`]: { status, json: {}, headers: { "Retry-After": "60" } } }) });
+    const data = await t.bg.getPools(MINT, { addressKind: "mint" });
+    assert.ok(data.allPairs.length > 0, String(status)); assert.equal(data.partial, false);
+    assert.equal(data.marketCap, 1_000_000);
+    assert.equal(data.rugTelemetry.holdersSource, "meteora"); assert.equal(data.rugTelemetry.tokenInfo.gtScore, 69.5);
+    assert.equal(data.rugTelemetry.launch.launchpad, "pump");
+    // Remembered for 30s; a quick 5xx is retried once, a 429 or 404 is not
+    const asked = urls(t.net, "/info");
+    assert.equal(asked, status >= 500 ? 2 : 1);
+    t.tick(20_000); await t.bg.getPools(MINT, { addressKind: "mint" });
+    assert.equal(urls(t.net, "/info"), asked);
   }
+  const none = setup({ routes: tokenRoutes({ [`${PROXY}/v1/token/${MINT}/score`]: { status: 500, json: {} } }) });
+  assert.equal((await none.bg.getPools(MINT, { addressKind: "mint" })).rugTelemetry.tokenInfo.gtScore, null);
+});
 
-  // 5. Below concentration threshold (top_10 <= 50): still refines out AMM pool & skips when top_10 is null
-  const lowRows = [
-    { address: POOL_PDA, label: "LP", percentage: "16.327" },
-    ...EOAS.slice(0, 10).map((address, i) => ({ address, label: null, percentage: String([4.6738, 3.2458, 3.0841, 2.4696, 2.4317, 2.1566, 2.1179, 1.8209, 1.7933, 1.6108][i]) })),
-  ];
-  const tLow = setup({
-    routes: {
-      [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 871, distribution_percentage: { top_10: "40.1207" } }, mint_authority: "no", freeze_authority: "no" } } } },
-      [`${PROXY}/v1/token/${MINT}/top-holders`]: { json: { data: { attributes: { holders: lowRows } } } },
-      [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
-      [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
-      "solana-rpc.publicnode.com": (_u, init) => {
-        const body = JSON.parse(init.body);
-        if (body.method === "getMultipleAccounts") {
-          return { json: { result: { value: body.params[0].map(() => ({ owner: SYSTEM })) } } };
-        }
-        return { json: { result: { value: rpcMint } } };
-      },
-    },
-  });
-  const dLow = await tLow.bg.getPools(MINT, { addressKind: "mint" });
-  assert.equal(dLow.rugTelemetry.coingeckoInfo.top10Pct, 25.4045);
-  assert.equal(urls(tLow.net, "/top-holders"), 1);
-  const rugLowSafe = tLow.M.evaluateTokenRugRisk({ ...dLow.rugTelemetry, mint: MINT, fdvUsd: 500000, poolAgeHours: 48 });
-  assert.equal(rugLowSafe.status, "safe");
-  assert.deepEqual(plain(rugLowSafe.cautionFlags), []);
+test("top 10 share from the proxy drives the concentration flag, and names are batched", async () => {
+  const run = async (top10, count) => {
+    const t = setup({ routes: tokenRoutes({ [`${PROXY}/v1/token/${MINT}/info`]: infoJson({ holders: { count, distribution_percentage: { top_10: top10 } } }), [`${PROXY}/v1/token/${MINT}/launch`]: { status: 404, json: {} } }) });
+    const d = await t.bg.getPools(MINT, { addressKind: "mint" });
+    return t.M.evaluateTokenRugRisk({ ...d.rugTelemetry, mint: MINT, fdvUsd: 500000, poolAgeHours: 48 });
+  };
+  assert.deepEqual(plain((await run("65", 279)).cautionFlags.map((f) => f.code)), ["top10_concentration"]);
+  assert.equal((await run("22.05", 279)).status, "safe");
+  assert.equal((await run(null, 279)).metrics.top10Pct, null);
 
-  const tNoTop10 = setup({
-    routes: {
-      [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 279 } } } } },
-      [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
-      [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
-    },
-  });
-  const dNoTop10 = await tNoTop10.bg.getPools(MINT, { addressKind: "mint" });
-  assert.equal(dNoTop10.rugTelemetry.coingeckoInfo.top10Pct, null);
-  assert.equal(urls(tNoTop10.net, "/top-holders"), 0);
-
-  // 6. All-excluded safety guard (10+ holders all off-curve -> fallback to raw top10Pct instead of 0)
-  const allOffCurve = Array.from({ length: 10 }, () => ({ address: POOL_PDA, label: null, percentage: "7.0" }));
-  const tGuard = setup({
-    routes: {
-      [`${PROXY}/v1/token/${MINT}/info`]: { json: { data: { attributes: { holders: { count: 279, distribution_percentage: { top_10: "70.0" } } } } } },
-      [`${PROXY}/v1/token/${MINT}/top-holders`]: { json: { data: { attributes: { holders: allOffCurve } } } },
-      [`${PROXY}/v1/token/${MINT}/pools`]: { json: { data: [cgPool(DLMM_LISTED, "meteora")], included: [{ id: `solana_${MINT}`, type: "token", attributes: token }, { id: `solana_${SOL}`, type: "token", attributes: sol }] } },
-      [`${PROXY}/v1/token/${MINT}`]: { json: { data: { attributes: { market_cap_usd: "500000" } } } },
-    },
-  });
-  const dGuard = await tGuard.bg.getPools(MINT, { addressKind: "mint" });
-  assert.equal(dGuard.rugTelemetry.coingeckoInfo.top10Pct, 70);
+  const n = setup({ routes: { [`${PROXY}/v1/tokens?mints=`]: { json: { data: [{ attributes: { address: MINT, symbol: "TKN", name: "Token" } }] } } } });
+  const [known, unknown] = await Promise.all([n.bg.tokenName(MINT), n.bg.tokenName(OTHER)]);
+  assert.deepEqual(plain(known), { symbol: "TKN", name: "Token" }); assert.equal(unknown, null);
+  assert.equal(urls(n.net, "/v1/tokens?mints="), 1);
 });
 
 // ── Scan Controller, Poll Timings, Holdings, Discovery & Logos ──

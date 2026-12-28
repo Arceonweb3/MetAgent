@@ -16,7 +16,7 @@ import { sendToWatchTab } from "./tabs.js";
 import { num, meteoraData } from "./parse.js";
 import { datapiPool, scanForWatchlist, onFreshPools } from "./pools.js";
 import { escapeDiscordMarkdown, sendDiscord } from "./discord.js";
-import { newMeteoraPools } from "./coingecko.js";
+import { newMeteoraPools } from "./token-data.js";
 import { createFeedTracker } from "./newpools.js";
 
 const alertsInFlight = new Set();

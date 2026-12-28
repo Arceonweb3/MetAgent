@@ -7,7 +7,7 @@ import { iconHtml } from "../ui/icons.js";
 import { copyText } from "../ui/helpers.js";
 import { state } from "../state.js";
 
-export const COINGECKO_CREDIT_URL = "https://www.coingecko.com/en/api/";
+const COINGECKO_URL = "https://www.coingecko.com/en/api/", JUPITER_URL = "https://jup.ag/";
 
 function formatPoolAge(hours) {
   if (hours == null || !Number.isFinite(hours) || hours < 0) return "—";
@@ -68,19 +68,27 @@ export function renderRugDrawerHtml(rugCheck) {
     : m.isWhitelistedPermanentDelegate ? ["Issuer ✓", "metagent-green"] : ["Clean ✓", "metagent-green"];
 
   /** @type {any} */
-  let cgRow = "";
-  if (m.coingeckoChecked) {
+  let infoRow = "";
+  if (m.infoChecked) {
     const flagged = rugCheck.cautionFlags.some((f) => f.code === "top10_concentration");
     const top10 = m.top10Pct == null ? ["—", ""]
       : [`${m.top10Pct.toFixed(1)}% ${flagged ? "!" : "✓"}`, flagged ? "metagent-gap-mild-text" : "metagent-green"];
-    cgRow = html`
+    infoRow = html`
       ${rugTile("TOP 10", top10[0], top10[1])}
       ${rugTile("DEV HOLDS", m.devHoldingPct != null ? `${m.devHoldingPct.toFixed(1)}%` : "—")}
       ${rugTile("GT SCORE", m.gtScore != null ? `${Math.round(m.gtScore)}/100` : "—")}
     `;
   }
-  const cgFields = [m.holdersSource === "coingecko" ? "Holders" : "", m.coingeckoChecked ? "top 10, dev & GT Score" : ""].filter(Boolean).join(", ");
-  const cgLabel = cgFields ? html`<p class="metagent-rug-source">${cgFields}: Beta (<a href="${COINGECKO_CREDIT_URL}" target="_blank" rel="noopener noreferrer">CoinGecko</a>)</p>` : "";
+  const jupiterFields = [
+    m.holdersSource === "jupiter" ? "Holders" : "",
+    m.top10Pct != null ? "top 10" : "",
+    m.devHoldingPct != null ? "dev" : "",
+  ].filter(Boolean).join(", ");
+  const sourceLink = (url, name) => html`<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>`;
+  const jupiterLabel = jupiterFields ? html`${jupiterFields}: ${sourceLink(JUPITER_URL, "Jupiter")}` : "";
+  const scoreLabel = m.gtScore != null || m.honeypot != null ? html`GT Score: Powered by ${sourceLink(COINGECKO_URL, "CoinGecko API")}` : "";
+  const sourceLabel = jupiterLabel || scoreLabel
+    ? html`<p class="metagent-rug-source">${jupiterLabel}${jupiterLabel && scoreLabel ? " · " : ""}${scoreLabel}</p>` : "";
   const notes = [
     ...rugCheck.hardFlags.map((f) => html`<div class="metagent-rug-note metagent-rug-note-danger">• ${f.detail}</div>`),
     ...rugCheck.cautionFlags.map((f) => html`<div class="metagent-rug-note metagent-rug-note-caution">• ${f.detail}</div>`),
@@ -96,9 +104,9 @@ export function renderRugDrawerHtml(rugCheck) {
         ${rugTile("HOLDERS", holders[0], holders[1])}
         ${rugTile("POOL AGE", age[0], age[1])}
         ${rugTile("MINT AUTH", mintAuth[0], mintAuth[1])}
-        ${cgRow}
+        ${infoRow}
       </div>
-      ${cgLabel}
+      ${sourceLabel}
       ${notes.length ? html`<div class="metagent-rug-notes">${notes}</div>` : ""}
     </div>
   `;

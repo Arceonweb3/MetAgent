@@ -34,7 +34,7 @@ export const cloneFilterState = (fs = defaultFilterState) => ({
  * @type {{
  *   currentMint: string | null, currentAddressKind: string, currentTokenMint: string | null,
  *   currentTokenSymbol: string | null, currentTokenName: string | null, cachedAllPools: any[],
- *   cachedMarketCap: number | null, cachedCoingeckoData: boolean, cachedRugCheck: any,
+ *   cachedMarketCap: number | null, cachedRugCheck: any,
  *   dexListingWaitUntil: number, scanStartedAt: number, rugGateDismissedMint: string | null,
  *   isScanning: boolean, isRefreshing: boolean, autoPollTimer: ReturnType<typeof setTimeout> | null,
  *   pollFailures: number, lastRefreshAt: number, lastPayloadSeq: number,
@@ -50,7 +50,6 @@ export const scanState = {
   currentTokenName: null,
   cachedAllPools: [],
   cachedMarketCap: null,
-  cachedCoingeckoData: false,
   cachedRugCheck: null,
   dexListingWaitUntil: 0,
   scanStartedAt: 0,

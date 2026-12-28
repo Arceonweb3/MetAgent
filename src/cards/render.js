@@ -5,7 +5,7 @@ import { state, resetFilterState, isRugGateBlocking } from "../state.js";
 import { showLoading, syncFilterDot } from "../widget/controls.js";
 import { visiblePools, getFilteredAndSortedPools } from "../filter/apply.js";
 import { notifyTargetsFor, missingPoolCardHtml, missingPoolBarHtml, bindNotifyCard } from "./notify.js";
-import { renderTokenBarHtml, renderTokenBarOnlyHtml, renderRugDrawerHtml, renderTokenRugBannerHtml, onClickOnce, bindTokenBarEvents, COINGECKO_CREDIT_URL } from "./token-bar.js";
+import { renderTokenBarHtml, renderTokenBarOnlyHtml, renderRugDrawerHtml, renderTokenRugBannerHtml, onClickOnce, bindTokenBarEvents } from "./token-bar.js";
 import { rugGateHtml, poolCardHtml } from "./pool-card.js";
 
 /** @param {Element} container @param {Array<[string, any]>} blocks */
@@ -44,8 +44,6 @@ function patchBlocks(container, blocks) {
   }
 }
 
-const coingeckoCreditHtml = () => html`<p class="metagent-data-credit" data-patch-key="cg-credit">Powered by <a href="${COINGECKO_CREDIT_URL}" target="_blank" rel="noopener noreferrer">CoinGecko API</a></p>`;
-
 export function renderNoPools(mint, symbol, name, otherChain) {
   const content = $("metagent-content");
   if (!content) return;
@@ -61,7 +59,6 @@ export function renderNoPools(mint, symbol, name, otherChain) {
         ${renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen: !!state.isRugDrawerOpen, marketCap })}
         ${renderTokenRugBannerHtml(rugCheck)}
         ${missingPoolCardHtml(tokenMint, tokenSymbol, tokenName)}
-        ${marketCap && state.cachedCoingeckoData ? coingeckoCreditHtml() : ""}
       </div>`
     : html`
       <div class="metagent-empty">
@@ -125,7 +122,6 @@ export function renderPoolsView() {
       blocks.push(["missing-bar", missingPoolBarHtml(resolvedMint, tokenSymbol, state.currentTokenName || "", notifyTargets[0])]);
     }
   }
-  if (state.cachedCoingeckoData) blocks.push(["cg-credit", coingeckoCreditHtml()]);
 
   const scrollTop = content.scrollTop;
   const signature = blocks.map(([, s]) => String(s)).join("");

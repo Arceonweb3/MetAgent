@@ -2,7 +2,7 @@
 import { extApi } from "../shared/protocol.js";
 
 export const TIMEOUTS = Object.freeze({
-  coingecko: 2500,
+  tokenData: 2500,
   dexscreener: 6000,
   pairRecheck: 5000,
   meteoraSearch: 3000,

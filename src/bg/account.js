@@ -1,6 +1,6 @@
 // Anonymous account, device management, per-day stats sync & storage.sync backup
 import { extApi, KEYS, ACCOUNT_API_URL, canonicalAccountKey, isObj } from "../shared/protocol.js";
-import { installId, newInstallId } from "./coingecko.js";
+import { installId, newInstallId } from "./token-data.js";
 import { stats, timeSavedSeconds, dayKey, dayKeyBefore, STATS_CONFIG } from "./stats.js";
 import { createSettingsSync, accountApiCall } from "./settings-sync.js";
 import { VAULT_CONFIG, validatePassword, isVaultBlob, sealVault, resealVault, openVault } from "./vault.js";
