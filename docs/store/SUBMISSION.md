@@ -1,6 +1,6 @@
 # Chrome Web Store & Firefox Add-ons (AMO) Submission Guide
 
-Prepared for **MetAgent — Meteora Pool Scanner** (`v1.8.0`).
+Prepared for **MetAgent — Meteora Pool Scanner** (`v1.9.0`).
 
 ---
 
@@ -13,13 +13,13 @@ npm run package:stores
 ```
 
 This creates deterministic archives + `.sha256` checksums in the repo root:
-- `MetAgent-v1.8.0-chrome.zip` — Upload to **Chrome Web Store** (`background.service_worker` only, `browser_specific_settings` stripped).
-- `MetAgent-v1.8.0-firefox.zip` — Upload to **Firefox Add-ons (AMO)** (`background.scripts` only, `data_collection_permissions` included, `use_dynamic_url` stripped).
-- `MetAgent-v1.8.0-firefox-source.zip` — Upload to **Firefox Add-ons (AMO)** as the source code archive (`"Yes, my add-on uses a build tool"`).
+- `MetAgent-v1.9.0-chrome.zip` — Upload to **Chrome Web Store** (`background.service_worker` only, `browser_specific_settings` stripped).
+- `MetAgent-v1.9.0-firefox.zip` — Upload to **Firefox Add-ons (AMO)** (`background.scripts` only, `data_collection_permissions` included, `use_dynamic_url` stripped).
+- `MetAgent-v1.9.0-firefox-source.zip` — Upload to **Firefox Add-ons (AMO)** as the source code archive (`"Yes, my add-on uses a build tool"`).
 
 Verify the Firefox package locally with zero errors/manifest warnings:
 ```bash
-npx --yes addons-linter@latest MetAgent-v1.8.0-firefox.zip
+npx --yes addons-linter@latest MetAgent-v1.9.0-firefox.zip
 ```
 
 ---
@@ -43,7 +43,7 @@ MetAgent detects Solana token addresses on supported trading sites and surfaces 
 KEY FEATURES
 • Auto-Detection: Finds token mints automatically on DexScreener, Birdeye, GMGN, BullX, Photon, pump.fun, Axiom, Jupiter, Raydium, Solscan, FOMO, Titan, and DEXTools.
 • Top Meteora Pools: Ranks DLMM, DLMM Pro, and DAMM v2 pools by 24h Fee/TVL, volume, TVL, base fee, and bin step, with 1-click Trade links.
-• Rug-Check Signals: Reads on-chain Solana mint/freeze authority, Token-2022 transfer fees, and CoinGecko holder distribution signals directly in the widget.
+• Rug-Check Signals: Reads on-chain Solana mint/freeze authority, Token-2022 transfer fees, and holder distribution signals directly in the widget.
 • Wallet LP History & Portfolio: View open and closed Meteora LP positions, limit orders, PnL (USD & SOL), decoded strategies (Spot / Curve / Bid-Ask), and live bin liquidity charts.
 • Pool Alerts: Watch any pre-pool token and get browser notifications, Telegram messages, or Discord DMs (via your own bot tokens kept strictly local) when a DLMM or DAMM v2 pool launches.
 • Quick Fill on meteora.ag: Fill add-liquidity and create-pool forms from saved strategies using hotkeys (Alt+1..Alt+5). Transactions are always reviewed and signed in your own wallet.
@@ -82,7 +82,7 @@ DISCLOSURES
 - **`alarms`**: Runs the background watchlist pool check (1-minute interval), optional account/settings sync (15-minute interval), and optional account vault auto-lock timer.
 - **`declarativeNetRequestWithHostAccess`**: Uses a session-scoped DNR rule solely to strip the `Origin` header on MetAgent's own background requests to `https://api.mainnet-beta.solana.com/*` (which rejects `chrome-extension://` origins). Website requests are never altered.
 - **`host_permissions`**: Restricted to 10 specific API endpoints — never `<all_urls>`:
-  - `api.dexscreener.com`, `dlmm.datapi.meteora.ag`, `dlmm-pro.datapi.meteora.ag`, `damm-v2.datapi.meteora.ag`, `metagent-proxy.metagent.workers.dev`: Public Solana token, pool, and LP position data (proxied for CoinGecko so no API key is shipped in the extension).
+  - `api.dexscreener.com`, `dlmm.datapi.meteora.ag`, `dlmm-pro.datapi.meteora.ag`, `damm-v2.datapi.meteora.ag`, `metagent-proxy.metagent.workers.dev`: Public Solana token, pool, and LP position data (the proxy serves Jupiter, CoinGecko and Helius data so no API key is shipped in the extension).
   - `solana-rpc.publicnode.com`, `api.mainnet-beta.solana.com`: Public Solana RPC calls to verify mint/freeze authorities, Token-2022 fees, bin arrays, and free SOL/USDC balances.
   - `metagent-api.metagent.workers.dev`: Optional anonymous account service storing hashed keys/tokens, daily scan counts, device labels, and end-to-end encrypted settings blobs.
   - `api.telegram.org`, `discord.com`: Used only if the user enters their own bot token and chat/user ID to receive pool launch alerts.
@@ -103,8 +103,8 @@ DISCLOSURES
 
 ### Checklist
 1. Register/sign in at `https://addons.mozilla.org/developers` (2FA required, no registration fee).
-2. Upload `MetAgent-v1.8.0-firefox.zip`.
-3. Select **"Yes, my add-on uses a build tool"** and upload `MetAgent-v1.8.0-firefox-source.zip`.
+2. Upload `MetAgent-v1.9.0-firefox.zip`.
+3. Select **"Yes, my add-on uses a build tool"** and upload `MetAgent-v1.9.0-firefox-source.zip`.
 4. **Built-in Data Consent (`data_collection_permissions`):** Already configured in `manifest.json`:
    - `required: ["none"]`
    - `optional: ["technicalAndInteraction"]`

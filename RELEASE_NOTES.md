@@ -1,5 +1,17 @@
 # Release Notes
 
+## [v1.9.0] - 2026-12-28
+
+**Download**: `MetAgent-v1.9.0.zip` from the GitHub release (install steps in the README).
+
+### 🔌 Data sources
+- **Free sources replace the paid CoinGecko API**: pools now come from Meteora and DexScreener, and price, market cap, holders, top 10 and dev share from Jupiter. CoinGecko only supplies GT Score and the honeypot flag, which it leaves open for most Solana tokens.
+- **Holder data for very new tokens**: Jupiter often has it within minutes of a launch.
+- **Alerts feed from Meteora**: it now includes DLMM Pro pools.
+- **Failures stay separate**: when one source is down, the others still load.
+- **Clearer credits**: the rug check names the source of each value, and the credit line under the pools is gone.
+- **Update recommended**: v1.8.0 and older no longer show GT Score and still credit CoinGecko for Jupiter's holder data.
+
 ## [v1.8.0] - 2026-12-24
 
 **Download**: `MetAgent-v1.8.0.zip` from the GitHub release (install steps in the README).
