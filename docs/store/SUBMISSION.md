@@ -110,10 +110,10 @@ DISCLOSURES
    - `optional: ["technicalAndInteraction"]`
 
 ### Reviewer Notes & Build Instructions (AMO)
-> **Build Instructions (reproduces `dist/` byte-for-byte):**
+> **Build Instructions (reproduces the add-on's files byte-for-byte):**
 > - Environment: Node.js 22+ (`npm ci` installs `esbuild`, `@playwright/test`, `typescript` as devDependencies; runtime has zero dependencies).
 > - Command: `npm ci && npm run build` (outputs unminified IIFE bundles to `dist/`).
-> - Store package script: `node scripts/package.js --target=firefox --allow-dirty`
+> - Compare `dist/` with the submitted add-on: every file is identical except `manifest.json`. The store package only drops the Chrome-only keys `background.service_worker` and `use_dynamic_url` from it (`transformManifest` in `scripts/build.js`).
 >
 > **Note on `addons-linter` `UNSAFE_VAR_ASSIGNMENT` warnings:**
 > `content.js`, `content-quickfill.js`, and `popup.js` contain a single centralized DOM sink `setHtml(el, markup)` in `src/config.js` that enforces `html\`...\`` tagged-template escaping on every interpolated value and throws on plain strings (enforced by `tests/structure.test.js`). No untrusted API or page data is ever written via unescaped `innerHTML`.
