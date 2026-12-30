@@ -90,4 +90,4 @@ Without technical data, an account still works: this browser is listed as "Brows
 
 - **Meteora DLMM Referral Code:** Links to Meteora DLMM pools opened from MetAgent include `?referral_code=9AY32DUVFD` at no extra cost to you.
 - **Affiliation Disclaimer:** MetAgent is an independent, source-available project by MetAgent Contributors and is **not affiliated with, endorsed by, or connected to Meteora**.
-- **Support:** Questions or privacy requests can be opened via GitHub Issues on [Arceonweb3/MetAgent](https://github.com/Arceonweb3/MetAgent) or on [Discord](https://discord.gg/FH5gyR6m7).
+- **Support:** Questions or privacy requests can be opened via GitHub Issues on [Arceonweb3/MetAgent](https://github.com/Arceonweb3/MetAgent) or on [Discord](https://discord.gg/wDDdTnfF6P).

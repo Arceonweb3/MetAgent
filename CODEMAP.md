@@ -1,6 +1,6 @@
 # MetAgent Code Map
 
-`scripts/build.js` bundles four ES-module entrypoints (`src/background.js`, `src/content.js`, `src/content-quickfill.js`, `src/popup/popup.js`) into unminified IIFEs in `dist/` and copies `src/manifest.json`, `src/popup/popup.html`, `styles/`, `assets/icons/`, `assets/fonts/`, and docs.
+`scripts/build.js` bundles four ES-module entrypoints (`src/background.js`, `src/content.js`, `src/content-quickfill.js`, `src/popup/popup.js`) into unminified IIFEs in `dist/` and copies `src/manifest.json`, `src/popup/popup.html`, `styles/`, `assets/icons/`, `assets/fonts/`, and docs. Pictures: `docs/README.md` says which folder holds which.
 
 ## Architecture Overview
 

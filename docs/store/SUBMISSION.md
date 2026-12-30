@@ -63,16 +63,16 @@ DISCLOSURES
 
 ## 3. Chrome Web Store (CWS) Submission Details
 
-### Store Visual Assets (`docs/store/`)
+### Store Visual Assets (`docs/store/images/`)
 - **Extension Icon (`128×128`):** `assets/icons/icon128.png`
 - **Screenshots (`1280×800` PNGs):**
-  1. `docs/store/screenshot-1-pools.png`
-  2. `docs/store/screenshot-2-rug-check.png`
-  3. `docs/store/screenshot-3-wallet-history.png`
-  4. `docs/store/screenshot-4-quick-fill.png`
-  5. `docs/store/screenshot-5-alerts.png`
-- **Small Promo Tile (`440×280`):** `docs/store/promo-small-440x280.png`
-- **Marquee Promo Tile (`1400×560`, optional):** `docs/store/promo-marquee-1400x560.png`
+  1. `docs/store/images/screenshot-1-pools.png`
+  2. `docs/store/images/screenshot-2-rug-check.png`
+  3. `docs/store/images/screenshot-3-wallet-history.png`
+  4. `docs/store/images/screenshot-4-quick-fill.png`
+  5. `docs/store/images/screenshot-5-alerts.png`
+- **Small Promo Tile (`440×280`):** `docs/store/images/promo-small-440x280.png`
+- **Marquee Promo Tile (`1400×560`, optional):** `docs/store/images/promo-marquee-1400x560.png`
 
 ### Single Purpose Statement
 > MetAgent detects Solana token and wallet addresses on supported trading pages to display Meteora DLMM and DAMM v2 liquidity pools, portfolio LP analytics, pool launch alerts, and Quick Fill form helpers.
@@ -93,6 +93,7 @@ DISCLOSURES
 - **Website content:** Yes. The public wallet address shown on a pump.fun profile page.
 - **User activity:** Yes. Anonymous scan/open counts, only with an account.
 - **Authentication information:** Yes. The anonymous `MA-XXXX` account key (stored only as a hash) and, for alerts, the user's own bot token (sent only to Telegram or Discord). The vault password never leaves the device.
+- **Location:** Yes. The account server stores a country code per device (from Cloudflare request headers), only with an account. IP addresses are used for rate limiting and never stored.
 - **Personally identifiable information:** No.
 - **Certify Limited Use & Data Handling:** Check all three Chrome Web Store Limited Use compliance boxes; link `https://github.com/Arceonweb3/MetAgent/blob/main/PRIVACY.md`.
 
@@ -111,6 +112,16 @@ DISCLOSURES
    - `required: ["browsingActivity", "websiteContent"]`: the token or wallet address of supported pages is sent to look up its pools.
    - `optional: ["authenticationInfo", "technicalAndInteraction"]`: asked for in the popup and checked before sending (`src/shared/consent.js`).
 5. **Platforms:** select Firefox for desktop only. Android is not tested, and its consent screen needs Firefox 142.
+
+### Images to upload
+- **Icon:** `assets/icons/icon128.png`
+- **Screenshots, in this order (same files as Chrome):**
+  1. `docs/store/images/screenshot-1-pools.png`
+  2. `docs/store/images/screenshot-2-rug-check.png`
+  3. `docs/store/images/screenshot-3-wallet-history.png`
+  4. `docs/store/images/screenshot-4-quick-fill.png`
+  5. `docs/store/images/screenshot-5-alerts.png`
+- The two `promo-*.png` tiles are for the Chrome Web Store only.
 
 ### Reviewer Notes & Build Instructions (AMO)
 > **Build Instructions (reproduces the add-on's files byte-for-byte):**
