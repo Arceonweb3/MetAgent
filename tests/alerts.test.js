@@ -30,6 +30,12 @@ test("findAlertPool matches target types, skips untrusted/blacklisted/DAMM v1, p
   assert.equal(bg.findAlertPool({ mint: MINT }, [dlmm()]).type, "DLMM");
   assert.equal(bg.findAlertPool({ mint: MINT, poolType: "damm_v2" }, [damm()]).type, "DAMM v2");
 
+  const pro = { ...dlmm(), labels: ["DLMM Pro"], _meteoraData: { ...dlmm()._meteoraData, verifiedType: "DLMM Pro", isDlmm: false, isDlmmPro: true } };
+  assert.equal(bg.findAlertPool({ mint: MINT, poolType: "dlmmPro" }, [damm(), dlmm()]), null);
+  assert.equal(bg.findAlertPool({ mint: MINT, poolType: "dlmmPro" }, [damm(), pro]).url, `https://app.meteora.ag/dlmm-pro/${DLMM_POOL}`);
+  assert.equal(bg.findAlertPool({ mint: MINT, poolType: "dlmm" }, [pro]), null);
+  assert.equal(bg.findAlertPool({ mint: MINT, poolType: "all" }, [pro]).type, "DLMM Pro");
+
   const notif = { mint: MINT, poolType: "all" };
   for (const skip of [pair(DAMM_POOL, ["DYN"]), dlmm({ isRejected: true }), pair(DLMM_POOL, []), { ...dlmm(), chainId: "ethereum" }]) {
     assert.equal(bg.findAlertPool(notif, [skip]), null);
@@ -53,6 +59,9 @@ test("getMissingPoolTypes, formatAlertPoolParams, and Telegram HTML/rug formatti
   assert.deepEqual([...M.getMissingPoolTypes([{ type: "DAMM v2" }])], ["dlmm"]);
   assert.deepEqual([...M.getMissingPoolTypes([{ type: "DLMM" }])], ["damm"]);
   assert.deepEqual([...M.getMissingPoolTypes([{ type: "DLMM" }, { type: "DAMM v2" }])], []);
+  assert.deepEqual(["all", "dlmm", "dlmmPro", "damm", "damm_v2", "nonsense", null].map(M.normalizeAlertTarget), ["all", "dlmm", "dlmmPro", "damm", "damm", "all", "all"]);
+  // /create/dlmm-pro/standard is a 404 on Meteora
+  assert.deepEqual(["DLMM", "DLMM Pro", "DAMM v2"].map((t) => M.meteoraCreatePoolUrl(t, "Mint1")), ["/dlmm/standard", "", "/dammv2/standard"].map((p) => `https://app.meteora.ag/create${p}?metagent_mint=Mint1`));
 
   assert.equal(bg.formatAlertPoolParams(bg.findAlertPool({ mint: MINT, poolType: "dlmm" }, [dlmm({ binStep: 80, baseFeePct: 1.0 })])), "Bin Step: 80 · Base Fee: 1%");
   const foundDamm = bg.findAlertPool({ mint: MINT, poolType: "damm" }, [damm({ baseFeePct: 0.25, binStep: 7 })]);

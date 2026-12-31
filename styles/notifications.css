@@ -134,6 +134,8 @@
 }
 .metagent-watchlist-type-chip:is(.is-dlmm, .is-all) { background: color-mix(in srgb, #8B5CF6 15%, transparent); border-color: color-mix(in srgb, #8B5CF6 35%, transparent); color: #C4B5FD; }
 .metagent-watchlist-type-chip:is(.is-dlmm, .is-all):hover { background: color-mix(in srgb, #8B5CF6 25%, transparent); border-color: color-mix(in srgb, #8B5CF6 60%, transparent); box-shadow: 0 0 8px color-mix(in srgb, #8B5CF6 25%, transparent); }
+.metagent-watchlist-type-chip.is-dlmmPro { background: color-mix(in srgb, #10B981 15%, transparent); border-color: color-mix(in srgb, #10B981 35%, transparent); color: #6EE7B7; }
+.metagent-watchlist-type-chip.is-dlmmPro:hover { background: color-mix(in srgb, #10B981 25%, transparent); border-color: color-mix(in srgb, #10B981 60%, transparent); box-shadow: 0 0 8px color-mix(in srgb, #10B981 25%, transparent); }
 .metagent-watchlist-type-chip.is-damm { background: color-mix(in srgb, #38BDF8 15%, transparent); border-color: color-mix(in srgb, #38BDF8 35%, transparent); color: #7DD3FC; }
 .metagent-watchlist-type-chip.is-damm:hover { background: color-mix(in srgb, #38BDF8 25%, transparent); border-color: color-mix(in srgb, #38BDF8 60%, transparent); box-shadow: 0 0 8px color-mix(in srgb, #38BDF8 25%, transparent); }
 .metagent-watchlist-del-btn {

@@ -1,7 +1,7 @@
 // Watchlist storage mutations & Telegram / Discord / browser pool alerts
 import { DATA, dataAllowed } from "../shared/consent.js";
 import {
-  extApi, KEYS, MSG, TELEGRAM_KEYS, DISCORD_KEYS, isObj,
+  extApi, KEYS, MSG, TELEGRAM_KEYS, DISCORD_KEYS, POOL_TYPE_BY_KEY, isObj,
   readTelegramSettings, readDiscordSettings, roundBaseFee,
   isSameMint, isTelegramBotToken, isTelegramChatId, isDiscordBotToken, isDiscordSnowflake,
 } from "../shared/protocol.js";
@@ -148,7 +148,7 @@ export async function sendTestAlert(token, chatId) {
 
 const wantsType = (notif, type) => {
   const target = normalizeAlertTarget(notif.poolType);
-  return target === "all" || type === (target === "dlmm" ? "DLMM" : "DAMM v2");
+  return target === "all" || type === POOL_TYPE_BY_KEY[target];
 };
 
 export function findAlertPool(notif, pairs) {
@@ -312,7 +312,7 @@ export async function checkWatchlist() {
   if (checking) return;
   checking = true;
   try {
-    /** @type {Map<string, { mint: string, target: "all" | "dlmm" | "damm" }>} */
+    /** @type {Map<string, { mint: string, target: import("../shared/pools.js").AlertTarget }>} */
     const byMint = new Map();
     for (const notif of await readWatchlist()) {
       const mint = notif?.mint;

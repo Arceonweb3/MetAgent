@@ -1,5 +1,5 @@
 // Pool scan orchestrator, stale-while-revalidate serving, watchlist scans & token metadata backfill
-import { MSG, POOL_TYPES } from "../shared/protocol.js";
+import { MSG, POOL_TYPES, POOL_TYPE_BY_KEY } from "../shared/protocol.js";
 import { isSupportedMeteoraPair, classifyPoolType } from "../shared/pools.js";
 import { isPublicKey } from "../shared/solana.js";
 import { TIMEOUTS } from "./http.js";
@@ -164,14 +164,14 @@ export function getPools(addr, { addressKind = "unknown" } = {}) {
   return scan;
 }
 
-/** @param {string} mint @param {"all" | "dlmm" | "damm"} [target] */
+/** @param {string} mint @param {import("../shared/pools.js").AlertTarget} [target] */
 export async function scanForWatchlist(mint, target = "all") {
   if (target === "all") return getPools(mint, { addressKind: "mint" });
   const existing = justSettled.get(mint) || scans.get(mint);
   if (existing) return existing;
 
   await cachesReady;
-  const wantType = target === "dlmm" ? "DLMM" : "DAMM v2", meta = { failed: false };
+  const wantType = POOL_TYPE_BY_KEY[target], meta = { failed: false };
   const [tokens, searches] = await Promise.all([
     fetchTokenPairs(mint, meta),
     searchMeteoraPools(mint, meta, { types: [wantType] }),

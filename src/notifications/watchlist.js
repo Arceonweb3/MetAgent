@@ -7,6 +7,7 @@ import { icon, iconHtml } from "../ui/icons.js";
 import { copyText } from "../ui/helpers.js";
 import { watchlist } from "./storage.js";
 
+const ALERT_TARGETS = Object.keys(NOTIFY_TYPE_LABELS);
 const META_CONCURRENCY = 2, META_DONE_MAX = 500, META_TIMEOUT_MS = 15_000;
 const metaDone = new Set(), metaInFlight = new Set(), metaQueue = [];
 let metaRunning = 0;
@@ -44,7 +45,7 @@ export function renderWatchlist(pending) {
         <div class="metagent-watchlist-empty-icon">${iconHtml("bellOutline", { size: 22 })}</div>
         <div class="metagent-watchlist-empty-title">No Tokens Watched</div>
         <div class="metagent-watchlist-empty-desc">
-          When a token has no DLMM or no DAMM v2 pool yet, tap <b>"Notify me"</b> in the widget to get an alert when it is created.
+          When a token has no pool yet, tap <b>"Notify me"</b> or the bell of a pool type in the widget to get an alert when one is created.
         </div>
       </div>`);
     return;
@@ -80,7 +81,7 @@ export function renderWatchlist(pending) {
     const mint = chip.getAttribute("data-mint");
     if (!mint) return;
     const cur = chip.getAttribute("data-type") || "all";
-    watchlist.setTarget(mint, cur === "all" ? "dlmm" : cur === "dlmm" ? "damm" : "all");
+    watchlist.setTarget(mint, ALERT_TARGETS[(ALERT_TARGETS.indexOf(cur) + 1) % ALERT_TARGETS.length]);
   }));
 
   listEl.querySelectorAll(".metagent-del-notif-btn").forEach((btn) => btn.addEventListener("click", (e) => {

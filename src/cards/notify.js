@@ -1,123 +1,104 @@
-// Notify me / Scheduled alert button, type pills, no-pools card & slim missing-pool bar
-import { MSG, tell, isSameMint } from "../shared/protocol.js";
-import { NOTIFY_TYPE_LABELS, normalizeAlertTarget, getMissingPoolTypes, meteoraCreatePoolUrl } from "../shared/pools.js";
+// No-pools card (alert bell + create link per pool type) & slim missing-pool bar
+import { MSG, POOL_TYPE_BY_KEY, tell, isSameMint } from "../shared/protocol.js";
+import { NOTIFY_TYPE_LABELS, normalizeAlertTarget, meteoraCreatePoolUrl } from "../shared/pools.js";
 import { html, setHtml } from "../config.js";
 import { $$ } from "../ui/shadow.js";
 import { iconHtml } from "../ui/icons.js";
 import { state } from "../state.js";
 import { watchlist } from "../notifications/storage.js";
 
-const BUTTON_ICON = (name) => iconHtml(name, { size: 11, className: "metagent-notify-btn-icon" });
+const PRO_HINT = "Private beta: only whitelisted wallets see DLMM Pro on Meteora's Create page. Choose it there and your token is filled in.";
+
+const buttonIcon = (name) => iconHtml(name, { size: 11, className: "metagent-notify-btn-icon" });
+const barLabelHtml = (type, scheduled) => html`${buttonIcon(scheduled ? "check" : "bell")}<span>${scheduled ? "Scheduled" : "Notify me"} (${NOTIFY_TYPE_LABELS[type]})</span>`;
+const anyLabelHtml = (watching) => html`${buttonIcon(watching ? "check" : "bell")}<span>${watching ? "Watching for any pool" : "Notify me about any pool"}</span>`;
+
+/** The bar's button shows the token's saved alert, whatever its type. */
+function syncBar(btn, scheduled) {
+  const type = normalizeAlertTarget(scheduled ? scheduled.poolType : btn.getAttribute("data-default-type"));
+  btn.setAttribute("data-type", type);
+  btn.classList.toggle("is-scheduled", !!scheduled);
+  setHtml(btn, barLabelHtml(type, !!scheduled));
+}
+
+/** A token has one alert, so at most one bell on the card is on. */
+function syncBells(bells, scheduled) {
+  const active = scheduled ? normalizeAlertTarget(scheduled.poolType) : null;
+  for (const bell of bells) {
+    const type = bell.getAttribute("data-type"), on = type === active;
+    bell.classList.toggle("is-scheduled", on);
+    bell.setAttribute("aria-pressed", String(on));
+    bell.title = on ? "Alert is on. Click to turn it off." : `Notify me about ${type === "all" ? "any" : `a ${NOTIFY_TYPE_LABELS[type]}`} pool`;
+    setHtml(bell, type === "all" ? anyLabelHtml(on) : buttonIcon(on ? "check" : "bell"));
+  }
+}
 
 export function syncNotifyButtonState(pendingList) {
-  const notifyBtn = $$(".metagent-notify-btn")[0];
-  if (!notifyBtn) return;
-  const targetMint = notifyBtn.getAttribute("data-mint");
+  const buttons = $$(".metagent-notify-btn"), targetMint = buttons[0]?.getAttribute("data-mint");
   if (!targetMint) return;
-
   const update = (pending) => {
     const scheduled = (pending || []).find((p) => p?.mint &&
       (isSameMint(p.mint, targetMint) || isSameMint(p.mint, state.currentTokenMint) || isSameMint(p.mint, state.currentMint)));
-    const isScheduled = !!scheduled;
-    const pillContainer = notifyBtn.closest(".metagent-notify-card") || $$(".metagent-notify-pills")[0];
-    const pills = pillContainer ? [...pillContainer.querySelectorAll("button.metagent-type-pill")] : [];
-    const defaultType = notifyBtn.getAttribute("data-default-type") || "all";
-    const allowed = pills.length ? pills.map((p) => p.getAttribute("data-type") || "all") : [defaultType];
-    const currentAttr = notifyBtn.getAttribute("data-type") || defaultType;
-    const poolType = scheduled ? (scheduled.poolType || "all") : (!allowed.includes(currentAttr) ? defaultType : currentAttr);
-
-    notifyBtn.setAttribute("data-type", poolType);
-    notifyBtn.classList.toggle("is-scheduled", isScheduled);
-    notifyBtn.disabled = false;
-    for (const pill of pills) {
-      const active = (pill.getAttribute("data-type") || "all") === poolType;
-      pill.classList.toggle("active", active);
-      pill.setAttribute("aria-checked", String(active));
-    }
-    const label = NOTIFY_TYPE_LABELS[normalizeAlertTarget(poolType)];
-    setHtml(notifyBtn, html`${BUTTON_ICON(isScheduled ? "check" : "bell")}<span>${isScheduled ? "Scheduled" : "Notify me"} (${label})</span>`);
+    if (buttons[0].hasAttribute("data-default-type")) syncBar(buttons[0], scheduled);
+    else syncBells(buttons, scheduled);
   };
-
   if (Array.isArray(pendingList)) update(pendingList);
   else watchlist.load().then(update);
 }
 
-export function notifyTargetsFor(pools) {
-  const missing = getMissingPoolTypes(pools);
-  return missing.length === 2 ? ["all", "dlmm", "damm"] : missing;
-}
-
-function notifyCardHtml(tokenMint, tokenSymbol, tokenName, targets, { showTypes = true } = {}) {
-  const draft = state.notifyDraft;
-  const selected = draft && isSameMint(draft.mint, tokenMint) && targets.includes(draft.type) ? draft.type : targets[0];
+function poolRowHtml(type, tokenMint) {
+  const name = POOL_TYPE_BY_KEY[type], isPro = type === "dlmmPro", hint = isPro ? html` title="${PRO_HINT}"` : "";
   return html`
-    <div class="metagent-notify-card metagent-notify-card-embedded">
-      ${showTypes ? html`<div class="metagent-notify-pills" role="radiogroup" aria-label="Notification pool type">
-        ${targets.map((t) => html`<button type="button" role="radio" aria-checked="${t === selected ? "true" : "false"}" class="metagent-type-pill${t === selected ? " active" : ""}" data-type="${t}">${NOTIFY_TYPE_LABELS[t]}</button>`)}
-      </div>` : ""}
-      <button class="metagent-action-btn metagent-notify-btn" type="button" data-mint="${tokenMint}" data-symbol="${tokenSymbol}" data-name="${tokenName}" data-type="${selected}" data-default-type="${selected}">
-        ${BUTTON_ICON("bell")}<span>Notify me (${NOTIFY_TYPE_LABELS[selected]})</span>
-      </button>
-    </div>
-  `;
+    <li class="metagent-pool-row" data-type="${type}">
+      <span class="metagent-pool-row-name">${name}</span>
+      ${isPro ? html`<span class="metagent-pool-row-note"${hint}>Private beta</span>` : ""}
+      <button type="button" class="metagent-notify-btn metagent-pool-row-bell" data-mint="${tokenMint}" data-type="${type}" aria-pressed="false" aria-label="Notify me about a ${name} pool">${buttonIcon("bell")}</button>
+      <a class="metagent-create-pool-btn" data-type="${type}" href="${meteoraCreatePoolUrl(name, tokenMint)}" target="_blank" rel="noopener noreferrer" aria-label="Create ${name} pool"${hint}>Create${iconHtml("arrowUpRight", { size: 7 })}</a>
+    </li>`;
 }
 
-const createPoolLinksHtml = (types, tokenMint) => types.map((t) => html`
-  <a class="metagent-create-pool-btn" data-type="${t}" href="${meteoraCreatePoolUrl(t === "dlmm" ? "DLMM" : "DAMM v2", tokenMint)}" target="_blank" rel="noopener noreferrer">Create ${NOTIFY_TYPE_LABELS[t]}</a>
-`);
-
-export const missingPoolCardHtml = (tokenMint, tokenSymbol, tokenName) => html`
+export const missingPoolCardHtml = (tokenMint) => html`
   <div class="metagent-empty-card">
     <p class="metagent-empty-title">No Meteora pools yet</p>
-    ${notifyCardHtml(tokenMint, tokenSymbol, tokenName, ["all", "dlmm", "damm"])}
-    <div class="metagent-create-pool-links">${createPoolLinksHtml(["dlmm", "damm"], tokenMint)}</div>
+    <ul class="metagent-pool-rows">${Object.keys(POOL_TYPE_BY_KEY).map((type) => poolRowHtml(type, tokenMint))}</ul>
+    <button type="button" class="metagent-notify-btn" data-mint="${tokenMint}" data-type="all" aria-pressed="false">${anyLabelHtml(false)}</button>
   </div>
 `;
 
-export const missingPoolBarHtml = (tokenMint, tokenSymbol, tokenName, missingType) => html`
+export const missingPoolBarHtml = (tokenMint, missingType) => html`
   <div class="metagent-missing-pool-bar" data-patch-key="missing-bar">
-    ${notifyCardHtml(tokenMint, tokenSymbol, tokenName, [missingType], { showTypes: false })}
-    ${createPoolLinksHtml([missingType], tokenMint)}
+    <button type="button" class="metagent-notify-btn" data-mint="${tokenMint}" data-type="${missingType}" data-default-type="${missingType}">${barLabelHtml(missingType, false)}</button>
+    <a class="metagent-create-pool-btn" data-type="${missingType}" href="${meteoraCreatePoolUrl(POOL_TYPE_BY_KEY[missingType], tokenMint)}" target="_blank" rel="noopener noreferrer">Create ${POOL_TYPE_BY_KEY[missingType]}</a>
   </div>
 `;
 
-export function bindNotifyCard(container, tokenMint, tokenSymbol, tokenName) {
-  const notifyBtn = container.querySelector(".metagent-notify-btn");
-  const pills = container.querySelectorAll("button.metagent-type-pill");
-  if (!notifyBtn || notifyBtn._metagentBound) return;
-  notifyBtn._metagentBound = true;
+export function bindNotifyButtons(container, tokenMint, tokenSymbol, tokenName) {
+  const buttons = [...container.querySelectorAll(".metagent-notify-btn")];
+  if (!buttons.length || buttons[0]._metagentBound) return;
+  buttons[0]._metagentBound = true;
   syncNotifyButtonState();
   watchlist.fillMeta(tokenMint, { symbol: tokenSymbol, name: tokenName });
 
-  pills.forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const selectedType = btn.getAttribute("data-type") || "all";
-      pills.forEach((b) => { b.classList.toggle("active", b === btn); b.setAttribute("aria-checked", String(b === btn)); });
-      notifyBtn.setAttribute("data-type", selectedType);
-      state.notifyDraft = { mint: tokenMint, type: selectedType };
-      if (!notifyBtn.classList.contains("is-scheduled")) {
-        setHtml(notifyBtn, html`${BUTTON_ICON("bell")}<span>Notify me (${NOTIFY_TYPE_LABELS[normalizeAlertTarget(selectedType)]})</span>`);
-      }
-      watchlist.setTarget(tokenMint, selectedType).then((list) => list && syncNotifyButtonState(list));
+  let busy = false;
+  const isOn = (btn) => btn.classList.contains("is-scheduled");
+  async function press(btn) {
+    const poolType = btn.getAttribute("data-type") || "all";
+    // Another bell is on: move the token's alert to this one
+    if (!isOn(btn) && buttons.some(isOn)) {
+      const list = await watchlist.setTarget(tokenMint, poolType);
+      if (list) syncNotifyButtonState(list);
+      return;
+    }
+    const result = await watchlist.toggle({
+      mint: tokenMint, symbol: tokenSymbol || state.currentTokenSymbol || "", name: tokenName || state.currentTokenName || "", poolType, tabId: state.tabId,
     });
-  });
-
-  notifyBtn.addEventListener("click", () => {
-    if (notifyBtn.disabled) return;
-    const targetMint = notifyBtn.getAttribute("data-mint") || tokenMint;
-    if (!targetMint) return;
-    notifyBtn.disabled = true;
-    watchlist.toggle({
-      mint: targetMint,
-      symbol: notifyBtn.getAttribute("data-symbol") || state.currentTokenSymbol || "",
-      name: notifyBtn.getAttribute("data-name") || state.currentTokenName || "",
-      poolType: notifyBtn.getAttribute("data-type") || "all",
-      tabId: state.tabId,
-    }).then((result) => {
-      if (!result) return;
-      syncNotifyButtonState(result.list);
-      if (result.added) tell({ type: MSG.CHECK_NOW });
-    }).finally(() => { notifyBtn.disabled = false; });
+    if (!result) return;
+    syncNotifyButtonState(result.list);
+    if (result.added) tell({ type: MSG.CHECK_NOW });
+  }
+  for (const btn of buttons) btn.addEventListener("click", () => {
+    if (busy) return;
+    busy = true;
+    press(btn).finally(() => { busy = false; });
   });
 }

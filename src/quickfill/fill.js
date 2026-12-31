@@ -166,17 +166,19 @@ async function setRange(run, low, high, binStep) {
 /** Both return whether the selection changed. */
 async function selectBaseToken(run, mint) {
   const short = `${mint.slice(0, 4)}...${mint.slice(-4)}`;
-  const field = await waitFor(run, () => dom.tokenField("Base Token"), "Base Token: field not found");
-  if (dom.textOf(field).includes(short)) return false;
+  const isSelected = () => dom.textOf(dom.tokenField("Base Token")).includes(short);
+  await waitFor(run, () => dom.tokenField("Base Token"), "Base Token: field not found");
+  if (isSelected()) return false;
   const trigger = await waitFor(run, () => dom.tokenPickerTrigger(dom.tokenField("Base Token")), "Base Token: picker not found");
-  dom.safeClick(trigger);
+  // A hotkey can interrupt fillLinkedToken with the picker already open, or just after it chose the row
+  if (!dom.tokenDialogSearch()) dom.safeClick(trigger);
   const search = await waitFor(run, dom.tokenDialogSearch, "Base Token: search didn't open", 3000);
   dom.setInputValue(search, mint);
   let row;
-  try { row = await waitFor(run, () => dom.tokenDialogRow(mint), "Base Token: Meteora didn't find this token"); }
-  catch (e) { dom.closeDialog(); throw e; }
-  dom.safeClick(row);
-  await waitFor(run, () => dom.textOf(dom.tokenField("Base Token")).includes(short), "Base Token: selection didn't apply");
+  try { row = await waitFor(run, () => isSelected() || dom.tokenDialogRow(mint), "Base Token: Meteora didn't find this token"); }
+  catch (e) { if (!(e instanceof Cancelled)) dom.closeDialog(); throw e; }
+  if (row !== true) dom.safeClick(row);
+  await waitFor(run, isSelected, "Base Token: selection didn't apply");
   return true;
 }
 
@@ -472,6 +474,16 @@ export function fillStrategy(ctx, slot, { start = false } = {}) {
     const summary = await runners[kind](run, ctx, strategy);
     return startAfter ? startPosition(run, ctx, summary) : summary;
   }, `Filling "${strategy.name}"...`, startAfter || kind === "dlmmProPool" || kind === "createDlmmPro");
+}
+
+/** Puts the token from a MetAgent create link into the form. Leaves a token that is already chosen alone. */
+export function fillLinkedToken(ctx, mint) {
+  return execute(ctx, async (run) => {
+    const field = await waitFor(run, () => dom.tokenField("Base Token"), "Base Token: field not found");
+    if (!/Select token/.test(dom.textOf(field))) return "";
+    await selectBaseToken(run, mint);
+    return "Token added. Press a hotkey to fill the rest.";
+  }, "Adding the token...", false);
 }
 
 export function fillDamm(ctx, { retryUntilFunded = false, start = false } = {}) {

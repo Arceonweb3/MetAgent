@@ -168,7 +168,7 @@ function resetTokenSession() {
   const s = state;
   stopAutoPoll(); refreshGeneration++;
   Object.assign(s, {
-    isRefreshing: false, pollFailures: 0, notifyDraft: null, currentTokenMint: null,
+    isRefreshing: false, pollFailures: 0, currentTokenMint: null,
     currentTokenSymbol: null, currentTokenName: null, cachedAllPools: [], cachedMarketCap: null,
     cachedRugCheck: null, rugGateDismissedMint: null,
     isRugDrawerOpen: false, lastPayloadSeq: 0, deferredResult: null,

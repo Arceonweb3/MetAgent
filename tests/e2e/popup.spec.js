@@ -445,6 +445,8 @@ test.describe("popup alerts", () => {
     await expect(pop.locator("#metagent-pending-notifs-list")).not.toContainText("POP");
     await storageSet(serviceWorker, { metagent_pending_notifs: [{ mint: T.mint, symbol: "POP", name: "Popup Token", poolType: "dlmm", addedAt: Date.now() }] });
     await expect(pop.locator("#metagent-pending-notifs-list")).toContainText("POP");
+    const chip = pop.locator(".metagent-watchlist-type-chip");
+    for (const label of ["DLMM Pro", "DAMM v2", "Any", "DLMM"]) { await chip.click(); await expect(chip).toHaveText(label); }
     await pop.getByRole("button", { name: "Back" }).click();
     await expect(pop.locator("#metagent-popup-row-watchlist")).toBeFocused();
 

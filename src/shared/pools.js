@@ -1,5 +1,5 @@
 // Shared pool classification, URLs & pricing (loaded by content scripts and background)
-import { URL_PARAMS, LP_BINS_MAX_ID, LP_BINS_MAX_WIDTH, toFiniteNumber } from "./protocol.js";
+import { URL_PARAMS, POOL_TYPE_BY_KEY, LP_BINS_MAX_ID, LP_BINS_MAX_WIDTH, toFiniteNumber } from "./protocol.js";
 import { isPublicKey } from "./solana.js";
 
 // Looser check for DexScreener URLs, which lowercase pair addresses (real case returns from DexScreener)
@@ -110,18 +110,24 @@ export function meteoraPoolUrl(type, poolAddr) {
 const METEORA_POOL_URL_RE = /^https:\/\/app\.meteora\.ag\/(dlmm|dlmm-pro|dammv2)\/[1-9A-HJ-NP-Za-km-z]{32,44}\/?(?:[?#].*)?$/;
 export const isMeteoraPoolUrl = (url) => typeof url === "string" && METEORA_POOL_URL_RE.test(url);
 
+// Meteora has no address for the DLMM Pro form (/create/dlmm-pro/standard is a 404): it opens from a card on /create
+const CREATE_PATHS = { "DLMM": "/dlmm/standard", "DLMM Pro": "", "DAMM v2": "/dammv2/standard" };
+/** @param {"DLMM" | "DLMM Pro" | "DAMM v2"} type @param {string} [mint] */
 export function meteoraCreatePoolUrl(type, mint) {
-  const url = type === "DLMM" ? "https://app.meteora.ag/create/dlmm/standard" : "https://app.meteora.ag/create/dammv2/standard";
+  const url = `https://app.meteora.ag/create${CREATE_PATHS[type]}`;
   return mint ? `${url}?${URL_PARAMS.mint}=${encodeURIComponent(mint)}` : url;
 }
 
-export const NOTIFY_TYPE_LABELS = Object.freeze({ all: "Both", dlmm: "DLMM", damm: "DAMM v2" });
+/** @typedef {"all" | "dlmm" | "dlmmPro" | "damm"} AlertTarget "all" is the first pool of any type */
+export const NOTIFY_TYPE_LABELS = Object.freeze({ all: "Any", ...POOL_TYPE_BY_KEY });
 
+/** @returns {AlertTarget} */
 export function normalizeAlertTarget(poolType) {
   const t = String(poolType || "all").toLowerCase();
-  return t === "dlmm" ? "dlmm" : (t === "damm" || t === "damm_v2") ? "damm" : "all";
+  return t === "dlmm" ? "dlmm" : t === "dlmmpro" ? "dlmmPro" : (t === "damm" || t === "damm_v2") ? "damm" : "all";
 }
 
+/** For the pinned bar on tokens that have pools. DLMM Pro is left out: it's a private beta, so the bar would show on almost every token. */
 export function getMissingPoolTypes(pools) {
   const list = pools || [];
   return [...(!list.some((p) => p.type === "DLMM") ? ["dlmm"] : []), ...(!list.some((p) => p.type === "DAMM v2") ? ["damm"] : [])];

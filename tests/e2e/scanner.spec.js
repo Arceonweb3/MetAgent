@@ -150,17 +150,30 @@ test.describe("scanner widget", () => {
     await page.goto(`https://dexscreener.com/solana/${NO_POOLS.mint}`);
     await waitForWidget(page);
     await expect(inShadow(page, ".metagent-no-pools-view")).toBeVisible();
-    await expect(inShadow(page, ".metagent-type-pill")).toHaveCount(3);
-    const links = await inShadow(page, ".metagent-create-pool-btn").evaluateAll((a) => a.map((x) => x.href));
-    expect(links).toHaveLength(2);
-    for (const href of links) expect(href).toContain(`metagent_mint=${NO_POOLS.mint}`);
+    await expect(inShadow(page, ".metagent-pool-row-name")).toHaveText(["DLMM", "DLMM Pro", "DAMM v2"]);
+    expect(await inShadow(page, ".metagent-create-pool-btn").evaluateAll((a) => a.map((x) => x.href)))
+      .toEqual(["/dlmm/standard", "", "/dammv2/standard"].map((p) => `https://app.meteora.ag/create${p}?metagent_mint=${NO_POOLS.mint}`));
+
+    // One alert per token: a second bell moves it, the same bell removes it
+    const bell = (type) => inShadow(page, `.metagent-empty-card .metagent-notify-btn[data-type="${type}"]`);
+    const expectAlert = async (type) => {
+      for (const t of ["dlmm", "dlmmPro", "damm", "all"]) await expect(bell(t)).toHaveAttribute("aria-pressed", String(t === type));
+      await expect.poll(async () => ((await storageGet(serviceWorker, ["metagent_pending_notifs"])).metagent_pending_notifs || []).map((n) => n.poolType)).toEqual(type ? [type] : []);
+    };
+    await expectAlert(null);
+    for (const type of ["dlmmPro", "damm", "all"]) { await bell(type).click(); await expectAlert(type); }
+    await expect(bell("all")).toHaveText("Watching for any pool");
+    await bell("all").focus();
+    await page.keyboard.press("Enter");
+    await expectAlert(null);
+    await expect(bell("all")).toBeFocused();
 
     await page.goto(`https://dexscreener.com/solana/${OTHER.mint}`);
     await waitForWidget(page);
     const btn = inShadow(page, ".metagent-missing-pool-bar .metagent-notify-btn");
     await expect(btn).toHaveAttribute("data-type", "damm");
     await storageSet(serviceWorker, { metagent_pending_notifs: [{ mint: OTHER.mint, symbol: "OTHER", name: "OTHER", poolType: "all", addedAt: Date.now() }] });
-    await expect(btn).toContainText("Scheduled (Both)");
+    await expect(btn).toContainText("Scheduled (Any)");
     await expect(btn).toHaveAttribute("data-type", "all");
     await btn.click();
     await expect(btn).toContainText("Notify me (DAMM v2)");
@@ -236,7 +249,7 @@ test.describe("scanner widget", () => {
     await expect(inShadow(page, ".metagent-create-pool-btn")).toHaveCount(0);
     opts.fail = null;
     await expect(inShadow(page, ".metagent-no-pools-view")).toBeVisible({ timeout: 15000 });
-    await expect(inShadow(page, ".metagent-create-pool-btn")).toHaveCount(2);
+    await expect(inShadow(page, ".metagent-create-pool-btn")).toHaveCount(3);
 
     // RPC down -> rug pill Unchecked & timed out note.
     opts.fail = { rpc: true };
@@ -381,6 +394,25 @@ test.describe("token data signals & credit", () => {
   test("holder signals & source links", async ({ context, page }, testInfo) => {
     await checkAll(context, page, testInfo, 1280);
   });
+
+  for (const [tag, width] of /** @type {const} */ ([["", 1280], ["@mobile ", 375]])) {
+    test(`${tag}no-pools card fits, is accessible and shows focus`, async ({ context, page }, testInfo) => {
+      await mockApis(context, ALL);
+      await page.goto(`https://dexscreener.com/solana/${NO_POOLS.mint}`);
+      await waitForWidget(page);
+      await inShadow(page, '.metagent-pool-row-bell[data-type="dlmmPro"]').click();
+      await expect(inShadow(page, '.metagent-pool-row-bell[data-type="dlmmPro"]')).toHaveAttribute("aria-pressed", "true");
+      // Still under the pointer: an alert that was just turned on must not look like an error
+      await expect(inShadow(page, '.metagent-pool-row-bell[data-type="dlmmPro"]')).toHaveCSS("color", "rgb(52, 211, 153)");
+      await page.keyboard.press("Tab");
+      const link = inShadow(page, '.metagent-create-pool-btn[data-type="dlmmPro"]');
+      await expect(link).toBeFocused();
+      expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+      expect(await inShadow(page, "#metagent-content").evaluate((el) => [el.scrollWidth <= el.clientWidth, el.scrollHeight <= el.clientHeight])).toEqual([true, true]);
+      await checkAxeAndShots(page, testInfo, "no-pools", width);
+      expect(page.metagentErrors).toEqual([]);
+    });
+  }
 
   test("source line absent when the proxy has no data", async ({ context, page }) => {
     await mockApis(context, ALL);

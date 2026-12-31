@@ -39,7 +39,6 @@ export const cloneFilterState = (fs = defaultFilterState) => ({
  *   isScanning: boolean, isRefreshing: boolean, autoPollTimer: ReturnType<typeof setTimeout> | null,
  *   pollFailures: number, lastRefreshAt: number, lastPayloadSeq: number,
  *   deferredResult: { result: any, mint: string } | null,
- *   notifyDraft: { mint: string, type: string } | null,
  * }}
  */
 export const scanState = {
@@ -61,7 +60,6 @@ export const scanState = {
   lastRefreshAt: 0,
   lastPayloadSeq: 0,
   deferredResult: null,
-  notifyDraft: null,
 };
 
 /** @type {{ mode: string, wallet: string | null, walletView: any }} */

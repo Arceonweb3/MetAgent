@@ -455,6 +455,67 @@ test.describe("Quick Fill", () => {
     expect(timed.state).toMatchObject({ "Base Fee Mode": "Time Scheduler", "Scheduler Type": "Linear", "Starting Fee": "99%", "Fee Collection Mode": "Quote + Compounding", comp: "50%", "Dynamic Fee": "Yes", "Start Time": "Now" });
   });
 
+  test("a token from a create link is added without a hotkey, once per form", async ({ context, page }) => {
+    const status = inShadow(page, ".metagent-qf-status"), picked = () => page.evaluate(() => window.__state.picked);
+    await mockApis(context, [T]);
+    await stubMeteora(context, meteoraCreatePage());
+    for (const form of ["dlmm", "damm"]) {
+      await openCreateForm(page, form);
+      await expect.poll(picked).toBe(true);
+      await expect(inShadow(page, ".metagent-qf-dot")).toHaveClass(/metagent-qf-dot-ok/);
+    }
+    // Only the token: price, fees and amounts stay as Meteora set them
+    expect(await page.evaluate(() => window.__state)).toMatchObject({ quote: "SOL", "Fee Tier": "1%", base: "", adv: false });
+    expect(await page.evaluate(() => [window.__forbiddenClicks, window.__closed, document.querySelectorAll('[role="dialog"]').length])).toEqual([0, 0, 1]);
+
+    // Removed by the user: it stays removed when the form opens again
+    await page.evaluate(() => { document.querySelector("#x").click(); window.__state.picked = false; });
+    await expect(inShadow(page, "#metagent-qf")).toBeHidden();
+    await page.evaluate(() => window.openCreate("damm"));
+    await expect(inShadow(page, "#metagent-qf")).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await picked()).toBe(false);
+
+    // DLMM Pro has no address of its own: the link opens /create and the token waits for the form
+    await page.goto(`https://app.meteora.ag/create?metagent_mint=${T.mint}`);
+    await page.waitForTimeout(600);
+    await expect(inShadow(page, "#metagent-qf")).toBeHidden();
+    await page.evaluate(() => window.openCreate("pro"));
+    await expect.poll(picked).toBe(true);
+    await inShadow(page, "#metagent-qf-pill").click();
+    await expect(status).toHaveText("Token added. Press a hotkey to fill the rest.");
+    expect(page.metagentErrors).toEqual([]);
+  });
+
+  test("adding the linked token keeps another token that is already chosen and never opens the form without a link", async ({ context, page }) => {
+    await mockApis(context, [T]);
+    const other = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr";
+    await stubMeteora(context, meteoraCreatePage({ mint: other, picked: true }));
+    await openCreateForm(page, "dlmm");
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(() => [document.querySelector('[data-which="base"]').textContent.includes("7GCi...W2hr"), document.querySelectorAll('[role="dialog"]').length])).toEqual([true, 1]);
+    await expect(inShadow(page, ".metagent-qf-dot")).not.toHaveClass(/error/);
+
+    await page.evaluate(() => sessionStorage.clear());
+    await stubMeteora(context, meteoraCreatePage());
+    await page.goto("https://app.meteora.ag/create/dlmm/standard");
+    await expect(inShadow(page, ".metagent-qf-pill-name")).toContainText("Create DLMM");
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(() => window.__state.picked)).toBe(false);
+  });
+
+  test("a hotkey pressed while the linked token is being added takes over", async ({ context, page, serviceWorker }) => {
+    await storageSet(serviceWorker, { metagent_quickfill: { createDlmm: [{ name: "Launch", quote: "SOL", priceOffset: "0", feeMode: "Base + Quote", liquidityMining: false, baseFee: "1", binStep: "100" }] } });
+    await mockApis(context, [T]);
+    await stubMeteora(context, meteoraCreatePage());
+    for (const delay of [0, 40, 90, 140, 200]) {
+      await openCreateForm(page, "dlmm");
+      await page.waitForTimeout(delay);
+      expect(await triggerFill(page, "Alt+1", { focusBody: false }), `after ${delay} ms`).toContain("Launch: price 0.0000000325525317 SOL, 1% / bin 100.");
+      expect(await page.evaluate(() => [window.__forbiddenClicks, window.__closed, document.querySelectorAll('[role="dialog"]').length])).toEqual([0, 0, 1]);
+    }
+  });
+
   test("Create pill follows the dialog; its window neither closes the dialog nor loses focus", async ({ context, page, serviceWorker }) => {
     await mockApis(context, [T]);
     await stubMeteora(context, meteoraCreatePage());

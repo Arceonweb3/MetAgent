@@ -71,6 +71,15 @@ test.describe("live APIs @live", () => {
 
   // Meteora opens these forms as a dialog and rewrites the address to /create. Most fields stay locked
   // until a token pair is chosen, and the rest sit in "Advanced". Nothing is submitted, no wallet connected.
+  for (const path of ["dlmm", "dammv2"]) {
+    test(`a create link adds the token on live /create/${path} @live`, async ({ context, page }) => {
+      await context.unrouteAll({ behavior: "ignoreErrors" }); await mockTelegram(context); await mockDiscord(context);
+      await page.goto(`https://app.meteora.ag/create/${path}/standard?metagent_mint=${JUP}`, { waitUntil: "domcontentloaded" });
+      await waitSelectors(page, (dom, mint) => ({ baseSelected: dom.textOf(dom.tokenField("Base Token")).includes(`${mint.slice(0, 4)}...${mint.slice(-4)}`), pickerClosed: !dom.tokenDialogSearch() }), JUP);
+      await expect(inShadow(page, ".metagent-qf-dot")).toHaveClass(/metagent-qf-dot-ok/);
+    });
+  }
+
   for (const [label, path, pill, probeFn] of [
     ["Create DLMM", "dlmm", "Create DLMM", (dom) => ({
       feePreset: Boolean(dom.feePresetTrigger()), feeModeQuote: Boolean(dom.fieldButton("Fee Collection Mode", "Quote")), feeModeBoth: Boolean(dom.fieldButton("Fee Collection Mode", "Base + Quote")),

@@ -4,7 +4,8 @@ import { iconHtml } from "../ui/icons.js";
 import { state, resetFilterState, isRugGateBlocking } from "../state.js";
 import { showLoading, syncFilterDot } from "../widget/controls.js";
 import { visiblePools, getFilteredAndSortedPools } from "../filter/apply.js";
-import { notifyTargetsFor, missingPoolCardHtml, missingPoolBarHtml, bindNotifyCard } from "./notify.js";
+import { getMissingPoolTypes } from "../shared/pools.js";
+import { missingPoolCardHtml, missingPoolBarHtml, bindNotifyButtons } from "./notify.js";
 import { renderTokenBarHtml, renderTokenBarOnlyHtml, renderRugDrawerHtml, renderTokenRugBannerHtml, onClickOnce, bindTokenBarEvents } from "./token-bar.js";
 import { rugGateHtml, poolCardHtml } from "./pool-card.js";
 
@@ -58,7 +59,7 @@ export function renderNoPools(mint, symbol, name, otherChain) {
       <div class="metagent-no-pools-view">
         ${renderTokenBarHtml({ tokenMint, tokenSymbol, rugCheck, isRugDrawerOpen: !!state.isRugDrawerOpen, marketCap })}
         ${renderTokenRugBannerHtml(rugCheck)}
-        ${missingPoolCardHtml(tokenMint, tokenSymbol, tokenName)}
+        ${missingPoolCardHtml(tokenMint)}
       </div>`
     : html`
       <div class="metagent-empty">
@@ -75,7 +76,7 @@ export function renderNoPools(mint, symbol, name, otherChain) {
   content._metagentHtml = markup;
   showLoading(false);
   if (tokenMint) {
-    bindNotifyCard(content, tokenMint, tokenSymbol, tokenName);
+    bindNotifyButtons(content, tokenMint, tokenSymbol, tokenName);
     bindTokenBarEvents(tokenMint, () => renderNoPools(mint, symbol, name, otherChain));
   }
 }
@@ -90,7 +91,7 @@ export function renderPoolsView() {
   }
   const resolvedMint = state.currentTokenMint || cachedAllPools[0]?._tokenMint || state.currentMint;
   const tokenSymbol = state.currentTokenSymbol || cachedAllPools[0]?.baseToken?.symbol || "";
-  const notifyTargets = notifyTargetsFor(cachedAllPools);
+  const missingTypes = getMissingPoolTypes(cachedAllPools);
   const totalCount = cachedAllPools.length;
   const displayPools = getFilteredAndSortedPools().slice(0, state.filterState.topN);
   syncFilterDot();
@@ -118,8 +119,8 @@ export function renderPoolsView() {
     } else {
       displayPools.forEach((pool, i) => blocks.push([`pool:${pool.address}`, poolCardHtml(pool, i === 0)]));
     }
-    if (notifyTargets.length === 1 && resolvedMint) {
-      blocks.push(["missing-bar", missingPoolBarHtml(resolvedMint, tokenSymbol, state.currentTokenName || "", notifyTargets[0])]);
+    if (missingTypes.length === 1 && resolvedMint) {
+      blocks.push(["missing-bar", missingPoolBarHtml(resolvedMint, missingTypes[0])]);
     }
   }
 
@@ -131,7 +132,7 @@ export function renderPoolsView() {
   showLoading(false);
   if (content.scrollTop !== scrollTop) content.scrollTop = scrollTop;
 
-  if (!isGated && notifyTargets.length === 1 && resolvedMint) bindNotifyCard(content, resolvedMint, tokenSymbol, state.currentTokenName || "");
+  if (!isGated && missingTypes.length === 1 && resolvedMint) bindNotifyButtons(content, resolvedMint, tokenSymbol, state.currentTokenName || "");
   bindTokenBarEvents(resolvedMint, () => renderPoolsView());
   onClickOnce($("metagent-rug-bypass"), () => {
     state.rugGateDismissedMint = state.currentTokenMint || state.cachedAllPools?.[0]?._tokenMint || state.currentMint;

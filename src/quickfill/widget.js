@@ -7,7 +7,7 @@ import { logoUrl } from "../ui/helpers.js";
 import { parseRoute, checkMint, proShapeName } from "./validate.js";
 import { qfStore } from "./defaults.js";
 import { dom, WIDGET_ID, isOwnUi } from "./selectors.js";
-import { STRATEGY_KEYS, cancelRun, fillStrategy, fillDamm } from "./fill.js";
+import { STRATEGY_KEYS, cancelRun, fillStrategy, fillLinkedToken, fillDamm } from "./fill.js";
 
 const PAGE_NAMES = { dlmmPool: "DLMM", dlmmProPool: "DLMM Pro", dammPool: "DAMM v2", createDlmm: "Create DLMM", createDlmmPro: "Create DLMM Pro", createDamm: "Create DAMM v2", unsupportedCreate: "Create" };
 const POOL_KINDS = { dlmmPool: "dlmm", dlmmProPool: "dlmmPro", dammPool: "damm" };
@@ -23,6 +23,8 @@ const ui = { settings: null, route: null, lastSearch: "", expanded: false, panel
 
 const landingSearch = location.search;
 let landingUsed = false;
+/** The token of the MetAgent link that opened this page, and the create forms that already got it. */
+let linked = { mint: "", done: new Set() };
 const currentRoute = () => parseRoute(location.pathname, dom.createDialogTitle());
 
 const readSessionToken = () => { try { return sessionStorage.getItem(KEYS.qfToken) || ""; } catch { return ""; } };
@@ -34,7 +36,12 @@ function loadToken() {
   const linkToken = (search) => (new URLSearchParams(search).get(URL_PARAMS.mint) || "").trim();
   const fromLink = linkToken(location.search) || (landingUsed ? "" : linkToken(landingSearch));
   landingUsed = true;
-  if (fromLink && !checkMint(fromLink)) { writeSessionToken(fromLink); ui.token = ui.tokenText = fromLink; return; }
+  if (fromLink && !checkMint(fromLink)) {
+    if (linked.mint !== fromLink) linked = { mint: fromLink, done: new Set() };
+    writeSessionToken(fromLink);
+    ui.token = ui.tokenText = fromLink;
+    return;
+  }
   const saved = readSessionToken().trim();
   ui.token = ui.tokenText = saved && !checkMint(saved) ? saved : "";
 }
@@ -78,6 +85,13 @@ function maybeAutoFillDamm() {
   if (ui.route?.kind !== "dammPool" || ui.autoFilledPool === ui.route.pool) return;
   ui.autoFilledPool = ui.route.pool;
   if (ui.settings.dammAutoFill && ui.settings.wallet) fillDamm(fillContext(), { retryUntilFunded: true });
+}
+
+/** Once per form, so a token the user removes stays removed. */
+function maybeAddLinkedToken() {
+  const kind = ui.route?.kind, { mint, done } = linked;
+  if (!mint || ui.token !== mint || !isCreateKind(kind) || done.has(kind)) return;
+  fillLinkedToken(fillContext(), mint).then((ok) => ok && done.add(kind));
 }
 
 function resetDock() {
@@ -282,6 +296,7 @@ export const widget = {
     render();
     retryDock();
     maybeAutoFillDamm();
+    maybeAddLinkedToken();
   },
   keepAttached() { if (ui.root && isContextAlive()) shadowHost(); },
   mount() {
