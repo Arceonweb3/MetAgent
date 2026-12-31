@@ -32,10 +32,11 @@ const meteoraDlmmPage = `<!doctype html><html><head><meta charset="utf-8"><title
 </script></body></html>`;
 
 /** DLMM Pro's pool form (Dec 2026). Users choose, name and reorder the strategy buttons; one-sided amounts move the range and a one-sided range empties the other token. */
-const meteoraProPage = ({ chips = ["Spot", "Curve", "Bid-Ask", "Wave"], curves = [], gated = false } = {}) => `<!doctype html><html><head><meta charset="utf-8"><title>Meteora DLMM Pro</title>
+const meteoraProPage = ({ chips = ["Spot", "Curve", "Bid-Ask", "Wave"], curves = [], gated = false, openPosition = false, blankRange = false } = {}) => `<!doctype html><html><head><meta charset="utf-8"><title>Meteora DLMM Pro</title>
 <style>body{font:14px system-ui;padding:20px} button{margin:4px} .bg-primary{background:#6b5}</style></head><body>
 <script>localStorage.setItem("@meteoraag/dlmm-pro-custom-shapes", ${JSON.stringify(JSON.stringify(curves.map((name) => ({ id: name, name }))))});</script>
 ${gated ? '<div role="dialog" data-state="open"><h2>Connect your wallet</h2><p>DLMM Pro is in private beta. Connect a whitelisted wallet to view this pool.</p></div>' : ""}
+${openPosition ? '<section><div><div><span>Min Price</span></div><div><div>1.2</div><span>-5.00%</span></div></div><div><div><span>Max Price</span></div><div><div>1.9</div><span>+8.00%</span></div></div></section>' : ""}
 <div role="tablist"><div role="tab" data-state="active">Create Position</div><div role="tab" data-state="inactive">Swap</div></div>
 <form onsubmit="return false">
 <div><span>Amount</span><div><div><button type="button" id="autofill" class="bg-primary"><div></div></button></div><span>Auto-Fill</span></div></div>
@@ -48,9 +49,9 @@ ${gated ? '<div role="dialog" data-state="open"><h2>Connect your wallet</h2><p>D
 <button type="submit" class="forbidden">Create Position</button></form><script>
   window.__forbiddenClicks = 0; window.__manage = 0; window.__presses = 0;
   const $ = (id) => document.getElementById(id), amount = (id) => Number($(id).value) || 0;
-  let lo = -10, hi = 10;
+  let lo = -10, hi = 10, blank = ${blankRange};
   const sideOf = () => (lo >= 0 ? "x" : hi <= 0 ? "y" : null);
-  const draw = () => { $("min").value = lo.toFixed(2) + "%"; $("max").value = (hi > 0 ? "+" : "") + hi.toFixed(2) + "%"; const s = sideOf(); if (s) $(s === "x" ? "amt-y" : "amt-x").value = ""; };
+  const draw = () => { if (blank) { $("min").value = $("max").value = ""; return; } $("min").value = lo.toFixed(2) + "%"; $("max").value = (hi > 0 ? "+" : "") + hi.toFixed(2) + "%"; const s = sideOf(); if (s) $(s === "x" ? "amt-y" : "amt-x").value = ""; };
   const auto = () => $("autofill").classList.contains("bg-primary");
   $("autofill").addEventListener("click", () => $("autofill").classList.toggle("bg-primary"));
   for (const [side, other] of [["x", "y"], ["y", "x"]]) $("amt-" + side).addEventListener("input", () => {
@@ -61,7 +62,7 @@ ${gated ? '<div role="dialog" data-state="open"><h2>Connect your wallet</h2><p>D
     draw();
   });
   for (const id of ["min", "max"]) {
-    const commit = () => { const v = parseFloat($(id).value); if (!Number.isFinite(v)) return draw(); const snapped = Math.round(v / 0.64) * 0.64; if (id === "min") lo = snapped; else hi = snapped; draw(); };
+    const commit = () => { const v = parseFloat($(id).value); if (!Number.isFinite(v)) return draw(); blank = false; const snapped = Math.round(v / 0.64) * 0.64; if (id === "min") lo = snapped; else hi = snapped; draw(); };
     $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") commit(); });
     $(id).addEventListener("blur", commit);
   }
@@ -231,6 +232,31 @@ test.describe("Quick Fill", () => {
     expect(page.metagentErrors).toEqual([]);
   });
 
+  test("the range survives Meteora's late reset after a one-sided amount", async ({ context, page }) => {
+    const lateReset = `<script>for (const id of ["amt-token", "amt-sol"]) document.getElementById(id).addEventListener("input", () => setTimeout(() => {
+      window.__resets = (window.__resets || 0) + 1; document.getElementById("min").value = "0%"; document.getElementById("max").value = "73.29%"; }, 320));</script></body>`;
+    await mockApis(context, [T]);
+    await stubMeteora(context, meteoraDlmmPage.replace("</body>", lateReset));
+    await page.goto(`https://app.meteora.ag/dlmm/${POOL}`);
+    expect(await triggerFill(page)).toContain("-10% / 10%");
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => window.__resets)).toBeGreaterThan(0);
+    await expect(page.locator("#min")).toHaveValue("-10%");
+    await expect(page.locator("#max")).toHaveValue("10%");
+  });
+
+  test("a pool warning left over from the previous fees is not reported", async ({ context, page, serviceWorker }) => {
+    await storageSet(serviceWorker, { metagent_quickfill: { createDlmm: [{ name: "Launch", quote: "SOL", priceOffset: "0", feeMode: "Quote", liquidityMining: false, baseFee: "1", binStep: "100" }] } });
+    await mockApis(context, [T]);
+    const stale = `<p id="stale" style="display:none">Pool Already Exists</p>`;
+    await stubMeteora(context, meteoraCreatePage().replace("dialog.innerHTML = ", `if (s.preset === "Trench") setTimeout(() => { window.__stale = false; dialog?.querySelector("#stale")?.remove(); }, 400); dialog.innerHTML = (window.__stale === false ? "" : '${stale}') + `));
+    await openCreateForm(page, "dlmm");
+    expect(await triggerFill(page, "Alt+1", { focusBody: false })).toContain("1% / bin 100.");
+    await page.waitForTimeout(1300);
+    await expect(inShadow(page, ".metagent-qf-status")).not.toContainText("already exists");
+    expect(await page.evaluate(() => window.__stale)).toBe(false);
+  });
+
   test("auto-start clicks Add Liquidity once and fails closed on disabled, unknown, mutated, or unverified wallet", async ({ context, page, serviceWorker }) => {
     const runCase = async ({ html = meteoraDlmmPage, extra = {} } = {}) => {
       await storageSet(serviceWorker, { metagent_quickfill: { ...extra, dlmm: [{ name: "Go", tokenPct: "0", solAmount: "0.1", rangeDown: "10", rangeUp: "10", shape: "Spot", autoStart: true }] } });
@@ -320,7 +346,9 @@ test.describe("Quick Fill", () => {
     expect(custom.state).toMatchObject({ quote: "USDC", preset: "Custom", fee: "0.25%", step: "125", "Fee Collection Mode": "Quote" });
 
     expect(custom.text).not.toContain("already exists");
-    expect((await runCreate({ baseFee: "0.25", binStep: "125" }, { exists: true })).text).toContain("this pool already exists");
+    // The result shows at once; the note follows when Meteora has looked the pool up
+    await runCreate({ baseFee: "0.25", binStep: "125" }, { exists: true });
+    await expect(inShadow(page, ".metagent-qf-status")).toContainText("this pool already exists");
 
     const typed = await runCreate({ priceOffset: "-5" }, { picked: true, price: "0.5", market: false });
     expect(typed.text).toContain("your price 0.5 SOL (offset not applied)");
@@ -369,6 +397,18 @@ test.describe("Quick Fill", () => {
       const { text, state } = await runPro(strategy, opts);
       expect(text).toContain(expected);
       if (!strategy.rangeDown) expect(state.presses).toBe(0);
+    }
+  });
+
+  test("DLMM Pro pool: finds the range fields next to an open position and while they are empty", async ({ context, page, serviceWorker }) => {
+    const PRO_T = token({ seed: "qfpro", symbol: "PRT", pools: [{ type: "DLMM Pro", quote: "SOL", binStep: 64, baseFee: 0.5 }] });
+    await storageSet(serviceWorker, { metagent_quickfill: { dlmmPro: [{ name: "Pro", tokenPct: "0", solAmount: "0.1", rangeDown: "30", rangeUp: "20", shape: "Spot", customShape: "" }] } });
+    await mockApis(context, [PRO_T]);
+    for (const opts of [{ openPosition: true }, { blankRange: true }]) {
+      await stubMeteora(context, meteoraProPage(opts));
+      await page.goto(`https://app.meteora.ag/dlmm-pro/${PRO_T.pools[0].address}`);
+      expect.soft(await triggerFill(page), JSON.stringify(opts)).toContain("0.1 SOL, -30.08% / +19.84%, Spot.");
+      expect(await page.evaluate(() => window.__forbiddenClicks)).toBe(0);
     }
   });
 

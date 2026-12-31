@@ -195,7 +195,12 @@ export const dom = {
       || findLabel("Auto-Fill")?.parentElement?.querySelector("button") || null;
   },
   autoFillIsOn: (toggle) => !!toggle?.className?.includes("bg-primary"),
+  /** @returns {HTMLInputElement | null | undefined} */
   rangeInput(label) {
+    // DLMM Pro names the field. Open positions repeat the "Min Price" label without a field, so look inside the form only.
+    const form = dom.amountInputs()[0]?.closest("form");
+    const named = /** @type {HTMLInputElement[]} */ ([...(form?.querySelectorAll(`input[aria-label="${label} percentage"]`) || [])]).find((i) => isVisible(i) && outsideWidget(i));
+    if (named) return named;
     const hasPct = (i) => i.value.includes("%");
     const field = fieldWhere(label, (node) => [...node.querySelectorAll("input")].some(hasPct));
     return field ? [...field.querySelectorAll("input")].find(hasPct) : null;

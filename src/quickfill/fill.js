@@ -12,11 +12,14 @@ export const STRATEGY_KEYS = { dlmmPool: "dlmm", dlmmProPool: "dlmmPro", createD
 
 class Cancelled extends Error {}
 
-const STEP_TIMEOUT_MS = 8000, POLL_MS = 60, DAMM_BALANCE_RETRY_MS = 500, DAMM_BALANCE_WINDOW_MS = 15000;
+const STEP_TIMEOUT_MS = 8000, POLL_MS = 15, DAMM_BALANCE_RETRY_MS = 500, DAMM_BALANCE_WINDOW_MS = 15000;
 const MARKET_PRICE_GRACE_MS = 700, START_WAIT_MS = 3000;
+// Meteora moves the range about 0.3 s after a one-sided amount, so the last range check must come later than that
+const LATE_RANGE_MS = 450, SETTLED_MS = 50, EXISTS_CHECK_MS = 1000;
 const QUOTE_MINTS = { SOL: MINTS.WSOL, USDC: MINTS.USDC };
 
-/** @type {{ cancelled: boolean } | null} */
+/** `careful` runs keep the full fixed pauses: auto-start submits the form, and DLMM Pro is untested with short ones.
+ * @type {{ cancelled: boolean, careful: boolean } | null} */
 let currentRun = null;
 
 export function cancelRun() {
@@ -24,9 +27,9 @@ export function cancelRun() {
   currentRun = null;
 }
 
-function startRun() {
+function startRun(careful) {
   cancelRun();
-  const run = { cancelled: false };
+  const run = { cancelled: false, careful };
   currentRun = run;
   return run;
 }
@@ -34,6 +37,19 @@ function startRun() {
 async function pause(run, ms) {
   await sleep(ms);
   if (run.cancelled) throw new Cancelled();
+}
+
+/** Returns once `ok` has held for a moment, or after `maxMs`. The caller still checks the result. */
+async function settle(run, ok, maxMs) {
+  if (run.careful) return pause(run, maxMs);
+  const deadline = performance.now() + maxMs;
+  /** @type {number | null} */ let since = null;
+  while (performance.now() < deadline) {
+    if (!ok()) since = null;
+    else if (since == null) since = performance.now();
+    else if (performance.now() - since >= SETTLED_MS) return;
+    await pause(run, POLL_MS);
+  }
 }
 
 async function waitFor(run, read, failMessage, timeoutMs = STEP_TIMEOUT_MS) {
@@ -67,8 +83,9 @@ async function setAmount(run, getInput, value, stepName) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const input = await waitFor(run, getInput, `${stepName}: field not found`);
     dom.setInputValue(input, value);
-    await pause(run, 180);
-    if (sameAmount(getInput()?.value ?? "", value)) return;
+    const accepted = () => sameAmount(getInput()?.value ?? "", value);
+    await settle(run, accepted, 180);
+    if (accepted()) return;
   }
   throw new FillError(`${stepName}: the page didn't accept the value`);
 }
@@ -76,7 +93,7 @@ async function setAmount(run, getInput, value, stepName) {
 async function clickOption(run, label, text) {
   const button = await waitFor(run, () => { const f = dom.fieldButton(label, text); return f && !f.disabled ? f : null; }, `${label}: "${text}" isn't available`);
   dom.safeClick(button);
-  await pause(run, 120);
+  await pause(run, run.careful ? 120 : 30);
 }
 
 async function chooseDropdown(run, label, optionText) {
@@ -133,13 +150,14 @@ async function setRange(run, low, high, binStep) {
   for (let attempt = 0; attempt < 5; attempt++) {
     for (const [label, percent] of ends) {
       if (rangeIsApplied(label, percent, binStep)) continue;
-      const input = await waitFor(run, () => dom.rangeInput(label), `${label}: field not found`);
+      const input = await waitFor(run, () => { const f = dom.rangeInput(label); return f && !f.disabled ? f : null; }, `${label}: field not found or locked`);
       dom.setInputValue(input, String(percent));
       dom.commitInput(input);
-      await pause(run, 200);
+      await settle(run, () => rangeIsApplied(label, percent, binStep), 200);
     }
-    await pause(run, 300);
-    if (ends.every(([label, percent]) => rangeIsApplied(label, percent, binStep))) return;
+    const bothApplied = () => ends.every(([label, percent]) => rangeIsApplied(label, percent, binStep));
+    await settle(run, bothApplied, 300);
+    if (bothApplied()) return;
   }
   const failed = ends.find(([label, percent]) => !rangeIsApplied(label, percent, binStep)) || ends[0];
   throw new FillError(`${failed[0]}: the page didn't accept ${failed[1]}%`);
@@ -282,11 +300,13 @@ async function fillDlmmPool(run, ctx, strategy) {
   if (solSide) await setAmount(run, () => dom.amountInputForSymbol(solSide.symbol, solSide.mint), solAmount, "SOL");
   else if (Number(strategy.solAmount) > 0) skippedSol = " SOL amount skipped: this pool has no SOL side.";
 
+  const amountsSetAt = performance.now();
+
   const lowTarget = Number(strategy.rangeDown) === 0 ? 0 : -Number(strategy.rangeDown), highTarget = Number(strategy.rangeUp);
   await setRange(run, lowTarget, highTarget, info.binStep);
   if (isPro) await selectProShape(run, strategy);
   else await clickOption(run, "Strategy", strategy.shape);
-  await pause(run, 200);
+  await pause(run, Math.max(200, LATE_RANGE_MS - (performance.now() - amountsSetAt)));
   await setRange(run, lowTarget, highTarget, info.binStep);
 
   for (const [label, sym, mint, wanted] of [[tokenSide.symbol, tokenSide.symbol, tokenSide.mint, tokenAmount], ...(solSide ? [["SOL", solSide.symbol, solSide.mint, solAmount]] : [])]) {
@@ -343,10 +363,11 @@ function requireCreateToken(ctx, quote) {
   return mint;
 }
 
-/** Meteora looks the pair and fees up after they change, so its warning can come a moment later. */
-async function poolExistsNote(run) {
-  const exists = await waitFor(run, dom.poolAlreadyExists, "", 1000).catch((e) => { if (e instanceof Cancelled) throw e; return false; });
-  return exists ? " Note: Meteora says this pool already exists." : "";
+/** Shows the finished fill at once. Meteora looks the pair up after the fees change, so an earlier read can miss its warning or see the previous fees' one. */
+async function withExistsNote(run, ctx, summaryOf) {
+  ctx.setStatus(summaryOf(""), "ok");
+  await pause(run, EXISTS_CHECK_MS);
+  return summaryOf(dom.poolAlreadyExists() ? " Note: Meteora says this pool already exists." : "");
 }
 
 async function fillCreateDlmm(run, ctx, strategy) {
@@ -358,8 +379,7 @@ async function fillCreateDlmm(run, ctx, strategy) {
   await clickOption(run, "Fee Collection Mode", strategy.feeMode);
   if (!sameAmount(dom.initialPriceInput()?.value ?? "", price.price)) throw new FillError("Initial Price: the price changed while filling");
   const mining = strategy.liquidityMining ? " Liquidity mining skipped: Meteora's form no longer offers it." : "";
-  const exists = await poolExistsNote(run);
-  return `${strategy.name}: ${priceText(price, strategy.quote, strategy.priceOffset)}, ${strategy.baseFee}% / bin ${strategy.binStep}.${mining}${exists} Check it, then confirm yourself.`;
+  return withExistsNote(run, ctx, (exists) => `${strategy.name}: ${priceText(price, strategy.quote, strategy.priceOffset)}, ${strategy.baseFee}% / bin ${strategy.binStep}.${mining}${exists} Check it, then confirm yourself.`);
 }
 
 async function fillCreateDlmmPro(run, ctx, strategy) {
@@ -380,8 +400,8 @@ async function fillCreateDlmmPro(run, ctx, strategy) {
   await clickOption(run, "Fee Collection Mode", strategy.collection);
   await clickOption(run, "Liquidity Mining", strategy.liquidityMining ? "Yes" : "No");
   if (!sameAmount(dom.initialPriceInput()?.value ?? "", price.price)) throw new FillError("Initial Price: the price changed while filling");
-  const exists = await poolExistsNote(run), fees = scheduled ? `${strategy.initialFee}% to ${strategy.baseFee}%` : `${strategy.baseFee}%`;
-  return `${strategy.name}: ${priceText(price, strategy.quote, strategy.priceOffset)}, ${fees} / tick ${strategy.tickSpacing}.${exists} Check it, then confirm yourself.`;
+  const fees = scheduled ? `${strategy.initialFee}% to ${strategy.baseFee}%` : `${strategy.baseFee}%`;
+  return withExistsNote(run, ctx, (exists) => `${strategy.name}: ${priceText(price, strategy.quote, strategy.priceOffset)}, ${fees} / tick ${strategy.tickSpacing}.${exists} Check it, then confirm yourself.`);
 }
 
 async function fillCreateDamm(run, ctx, strategy) {
@@ -416,12 +436,11 @@ async function fillCreateDamm(run, ctx, strategy) {
   }
   await clickOption(run, "Dynamic Fee", strategy.dynamicFee ? "Yes" : "No");
   if (!sameAmount(dom.baseAmountInput()?.value ?? "", baseAmount)) throw new FillError("Base Token Amount: the amount changed while filling");
-  const exists = await poolExistsNote(run);
-  return `${strategy.name}: ${priceText(price, strategy.quote, "0")}, ${baseAmount || "no"} base tokens, ${strategy.feeMode} ${strategy.feeTier}%.${exists} Check it, then confirm yourself.`;
+  return withExistsNote(run, ctx, (exists) => `${strategy.name}: ${priceText(price, strategy.quote, "0")}, ${baseAmount || "no"} base tokens, ${strategy.feeMode} ${strategy.feeTier}%.${exists} Check it, then confirm yourself.`);
 }
 
-async function execute(ctx, work, startMessage) {
-  const run = startRun();
+async function execute(ctx, work, startMessage, careful) {
+  const run = startRun(careful);
   ctx.setStatus(startMessage, "working");
   try {
     const summary = await work(run);
@@ -452,7 +471,7 @@ export function fillStrategy(ctx, slot, { start = false } = {}) {
     assertValid(key, strategy);
     const summary = await runners[kind](run, ctx, strategy);
     return startAfter ? startPosition(run, ctx, summary) : summary;
-  }, `Filling "${strategy.name}"...`);
+  }, `Filling "${strategy.name}"...`, startAfter || kind === "dlmmProPool" || kind === "createDlmmPro");
 }
 
 export function fillDamm(ctx, { retryUntilFunded = false, start = false } = {}) {
@@ -462,5 +481,5 @@ export function fillDamm(ctx, { retryUntilFunded = false, start = false } = {}) 
     if (error) throw new FillError(`DAMM percentage: ${error}`);
     const summary = await fillDammPool(run, ctx, { retryUntilFunded });
     return startAfter ? startPosition(run, ctx, summary) : summary;
-  }, "Filling...");
+  }, "Filling...", startAfter);
 }
